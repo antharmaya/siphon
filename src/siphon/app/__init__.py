@@ -33,7 +33,6 @@ def main(argv: list[str]) -> int:
         QMessageBox.critical(None, "siphon", "Couldn't start the siphon engine.\nTry running `siphon serve` in a terminal to see why.")
         return 1
     win = MainWindow(engine)
-    app.aboutToQuit.connect(win.stream.stop)
     if not (hidden and win.tray):
         win.show()
     if not win.tray:

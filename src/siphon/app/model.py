@@ -134,7 +134,11 @@ class JobsModel(QAbstractTableModel):
             if col == SIZE:
                 return human_bytes(prog.get("total") or j.get("size"))
             if col == PROGRESS:
-                return 100.0 if j.get("status") == "done" else (prog.get("percent") or 0.0)
+                if j.get("status") == "done":
+                    return 100.0
+                if j.get("status") in ("active", "paused") or prog.get("percent"):
+                    return prog.get("percent") or 0.0
+                return None  # waiting for review, queued, failed: no bar
             if col == STATUS:
                 return status_text(j)
             if col == SPEED:
@@ -151,7 +155,7 @@ class JobsModel(QAbstractTableModel):
             if col == SIZE:
                 return float(prog.get("total") or j.get("size") or 0)
             if col == PROGRESS:
-                return float(self.data(index) or 0)
+                return float(self.data(index) or 0)  # None sorts as 0
             if col == SPEED:
                 return float(prog.get("speed") or 0) if active else 0.0
             return self.data(index) or ""

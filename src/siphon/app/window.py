@@ -28,6 +28,8 @@ STATUSES = [("All", None), ("For review", "held"), ("Downloading", "active"), ("
 
 class ProgressDelegate(QStyledItemDelegate):
     def paint(self, painter, option, index):
+        if index.data() is None:
+            return super().paint(painter, option, index)
         opt = QStyleOptionProgressBar()
         opt.rect = option.rect.adjusted(2, 3, -2, -3)
         opt.minimum, opt.maximum = 0, 1000
@@ -231,6 +233,8 @@ class MainWindow(QMainWindow):
         if self.engine.has("settings"):
             self.link.call("GET", "/settings", tag="settings")
         self.stream.start()
+        # However the app ends, stop the stream thread first (a running QThread at exit aborts Python).
+        QApplication.instance().aboutToQuit.connect(self.stream.stop)
 
         self.ticker = QTimer(self)  # sidebar counts and totals, at most a few times a second
         self.ticker.timeout.connect(self._refresh_summary)
