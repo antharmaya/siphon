@@ -196,8 +196,8 @@ def _tool_versions() -> dict:
 
 
 # What this engine serves (docs/api-v1.md). Clients check these, never the version number.
-FEATURES = ["jobs", "events.resume", "jobs.priority", "jobs.category", "jobs.tags", "jobs.pause", "jobs.edit", "jobs.video", "jobs.log", "settings"]
-JOB_RE = re.compile(r"^/api/jobs/([0-9a-f]{4,8})(?:/(retry|pause|resume|log|files/(\d+)|link/(\d+)))?$")
+FEATURES = ["jobs", "events.resume", "jobs.priority", "jobs.category", "jobs.tags", "jobs.pause", "jobs.edit", "jobs.video", "jobs.log", "settings", "jobs.hold"]
+JOB_RE = re.compile(r"^/api/jobs/([0-9a-f]{4,8})(?:/(retry|pause|resume|log|start|inspect|files/(\d+)|link/(\d+)))?$")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -373,6 +373,10 @@ class Handler(BaseHTTPRequestHandler):
                     want = 200
                 lines = r.log_tail(jid, want)
                 return self._json(200, {"lines": lines or []})
+            if method == "POST" and action == "start":
+                return self._json(200, r.start_held(jid, self._body()))
+            if method == "POST" and action == "inspect":
+                return self._json(200, r.reinspect(jid))
             if method == "POST" and action == "pause":
                 return self._json(200, r.pause(jid))
             if method == "POST" and action == "resume":

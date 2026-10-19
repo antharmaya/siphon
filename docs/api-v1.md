@@ -49,8 +49,10 @@ A job is one thing the user asked for (a URL); it may produce many files.
 |---|---|---|
 | `id` | string | 8 hex chars, stable forever |
 | `url` | string | what was asked for |
-| `status` | string | `pending`, `active`, `paused`, `done`, `error` (more may be added) |
-| `stage` | string | finer detail while active: `queued`, `resolving`, `downloading`, `uploading`, `saved` |
+| `status` | string | `held`, `pending`, `active`, `paused`, `done`, `error` (more may be added) |
+| `stage` | string | finer detail: `queued`, `resolving`, `downloading`, `uploading`, `saved`; for `held`: `inspecting`, `ready`, `failed` |
+| `title` | string or null | the page's title, once known |
+| `found` | object[] | for `held` jobs: what the link offers (`kind`, `source`, `title`, `note`, `details` with `duration`, `formats[]`: `id`, `height`, `video`, `audio`, `size`, `approx`) |
 | `priority` | int | higher runs first; default 0 |
 | `category` | string or null | user's label, e.g. `movies` |
 | `tags` | string[] | |
@@ -68,6 +70,11 @@ A job is one thing the user asked for (a URL); it may produce many files.
   "playlist"?, "dest"?, "priority"?, "category"?, "tags"?, "video"?}` → 201 job.
   `video: true` means the user picked a video (not the post's images), so the engine skips the
   image-post check (feature `jobs.video`).
+  `hold: true` (feature `jobs.hold`): don't download yet. The job is `held`, the engine inspects the
+  link (stage `inspecting` → `ready` with `found`, or `failed` with `error`), and it waits.
+- `POST /api/v1/jobs/{id}/start` `{"preset"?, "audio"?, "format"?}` → job, now `pending` with that
+  choice. 409 unless `held`.
+- `POST /api/v1/jobs/{id}/inspect` → job; inspects a `held` job's link again (after `failed`).
 - `GET /api/v1/jobs/{id}` → job.
 - `PATCH /api/v1/jobs/{id}` `{"priority"?, "category"?, "tags"?}` → job. Labels only; `category: null` clears it.
 - `POST /api/v1/jobs/{id}/pause` → job. A pending job leaves the queue; a running one is stopped.

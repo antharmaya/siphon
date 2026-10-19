@@ -320,7 +320,7 @@ class Store:
         return gone
 
     def clear(self, which: str) -> int:
-        where = {"all": "1=1", "done": "status='done'", "finished": "status NOT IN ('pending','active','paused')"}[which]
+        where = {"all": "1=1", "done": "status='done'", "finished": "status NOT IN ('pending','active','paused','held')"}[which]
         with self._tx() as c:
             ids = [r[0] for r in c.execute(f"SELECT id FROM jobs WHERE {where}").fetchall()]
             for jid in ids:

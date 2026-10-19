@@ -59,7 +59,7 @@ def validate_url(url: str, allow_loopback: bool = False) -> str:
 
 def build_args(intent: dict) -> list[str]:
     """Intent → CLI flags, from a fixed allowlist. Anything unrecognised is an error, not ignored."""
-    known = {"url", "preset", "audio", "format", "section", "sponsorblock", "playlist", "dest", "video"}
+    known = {"url", "preset", "audio", "format", "section", "sponsorblock", "playlist", "dest", "video", "hold"}
     if extra := set(intent) - known:
         raise BadRequest(f"unknown option(s): {', '.join(sorted(extra))}")
     args: list[str] = []
@@ -166,6 +166,9 @@ class Runner:
         queue.db().recover()
         stored = queue.db().settings()
         self.n = stored.get("concurrency", self.n)
+        for j in queue.db().all():  # held jobs whose inspection the last engine didn't finish
+            if j["status"] == "held" and j.get("stage") == "inspecting":
+                threading.Thread(target=self._inspect, args=(j["id"],), daemon=True).start()
         for _ in range(MAX_JOBS):  # idle workers cost nothing; the cap is checked at claim time
             t = threading.Thread(target=self._loop, daemon=True)
             t.start()
@@ -184,10 +187,58 @@ class Runner:
         url = validate_url(intent.get("url", ""), allow_loopback)
         args = build_args(intent)
         dest = parse_dest(intent.get("dest"))
-        job = queue.db().add([url], args, dest=dest, source="serve", files=[], stage="queued", **meta)[0]
+        hold = intent.get("hold") is True
+        job = queue.db().add([url], args, dest=dest, source="serve", files=[], stage="inspecting" if hold else "queued",
+                             **({"status": "held"} if hold else {}), **meta)[0]
         out = self.view(job)
         self.on_update(out)
+        if hold:
+            threading.Thread(target=self._inspect, args=(job["id"],), daemon=True).start()
+        else:
+            self.wake.set()
+        return out
+
+    # -------------------------------------------------------------- review before download
+    def _inspect(self, job_id: str) -> None:
+        """Find what a held job's link offers (title, formats, sizes) without downloading anything."""
+        job = queue.db().get(job_id)
+        if not job or job.get("status") != "held":
+            return
+        cmd = [*self.cmd, "-j", job["url"], *job["args"], *self.extra]
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+            found = json.loads(r.stdout or "[]")
+        except (subprocess.TimeoutExpired, ValueError, OSError) as e:
+            self.update(job_id, stage="failed", error=f"couldn't inspect the link: {type(e).__name__}")
+            return
+        if not found:
+            tail = (r.stderr or "").strip().splitlines()
+            self.update(job_id, stage="failed", error=(tail[-1][:200] if tail else "no media found on the page"))
+            return
+        keep = [{k: c.get(k) for k in ("kind", "source", "title", "note", "size", "details")} for c in found[:20]]
+        title = next((c["title"] for c in keep if c.get("title")), None)
+        self.update(job_id, stage="ready", found=keep, title=title, error=None)
+
+    def start_held(self, job_id: str, choice: dict) -> dict:
+        """Queue a reviewed job with what the user picked (preset, audio, format)."""
+        j = queue.db().get(job_id)
+        if not j:
+            return {}
+        if j["status"] != "held":
+            raise Conflict(f"only a held job can be started this way (this one is {j['status']})")
+        if extra := set(choice) - {"preset", "audio", "format"}:
+            raise BadRequest(f"start takes preset, audio and format only (not {', '.join(sorted(extra))})")
+        args = [*j["args"], *build_args({"url": j["url"], **choice})]  # later flags win in siphon's parser
+        out = self.update(job_id, status="pending", stage="queued", args=args, error=None)
         self.wake.set()
+        return out
+
+    def reinspect(self, job_id: str) -> dict:
+        j = queue.db().get(job_id)
+        if not j or j["status"] != "held":
+            raise Conflict("only a held job can be inspected again")
+        out = self.update(job_id, stage="inspecting", error=None)
+        threading.Thread(target=self._inspect, args=(job_id,), daemon=True).start()
         return out
 
     # -------------------------------------------------------------- state
@@ -227,7 +278,7 @@ class Runner:
         if not j:
             return {}
         if j["status"] not in ("pending", "active"):
-            raise Conflict(f"a {j['status']} job can't be paused")
+            raise Conflict(f"a {j['status']} job can't be paused")  # (a held job is already waiting for you)
         live = self.live.get(job_id)
         if live:
             live["paused"] = True  # tells _run not to record the stopped process as an error

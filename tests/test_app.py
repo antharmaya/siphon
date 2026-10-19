@@ -99,3 +99,26 @@ def test_launcher_entry_and_autostart(tmp_path, monkeypatch):
     desktop.install("/usr/bin/siphon", autostart=False)
     assert not desktop.autostart_path().exists()  # turning autostart off removes it
     assert set(desktop.remove()) == {desktop.launcher_path(), desktop.icon_path()} and len(made) == 3
+
+
+def test_review_before_download(qapp, box, site):
+    """Added with review: the engine inspects the link, the Review tab shows it, Start downloads it."""
+    from siphon import serve
+    from siphon.app.window import MainWindow
+    app, base, out = box
+    eng = client.Engine(base, serve.api_token())
+    eng.status = eng.call("GET", "/status")
+    win = MainWindow(eng)
+    try:
+        job = eng.call("POST", "/jobs", {"url": site["base"] + "/media/clip.mp4", "hold": True, "dest": "device"})
+        assert wait_for(qapp, lambda: job["id"] in win.model.index_of)
+        row = lambda: win.model.rows[win.model.index_of[job["id"]]]  # noqa: E731
+        assert wait_for(qapp, lambda: row().get("stage") == "ready", timeout=60), row()
+        assert row()["status"] == "held"  # inspected, nothing downloaded
+        win.table.selectRow(win.proxy.mapFromSource(win.model.index(win.model.index_of[job["id"]], 0)).row())
+        assert wait_for(qapp, lambda: win.details.currentWidget() is win.review and win.review.start.isEnabled())
+        win.review.start.click()
+        assert wait_for(qapp, lambda: row().get("status") == "done", timeout=60), row()
+        assert row()["files"] and os.path.exists(row()["files"][0])
+    finally:
+        win.stream.stop()

@@ -16,7 +16,9 @@ NAME, SIZE, PROGRESS, STATUS, SPEED, ETA, CATEGORY, ADDED = range(len(COLUMNS))
 JOB_ROLE = Qt.UserRole + 1
 SORT_ROLE = Qt.UserRole + 2
 
-STATUS_TEXT = {"pending": "Queued", "active": "Downloading", "paused": "Paused", "done": "Completed", "error": "Error"}
+STATUS_TEXT = {"pending": "Queued", "active": "Downloading", "paused": "Paused", "done": "Completed", "error": "Error",
+               "held": "Ready to review"}
+HELD_TEXT = {"inspecting": "Inspecting…", "failed": "Couldn't inspect"}
 STAGE_TEXT = {"resolving": "Finding stream", "uploading": "Uploading", "saved": "Finishing"}
 
 
@@ -49,12 +51,16 @@ def display_name(job: dict) -> str:
         return base if len(files) == 1 else f"{base} (+{len(files) - 1})"
     if job.get("file") and "/" in str(job["file"]):
         return os.path.basename(job["file"])
+    if job.get("title"):
+        return job["title"]
     u = urlsplit(job.get("url") or "")
     return (u.netloc + u.path).rstrip("/") or job.get("url", "")
 
 
 def status_text(job: dict) -> str:
     st = job.get("status")
+    if st == "held" and job.get("stage") in HELD_TEXT:
+        return HELD_TEXT[job["stage"]]
     if st == "active" and job.get("stage") in STAGE_TEXT:
         return STAGE_TEXT[job["stage"]]
     return STATUS_TEXT.get(st, st or "")

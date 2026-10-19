@@ -10,19 +10,19 @@ from PySide6.QtGui import QAction, QDesktopServices, QFontDatabase, QGuiApplicat
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                                QFormLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QMainWindow,
                                QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QSplitter, QStyle, QStyledItemDelegate,
-                               QStyleOptionProgressBar, QSystemTrayIcon, QTableView, QTabWidget, QToolBar, QTreeWidget,
+                               QStyleOptionProgressBar, QSystemTrayIcon, QTableView, QTableWidget, QTableWidgetItem, QTabWidget, QToolBar, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .. import client
 from .link import EventStream, Link
-from .model import (ADDED, NAME, PROGRESS, JobsFilter, JobsModel, display_name,
+from .model import (ADDED, NAME, PROGRESS, human_eta, JobsFilter, JobsModel, display_name,
                     human_bytes, status_text)
 
 SPEED_LIMITS = [("No limit", None), ("256 KiB/s", 256 << 10), ("512 KiB/s", 512 << 10), ("1 MiB/s", 1 << 20),
                 ("2 MiB/s", 2 << 20), ("5 MiB/s", 5 << 20), ("10 MiB/s", 10 << 20)]
 PRESETS = [("Best quality", "best"), ("Compatible (H.264 MP4)", "compat"), ("Small (720p or less)", "small"),
            ("Archive (with metadata)", "archive")]
-STATUSES = [("All", None), ("Downloading", "active"), ("Queued", "pending"), ("Paused", "paused"),
+STATUSES = [("All", None), ("For review", "held"), ("Downloading", "active"), ("Queued", "pending"), ("Paused", "paused"),
             ("Completed", "done"), ("Errored", "error")]
 
 
@@ -51,6 +51,7 @@ class AddDialog(QDialog):
         for label, value in PRESETS:
             self.preset.addItem(label, value)
         self.audio = QCheckBox("Audio only")
+        self.review = QCheckBox("Review before downloading (see the qualities and sizes first)")
         self.category = QComboBox()
         self.category.setEditable(True)
         self.category.addItems([""] + categories)
@@ -59,6 +60,7 @@ class AddDialog(QDialog):
         form.addRow("Links", self.urls)
         form.addRow("Quality", self.preset)
         form.addRow("", self.audio)
+        form.addRow("", self.review)
         form.addRow("Category", self.category)
         form.addRow("Priority", self.priority)
         # Start from the last choices (FDM and AB Download Manager users asked for this).
@@ -66,6 +68,7 @@ class AddDialog(QDialog):
         if (i := self.preset.findData(st.value("add/preset", "best"))) >= 0:
             self.preset.setCurrentIndex(i)
         self.audio.setChecked(st.value("add/audio", False, type=bool))
+        self.review.setChecked(st.value("add/review", False, type=bool))
         self.category.setCurrentText(st.value("add/category", "") or "")
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.button(QDialogButtonBox.Ok).setText("Download")
@@ -77,6 +80,7 @@ class AddDialog(QDialog):
         st = QSettings("antharmaya", "siphon")
         st.setValue("add/preset", self.preset.currentData())
         st.setValue("add/audio", self.audio.isChecked())
+        st.setValue("add/review", self.review.isChecked())
         st.setValue("add/category", self.category.currentText().strip())
         out = []
         for line in self.urls.toPlainText().split():
@@ -87,8 +91,117 @@ class AddDialog(QDialog):
                 it["category"] = cat
             if self.priority.value():
                 it["priority"] = self.priority.value()
+            if self.review.isChecked() and self.review.isEnabled():
+                it["hold"] = True
             out.append(it)
         return out
+
+
+class ReviewPanel(QWidget):
+    """A held job: what the link offers, and the choice to start it with (JDownloader's LinkGrabber, per job)."""
+
+    def __init__(self, win: "MainWindow"):
+        super().__init__()
+        self.win = win
+        self.job: dict | None = None
+        lay = QVBoxLayout(self)
+        self.info = QLabel()
+        self.info.setWordWrap(True)
+        self.info.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.formats = QTableWidget(0, 4)
+        self.formats.setHorizontalHeaderLabels(["Quality", "Type", "Size", "Format"])
+        self.formats.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.formats.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.formats.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.formats.verticalHeader().hide()
+        self.formats.horizontalHeader().setStretchLastSection(True)
+        self.preset = QComboBox()
+        for label, value in PRESETS:
+            self.preset.addItem(label, value)
+        self.audio = QCheckBox("Audio only")
+        self.start = QPushButton("Start download")
+        self.start.setDefault(True)
+        self.start.clicked.connect(self._start)
+        self.again = QPushButton("Inspect again")
+        self.again.clicked.connect(lambda: self.job and self.win.link.call("POST", f"/jobs/{self.job['id']}/inspect"))
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Pick a format, or let siphon choose:"))
+        row.addWidget(self.preset)
+        row.addWidget(self.audio)
+        row.addStretch(1)
+        row.addWidget(self.again)
+        row.addWidget(self.start)
+        lay.addWidget(self.info)
+        lay.addWidget(self.formats, 1)
+        lay.addLayout(row)
+        self.show_job(None)
+
+    def show_job(self, job: dict | None) -> None:
+        same = job and self.job and job["id"] == self.job["id"] and job.get("stage") == self.job.get("stage")
+        self.job = job
+        held = bool(job and job.get("status") == "held")
+        ready = held and job.get("stage") == "ready"
+        for w in (self.formats, self.preset, self.audio, self.start):
+            w.setEnabled(ready)
+        self.again.setVisible(held and job.get("stage") == "failed")
+        if not held:
+            self.info.setText("Downloads added with “Review before downloading” wait here until you start them."
+                              if not job else "This download isn't waiting for review.")
+            self.formats.setRowCount(0)
+            return
+        if job.get("stage") == "inspecting":
+            self.info.setText("Inspecting the link…")
+            self.formats.setRowCount(0)
+            return
+        if job.get("stage") == "failed":
+            self.info.setText(f"Couldn't inspect the link: {_esc(job.get('error') or '')}")
+            self.formats.setRowCount(0)
+            return
+        if same:
+            return  # keep the user's selection while unrelated fields update
+        found = (job.get("found") or [{}])[0]
+        det = found.get("details") or {}
+        bits = [f"<b>{_esc(det.get('title') or found.get('title') or job.get('url', ''))}</b>"]
+        meta = []
+        if det.get("duration"):
+            meta.append(human_eta(det["duration"]))
+        if det.get("uploader"):
+            meta.append(_esc(det["uploader"]))
+        if det.get("entries"):
+            meta.append(f"playlist of {det['entries']}")
+        if det.get("images") is not None:
+            meta.append(f"{det['images']} image(s), {det.get('videos', 0)} video(s)")
+        if found.get("note"):
+            meta.append(_esc(found["note"]))
+        bits.append(" · ".join(m for m in meta if m))
+        self.info.setText("<br>".join(bits))
+        fmts = det.get("formats") or []
+        self.formats.setRowCount(len(fmts))
+        for i, f in enumerate(fmts):
+            kind = "video + audio" if f.get("video") and f.get("audio") and f.get("height") else (
+                "video" if f.get("video") else "audio")
+            quality = f"{f['height']}p" if f.get("height") else (f.get("note") or "audio")
+            size = (("~" if f.get("approx") else "") + human_bytes(f["size"])) if f.get("size") else ""
+            for col, text in enumerate([quality, kind, size, f"{f.get('id') or ''} ({f.get('ext') or '?'})"]):
+                item = QTableWidgetItem(text)
+                item.setData(Qt.UserRole, f.get("id"))
+                self.formats.setItem(i, col, item)
+        self.formats.resizeColumnsToContents()
+
+    def _start(self) -> None:
+        if not self.job:
+            return
+        choice = {"preset": self.preset.currentData()}
+        if self.audio.isChecked():
+            choice["audio"] = True
+        rows = self.formats.selectionModel().selectedRows()
+        if rows:
+            fid = self.formats.item(rows[0].row(), 0).data(Qt.UserRole)
+            f = next((x for x in ((self.job.get("found") or [{}])[0].get("details") or {}).get("formats", [])
+                      if x.get("id") == fid), {})
+            # A video-only stream gets the best audio added, as yt-dlp's own "137+bestaudio" does.
+            choice["format"] = f"{fid}+bestaudio/{fid}" if f.get("video") and not f.get("audio") else fid
+        self.win.link.call("POST", f"/jobs/{self.job['id']}/start", choice, tag=f"start {self.job['id']}")
 
 
 class MainWindow(QMainWindow):
@@ -223,6 +336,8 @@ class MainWindow(QMainWindow):
         self.details.addTab(scroll, "General")
         self.details.addTab(self.files, "Files")
         self.details.addTab(self.log, "Log")
+        self.review = ReviewPanel(self)
+        self.review_index = self.details.addTab(self.review, "Review")
         self.details.currentChanged.connect(lambda _: self._fetch_log())
         self.link.done.connect(self._call_done)
         self.log_timer = QTimer(self)  # while a running job's Log tab is open, follow it
@@ -383,6 +498,7 @@ class MainWindow(QMainWindow):
         self.files.clear()
         if len(sel) != 1:
             self.general.setText(f"{len(sel)} downloads selected" if sel else "")
+            self.review.show_job(None)
             return
         j = sel[0]
         prog = j.get("progress") or {}
@@ -416,6 +532,9 @@ class MainWindow(QMainWindow):
             self.files.addItem(f)
         self._log_for = None
         self._fetch_log()
+        self.review.show_job(j)
+        if j.get("status") == "held" and j.get("stage") == "ready" and self.details.currentIndex() != self.review_index:
+            self.details.setCurrentIndex(self.review_index)
 
     def _fetch_log(self) -> None:
         """Ask for the selected job's log tail, only when the Log tab is showing."""
@@ -466,6 +585,7 @@ class MainWindow(QMainWindow):
             clip = QGuiApplication.clipboard().text().strip()
             url = clip if clip.startswith(("http://", "https://")) else ""
         dlg = AddDialog(self, self._categories(), url)
+        dlg.review.setEnabled(self.engine.has("jobs.hold"))
         if dlg.exec() == QDialog.Accepted:
             for it in dlg.intents():
                 self.link.call("POST", "/jobs", it, tag=f"add {it['url']}")

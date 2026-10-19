@@ -228,6 +228,38 @@ class YtdlpEngine:
         return Candidate(url=url, kind="site", source="ytdlp", page_url=url, title=info.get("title"),
                          score=200, note=note, info=info)
 
+    @staticmethod
+    def details(info: dict | None) -> dict | None:
+        """What a person picks from before downloading: title, length, thumbnail, and the formats
+        (best first). Compact, so it can be stored on a job."""
+        if not info:
+            return None
+        out = {k: info.get(k) for k in ("title", "duration", "thumbnail", "uploader", "webpage_url") if info.get(k)}
+        if info.get("_type") in ("playlist", "multi_video"):
+            entries = info.get("entries")
+            out["entries"] = len(entries) if isinstance(entries, list) else info.get("playlist_count")
+        fmts = []
+        for f in info.get("formats") or []:
+            v, a = f.get("vcodec") or "none", f.get("acodec") or "none"
+            if v == "none" and a == "none" and f.get("ext") in ("mhtml", None):
+                continue  # storyboards
+            # Unprocessed results often leave codecs blank (X's HLS): a format with a height is video,
+            # one without is the audio track.
+            video = v != "none" or bool(f.get("height"))
+            size, approx = f.get("filesize"), False
+            if not size:
+                size, approx = f.get("filesize_approx"), True
+            if not size and f.get("tbr") and info.get("duration"):
+                size = int(f["tbr"] * 1000 / 8 * info["duration"])  # bitrate x length
+            fmts.append({"id": f.get("format_id"), "ext": f.get("ext"), "height": f.get("height"),
+                         "fps": f.get("fps"), "video": video, "audio": a != "none" or not video,
+                         "size": size, "approx": bool(size) and approx, "tbr": f.get("tbr"),
+                         "note": f.get("format_note")})
+        fmts.sort(key=lambda f: (f["video"], f["height"] or 0, f["tbr"] or 0), reverse=True)
+        if fmts:
+            out["formats"] = fmts[:40]
+        return out
+
     def list_formats(self, cand: Candidate) -> None:
         with yt_dlp.YoutubeDL(self.params(listformats=True, quiet=False)) as ydl:
             ydl.process_ie_result(dict(cand.info or {}), download=False)

@@ -300,7 +300,16 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
             err.print(f"  [dim]{name:>6}[/] {esc(outcome)}")
 
     if args.json:
-        return bool(res.candidates), [{"page": url, **c.to_json()} for c in res.candidates]
+        out = []
+        for c in res.candidates:
+            d = {"page": url, **c.to_json()}
+            if c.kind == "site" and (det := YtdlpEngine.details(c.info)):
+                d["details"] = det
+            elif c.kind == "gallery" and c.info:
+                d["details"] = {"title": c.title, "images": c.info.get("count", 0) - c.info.get("videos", 0),
+                                "videos": c.info.get("videos", 0)}
+            out.append(d)
+        return bool(res.candidates), out
 
     if not res.candidates:
         events.emit("error", message="no media found on the page")

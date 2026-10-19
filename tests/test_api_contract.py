@@ -254,3 +254,49 @@ def test_settings_cap_running_jobs_and_share_the_speed_limit(tmp_path, monkeypat
         assert sum(e["kind"] == "settings" for e in queue.db().events_since(0)) == 2  # one per change
     finally:
         r.stop()
+
+
+def test_a_held_job_is_inspected_then_started_with_the_users_pick(tmp_path, monkeypatch):
+    import sys
+    import textwrap
+    import time
+
+    from siphon import paths
+    monkeypatch.setattr(paths, "STATE", tmp_path / "state")
+    monkeypatch.setattr(jobs, "LOGS", tmp_path / "state" / "logs")
+    monkeypatch.setattr(queue, "QUEUE", tmp_path / "state" / "queue.json")
+    fake = tmp_path / "fake_siphon.py"  # answers -j like siphon does; a real download just sleeps
+    fake.write_text(textwrap.dedent("""\
+        import json, sys, time
+        if "-j" in sys.argv:
+            print(json.dumps([{"kind": "site", "source": "ytdlp", "title": "A talk", "note": "x", "size": None,
+                               "details": {"duration": 60, "formats": [{"id": "hls-1080", "height": 1080}]}}]))
+        else:
+            time.sleep(30)
+        """))
+    r = jobs.Runner(tmp_path, 1, siphon_cmd=[sys.executable, str(fake)])
+    r.start()
+    try:
+        j = r.submit({"url": "https://a.example/talk", "hold": True}, allow_loopback=True)
+        assert (j["status"], j["stage"]) == ("held", "inspecting")
+        deadline = time.monotonic() + 15
+        while queue.db().get(j["id"])["stage"] != "ready" and time.monotonic() < deadline:
+            time.sleep(0.1)
+        held = queue.db().get(j["id"])
+        assert held["status"] == "held" and held["title"] == "A talk"
+        assert held["found"][0]["details"]["formats"][0]["id"] == "hls-1080"
+        assert queue.db().claim() is None  # nothing downloads until the user starts it
+        try:
+            r.start_held(j["id"], {"url": "https://evil.example/"})
+            raise AssertionError("start must not take a new url")
+        except jobs.BadRequest:
+            pass
+        started = r.start_held(j["id"], {"format": "hls-1080"})
+        assert started["status"] == "pending" and started["args"][-2:] == ["-f", "hls-1080"]
+        try:
+            r.start_held(j["id"], {})
+            raise AssertionError("a started job can't be started again")
+        except jobs.Conflict:
+            pass
+    finally:
+        r.stop()
