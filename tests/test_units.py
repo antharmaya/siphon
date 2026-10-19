@@ -404,3 +404,12 @@ def test_rate_limit_caps_the_whole_file_not_each_connection(site, tmp_path):
     took = time.monotonic() - t
     assert (tmp_path / "a.bin").stat().st_size == size
     assert 1.0 <= took <= 4.0, took  # 1.5s at the cap, minus the 0.5s burst allowance
+
+
+def test_no_chrome_anywhere_is_none_not_a_crash(monkeypatch, tmp_path):
+    """find_chrome() used sys without importing it: a machine with no Chrome on PATH crashed."""
+    from siphon.resolve import cdp
+    monkeypatch.delenv("SIPHON_CHROME", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))  # no Playwright cache either
+    monkeypatch.setattr(cdp.shutil, "which", lambda exe: None)
+    assert cdp.find_chrome() is None
