@@ -81,6 +81,14 @@ A job is one thing the user asked for (a URL); it may produce many files.
 - `GET /api/v1/jobs/{id}/log?lines=N` → `{"lines": [...]}`, the end of siphon's output for the job
   (N up to 2000, default 200). Feature `jobs.log`.
 
+### Settings
+Feature `settings`. Engine-wide, stored in the job database.
+
+- `GET /api/v1/settings` → `{"concurrency": 2, "rate_limit": null}`.
+- `PATCH /api/v1/settings` `{"concurrency"?: 1-8, "rate_limit"?: bytes/s (at least 10240) or null}` → settings.
+  A raised `concurrency` starts waiting jobs at once. `rate_limit` is shared evenly by the downloads
+  allowed at once and applies to each download from when it starts (running ones keep their speed).
+
 ### Events
 `GET /api/v1/events` is a server-sent event stream.
 
@@ -88,6 +96,7 @@ A job is one thing the user asked for (a URL); it may produce many files.
   database, so it survives a restart):
   - `job` — a job was added or changed; data is the full job.
   - `removed` — `{"id": ...}`.
+  - `settings` — the engine's settings after a change.
 - **Live progress** (`progress` events) has no `id`: it is too frequent to store, and a fresh
   `snapshot` already carries current progress.
 - On connect the engine sends `snapshot` (all jobs, with `id:` set to the latest event number).

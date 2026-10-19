@@ -75,6 +75,7 @@ class EventStream(QThread):
     job = Signal(dict)
     removed = Signal(str)
     progress = Signal(dict)
+    settings = Signal(dict)
     connected = Signal(bool)
 
     def __init__(self, engine: client.Engine):
@@ -139,6 +140,8 @@ class EventStream(QThread):
                     self.removed.emit(payload["id"])
                 elif event == "progress":
                     self.progress.emit(payload)
+                elif event == "settings":
+                    self.settings.emit(payload)
                 if eid is not None:
                     self.last_id = eid
                 event, data, eid = None, [], None

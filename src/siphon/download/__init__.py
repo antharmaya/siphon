@@ -90,7 +90,11 @@ def download(c: Candidate, outdir: Path, ydl: YtdlpEngine, connections: int, pro
 
     dest = unique(outdir / f"{stem}.{ext}")
     try:
-        SegmentedDownloader(connections=connections, proxy=proxy, progress=progress).download(c.url, dest, c.headers)
+        rate = getattr(getattr(ydl, "cfg", None), "rate_limit", None)
+        if rate:
+            import yt_dlp.utils
+            rate = yt_dlp.utils.parse_bytes(rate)
+        SegmentedDownloader(connections=connections, proxy=proxy, progress=progress, rate=rate).download(c.url, dest, c.headers)
         return [dest]
     except Exception as e:
         log(f"segmented download failed ({type(e).__name__}: {str(e)[:120]}); retrying through yt-dlp")

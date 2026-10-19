@@ -121,6 +121,28 @@ def organise(priority=None, category=None, tags=None) -> dict:
     return out
 
 
+MAX_JOBS = 8  # worker threads; the concurrency setting decides how many run at once (1..MAX_JOBS)
+MIN_RATE = 10 * 1024  # bytes/s; below this a "limit" is a stall
+
+
+def check_settings(changes: dict) -> dict:
+    """Validate a settings change from a client."""
+    if extra := set(changes) - {"concurrency", "rate_limit"}:
+        raise BadRequest(f"unknown setting(s): {', '.join(sorted(extra))}")
+    out = {}
+    if "concurrency" in changes:
+        n = changes["concurrency"]
+        if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= MAX_JOBS:
+            raise BadRequest(f"concurrency must be 1 to {MAX_JOBS}")
+        out["concurrency"] = n
+    if "rate_limit" in changes:
+        r = changes["rate_limit"]
+        if r is not None and (isinstance(r, bool) or not isinstance(r, int) or r < MIN_RATE):
+            raise BadRequest(f"rate_limit must be null (no limit) or bytes per second, at least {MIN_RATE}")
+        out["rate_limit"] = r
+    return out
+
+
 class Runner:
     """A small pool of workers that pulls pending jobs from the queue and runs them."""
 
@@ -135,12 +157,16 @@ class Runner:
         self.wake = threading.Event()
         self.stopping = threading.Event()
         self.threads: list[threading.Thread] = []
+        self.running = 0
+        self.claim_lock = threading.Lock()
 
     # -------------------------------------------------------------- lifecycle
     def start(self) -> None:
         # Requeue only jobs whose runner process died; a `siphon queue run` still working keeps its jobs.
         queue.db().recover()
-        for _ in range(self.n):
+        stored = queue.db().settings()
+        self.n = stored.get("concurrency", self.n)
+        for _ in range(MAX_JOBS):  # idle workers cost nothing; the cap is checked at claim time
             t = threading.Thread(target=self._loop, daemon=True)
             t.start()
             self.threads.append(t)
@@ -247,8 +273,25 @@ class Runner:
         return out
 
     # -------------------------------------------------------------- work
+    def settings(self) -> dict:
+        stored = queue.db().settings()
+        return {"concurrency": stored.get("concurrency", self.n), "rate_limit": stored.get("rate_limit")}
+
+    def set_settings(self, changes: dict) -> dict:
+        queue.db().set_settings(**check_settings(changes))
+        out = self.settings()
+        self.n = out["concurrency"]
+        self.wake.set()  # a raised cap starts waiting jobs now
+        return out
+
     def _claim(self) -> dict | None:
-        return queue.db().claim()
+        with self.claim_lock:
+            if self.running >= self.n:
+                return None
+            job = queue.db().claim()
+            if job:
+                self.running += 1
+            return job
 
     def _loop(self) -> None:
         while not self.stopping.is_set():
@@ -263,6 +306,9 @@ class Runner:
                 self.update(job["id"], status="error", error=f"{type(e).__name__}: {e}"[:300])
             finally:
                 self.live.pop(job["id"], None)
+                with self.claim_lock:
+                    self.running -= 1
+                self.wake.set()  # a slot freed: let a waiting worker take the next job
 
     def _notify(self, job_id: str) -> None:
         if j := self.get(job_id):
@@ -274,7 +320,10 @@ class Runner:
         to = []
         if (job.get("dest") or "").startswith("cloud"):
             to = ["--to", job["dest"][len("cloud:"):] if job["dest"].startswith("cloud:") else "cloud"]
-        cmd = [*self.cmd, "--progress-json", job["url"], *job["args"], *to, *self.extra, "-o", str(self.outdir)]
+        # The speed limit is shared evenly by the downloads allowed at once; it applies from each job's start.
+        rate = self.settings().get("rate_limit")
+        limit = ["-r", str(max(MIN_RATE, rate // self.n))] if rate else []
+        cmd = [*self.cmd, "--progress-json", job["url"], *job["args"], *to, *self.extra, *limit, "-o", str(self.outdir)]
         live = self.live[job["id"]] = {"stage": "resolving", "progress": None}
         self._notify(job["id"])
         files: list[str] = []

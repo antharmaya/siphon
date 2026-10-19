@@ -196,7 +196,7 @@ def _tool_versions() -> dict:
 
 
 # What this engine serves (docs/api-v1.md). Clients check these, never the version number.
-FEATURES = ["jobs", "events.resume", "jobs.priority", "jobs.category", "jobs.tags", "jobs.pause", "jobs.edit", "jobs.video", "jobs.log"]
+FEATURES = ["jobs", "events.resume", "jobs.priority", "jobs.category", "jobs.tags", "jobs.pause", "jobs.edit", "jobs.video", "jobs.log", "settings"]
 JOB_RE = re.compile(r"^/api/jobs/([0-9a-f]{4,8})(?:/(retry|pause|resume|log|files/(\d+)|link/(\d+)))?$")
 
 
@@ -340,6 +340,10 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and path == "/api/jobs":
             job = r.submit(self._body(), allow_loopback=self.app.allow_loopback_urls)
             return self._json(201, job)
+        if path == "/api/settings" and method == "GET":
+            return self._json(200, r.settings())
+        if path == "/api/settings" and method == "PATCH":
+            return self._json(200, r.set_settings(self._body()))
         if method == "GET" and path == "/api/events":
             return self._events()
         if method == "GET" and path == "/api/token":  # for the iPhone Shortcut; only a paired device gets it
@@ -460,6 +464,8 @@ class Handler(BaseHTTPRequestHandler):
                 for e in missed if missed is not None else store.events_since(sent) or []:
                     if e["kind"] == "removed":
                         self._sse("removed", {"id": e["job_id"]}, e["seq"])
+                    elif e["kind"] == "settings":
+                        self._sse("settings", self.app.runner.settings(), e["seq"])
                     else:
                         self._sse("job", self.app.runner.view(e["data"]), e["seq"])
                     sent = e["seq"]

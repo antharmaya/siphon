@@ -18,6 +18,8 @@ from .link import EventStream, Link
 from .model import (ADDED, NAME, PROGRESS, JobsFilter, JobsModel, display_name,
                     human_bytes, status_text)
 
+SPEED_LIMITS = [("No limit", None), ("256 KiB/s", 256 << 10), ("512 KiB/s", 512 << 10), ("1 MiB/s", 1 << 20),
+                ("2 MiB/s", 2 << 20), ("5 MiB/s", 5 << 20), ("10 MiB/s", 10 << 20)]
 PRESETS = [("Best quality", "best"), ("Compatible (H.264 MP4)", "compat"), ("Small (720p or less)", "small"),
            ("Archive (with metadata)", "archive")]
 STATUSES = [("All", None), ("Downloading", "active"), ("Queued", "pending"), ("Paused", "paused"),
@@ -112,6 +114,9 @@ class MainWindow(QMainWindow):
         self.stream.removed.connect(self._removed)
         self.stream.progress.connect(lambda j: self.model.upsert(j, live_only=True))
         self.stream.connected.connect(self._connected)
+        self.stream.settings.connect(self._show_settings)
+        if self.engine.has("settings"):
+            self.link.call("GET", "/settings", tag="settings")
         self.stream.start()
 
         self.ticker = QTimer(self)  # sidebar counts and totals, at most a few times a second
@@ -240,6 +245,23 @@ class MainWindow(QMainWindow):
         self.conn_label = QLabel()
         self.speed_label = QLabel()
         self.statusBar().addWidget(self.conn_label)
+        # Global controls, where qBittorrent and Motrix users look for them: the status bar.
+        self.limit = QComboBox()
+        self.limit.setToolTip("Speed limit for all downloads (applies to downloads as they start)")
+        for label, value in SPEED_LIMITS:
+            self.limit.addItem(label, value)
+        self.limit.activated.connect(lambda _: self._set(rate_limit=self.limit.currentData()))
+        self.at_once = QSpinBox()
+        self.at_once.setRange(1, 8)
+        self.at_once.setPrefix("at once: ")
+        self.at_once.setToolTip("How many downloads run at the same time")
+        self.at_once.valueChanged.connect(lambda v: self._set(concurrency=v) if not self._syncing else None)
+        self._syncing = False
+        has = self.engine.has("settings")
+        self.limit.setEnabled(has)
+        self.at_once.setEnabled(has)
+        self.statusBar().addPermanentWidget(self.at_once)
+        self.statusBar().addPermanentWidget(self.limit)
         self.statusBar().addPermanentWidget(self.speed_label)
 
         # tray: closing the window keeps downloads going in the engine; the tray brings it back
@@ -252,6 +274,9 @@ class MainWindow(QMainWindow):
             m.addSeparator()
             m.addAction("Pause all", lambda: self._all("pause"))
             m.addAction("Resume all", lambda: self._all("resume"))
+            sm = m.addMenu("Speed limit")
+            for label, value in SPEED_LIMITS:
+                sm.addAction(label, lambda v=value: self._set(rate_limit=v))
             m.addSeparator()
             # The engine owns the downloads, so quitting the window never stops them.
             m.addAction("Quit window (downloads continue)", QApplication.quit)
@@ -409,7 +434,25 @@ class MainWindow(QMainWindow):
         self._log_for = j["id"]
         self.link.call("GET", f"/jobs/{j['id']}/log?lines=400", tag=f"log {j['id']}")
 
+    def _set(self, **changes) -> None:
+        self.link.call("PATCH", "/settings", changes, tag="settings")
+
+    def _show_settings(self, st: dict) -> None:
+        """Reflect the engine's settings (from this window, another window, or the CLI)."""
+        self._syncing = True
+        self.at_once.setValue(st.get("concurrency") or 1)
+        rate = st.get("rate_limit")
+        i = self.limit.findData(rate)
+        if i < 0:  # set elsewhere to a value not in the list
+            self.limit.addItem(f"{human_bytes(rate)}/s", rate)
+            i = self.limit.count() - 1
+        self.limit.setCurrentIndex(i)
+        self._syncing = False
+
     def _call_done(self, tag: str, out) -> None:
+        if tag == "settings" and isinstance(out, dict):
+            self._show_settings(out)
+            return
         if tag.startswith("log ") and tag[4:] == getattr(self, "_log_for", None):
             bar = self.log.verticalScrollBar()
             at_end = bar.value() >= bar.maximum() - 4

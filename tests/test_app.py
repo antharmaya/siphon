@@ -77,6 +77,11 @@ def test_window_follows_the_engine_and_sends_commands(qapp, box, monkeypatch):
         assert wait_for(qapp, lambda: not win.retry_btn.isHidden() and "ytdlp: no: 403" in win.general.text())
         win.details.setCurrentWidget(win.log)
         assert wait_for(qapp, lambda: win.log.toPlainText() == "(no log yet)")
+        # Settings changed elsewhere (the CLI, another window) show up here; changed here, they reach the engine.
+        eng.call("PATCH", "/settings", {"concurrency": 3, "rate_limit": 2 << 20})
+        assert wait_for(qapp, lambda: win.at_once.value() == 3 and win.limit.currentData() == 2 << 20)
+        win.at_once.setValue(5)
+        assert wait_for(qapp, lambda: eng.call("GET", "/settings")["concurrency"] == 5)
         eng.call("DELETE", f"/jobs/{job['id']}")
         assert wait_for(qapp, lambda: job["id"] not in win.model.index_of)
     finally:

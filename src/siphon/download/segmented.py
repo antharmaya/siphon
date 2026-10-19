@@ -89,6 +89,27 @@ class _Writer:
         os.close(self.fd)
 
 
+class _Throttle:
+    """A token bucket shared by every connection of one download, so `-r 2M` caps the file's total
+    speed, not each connection's. Up to ~0.5s of burst."""
+
+    def __init__(self, rate: float | None):
+        self.rate = rate if rate and rate > 0 else None
+        self.tokens = 0.0
+        self.last = time.monotonic()
+        self.lock = asyncio.Lock()
+
+    async def take(self, n: int) -> None:
+        if not self.rate:
+            return
+        async with self.lock:
+            now = time.monotonic()
+            self.tokens = min(self.rate * 0.5, self.tokens + (now - self.last) * self.rate) - n
+            self.last = now
+            if self.tokens < 0:
+                await asyncio.sleep(-self.tokens / self.rate)
+
+
 class SegmentedDownloader:
     def __init__(
         self,
@@ -101,8 +122,10 @@ class SegmentedDownloader:
         timeout: float = 30.0,
         proxy: str | None = None,
         progress: ProgressFn | None = None,
+        rate: float | None = None,  # bytes/s for the whole file; None = unlimited
     ):
         self.connections = max(1, connections)
+        self.throttle = _Throttle(rate)
         self.min_split = min_split
         self.adaptive = adaptive
         self.initial = max(1, initial)
@@ -258,6 +281,7 @@ class SegmentedDownloader:
                         take = min(len(chunk), seg.remaining)  # end may have been stolen mid-stream
                         if take <= 0:
                             break
+                        await self.throttle.take(take)
                         writer.write(chunk[:take], seg.pos)
                         seg.pos += take
                         attempt = 0
@@ -286,6 +310,7 @@ class SegmentedDownloader:
                         have = 0
                     with open(part, "ab" if have else "wb") as f:
                         async for chunk in r.aiter_bytes(1 << 16):
+                            await self.throttle.take(len(chunk))
                             f.write(chunk)
                             have += len(chunk)
                             self.progress(have, probe.size)

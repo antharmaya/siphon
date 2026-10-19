@@ -66,6 +66,13 @@ MIGRATIONS = [
         data   TEXT
     );
     """,
+    # 3: engine settings (concurrency, speed limit), changeable while it runs
+    """
+    CREATE TABLE settings (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
+    """,
 ]
 COLUMNS = ("id", "status", "owner", "priority", "category", "added", "finished")
 SELECT = "SELECT " + ", ".join(COLUMNS) + ", data FROM jobs"
@@ -222,7 +229,24 @@ class Store:
         return [{"seq": r[0], "kind": r[1], "job_id": r[2], "at": r[3], "data": json.loads(r[4]) if r[4] else None}
                 for r in c.execute("SELECT seq, kind, job_id, at, data FROM events WHERE seq > ? ORDER BY seq", (seq,))]
 
+    def settings(self) -> dict:
+        return {k: json.loads(v) for k, v in self._conn().execute("SELECT key, value FROM settings")}
+
     # -------------------------------------------------------------- writes
+    def set_settings(self, **values) -> dict:
+        """Store settings (None removes one) and record a 'settings' event with the full result."""
+        with self._tx() as c:
+            for k, v in values.items():
+                if v is None:
+                    c.execute("DELETE FROM settings WHERE key=?", (k,))
+                else:
+                    c.execute("INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                              (k, json.dumps(v)))
+            out = {k: json.loads(v) for k, v in c.execute("SELECT key, value FROM settings")}
+            c.execute("INSERT INTO events(kind, job_id, at, data) VALUES ('settings', NULL, ?, ?)",
+                      (time.strftime("%Y-%m-%dT%H:%M:%S"), json.dumps(out)))
+        return out
+
     def add(self, urls: list[str], args: list[str], **fields) -> list[dict]:
         new = []
         with self._tx() as c:

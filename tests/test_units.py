@@ -392,3 +392,15 @@ def test_ytdlp_plugin_sites_count_as_dedicated(tmp_path):
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                          env={**__import__("os").environ, "PYTHONPATH": str(tmp_path)}, timeout=60)
     assert out.stdout.strip() == "SiphonTest", out.stderr[-500:]
+
+
+def test_rate_limit_caps_the_whole_file_not_each_connection(site, tmp_path):
+    """8 connections at -r R must still average about R in total."""
+    import time
+    size = (site["root"] / "big.bin").stat().st_size
+    rate = size / 1.5  # unthrottled this file takes well under a second locally
+    t = time.monotonic()
+    SegmentedDownloader(connections=8, rate=rate).download(f"{site['base']}/big.bin", tmp_path / "a.bin")
+    took = time.monotonic() - t
+    assert (tmp_path / "a.bin").stat().st_size == size
+    assert 1.0 <= took <= 4.0, took  # 1.5s at the cap, minus the 0.5s burst allowance

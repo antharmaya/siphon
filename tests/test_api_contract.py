@@ -99,7 +99,7 @@ def test_old_store_upgrades_in_place(tmp_path):
     job = Store(path).get("abcd1234")
     assert (job["status"], job["category"], job["added"], job["priority"], job["file"]) == \
         ("done", "disc", "2026-10-01T10:00:00", 0, "/x.mp4")
-    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0] == 2
+    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone()[0] == 3
 
 
 def test_organise_rejects_bad_labels():
@@ -216,3 +216,41 @@ def test_engine_service_uses_a_sandboxed_browsers_login(tmp_path, monkeypatch):
 def test_video_intent_skips_gallery():
     assert jobs.build_args({"url": "u", "video": True}) == ["--no-gallery"]
     assert jobs.build_args({"url": "u"}) == []
+
+
+def test_settings_cap_running_jobs_and_share_the_speed_limit(tmp_path, monkeypatch):
+    import sys
+    import time
+
+    from siphon import paths
+    monkeypatch.setattr(paths, "STATE", tmp_path / "state")
+    monkeypatch.setattr(jobs, "LOGS", tmp_path / "state" / "logs")
+    monkeypatch.setattr(queue, "QUEUE", tmp_path / "state" / "queue.json")
+    slow = [sys.executable, "-c", "import time; time.sleep(60)"]
+    r = jobs.Runner(tmp_path, 2, siphon_cmd=slow)
+    assert r.set_settings({"concurrency": 1, "rate_limit": 4 << 20}) == {"concurrency": 1, "rate_limit": 4 << 20}
+    r.start()
+    try:
+        ids = [r.submit({"url": f"https://a.example/{i}"}, allow_loopback=True)["id"] for i in range(3)]
+
+        def running():
+            return sum(1 for j in ids if queue.db().get(j)["status"] == "active")
+
+        time.sleep(1.5)
+        assert running() == 1  # the cap, not the 2 the runner was started with: stored settings win
+        log = (tmp_path / "state" / "logs" / f"{ids[0]}.log").read_text()
+        assert f"-r {4 << 20}" in log  # one job at once gets the whole limit
+        r.set_settings({"concurrency": 2})
+        deadline = time.monotonic() + 10
+        while running() < 2 and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert running() == 2  # raising the cap starts a waiting job straight away
+        for bad in ({"concurrency": 0}, {"concurrency": 9}, {"rate_limit": 5}, {"speed": 1}):
+            try:
+                r.set_settings(bad)
+                raise AssertionError(bad)
+            except jobs.BadRequest:
+                pass
+        assert sum(e["kind"] == "settings" for e in queue.db().events_since(0)) == 2  # one per change
+    finally:
+        r.stop()
