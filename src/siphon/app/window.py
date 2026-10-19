@@ -6,12 +6,12 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QDesktopServices, QGuiApplication, QIcon, QKeySequence
+from PySide6.QtGui import QAction, QDesktopServices, QFontDatabase, QGuiApplication, QIcon, QKeySequence
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-                               QFormLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QMainWindow,
-                               QMenu, QMessageBox, QPlainTextEdit, QSizePolicy, QSpinBox, QSplitter, QStyle, QStyledItemDelegate,
+                               QFormLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QMainWindow,
+                               QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QSplitter, QStyle, QStyledItemDelegate,
                                QStyleOptionProgressBar, QSystemTrayIcon, QTableView, QTabWidget, QToolBar, QTreeWidget,
-                               QTreeWidgetItem, QWidget)
+                               QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .. import client
 from .link import EventStream, Link
@@ -193,10 +193,36 @@ class MainWindow(QMainWindow):
         self.general.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         self.general.setWordWrap(True)
         self.general.setMargin(10)
+        self.retry_btn = QPushButton("Retry")
+        self.retry_btn.clicked.connect(lambda: self._each("retry"))
+        self.retry_btn.hide()
+        general = QWidget()
+        gl = QVBoxLayout(general)
+        gl.setContentsMargins(0, 0, 0, 0)
+        gl.addWidget(self.general, 1)
+        row = QHBoxLayout()
+        row.setContentsMargins(10, 0, 10, 8)
+        row.addWidget(self.retry_btn)
+        row.addStretch(1)
+        gl.addLayout(row)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        scroll.setWidget(general)
         self.files = QListWidget()
         self.files.itemDoubleClicked.connect(lambda it: self._open(it.text()))
-        self.details.addTab(self.general, "General")
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setLineWrapMode(QPlainTextEdit.NoWrap)
+        self.log.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
+        self.details.addTab(scroll, "General")
         self.details.addTab(self.files, "Files")
+        self.details.addTab(self.log, "Log")
+        self.details.currentChanged.connect(lambda _: self._fetch_log())
+        self.link.done.connect(self._call_done)
+        self.log_timer = QTimer(self)  # while a running job's Log tab is open, follow it
+        self.log_timer.timeout.connect(self._fetch_log)
+        self.log_timer.start(2000)
 
         right = QSplitter(Qt.Vertical)
         right.addWidget(self.table)
@@ -345,9 +371,51 @@ class MainWindow(QMainWindow):
                  f"<b>Destination:</b> {_esc(j.get('dest') or 'this computer')}"]
         if prog.get("total"):
             lines.append(f"<b>Downloaded:</b> {human_bytes(prog.get('done'))} of {human_bytes(prog['total'])}")
+        if j.get("size"):
+            lines.append(f"<b>Size:</b> {human_bytes(j['size'])}")
+        # Diagnosis: what siphon tried, what it picked, and the tool versions it ran with.
+        if j.get("tried") or j.get("chosen"):
+            lines += ["", "<b>How siphon found it</b>"]
+            for name, outcome in j.get("tried") or []:
+                lines.append(f"&nbsp;&nbsp;{_esc(name)}: {_esc(outcome)}")
+            if c := j.get("chosen"):
+                lines.append(f"&nbsp;&nbsp;picked: {_esc(c.get('kind') or '')} via {_esc(c.get('source') or '')}"
+                             + (f" ({_esc(c['note'])})" if c.get("note") else ""))
+        if tools := self.engine.status.get("tools"):
+            lines.append("<span style='color:gray'>" + " · ".join(f"{_esc(k)} {_esc(v)}" for k, v in tools.items()) + "</span>")
+        if j.get("status") == "error":
+            lines.append("<br>If a site changed, retrying after a yt-dlp update often fixes it. The Log tab has siphon's full output.")
         self.general.setText("<br>".join(lines))
+        self.retry_btn.setVisible(j.get("status") == "error")
         for f in j.get("files") or []:
             self.files.addItem(f)
+        self._log_for = None
+        self._fetch_log()
+
+    def _fetch_log(self) -> None:
+        """Ask for the selected job's log tail, only when the Log tab is showing."""
+        if self.details.currentWidget() is not self.log:
+            return
+        sel = self.selected()
+        if len(sel) != 1:
+            self.log.setPlainText("")
+            return
+        j = sel[0]
+        if getattr(self, "_log_for", None) == j["id"] and j.get("status") != "active":
+            return  # a finished job's log doesn't change
+        if not self.engine.has("jobs.log"):
+            self.log.setPlainText("This siphon engine is too old to share job logs.")
+            return
+        self._log_for = j["id"]
+        self.link.call("GET", f"/jobs/{j['id']}/log?lines=400", tag=f"log {j['id']}")
+
+    def _call_done(self, tag: str, out) -> None:
+        if tag.startswith("log ") and tag[4:] == getattr(self, "_log_for", None):
+            bar = self.log.verticalScrollBar()
+            at_end = bar.value() >= bar.maximum() - 4
+            self.log.setPlainText("\n".join(out.get("lines") or []) or "(no log yet)")
+            if at_end:
+                bar.setValue(bar.maximum())
 
     # ------------------------------------------------------------------ actions
     def add(self, url: str = "") -> None:

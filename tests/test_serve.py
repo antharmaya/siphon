@@ -147,6 +147,12 @@ def test_job_runs_and_the_file_streams_back(box, site):
     assert whole.status_code == 200 and whole.content == on_disk
     assert "attachment" in whole.headers["content-disposition"]
     assert c.get(f"/api/jobs/{job['id']}/files/1").status_code == 404
+    # The diagnosis the app shows: what each resolver said, what was picked, the size, and the log.
+    assert job["tried"] and job["tried"][0][0] == "direct" and job["chosen"]["kind"] == "file"
+    assert job["size"] == len(on_disk)
+    log = c.get(f"/api/v1/jobs/{job['id']}/log?lines=5").json()["lines"]
+    assert 0 < len(log) <= 5
+    assert "yt-dlp" in c.get("/api/v1/status").json()["tools"]
 
 
 def test_files_outside_the_download_folder_are_never_served(box, tmp_path):

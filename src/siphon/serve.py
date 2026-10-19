@@ -179,9 +179,25 @@ STATIC = {"/": "index.html", "/live.js": "live.js", "/app.js": "app.js", "/app.c
           **{f"/states/{n}.svg": f"states/{n}.svg" for n in ("resolving", "downloading", "done", "error")}}
 CSP = ("default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; script-src 'self'; "
        "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+def _tool_versions() -> dict:
+    """The extractor versions jobs run with: the first thing to check when a site stops working."""
+    out = {}
+    try:
+        import yt_dlp.version
+        out["yt-dlp"] = yt_dlp.version.__version__
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import gallery_dl.version
+        out["gallery-dl"] = gallery_dl.version.__version__
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
 # What this engine serves (docs/api-v1.md). Clients check these, never the version number.
-FEATURES = ["jobs", "events.resume", "jobs.priority", "jobs.category", "jobs.tags", "jobs.pause", "jobs.edit", "jobs.video"]
-JOB_RE = re.compile(r"^/api/jobs/([0-9a-f]{4,8})(?:/(retry|pause|resume|files/(\d+)|link/(\d+)))?$")
+FEATURES = ["jobs", "events.resume", "jobs.priority", "jobs.category", "jobs.tags", "jobs.pause", "jobs.edit", "jobs.video", "jobs.log"]
+JOB_RE = re.compile(r"^/api/jobs/([0-9a-f]{4,8})(?:/(retry|pause|resume|log|files/(\d+)|link/(\d+)))?$")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -314,7 +330,8 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and path == "/api/status":
             from . import cloud
             clouds = [{"id": f"cloud:{n}", "name": n, "type": kind} for n, kind in cloud.remotes()]
-            return self._json(200, {"version": __version__, "api": 1, "features": FEATURES, "host": socket.gethostname(),
+            return self._json(200, {"version": __version__, "api": 1, "features": FEATURES, "tools": _tool_versions(),
+                                    "host": socket.gethostname(),
                                     "downloads": str(self.app.outdir), "destinations": ["device", "box"],
                                     "clouds": clouds, "cloud_default": paths.load_config().get("cloud_default"),
                                     "capabilities": self.app.capabilities()})
@@ -345,6 +362,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, r.edit(jid, self._body()))
             if method == "POST" and action == "retry":
                 return self._json(200, r.retry(jid))
+            if method == "GET" and action == "log":
+                try:
+                    want = int(parse_qs(url.query).get("lines", ["200"])[0])
+                except ValueError:
+                    want = 200
+                lines = r.log_tail(jid, want)
+                return self._json(200, {"lines": lines or []})
             if method == "POST" and action == "pause":
                 return self._json(200, r.pause(jid))
             if method == "POST" and action == "resume":

@@ -70,6 +70,13 @@ def test_window_follows_the_engine_and_sends_commands(qapp, box, monkeypatch):
         win.table.selectRow(0)
         win._each("pause")
         assert wait_for(qapp, lambda: win.model.rows[win.model.index_of[job["id"]]]["status"] == "paused")
+        # A failed job: the General tab offers Retry and explains; the Log tab asks the engine for the log.
+        from siphon import queue
+        queue.db().update(job["id"], status="error", error="HTTP 403", tried=[["ytdlp", "no: 403 (0.4s)"]])
+        win.table.selectRow(0)
+        assert wait_for(qapp, lambda: not win.retry_btn.isHidden() and "ytdlp: no: 403" in win.general.text())
+        win.details.setCurrentWidget(win.log)
+        assert wait_for(qapp, lambda: win.log.toPlainText() == "(no log yet)")
         eng.call("DELETE", f"/jobs/{job['id']}")
         assert wait_for(qapp, lambda: job["id"] not in win.model.index_of)
     finally:

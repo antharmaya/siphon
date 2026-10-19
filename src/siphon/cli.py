@@ -291,6 +291,10 @@ def run_one(url: str, args, ydl: YtdlpEngine, outdir: Path, log) -> tuple[bool, 
 
 def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> tuple[bool, list[dict]]:
     log = (lambda m: None) if args.quiet or args.json else (lambda m: err.print(f"[dim]·[/] {esc(m)}"))
+    # What each resolver said and what was picked: the app shows this when a download fails.
+    best = res.best
+    events.emit("resolved", tried=[[n, o] for n, o in res.tried],
+                chosen={"source": best.source, "kind": best.kind, "note": best.note} if best else None)
     if not args.json and not args.quiet:
         for name, outcome in res.tried:
             err.print(f"  [dim]{name:>6}[/] {esc(outcome)}")

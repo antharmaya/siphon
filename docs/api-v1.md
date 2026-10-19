@@ -37,7 +37,7 @@ Status: **draft**, being built 2026-10. Items marked *(planned)* are not served 
 ### Status
 `GET /api/v1/status` →
 ```json
-{"version": "0.4.0", "api": 1, "host": "fed", "downloads": "/home/u/Downloads",
+{"version": "0.4.0", "api": 1, "tools": {"yt-dlp": "2026.08.19", "gallery-dl": "1.30.2"}, "host": "fed", "downloads": "/home/u/Downloads",
  "features": ["jobs", "events.resume", "jobs.priority", "jobs.category", "jobs.tags", "jobs.pause", "jobs.edit"],
  "destinations": ["device", "box"], "clouds": [...], "capabilities": [...]}
 ```
@@ -57,6 +57,8 @@ A job is one thing the user asked for (a URL); it may produce many files.
 | `added`, `started`, `finished` | string | local ISO time, `YYYY-MM-DDTHH:MM:SS` |
 | `files` | string[] | saved paths on the engine's machine |
 | `size` | int or null | total bytes of `files`, once done |
+| `tried` | [name, outcome][] | what each resolver said, e.g. `["ytdlp", "Twitter extractor (0.7s)"]` |
+| `chosen` | object or null | what was picked: `source`, `kind`, `note` |
 | `remote` | string[] | cloud copies |
 | `error` | string or null | last error, human-readable |
 | `progress` | object or null | live only: `percent`, `speed`, `done`, `total` |
@@ -76,6 +78,8 @@ A job is one thing the user asked for (a URL); it may produce many files.
 - `POST /api/v1/jobs/{id}/retry` → job.
 - `DELETE /api/v1/jobs/{id}` → `{"ok": true}`. Removes the job; files stay on disk.
 - `GET /api/v1/jobs/{id}/files/{n}` → the file's bytes.
+- `GET /api/v1/jobs/{id}/log?lines=N` → `{"lines": [...]}`, the end of siphon's output for the job
+  (N up to 2000, default 200). Feature `jobs.log`.
 
 ### Events
 `GET /api/v1/events` is a server-sent event stream.

@@ -229,6 +229,18 @@ class Runner:
             fields["category"] = None  # clearing a category is allowed
         return self.update(job_id, **fields) if fields else (self.get(job_id) or {})
 
+    def log_tail(self, job_id: str, lines: int = 200) -> list[str] | None:
+        """The last lines of a job's log (siphon's own output), or None if it has none yet."""
+        path = LOGS / f"{job_id}.log"
+        try:
+            with open(path, "rb") as f:
+                f.seek(0, 2)
+                f.seek(max(0, f.tell() - 256 * 1024))  # enough for any sane tail, without reading a huge log
+                text = f.read().decode("utf-8", "replace")
+        except OSError:
+            return None
+        return text.splitlines()[-max(1, min(lines, 2000)):]
+
     def retry(self, job_id: str) -> dict:
         out = self.update(job_id, status="pending", error=None, stage="queued", files=[], file=None)
         self.wake.set()
@@ -268,6 +280,7 @@ class Runner:
         files: list[str] = []
         remote: list[str] = []
         last_error = None
+        resolved: dict = {}
         with open(log_path, "w") as logf:
             logf.write("$ " + " ".join(cmd) + "\n")
             logf.flush()
@@ -296,6 +309,8 @@ class Runner:
                     last_error = ev.get("message")
                 elif kind == "resolving":
                     live["stage"] = "resolving"
+                elif kind == "resolved":
+                    resolved = {"tried": ev.get("tried") or [], "chosen": ev.get("chosen")}
                 self._notify(job["id"])
             rc = proc.wait()
         if self.stopping.is_set() or live.get("paused"):
@@ -304,10 +319,10 @@ class Runner:
         if rc == 0 and (files or remote):
             first = (files or remote)[0]
             size = sum(Path(f).stat().st_size for f in files if Path(f).is_file()) or None
-            self.update(job["id"], status="done", stage="done", files=files, remote=remote, size=size,
+            self.update(job["id"], status="done", stage="done", files=files, remote=remote, size=size, **resolved,
                         file=first if len(files) + len(remote) == 1 else f"{len(files) + len(remote)} files",
                         finished=time.strftime("%Y-%m-%dT%H:%M:%S"), error=None)
         else:
-            self.update(job["id"], status="error", stage="error", files=files, remote=remote,
+            self.update(job["id"], status="error", stage="error", files=files, remote=remote, **resolved,
                         error=last_error or f"siphon exited with code {rc}", log=str(log_path),
                         finished=time.strftime("%Y-%m-%dT%H:%M:%S"))
