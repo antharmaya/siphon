@@ -76,8 +76,9 @@ def browser_dirs() -> list[Path]:
                  "Microsoft Edge", "Vivaldi"]
     else:
         base = home / ".config"
+        # "Codex" is the ChatGPT desktop app's in-app browser (Chromium; --user-data-dir ~/.config/Codex)
         roots = ["google-chrome", "google-chrome-beta", "chromium", "BraveSoftware/Brave-Browser",
-                 "microsoft-edge", "vivaldi", "vivaldi-snapshot"]
+                 "microsoft-edge", "vivaldi", "vivaldi-snapshot", "Codex"]
     dirs = [base / r for r in roots]
     if sys.platform != "darwin":
         dirs.append(home / "snap/vivaldi/current/.config/vivaldi")

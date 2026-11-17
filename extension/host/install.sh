@@ -30,6 +30,7 @@ DIRS=(
   "$HOME/.config/chromium/NativeMessagingHosts"
   "$HOME/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts"
   "$HOME/.config/microsoft-edge/NativeMessagingHosts"
+  "$HOME/.config/Codex/NativeMessagingHosts"  # ChatGPT desktop app's browser
   "$HOME/snap/vivaldi/current/.config/vivaldi/NativeMessagingHosts"
 )
 

@@ -47,6 +47,12 @@ def test_registers_with_each_browser_present_and_the_host_answers(home):
     assert [c for c in setup.capabilities() if c.key == "browser"][0].ok is True
 
 
+def test_the_chatgpt_desktop_browser_is_registered(home):
+    (home / ".config/Codex").mkdir(parents=True)  # ChatGPT app: Chromium with --user-data-dir ~/.config/Codex
+    assert browser.main([]) == 0
+    assert (home / ".config/Codex/NativeMessagingHosts/com.antharmaya.siphon.json").is_file()
+
+
 def test_firefox_family_gets_its_own_manifest_keyed_by_addon_id(home):
     for d in (".mozilla", ".zen", ".config/chromium"):
         (home / d).mkdir(parents=True)
