@@ -154,6 +154,9 @@ class Browser:
                 "--no-default-browser-check", "--password-store=basic", "--use-mock-keychain",
                 "--disable-sync", "--disable-features=Translate,MediaRouter,OptimizationHints",
                 *args]
+        # Containers: Chrome's sandbox needs privileges they lack, and /dev/shm is tiny there.
+        # The relay image sets SIPHON_CHROME_FLAGS="--no-sandbox --disable-dev-shm-usage".
+        argv += os.environ.get("SIPHON_CHROME_FLAGS", "").split()
         if headless:
             argv += ["--headless=new", "--window-size=1366,800"]
         if proxy:
