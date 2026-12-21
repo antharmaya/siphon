@@ -134,9 +134,11 @@ def _fake_browser(path: Path, answer: str | None) -> str:
 def test_codec_probe_trusts_the_browser(tmp_path):
     cdp._codec_cache.clear()
     # A Debian-style Chromium that has the codecs is no longer written off by its name.
-    assert cdp.has_proprietary_codecs(_fake_browser(tmp_path / "chromium", "true")) is True
+    assert cdp.has_proprietary_codecs(_fake_browser(tmp_path / "chromium", "true"), ask=True) is True
     # A Chrome-named build without them is caught.
-    assert cdp.has_proprietary_codecs(_fake_browser(tmp_path / "google-chrome", "false")) is False
+    assert cdp.has_proprietary_codecs(_fake_browser(tmp_path / "google-chrome", "false"), ask=True) is False
+    # Later calls without ask reuse the answer instead of the name.
+    assert cdp.has_proprietary_codecs(str(tmp_path / "chromium")) is True
 
 
 def test_codec_probe_falls_back_to_name_when_it_cant_ask(tmp_path):
@@ -144,8 +146,16 @@ def test_codec_probe_falls_back_to_name_when_it_cant_ask(tmp_path):
     d = tmp_path / "a"
     d.mkdir()
     assert cdp.probe_codecs(_fake_browser(d / "chromium", None)) is None
-    assert cdp.has_proprietary_codecs(str(d / "chromium")) is False
+    assert cdp.has_proprietary_codecs(str(d / "chromium"), ask=True) is False
     e = tmp_path / "b"
     e.mkdir()
-    assert cdp.has_proprietary_codecs(_fake_browser(e / "google-chrome", None)) is True
-    assert cdp.has_proprietary_codecs(None) is False
+    assert cdp.has_proprietary_codecs(_fake_browser(e / "google-chrome", None), ask=True) is True
+    assert cdp.has_proprietary_codecs(None, ask=True) is False
+
+
+def test_status_never_starts_the_browser(tmp_path, monkeypatch):
+    cdp._codec_cache.clear()
+    calls = []
+    monkeypatch.setattr(cdp, "probe_codecs", lambda exe, timeout=20: calls.append(exe))
+    assert cdp.has_proprietary_codecs(_fake_browser(tmp_path / "chromium", "true")) is False
+    assert calls == []

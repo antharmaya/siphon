@@ -76,18 +76,21 @@ def probe_codecs(exe: str, timeout: float = 20) -> bool | None:
     return None
 
 
-def has_proprietary_codecs(exe: str | None) -> bool:
+def has_proprietary_codecs(exe: str | None, *, ask: bool = False) -> bool:
     """Whether this browser can play H.264/AAC, so players start and sniff/capture work.
-    Builds differ (Debian's Chromium has the codecs, Playwright's doesn't), so the browser
-    is asked; only if it can't be asked does the name decide."""
+    Builds differ (Debian's Chromium has the codecs, Playwright's doesn't), so with ask=True
+    the browser is started and asked (a few seconds; `siphon doctor` does this). Otherwise,
+    and when it can't be asked, an earlier answer in this process or the name decides, so
+    status endpoints never wait on a browser launch."""
     if not exe:
         return False
-    if exe not in _codec_cache:
+    if ask and exe not in _codec_cache:
         answer = probe_codecs(exe)
-        if answer is None:
-            answer = "chromium" not in Path(exe).name and "ms-playwright" not in exe
-        _codec_cache[exe] = answer
-    return _codec_cache[exe]
+        if answer is not None:
+            _codec_cache[exe] = answer
+    if exe in _codec_cache:
+        return _codec_cache[exe]
+    return "chromium" not in Path(exe).name and "ms-playwright" not in exe
 
 
 def profile_in_use(user_data_dir: Path) -> bool:
