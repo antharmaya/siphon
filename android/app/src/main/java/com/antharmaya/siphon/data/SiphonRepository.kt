@@ -578,6 +578,10 @@ class SiphonRepository(private val context: Context) {
         }
     }
 
+    /** Back to the queue after Android stopped the runner; the next run picks it up again. */
+    fun requeueLocal(id: String) =
+        mutateLocal(id) { it.copy(status = "pending", stage = "queued", progress = null) }
+
     fun markLocalPaused(id: String) =
         mutateLocal(id) { it.copy(status = "paused", stage = "queued", progress = null) }
 

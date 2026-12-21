@@ -1,0 +1,141 @@
+package com.antharmaya.siphon.engine
+
+import com.antharmaya.siphon.data.SiphonRepository
+import com.antharmaya.siphon.model.JobProgress
+import com.antharmaya.siphon.model.LocalJobRecord
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * The on-phone download loop. One runs at a time, hosted either by a user-initiated data
+ * transfer job (Android 14+, no fixed time limit) or by [DownloadService] (older phones, or when
+ * the system refuses the job). New jobs added while it runs are picked up without a second start.
+ */
+object DownloadPump {
+    /** What the runner shows while the pump works. */
+    interface Host {
+        fun progress(jobId: String?, title: String, text: String, percent: Int?)
+        fun done(title: String, ok: Boolean, error: String?)
+        fun finished()
+    }
+
+    private enum class Stop { USER, SYSTEM }
+
+    private val lock = Any()
+    private var running = false
+    private var job: Job? = null
+    private val stops = ConcurrentHashMap<String, AtomicReference<Stop?>>()
+
+    val isRunning: Boolean get() = synchronized(lock) { running }
+
+    /** Starts the loop in [scope] unless one is already running. Returns false if already running. */
+    fun start(scope: CoroutineScope, repo: SiphonRepository, host: Host): Boolean {
+        val me = scope.launch(start = CoroutineStart.LAZY) {
+            val self = coroutineContext[Job]
+            try {
+                while (true) {
+                    var next = repo.claimNextPendingLocalJob()
+                    if (next == null) {
+                        // Stay "running" for a moment so a job added just now joins this loop.
+                        delay(400)
+                        next = synchronized(lock) {
+                            repo.claimNextPendingLocalJob().also { if (it == null) running = false }
+                        }
+                        if (next == null) break
+                    }
+                    runJob(repo, next, host)
+                }
+            } finally {
+                synchronized(lock) { if (job === self) running = false }
+                host.finished()
+            }
+        }
+        synchronized(lock) {
+            if (running) {
+                me.cancel()
+                return false
+            }
+            running = true
+            job = me
+        }
+        me.start()
+        return true
+    }
+
+    /** The user paused one job: it stays paused until they resume it. */
+    fun pause(repo: SiphonRepository, jobId: String) {
+        stops[jobId]?.set(Stop.USER)
+        repo.localDownloader.cancelYtdlp(jobId)
+    }
+
+    /** The system is taking the runner away (time limit, lost network): running jobs go back to the queue. */
+    fun stopForSystem(repo: SiphonRepository) {
+        stops.forEach { (id, s) ->
+            s.compareAndSet(null, Stop.SYSTEM)
+            repo.localDownloader.cancelYtdlp(id)
+        }
+        job?.cancel()
+    }
+
+    /** The user stopped everything. */
+    fun stopAll(repo: SiphonRepository) {
+        stops.forEach { (id, s) ->
+            s.compareAndSet(null, Stop.USER)
+            repo.localDownloader.cancelYtdlp(id)
+        }
+        job?.cancel()
+    }
+
+    private suspend fun runJob(repo: SiphonRepository, job: LocalJobRecord, host: Host) {
+        val stop = AtomicReference<Stop?>(null)
+        stops[job.id] = stop
+        val label = job.title?.takeIf { it.isNotBlank() } ?: job.url.substringAfter("://").take(42)
+        host.progress(job.id, label, "Resolving...", null)
+        try {
+            val result = repo.localDownloader.executeJob(
+                job = job,
+                onStage = { st ->
+                    repo.updateLocalStage(job.id, st)
+                    host.progress(job.id, label, if (st == "downloading") "Downloading..." else "Resolving...", null)
+                },
+                onProgress = { p: JobProgress ->
+                    repo.updateLocalProgress(job.id, p)
+                    val detail = buildString {
+                        p.percent?.let { append("${it.toInt()}%") }
+                        if (!p.speed.isNullOrBlank()) {
+                            if (isNotEmpty()) append(" · ")
+                            append(p.speed)
+                        }
+                    }.ifBlank { "Downloading..." }
+                    host.progress(job.id, label, detail, p.percent?.toInt())
+                },
+                onLog = { line -> repo.appendLocalLog(job.id, line) },
+                isCancelled = { stop.get() != null },
+            )
+            repo.completeLocalJob(job.id, result)
+            host.done(result.title ?: label, true, null)
+        } catch (t: Throwable) {
+            when {
+                stop.get() == Stop.SYSTEM -> {
+                    repo.appendLocalLog(job.id, "Android paused background downloads; this one is back in the queue.")
+                    repo.requeueLocal(job.id)
+                }
+                stop.get() == Stop.USER || t is InterruptedException ||
+                    t is kotlinx.coroutines.CancellationException -> repo.markLocalPaused(job.id)
+                else -> {
+                    val msg = t.message ?: "Download failed"
+                    repo.failLocalJob(job.id, msg)
+                    host.done(label, false, msg)
+                }
+            }
+            if (t is kotlinx.coroutines.CancellationException) throw t
+        } finally {
+            stops.remove(job.id)
+        }
+    }
+}
