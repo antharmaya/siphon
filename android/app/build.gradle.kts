@@ -1,8 +1,21 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+// Release signing key: never in the repo. Default location ~/.config/siphon-release/keystore.properties
+// (storeFile, storePassword, keyAlias, keyPassword); override with SIPHON_RELEASE_KEYSTORE_PROPS.
+// Without it, release packaging fails instead of quietly signing with the debug key.
+val releaseKeyProps = Properties().apply {
+    val path = System.getenv("SIPHON_RELEASE_KEYSTORE_PROPS")
+        ?: "${System.getProperty("user.home")}/.config/siphon-release/keystore.properties"
+    val f = file(path)
+    if (f.isFile) f.inputStream().use { load(it) }
+}
+val hasReleaseKey = releaseKeyProps.getProperty("storeFile") != null
 
 android {
     namespace = "com.antharmaya.siphon"
@@ -25,6 +38,17 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(releaseKeyProps.getProperty("storeFile"))
+                storePassword = releaseKeyProps.getProperty("storePassword")
+                keyAlias = releaseKeyProps.getProperty("keyAlias")
+                keyPassword = releaseKeyProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -33,7 +57,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
         }
         debug {
             applicationIdSuffix = ".debug"
@@ -92,4 +116,16 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
+}
+
+tasks.matching { it.name.startsWith("package") && it.name.endsWith("Release") }.configureEach {
+    val keyPresent = hasReleaseKey
+    doFirst {
+        if (!keyPresent) {
+            throw GradleException(
+                "No release signing key. Put keystore.properties in ~/.config/siphon-release/ " +
+                    "or set SIPHON_RELEASE_KEYSTORE_PROPS. Release builds are never signed with the debug key."
+            )
+        }
+    }
 }
