@@ -1,0 +1,182 @@
+# Public base test set for scripts/eval_corpus.py.
+#
+# Rules for this file (it ships in a public repo):
+# - Only free-licence or public-domain files on hosts that allow downloading them, or streams
+#   published for testing players. Note the licence on every link.
+# - Short clips: give long videos a `section`, live streams a `live` duration.
+# - Kinds with no link here (social posts, ad-heavy players, file hosts) belong in a private
+#   corpus file kept outside git: python scripts/eval_corpus.py --corpus ~/siphon-corpus.toml
+# - A link that dies is reported as not_found; replace it rather than deleting the slot.
+
+# Big video platforms. PeerTube instances (open-source, YouTube-style) and the Internet Archive.
+
+[[link]]
+kind = "video-platforms"
+url = "https://video.blender.org/videos/watch/509d3fe2-80f5-4a03-8496-95a51b8e6917"
+expect = "video"
+licence = "CC BY-SA"
+note = "Blender's PeerTube, 11-second clip, whole video"
+
+[[link]]
+kind = "video-platforms"
+url = "https://video.blender.org/videos/watch/3d95fb3d-c866-42c8-9db1-fe82f48ccb95"
+expect = "video"
+section = "60-75"
+licence = "CC BY"
+note = "Spring (Blender open movie), a 15-second clip"
+
+[[link]]
+kind = "video-platforms"
+url = "https://archive.org/details/sprite-fright-2021"
+expect = "video"
+section = "30-45"
+licence = "CC BY 4.0"
+note = "Sprite Fright on the Internet Archive, a 15-second clip"
+
+# Streaming masters published for player testing: HLS (fMP4 and TS) and DASH.
+
+[[link]]
+kind = "streaming"
+url = "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
+expect = "video"
+section = "0-12"
+licence = "Apple HLS example stream, published for testing"
+note = "fMP4 HLS master with separate audio renditions"
+
+[[link]]
+kind = "streaming"
+url = "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8"
+expect = "video"
+section = "0-12"
+licence = "Tears of Steel, CC BY 3.0; Unified Streaming demo"
+note = "TS-segment HLS master"
+
+[[link]]
+kind = "streaming"
+url = "https://livesim2.dashif.org/vod/testpic_2s/Manifest.mpd"
+expect = "video"
+section = "0-12"
+licence = "DASH-IF test asset"
+note = "DASH manifest with 2-second segments"
+
+# Livestreams published for player testing.
+
+[[link]]
+kind = "live"
+url = "https://cph-p2p-msl.akamaized.net/hls/live/2000341/test/master.m3u8"
+expect = "video"
+live = 15
+licence = "Akamai live test stream"
+note = "Sliding-window live HLS"
+
+[[link]]
+kind = "live"
+url = "https://moctobpltc-i.akamaihd.net/hls/live/571329/eight/playlist.m3u8"
+expect = "video"
+live = 15
+licence = "Akamai live test stream"
+note = "Second live HLS origin"
+
+[[link]]
+kind = "live"
+url = "https://livesim2.dashif.org/livesim2/testpic_2s/Manifest.mpd"
+expect = "video"
+live = 15
+licence = "DASH-IF live simulator"
+note = "Live DASH; path taken from the livesim2 docs, not checked from the cloud"
+
+# Audio.
+
+[[link]]
+kind = "audio"
+url = "https://archive.org/details/librivox_community_2012"
+expect = "audio"
+section = "0-20"
+licence = "CC0 1.0"
+note = "LibriVox community podcast, MP3 episodes"
+
+[[link]]
+kind = "audio"
+url = "https://video.blender.org/videos/watch/3d95fb3d-c866-42c8-9db1-fe82f48ccb95"
+expect = "audio"
+audio = true
+section = "60-75"
+licence = "CC BY"
+note = "Audio only from a video page: checks no video stream is left in"
+
+[[link]]
+kind = "audio"
+url = "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_Trailer_400p.ogv"
+expect = "audio"
+audio = true
+licence = "CC BY 3.0"
+note = "Audio pulled out of an Ogg video on Wikimedia Commons"
+
+# Images and galleries.
+
+[[link]]
+kind = "images"
+url = "https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17.jpg"
+expect = "image"
+licence = "Public domain (NASA)"
+note = "Wikimedia Commons file page: should save the original, not a thumbnail"
+
+[[link]]
+kind = "images"
+url = "https://commons.wikimedia.org/wiki/Category:Big_Buck_Bunny"
+expect = "image"
+licence = "CC BY 3.0 and others, per file"
+note = "A Commons category: a gallery of many files"
+
+# Documents and open data.
+
+[[link]]
+kind = "documents"
+url = "https://arxiv.org/pdf/1706.03762"
+expect = "pdf"
+licence = "arXiv distribution licence"
+note = "PDF served without a .pdf in the address"
+
+[[link]]
+kind = "documents"
+url = "https://arxiv.org/abs/1706.03762"
+expect = "pdf"
+licence = "arXiv distribution licence"
+note = "The paper's page, not the PDF: should find and save the PDF"
+
+[[link]]
+kind = "documents"
+url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.tar.gz"
+expect = "any"
+licence = "Unlicense"
+note = "GitHub release asset behind a redirect to a signed storage address"
+
+[[link]]
+kind = "documents"
+url = "https://www.rfc-editor.org/rfc/rfc8216.txt"
+expect = "any"
+licence = "IETF Trust"
+note = "Plain text file; must not be refused for not being media"
+
+# Media inside ordinary pages.
+
+[[link]]
+kind = "page-assets"
+url = "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_Trailer_400p.ogv"
+expect = "video"
+licence = "CC BY 3.0"
+note = "Video on a Commons file page"
+
+[[link]]
+kind = "page-assets"
+url = "https://interactive-examples.mdn.mozilla.net/pages/tabbed/video.html"
+expect = "video"
+licence = "MDN example, CC0 media"
+note = "A plain page with a <video> element"
+
+[[link]]
+kind = "page-assets"
+url = "https://interactive-examples.mdn.mozilla.net/pages/tabbed/audio.html"
+expect = "audio"
+licence = "MDN example, CC0 media"
+note = "A plain page with an <audio> element"

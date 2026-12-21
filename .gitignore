@@ -10,3 +10,5 @@ siphon.jsonl
 .ext-signing-key.pem
 .wrangler/
 .kotlin/
+eval/*.private.toml
+eval/reports/
