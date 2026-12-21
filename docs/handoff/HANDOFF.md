@@ -47,6 +47,36 @@ session or the laptop). Rules and checks: `AGENTS.md`. Direction: `docs/vision-a
 4. Debian Chromium lacks H.264/AAC, so some players won't play during sniff in the container.
    Google Chrome fixes it but its licence terms need checking before it goes in a public image.
 
+## What the owner asked for (product requirements, in force)
+
+1. **The phone app is the core product.** It must be fully capable on its own: no box, hub or
+   laptop required. Every resolver step the engine has (direct, yt-dlp, embed fallback, gallery,
+   in-app browser sniff) belongs on the phone too. Box, hub and cloud are optional extras.
+2. **A world-class one-off downloader, not a pile of site hacks.** A failing site is a sample of a
+   delivery pattern. Fix the pattern, test it with fixtures, and measure it with the 200-slot
+   corpus (vision §9).
+3. **Five ways to run, user's choice, any combination:** phone only · phone + devices on the same
+   Wi-Fi · own computer anywhere (Tailscale or Cloudflare Tunnel) · own server/NAS via Docker ·
+   Cloudflare only (Worker + R2 + Container). The app must work with any of them, or none.
+4. **Pristine onboarding:** one-line installer for the engine; a first-run flow on the phone that
+   picks the run mode; pairing by QR or short code.
+5. **Docker image = the full engine** for anyone who wants to run everything themselves (resolve,
+   download, serve the API, act as a relay), no Cloudflare account needed.
+6. **Connectors, ES File Explorer style:** use what people already have (Google Drive, SMB/NAS,
+   FTP/SFTP, WebDAV, S3/R2, local folders) as places to save to and browse, from the phone.
+7. **A download hub and center:** one place for every job, file and destination across devices.
+8. **Logs as good as Claude Code's:** scrollable live engine logs per job (follow-tail, jump to
+   latest, step headers, search, secrets redacted), a sticky line count, and an environment block
+   for where the job ran (device or relay, versions, network). Engine-level logs and a "doctor" view.
+9. **Look and feel:** calm and polished; Phosphor icons. **Before choosing any visual style, icon
+   weight or font, show the owner sample sheets to pick from.**
+10. **Browser extension:** download everything possible everywhere; the Chrome Web Store build
+    alone blocks YouTube (store policy) and the README says why.
+11. **Peer-to-peer:** evaluate iroh (Apache-2.0, has Kotlin/Android and Python bindings) for direct
+    phone↔box transfer and pairing without a hub; prototype before adopting.
+12. **Research task:** study how Soul Browser drives adoption and teaches users its features;
+    bring back concrete onboarding and learning patterns. Findings go to the owner, not this repo.
+
 ## Next, in order
 
 1. **Phone test over adb** (owner's phone): install the arm64 release (laptop only, needs the key)
