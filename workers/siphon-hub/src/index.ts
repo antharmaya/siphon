@@ -16,6 +16,7 @@ import {
 	serializeJob,
 } from "./relay.ts";
 import { type Env, type JobRow, errResp, jsonResp, nowIso, randomHex } from "./types.ts";
+import { runMaintenance } from "./maintenance.ts";
 import { renderHubHtml } from "./ui.ts";
 import {
 	abortVaultUpload,
@@ -27,6 +28,8 @@ import {
 	listVaultItems,
 	streamVaultItemFile,
 } from "./vault.ts";
+
+export { RelayContainer } from "./container.ts";
 
 const VALID_PRESETS = new Set(["best", "compat", "small", "archive"]);
 
@@ -451,6 +454,19 @@ export default {
 		}
 
 		return errResp(404, "not found");
+	},
+
+	/** Daily housekeeping: stale vault uploads, stuck relay jobs, old pairing limits. */
+	async scheduled(
+		_controller: ScheduledController,
+		env: Env,
+		ctx: ExecutionContext,
+	): Promise<void> {
+		ctx.waitUntil(
+			runMaintenance(env).then((r) => {
+				console.log("maintenance", JSON.stringify(r));
+			}),
+		);
 	},
 } satisfies ExportedHandler<Env>;
 

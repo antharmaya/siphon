@@ -147,7 +147,6 @@ export function verifyRelaySecret(req: Request, env: Env): boolean {
 }
 
 const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-const PAIR_FAILS_DAILY_CAP = 20;
 
 export function normalizePairCode(raw: string): string {
 	return String(raw || "")
@@ -174,13 +173,41 @@ export async function createPairCode(env: Env, email: string): Promise<Response>
 	});
 }
 
+/**
+ * Failed pairing attempts are limited per client IP, not globally, so a stranger can't lock the
+ * owner out by burning a shared daily budget. Codes are 10 characters from a 31-letter alphabet
+ * and live 10 minutes, so these limits keep guessing hopeless.
+ */
+export const PAIR_LIMITS = [
+	{ scope: "10m", windowMs: 10 * 60_000, max: 5 },
+	{ scope: "day", windowMs: 24 * 60 * 60_000, max: 30 },
+] as const;
+
+function clientIp(req: Request): string {
+	return (req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || "unknown").slice(
+		0,
+		64,
+	);
+}
+
+function windowKeys(ipHash: string, now: number): Array<{ key: string; max: number }> {
+	return PAIR_LIMITS.map((l) => ({
+		key: `${l.scope}:${Math.floor(now / l.windowMs)}:${ipHash}`,
+		max: l.max,
+	}));
+}
+
 export async function redeemPairCode(req: Request, env: Env): Promise<Response> {
-	const day = new Date().toISOString().slice(0, 10);
-	const failRow = await env.DB.prepare("SELECT count FROM pair_failures WHERE day = ?1")
-		.bind(day)
-		.first<{ count: number }>();
-	if ((failRow?.count ?? 0) >= PAIR_FAILS_DAILY_CAP) {
-		return errResp(429, "Too many failed pairing attempts today");
+	const ipHash = (await sha256Hex(clientIp(req))).slice(0, 32);
+	const windows = windowKeys(ipHash, Date.now());
+	const counts = await env.DB.prepare(
+		`SELECT bucket, count FROM pair_limits WHERE bucket IN (${windows.map((_, i) => `?${i + 1}`).join(", ")})`,
+	)
+		.bind(...windows.map((w) => w.key))
+		.all<{ bucket: string; count: number }>();
+	const seen = new Map((counts.results || []).map((r) => [r.bucket, r.count]));
+	if (windows.some((w) => (seen.get(w.key) ?? 0) >= w.max)) {
+		return errResp(429, "Too many failed pairing attempts from this network. Try again later.");
 	}
 
 	const body = (await req.json().catch(() => null)) as { code?: string; name?: string } | null;
@@ -201,11 +228,14 @@ export async function redeemPairCode(req: Request, env: Env): Promise<Response> 
 		: null;
 
 	if (!redeemed) {
-		await env.DB.prepare(
-			"INSERT INTO pair_failures (day, count) VALUES (?1, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1",
-		)
-			.bind(day)
-			.run();
+		const at = new Date().toISOString();
+		await env.DB.batch(
+			windows.map((w) =>
+				env.DB.prepare(
+					"INSERT INTO pair_limits (bucket, count, updated_at) VALUES (?1, 1, ?2) ON CONFLICT(bucket) DO UPDATE SET count = count + 1, updated_at = ?2",
+				).bind(w.key, at),
+			),
+		);
 		return errResp(401, "Pairing code is invalid or expired");
 	}
 

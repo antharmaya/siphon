@@ -33,6 +33,9 @@ function testEnv(overrides: Partial<Env> = {}): Env {
 		R2_ACCESS_KEY_ID: "test-r2-access-key",
 		R2_SECRET_ACCESS_KEY: "test-r2-secret-key",
 		RELAY_SECRET: "test-relay-secret",
+		// Tests never start a real container; container dispatch has its own test with a fake.
+		RELAY_MODE: "tunnel",
+		RELAY_CONTAINER: undefined,
 		...overrides,
 	};
 }
@@ -56,6 +59,9 @@ beforeAll(async () => {
 		),
 		env.DB.prepare(
 			`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+		),
+		env.DB.prepare(
+			`CREATE TABLE IF NOT EXISTS pair_limits (bucket TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)`,
 		),
 		env.DB.prepare(
 			`CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, payload_json TEXT NOT NULL, created_at TEXT NOT NULL)`,

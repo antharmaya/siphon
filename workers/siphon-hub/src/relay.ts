@@ -1,3 +1,4 @@
+import { RELAY_INSTANCE } from "./container.ts";
 import { appendEvent } from "./vault.ts";
 import { type Env, type JobRow, errResp, jsonResp, nowIso } from "./types.ts";
 
@@ -7,6 +8,8 @@ export interface RelayHealth {
 	host: string | null;
 	version: string | null;
 	lastSeen: string | null;
+	/** Container mode: asleep is normal; a new job starts it. */
+	onDemand?: boolean;
 }
 
 export interface RelayBackend {
@@ -44,38 +47,59 @@ export class TunnelRelay implements RelayBackend {
 	}
 
 	async health(): Promise<RelayHealth> {
-		const rows = await this.env.DB.prepare(
-			"SELECT key, value FROM settings WHERE key IN ('relay_seen_at', 'relay_host', 'relay_version')",
-		).all<{ key: string; value: string }>();
-		const map = Object.fromEntries((rows.results || []).map((r) => [r.key, r.value]));
-		const seenAt = map.relay_seen_at || null;
-		const online = Boolean(seenAt && Date.now() - Date.parse(seenAt) < 90_000);
-		return {
-			mode: "tunnel",
-			online,
-			host: map.relay_host || null,
-			version: map.relay_version || null,
-			lastSeen: seenAt,
-		};
+		return { mode: "tunnel", ...(await readHeartbeat(this.env)) };
 	}
 }
 
+/** Last heartbeat any relay (laptop or container) posted to /api/relay/heartbeat. */
+async function readHeartbeat(env: Env): Promise<Omit<RelayHealth, "mode">> {
+	const rows = await env.DB.prepare(
+		"SELECT key, value FROM settings WHERE key IN ('relay_seen_at', 'relay_host', 'relay_version')",
+	).all<{ key: string; value: string }>();
+	const map = Object.fromEntries((rows.results || []).map((r) => [r.key, r.value]));
+	const seenAt = map.relay_seen_at || null;
+	return {
+		online: Boolean(seenAt && Date.now() - Date.parse(seenAt) < 90_000),
+		host: map.relay_host || null,
+		version: map.relay_version || null,
+		lastSeen: seenAt,
+	};
+}
+
 /**
- * Container-backed relay seam for Path B: keeps identical worker dispatch/health contracts
- * when attaching a Durable Object Container image running siphon + yt-dlp + headless Chrome.
+ * Relay in a Cloudflare Container (see container.ts). It starts on demand when a job needs it
+ * and sleeps a few minutes after the work runs out, so no laptop has to stay on.
+ * `online` reflects the container's own heartbeat; when it is asleep `onDemand` says a job
+ * will start it.
  */
 export class ContainerRelay implements RelayBackend {
 	readonly mode = "container" as const;
+	constructor(private readonly env: Env) {}
+
 	async dispatch(_job: JobRow): Promise<{ woken: boolean; note: string }> {
-		return { woken: false, note: "container relay not bound in free tier" };
+		const ns = this.env.RELAY_CONTAINER;
+		if (!ns) return { woken: false, note: "container relay not bound; queued" };
+		try {
+			const { started } = await ns.getByName(RELAY_INSTANCE).wake();
+			return {
+				woken: true,
+				note: started ? "started container relay" : "dispatched to container relay",
+			};
+		} catch (e) {
+			const why = e instanceof Error ? e.message : String(e);
+			return { woken: false, note: `container relay did not start (${why.slice(0, 80)}); queued` };
+		}
 	}
+
 	async health(): Promise<RelayHealth> {
-		return { mode: "container", online: false, host: null, version: null, lastSeen: null };
+		return { mode: "container", ...(await readHeartbeat(this.env)), onDemand: true };
 	}
 }
 
 export function getRelayBackend(env: Env): RelayBackend {
-	return new TunnelRelay(env);
+	const mode = (env.RELAY_MODE || "").trim().toLowerCase();
+	if (mode === "tunnel" || !env.RELAY_CONTAINER) return new TunnelRelay(env);
+	return new ContainerRelay(env);
 }
 
 export function serializeJob(row: JobRow): Record<string, unknown> {

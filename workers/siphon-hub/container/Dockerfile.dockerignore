@@ -1,0 +1,14 @@
+# Only pyproject.toml, README.md, LICENSE, src/, extension/host/ and this folder are needed.
+**/.git
+**/node_modules
+**/.venv
+**/__pycache__
+android
+bench
+dist
+docs
+store
+assets
+tests
+workers/siphon-hub/.cloudflare
+workers/siphon-hub/.dev.vars*

@@ -1,0 +1,183 @@
+import { env } from "cloudflare:workers";
+import { beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
+import worker from "../src/index.ts";
+import { relayHasWork } from "../src/container.ts";
+import { runMaintenance } from "../src/maintenance.ts";
+import { ContainerRelay, TunnelRelay, getRelayBackend } from "../src/relay.ts";
+import type { Env } from "../src/types.ts";
+
+const SCHEMA = [
+	`CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, last_seen TEXT, revoked_at TEXT)`,
+	`CREATE TABLE IF NOT EXISTS pair_codes (code_hash TEXT PRIMARY KEY, email TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT)`,
+	`CREATE TABLE IF NOT EXISTS pair_limits (bucket TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)`,
+	`CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, url TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', stage TEXT, title TEXT, preset TEXT NOT NULL DEFAULT 'best', audio INTEGER NOT NULL DEFAULT 0, format TEXT, section TEXT, sponsorblock INTEGER NOT NULL DEFAULT 0, playlist INTEGER NOT NULL DEFAULT 0, dest TEXT NOT NULL DEFAULT 'r2', priority INTEGER NOT NULL DEFAULT 0, category TEXT, tags_json TEXT NOT NULL DEFAULT '[]', found_json TEXT NOT NULL DEFAULT '[]', tried_json TEXT NOT NULL DEFAULT '[]', chosen_json TEXT, files_json TEXT NOT NULL DEFAULT '[]', vault_ids_json TEXT NOT NULL DEFAULT '[]', remote_json TEXT NOT NULL DEFAULT '[]', logs_json TEXT NOT NULL DEFAULT '[]', size INTEGER, progress_json TEXT, error TEXT, added TEXT NOT NULL, started TEXT, finished TEXT, updated_at TEXT NOT NULL, created_by TEXT NOT NULL DEFAULT '')`,
+	`CREATE TABLE IF NOT EXISTS vault_items (id TEXT PRIMARY KEY, job_id TEXT, device_id TEXT, r2_key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT, source_url TEXT, source_kind TEXT, title TEXT, upload_id TEXT, status TEXT NOT NULL DEFAULT 'uploading', created_at TEXT NOT NULL, updated_at TEXT)`,
+	`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+	`CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, payload_json TEXT NOT NULL, created_at TEXT NOT NULL)`,
+];
+
+const iso = (msAgo: number) => new Date(Date.now() - msAgo).toISOString().slice(0, 19);
+const HOUR = 60 * 60_000;
+
+function testEnv(overrides: Partial<Env> = {}): Env {
+	return {
+		...env,
+		ACCESS_TEAM: "cold-flower-d6b6.cloudflareaccess.com",
+		ACCESS_AUD: "test-aud",
+		R2_ACCOUNT_ID: "testaccountid",
+		R2_BUCKET: "siphon-vault",
+		RELAY_URL: "",
+		DEV_NO_ACCESS: "",
+		R2_ACCESS_KEY_ID: "k",
+		R2_SECRET_ACCESS_KEY: "s",
+		RELAY_SECRET: "test-relay-secret",
+		RELAY_MODE: "tunnel",
+		RELAY_CONTAINER: undefined,
+		...overrides,
+	};
+}
+
+const ctx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
+
+async function insertJob(id: string, status: string, added: string, updated: string) {
+	await env.DB.prepare(
+		"INSERT INTO jobs (id, url, status, added, updated_at) VALUES (?1, 'https://example.com/v', ?2, ?3, ?4)",
+	)
+		.bind(id, status, added, updated)
+		.run();
+}
+
+beforeAll(async () => {
+	await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
+});
+
+beforeEach(async () => {
+	await env.DB.batch(
+		["jobs", "vault_items", "pair_limits", "pair_codes", "events"].map((t) =>
+			env.DB.prepare(`DELETE FROM ${t}`),
+		),
+	);
+});
+
+describe("pairing limits", () => {
+	const tryPair = (ip: string, code: string) =>
+		worker.fetch(
+			new Request("https://siphon.antharmaya.com/api/pair", {
+				method: "POST",
+				headers: { "content-type": "application/json", "cf-connecting-ip": ip },
+				body: JSON.stringify({ code, name: "Test" }),
+			}),
+			testEnv(),
+			ctx,
+		);
+
+	it("blocks one network after 5 wrong codes without locking out anyone else", async () => {
+		for (let i = 0; i < 5; i++) {
+			expect((await tryPair("198.51.100.7", "WRONGCODE2")).status).toBe(401);
+		}
+		expect((await tryPair("198.51.100.7", "WRONGCODE2")).status).toBe(429);
+		// A different network still gets a normal answer, and a real code still pairs.
+		expect((await tryPair("203.0.113.9", "WRONGCODE2")).status).toBe(401);
+
+		const mint = await worker.fetch(
+			new Request("https://siphon.antharmaya.com/api/pair/code", { method: "POST" }),
+			testEnv({ DEV_NO_ACCESS: "yes" }),
+			ctx,
+		);
+		const { code } = (await mint.json()) as { code: string };
+		const ok = await tryPair("203.0.113.9", code);
+		expect(ok.status).toBe(200);
+	});
+});
+
+describe("daily maintenance", () => {
+	it("aborts abandoned uploads, fails stuck relay jobs and keeps live ones", async () => {
+		const mpu = await env.VAULT.createMultipartUpload("u/dev/old/a.mp4");
+		const rows = [
+			["v_old", "u/dev/old/a.mp4", mpu.uploadId, "uploading", iso(30 * HOUR)],
+			["v_bogus", "u/dev/bogus/b.mp4", "not-a-real-upload", "uploading", iso(30 * HOUR)],
+			["v_new", "u/dev/new/c.mp4", "x", "uploading", iso(1 * HOUR)],
+			["v_aborted", "u/dev/ab/d.mp4", "y", "aborted", iso(1 * HOUR)],
+			["v_ready", "u/dev/ok/e.mp4", null, "ready", iso(48 * HOUR)],
+		];
+		for (const [id, key, up, status, at] of rows) {
+			await env.DB.prepare(
+				"INSERT INTO vault_items (id, r2_key, name, mime, size, upload_id, status, created_at, updated_at) VALUES (?1, ?2, 'f', 'video/mp4', 10, ?3, ?4, ?5, ?5)",
+			)
+				.bind(id, key, up, status, at)
+				.run();
+		}
+		await insertJob("stuck", "active", iso(5 * HOUR), iso(3 * HOUR));
+		await insertJob("busy", "active", iso(5 * HOUR), iso(0.1 * HOUR));
+		await insertJob("done", "done", iso(5 * HOUR), iso(4 * HOUR));
+
+		const report = await runMaintenance(testEnv());
+		expect(report.rowsRemoved).toBe(3);
+		expect(report.uploadsAborted).toBe(1);
+		expect(report.jobsFailed).toBe(1);
+
+		const left = await env.DB.prepare("SELECT id FROM vault_items ORDER BY id").all<{
+			id: string;
+		}>();
+		expect(left.results.map((r) => r.id)).toEqual(["v_new", "v_ready"]);
+		const jobs = await env.DB.prepare("SELECT id, status FROM jobs ORDER BY id").all<{
+			id: string;
+			status: string;
+		}>();
+		expect(Object.fromEntries(jobs.results.map((r) => [r.id, r.status]))).toEqual({
+			busy: "active",
+			done: "done",
+			stuck: "error",
+		});
+	});
+});
+
+describe("relay selection and keep-alive", () => {
+	it("uses the tunnel unless a container is bound and selected", () => {
+		expect(getRelayBackend(testEnv())).toBeInstanceOf(TunnelRelay);
+		const fakeNs = { getByName: () => ({ wake: async () => ({ started: true }) }) };
+		const withContainer = testEnv({
+			RELAY_MODE: "container",
+			RELAY_CONTAINER: fakeNs as unknown as Env["RELAY_CONTAINER"],
+		});
+		expect(getRelayBackend(withContainer)).toBeInstanceOf(ContainerRelay);
+		expect(getRelayBackend({ ...withContainer, RELAY_MODE: "tunnel" })).toBeInstanceOf(TunnelRelay);
+	});
+
+	it("dispatches to the container and queues the job if it won't start", async () => {
+		const job = { id: "j1", url: "https://example.com/v" } as never;
+		const up = new ContainerRelay(
+			testEnv({
+				RELAY_CONTAINER: {
+					getByName: () => ({ wake: async () => ({ started: true }) }),
+				} as unknown as Env["RELAY_CONTAINER"],
+			}),
+		);
+		expect(await up.dispatch(job)).toEqual({ woken: true, note: "started container relay" });
+
+		const down = new ContainerRelay(
+			testEnv({
+				RELAY_CONTAINER: {
+					getByName: () => ({
+						wake: async () => {
+							throw new Error("no capacity");
+						},
+					}),
+				} as unknown as Env["RELAY_CONTAINER"],
+			}),
+		);
+		const res = await down.dispatch(job);
+		expect(res.woken).toBe(false);
+		expect(res.note).toContain("queued");
+		expect((await down.health()).mode).toBe("container");
+	});
+
+	it("stays awake only for recent pending or progressing jobs", async () => {
+		expect(await relayHasWork(env.DB)).toBe(false);
+		await insertJob("old-pending", "pending", iso(3 * HOUR), iso(3 * HOUR));
+		await insertJob("silent", "active", iso(1 * HOUR), iso(0.5 * HOUR));
+		expect(await relayHasWork(env.DB)).toBe(false);
+		await insertJob("fresh", "pending", iso(0.01 * HOUR), iso(0.01 * HOUR));
+		expect(await relayHasWork(env.DB)).toBe(true);
+	});
+});

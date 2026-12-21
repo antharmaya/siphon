@@ -10,6 +10,11 @@ export interface Env {
 	R2_ACCESS_KEY_ID: string;
 	R2_SECRET_ACCESS_KEY: string;
 	RELAY_SECRET: string;
+	/** "container" (default when RELAY_CONTAINER is bound) or "tunnel" (laptop via Cloudflare Tunnel). */
+	RELAY_MODE?: string;
+	/** Public hub URL the relay container calls back to. */
+	HUB_URL?: string;
+	RELAY_CONTAINER?: DurableObjectNamespace<import("./container.ts").RelayContainer>;
 }
 
 export interface AuthActor {
