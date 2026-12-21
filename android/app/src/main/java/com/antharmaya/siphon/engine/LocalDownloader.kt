@@ -60,6 +60,7 @@ class LocalDownloader(
 
     private val segmented = SegmentedDownloader(httpClient)
     private val xResolver = XPostResolver(httpClient)
+    private val embedFinder = EmbedFinder(httpClient, context.cacheDir)
 
     fun ensureInitialized(): Result<String> = synchronized(initLock) {
         if (initialized.get()) {
@@ -355,12 +356,50 @@ class LocalDownloader(
         onLog("Initializing yt-dlp...")
         ensureInitialized().getOrThrow()
 
+        return try {
+            runYtdlp(job, job.url, headers, false, tried, onStage, onProgress, onLog)
+        } catch (e: InterruptedException) {
+            throw e
+        } catch (e: Exception) {
+            if (isCancelled()) throw e
+            val why = ytdlpError(e)
+            tried += listOf("ytdlp", why.take(110))
+            if (NO_VIDEO.containsMatchIn(why)) throw IOException(why)
+            // The page refused; its official embed player, asked with the page as Referer, often doesn't.
+            onLog("The page refused ($why). Looking for its official embed player...")
+            val players = runCatching { embedFinder.discover(job.url) }.getOrDefault(emptyList())
+            if (players.isEmpty()) tried += listOf("embed", "no embed player found")
+            for (player in players) {
+                if (isCancelled()) throw InterruptedException("Paused or cancelled")
+                onLog("Trying the embed player: $player")
+                try {
+                    return runYtdlp(job, player, headers + ("Referer" to job.url), true, tried, onStage, onProgress, onLog)
+                } catch (e2: InterruptedException) {
+                    throw e2
+                } catch (e2: Exception) {
+                    tried += listOf("embed", ytdlpError(e2).take(110))
+                }
+            }
+            throw IOException(why)
+        }
+    }
+
+    private fun runYtdlp(
+        job: LocalJobRecord,
+        target: String,
+        headers: Map<String, String>,
+        viaEmbed: Boolean,
+        tried: MutableList<List<String>>,
+        onStage: (String) -> Unit,
+        onProgress: (JobProgress) -> Unit,
+        onLog: (String) -> Unit,
+    ): LocalDownloadResult {
         val workDir = File(context.filesDir, "work/${job.id}").apply {
             deleteRecursively()
             mkdirs()
         }
         try {
-            val req = YoutubeDLRequest(job.url)
+            val req = YoutubeDLRequest(target)
             req.addOption("-o", File(workDir, "%(title).120B [%(id)s].%(ext)s").absolutePath)
             req.addOption("--newline")
             req.addOption("--no-mtime")
@@ -423,7 +462,7 @@ class LocalDownloader(
                 }
             } } finally { ytDlpLock.readLock().unlock() }
             val elapsed = String.format("%.1fs", (System.currentTimeMillis() - tStart) / 1000.0)
-            tried += listOf("ytdlp", "ok ($elapsed)")
+            tried += listOf(if (viaEmbed) "embed" else "ytdlp", "ok ($elapsed)")
 
             val outputs = workDir.listFiles()
                 ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
@@ -453,6 +492,14 @@ class LocalDownloader(
         } finally {
             workDir.deleteRecursively()
         }
+    }
+
+    /** The line that says what went wrong: yt-dlp's last ERROR, not a WARNING printed before it. */
+    private fun ytdlpError(e: Exception): String {
+        val text = e.message.orEmpty()
+        val err = text.lines().lastOrNull { it.trimStart().startsWith("ERROR:") }
+        return (err ?: text.lines().firstOrNull { it.isNotBlank() } ?: e.javaClass.simpleName)
+            .trim().removePrefix("ERROR:").trim()
     }
 
     fun cancelYtdlp(jobId: String) {
@@ -493,5 +540,12 @@ class LocalDownloader(
         /** Format id meaning "every photo and video of the X post". */
         const val X_ALL = "x-all"
         private val PSEUDO_FORMATS = setOf("direct", X_ALL)
+
+        /** The site's extractor says the post has no video: an answer, not a refusal to work around. */
+        private val NO_VIDEO = Regex(
+            """no video could be found|there'?s no video|does not (contain|have) (a |any )?video|""" +
+                """no (video|media) (formats? )?(was |were )?found""",
+            RegexOption.IGNORE_CASE,
+        )
     }
 }
