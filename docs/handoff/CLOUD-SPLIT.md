@@ -31,9 +31,9 @@ session builds the APK, runs `./gradlew testDebugUnitTest`, and installs on the 
 | `android/app/src/main/java/com/antharmaya/siphon/engine/XPostResolver.kt` (new) | public X post resolver (X's own syndication endpoint) |
 | `android/app/src/main/java/com/antharmaya/siphon/engine/YtDlpAutoUpdate.kt` (new) | background yt-dlp update on first launch, then weekly |
 | `android/app/src/main/java/com/antharmaya/siphon/engine/Escalation.kt` (new) | the escalation hook (interface below) |
-| `android/app/src/main/java/com/antharmaya/siphon/data/SiphonPrefs.kt` | new settings only (added at the end of the class) |
-| `android/app/src/main/java/com/antharmaya/siphon/data/SiphonRepository.kt` | small wiring changes only |
-| `android/app/src/main/java/com/antharmaya/siphon/SiphonApp.kt` | starts the background yt-dlp check |
+| `android/app/src/main/java/com/antharmaya/siphon/data/BoxEscalator.kt` (new) | default escalator: posts to the Box's `/api/v1/jobs` |
+| `android/app/src/main/java/com/antharmaya/siphon/data/SiphonPrefs.kt` | new settings only (after `hasBoxConfig`) |
+| `android/app/src/main/java/com/antharmaya/siphon/data/SiphonRepository.kt` | small wiring: background yt-dlp check, send-to-Box on failure |
 | `android/app/src/main/java/com/antharmaya/siphon/ui/screens/BoxSettingsSheet.kt` | two new toggles |
 | `android/app/src/test/**` | new unit tests |
 | `docs/design/vault.md` (new) | Phase B design (design only) |
@@ -96,7 +96,7 @@ fun interface Escalator {
 }
 ```
 
-The default `BoxEscalator` posts to the paired Box's existing `POST /api/v1/jobs`
+The default `BoxEscalator` (`data/BoxEscalator.kt`) posts to the paired Box's existing `POST /api/v1/jobs`
 (`docs/api-v1.md`) with `dest = "box"`. So **anything that speaks `/api/v1` is a valid
 relay**: `siphon serve` on the laptop through a Cloudflare Tunnel (Path A), or the future
 hub Worker at `siphon.antharmaya.com` if it implements `/api/v1/jobs`. No Android change is
