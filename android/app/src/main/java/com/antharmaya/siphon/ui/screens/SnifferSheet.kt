@@ -27,7 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Refresh
@@ -105,7 +105,7 @@ fun SnifferSheet(
                     Icon(Icons.Rounded.Close, contentDescription = "Close browser")
                 }
                 IconButton(onClick = { if (webViewRef?.canGoBack() == true) webViewRef?.goBack() }) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back")
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                 }
                 OutlinedTextField(
                     value = urlInput,
@@ -213,24 +213,27 @@ fun SnifferSheet(
                 )
 
                 Surface(
+                    onClick = { showCaptured = true },
                     shape = RoundedCornerShape(999.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, semantic.subtleBorder),
+                    border = BorderStroke(1.dp, semantic.accent.copy(alpha = 0.45f)),
+                    shadowElevation = 4.dp,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(16.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TextButton(onClick = { showCaptured = true }) {
-                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Captured", fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.width(6.dp))
-                            Badge { Text("${captured.size}") }
-                        }
+                        Icon(Icons.Rounded.Download, contentDescription = null, tint = semantic.accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Captured", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Spacer(Modifier.width(8.dp))
+                        Badge(
+                            containerColor = semantic.accent,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ) { Text("${captured.size}") }
                     }
                 }
             }

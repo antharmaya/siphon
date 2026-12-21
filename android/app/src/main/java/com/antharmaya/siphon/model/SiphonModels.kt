@@ -261,8 +261,12 @@ object SiphonFormatters {
 
     fun urlHostOrRaw(url: String): String {
         val noScheme = url.substringAfter("://", url)
-        val host = noScheme.substringBefore("/").substringBefore("?").removePrefix("www.")
-        return host.ifBlank { url }
+        val host = noScheme.substringBefore("/").substringBefore("?").removePrefix("www.").removePrefix("mobile.")
+        val path = noScheme.substringAfter("/", "").substringBefore("?").substringBefore("#").trim('/')
+        if (host.isBlank()) return url.take(48)
+        if (path.isBlank()) return host
+        val compact = if (path.length > 34) path.take(18) + "…" + path.takeLast(12) else path
+        return "$host/$compact"
     }
 
     fun formatBytes(bytes: Long?): String {

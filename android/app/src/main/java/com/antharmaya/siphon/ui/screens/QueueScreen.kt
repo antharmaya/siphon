@@ -28,7 +28,7 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -373,8 +373,13 @@ private fun JobCard(
 
             if (job.status == "error" && !job.error.isNullOrBlank()) {
                 Spacer(Modifier.height(8.dp))
+                val friendlyError = if (job.error.length <= 4 && job.error.none { it == ' ' }) {
+                    "Engine initialization failed (${job.error}). Reinstall or retry."
+                } else {
+                    job.error
+                }
                 Text(
-                    text = job.error,
+                    text = friendlyError,
                     style = MaterialTheme.typography.bodySmall,
                     color = semantic.bad,
                     maxLines = 2,
@@ -433,7 +438,7 @@ private fun JobCard(
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                     modifier = Modifier.height(34.dp),
                                 ) {
-                                    Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(5.dp))
                                     Text("Open", fontSize = 12.sp)
                                 }
@@ -510,6 +515,10 @@ private fun JobStateLeadingIcon(job: UnifiedJob) {
 
 private fun buildSubtitleMeta(job: UnifiedJob): String {
     val parts = mutableListOf(job.subtitleSource)
+    val fileCount = maxOf(job.savedFiles.size, job.boxFiles.size)
+    if (fileCount > 1) {
+        parts += "$fileCount files"
+    }
     if (job.size != null && job.size > 0L) {
         parts += SiphonFormatters.formatBytes(job.size)
     } else if (!job.preset.isNullOrBlank()) {
