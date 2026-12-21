@@ -74,6 +74,28 @@ class SiphonPrefs(private val context: Context) {
     val hasBoxConfig: Boolean
         get() = boxUrl.isNotBlank() && (boxToken.isNotBlank() || boxCookie.isNotBlank())
 
+    /** Send the user's own in-app browser sign-in (cookies for that site) with downloads. Off by default. */
+    var useInAppSignIn: Boolean
+        get() = prefs.getBoolean("use_in_app_sign_in", false)
+        set(value) = prefs.edit { putBoolean("use_in_app_sign_in", value) }
+
+    /** Hand a failed on-device job to the paired Box (or any /api/v1 relay). Off by default. */
+    var sendToBoxOnFailure: Boolean
+        get() = prefs.getBoolean("send_to_box_on_failure", false)
+        set(value) = prefs.edit { putBoolean("send_to_box_on_failure", value) }
+
+    var ytDlpLastUpdateOkMs: Long
+        get() = prefs.getLong("yt_dlp_last_update_ok_ms", 0L)
+        set(value) = prefs.edit { putLong("yt_dlp_last_update_ok_ms", value) }
+
+    var ytDlpLastUpdateAttemptMs: Long
+        get() = prefs.getLong("yt_dlp_last_update_attempt_ms", 0L)
+        set(value) = prefs.edit { putLong("yt_dlp_last_update_attempt_ms", value) }
+
+    var ytDlpLastUpdateFailed: Boolean
+        get() = prefs.getBoolean("yt_dlp_last_update_failed", false)
+        set(value) = prefs.edit { putBoolean("yt_dlp_last_update_failed", value) }
+
     fun clearBoxAuth() {
         prefs.edit {
             remove("box_token")

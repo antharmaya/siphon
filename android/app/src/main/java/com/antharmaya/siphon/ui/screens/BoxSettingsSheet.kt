@@ -73,6 +73,8 @@ fun BoxSettingsSheet(
     var authStatus by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var autoPull by remember { mutableStateOf(prefs.autoPullFromBox) }
+    var useSignIn by remember { mutableStateOf(prefs.useInAppSignIn) }
+    var sendToBox by remember { mutableStateOf(prefs.sendToBoxOnFailure) }
     var concurrency by remember(state.boxSettings.concurrency) {
         mutableFloatStateOf(state.boxSettings.concurrency.toFloat().coerceIn(1f, 8f))
     }
@@ -230,6 +232,19 @@ fun BoxSettingsSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    SettingSwitch(
+                        title = "Use my in-app sign-in",
+                        subtitle = "For posts that need your login",
+                        checked = useSignIn,
+                        onChange = { useSignIn = it; prefs.useInAppSignIn = it },
+                    )
+                    SettingSwitch(
+                        title = "Send to Box if the phone fails",
+                        subtitle = if (state.boxConnected) "Box retries it" else "Pair a Box first",
+                        checked = sendToBox,
+                        enabled = state.boxConnected || sendToBox,
+                        onChange = { sendToBox = it; prefs.sendToBoxOnFailure = it },
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = onUpdateYtDlp,
@@ -273,5 +288,26 @@ fun BoxSettingsSheet(
             )
             Spacer(Modifier.height(4.dp))
         }
+    }
+}
+
+@Composable
+private fun SettingSwitch(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }

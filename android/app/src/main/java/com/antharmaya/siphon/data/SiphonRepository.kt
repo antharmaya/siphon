@@ -5,6 +5,11 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import com.antharmaya.siphon.engine.DownloadService
+import com.antharmaya.siphon.engine.EscalationRequest
+import com.antharmaya.siphon.engine.EscalationResult
+import com.antharmaya.siphon.engine.EscalationRules
+import com.antharmaya.siphon.engine.Escalator
+import com.antharmaya.siphon.engine.YtDlpUpdatePolicy
 import com.antharmaya.siphon.engine.LocalDownloadResult
 import com.antharmaya.siphon.engine.LocalDownloader
 import com.antharmaya.siphon.model.BoxJob
@@ -47,7 +52,10 @@ data class SiphonUiState(
 class SiphonRepository(private val context: Context) {
     val prefs = SiphonPrefs(context)
     val boxClient = BoxClient(context, prefs)
-    val localDownloader = LocalDownloader(context)
+    val localDownloader = LocalDownloader(context) { prefs.useInAppSignIn }
+
+    /** Where a failed on-device job goes when "Send to Box when the phone fails" is on. */
+    var escalator: Escalator = BoxEscalator(boxClient)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val localJobsLock = Any()
@@ -71,6 +79,40 @@ class SiphonRepository(private val context: Context) {
         publishJobs()
         if (prefs.hasBoxConfig) {
             connectBoxStream()
+        }
+        maybeAutoUpdateYtDlp()
+    }
+
+    /**
+     * Quietly keep yt-dlp fresh: on first launch on any network, then weekly on unmetered
+     * networks, never while a download runs. See [YtDlpUpdatePolicy].
+     */
+    fun maybeAutoUpdateYtDlp() {
+        scope.launch {
+            val now = System.currentTimeMillis()
+            val running = synchronized(localJobsLock) { localJobs.any { it.status == "active" } }
+            val metered = runCatching {
+                val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+                cm?.isActiveNetworkMetered ?: true
+            }.getOrDefault(true)
+            val due = YtDlpUpdatePolicy.shouldCheck(
+                nowMs = now,
+                lastSuccessMs = prefs.ytDlpLastUpdateOkMs,
+                lastAttemptMs = prefs.ytDlpLastUpdateAttemptMs,
+                lastAttemptFailed = prefs.ytDlpLastUpdateFailed,
+                metered = metered,
+                jobsRunning = running,
+            )
+            if (!due || _state.value.updatingYtDlp) return@launch
+            prefs.ytDlpLastUpdateAttemptMs = now
+            val res = localDownloader.updateYtDlp(waitSeconds = 0)
+            prefs.ytDlpLastUpdateFailed = res.isFailure
+            if (res.isSuccess) prefs.ytDlpLastUpdateOkMs = System.currentTimeMillis()
+            val ver = localDownloader.ytDlpVersion()
+            if (ver.isNotBlank()) {
+                prefs.ytDlpVersion = ver
+                _state.update { it.copy(ytDlpVersion = ver) }
+            }
         }
     }
 
@@ -321,6 +363,10 @@ class SiphonRepository(private val context: Context) {
             val res = localDownloader.updateYtDlp()
             val ver = localDownloader.ytDlpVersion()
             if (ver.isNotBlank()) prefs.ytDlpVersion = ver
+            if (res.isSuccess) {
+                prefs.ytDlpLastUpdateOkMs = System.currentTimeMillis()
+                prefs.ytDlpLastUpdateFailed = false
+            }
             _state.update {
                 it.copy(
                     updatingYtDlp = false,
@@ -449,10 +495,31 @@ class SiphonRepository(private val context: Context) {
         }
     }
 
-    fun failLocalJob(id: String, error: String) =
+    fun failLocalJob(id: String, error: String) {
         mutateLocal(id) {
             it.copy(status = "error", stage = "failed", error = error, finished = nowIso(), progress = null)
         }
+        if (!EscalationRules.shouldEscalate(prefs.sendToBoxOnFailure, prefs.hasBoxConfig, error)) return
+        val job = getLocal(id) ?: return
+        scope.launch {
+            val result = escalator.escalate(
+                EscalationRequest(
+                    url = job.url,
+                    preset = job.preset,
+                    audioOnly = job.audioOnly,
+                    format = job.selectedFormat,
+                    reason = EscalationRules.reasonFrom(error),
+                ),
+            )
+            when (result) {
+                is EscalationResult.Accepted -> {
+                    appendLocalLog(id, "Sent to ${result.where} as job ${result.remoteJobId}")
+                    mutateLocal(id) { it.copy(stage = "sent to box") }
+                }
+                is EscalationResult.Declined -> appendLocalLog(id, "Box didn't take it: ${result.why}")
+            }
+        }
+    }
 
     fun markLocalPaused(id: String) =
         mutateLocal(id) { it.copy(status = "paused", stage = "queued", progress = null) }
