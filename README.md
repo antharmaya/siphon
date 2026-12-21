@@ -7,7 +7,7 @@
 
 <p align="center"><b>One sink for any download.</b><br>
 Video from 1,700+ sites, image posts, and the <code>blob:</code> video other tools can't reach.<br>
-A CLI, a button in your browser, and a queue. No account, no telemetry, your storage.</p>
+A CLI, a desktop app, a button in your browser, and a queue. No account, no telemetry, your storage.</p>
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/antharmaya/siphon/master/install.sh | sh
@@ -21,6 +21,7 @@ siphon 'https://www.youtube.com/watch?v=jNQXAC9IVRw'   # any page with a video
 siphon 'https://x.com/user/status/123'                 # a post: its video, or every image
 siphon 'blob:https://site.example/uuid'                # tab-only video: opens the page, records it
 siphon queue add URL URL URL && siphon queue run -N 3  # line them up, three at a time
+siphon setup engine && siphon app                      # background engine + optional Qt desktop app
 siphon doctor                                          # what works here, and the fix for what doesn't
 siphon serve --tailscale                               # use it from your phone, anywhere
 ```
@@ -46,7 +47,8 @@ contribution belongs.
 ## Install, other ways
 
 ```bash
-uv tool install "antharmaya-siphon @ git+https://github.com/antharmaya/siphon"   # then: siphon setup
+uv tool install "antharmaya-siphon @ git+https://github.com/antharmaya/siphon"               # CLI + engine
+uv tool install "antharmaya-siphon[app] @ git+https://github.com/antharmaya/siphon"          # + Qt desktop app
 uv tool install "antharmaya-siphon[impersonate] @ git+https://github.com/antharmaya/siphon"  # + TLS impersonation (+38 MB)
 ```
 
@@ -81,7 +83,7 @@ siphon --section 1:30-2:45 URL      # download only that span
 siphon -r 2M URL                    # cap speed
 siphon --archive seen.txt -a list.txt   # batch, skip anything already downloaded
 siphon --proxy socks5h://127.0.0.1:1080 URL   # route through a tunnel (env: SIPHON_PROXY)
-siphon queue add URL... [flags]     # queue jobs (flags stored per job); queue list / run -N 3 / clear / rm ID
+siphon queue add URL... [flags]     # queue jobs (flags stored per job); list / run -N 3 / pause / resume / clear / rm ID
 ```
 
 Blocked sites are diagnosed in about 4 s instead of hanging: siphon tells an ISP DNS sinkhole
@@ -116,6 +118,21 @@ tries), and accepts *what* to download (a link, a quality, a destination), never
 flags. It only fetches http(s) links, never this machine's own addresses or cloud-metadata ones.
 It serves back only the files a job saved, from inside the download folder.
 
+## Desktop app & background engine
+
+If you want a persistent background downloader and a desktop UI alongside the CLI:
+
+```bash
+siphon setup engine            # run `siphon serve` in the background at login (systemd --user)
+siphon app                     # open the Qt download manager (requires the [app] extra)
+siphon setup app --autostart   # add desktop launcher + start quietly in the tray at login
+```
+
+When the engine is running, `siphon queue`, the phone web UI, the browser extension, and the
+desktop app all share one SQLite-backed queue over the local HTTP API ([docs/api-v1.md](docs/api-v1.md)):
+review formats before downloading, cap global speed and concurrency from the tray or status bar,
+and inspect per-job diagnosis and live logs.
+
 ## Straight to your own cloud
 
 ```bash
@@ -132,11 +149,13 @@ The provenance record keeps the SHA-256 of what was uploaded and where it went.
 
 ## The browser button
 
-[`extension/`](extension/) adds a download button beside every video and image in any
-Chromium browser (Chrome, Vivaldi, Brave, Edge) and in Firefox, Zen and LibreWolf. Images and plain files download instantly
-through the browser; streams go to the CLI through a native-messaging bridge, with live progress
-on the button and a copy-path icon when the file lands. Multi-image posts offer *this one*,
-*all*, or *cancel*.
+[`extension/`](extension/) adds a compact circular download button in the top-right corner of
+every video and image in Chromium browsers (Chrome, Vivaldi, Brave, Edge, Codex) and in Firefox,
+Zen, and LibreWolf. Mounted inside the player when possible so it scrolls without lag and stays
+hidden behind open modals and dialogs, the button tracks progress around its ring without changing
+size or cluttering the video with text: a calm download icon at rest, a sweeping ring while
+finding the stream, a `0–100%` progress arc while downloading, and a green checkmark (hover to
+copy the file path) when saved. Multi-image posts offer *this one*, *all*, or *cancel*.
 
 ```bash
 siphon setup browser    # once: lets the extension hand streams to this siphon
@@ -227,7 +246,7 @@ never re-encodes unless you ask, and sends nothing anywhere: no account, no tele
 
 ## Tests
 
-`uv run pytest` runs the suite (147 tests). The end-to-end tests drive real Chrome against a local
+`uv run pytest` runs the suite (174 tests). The end-to-end tests drive real Chrome against a local
 fixture site built with ffmpeg: a late-loaded `<video>`, an XHR-loaded HLS master, an MSE player
 fed from obscured URLs (the network pass can't win there, so only capture can), and a revoked
 Blob. Every output file is checked with ffprobe for its streams and duration. Each core

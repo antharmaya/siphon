@@ -46,9 +46,16 @@ The popup's top-right shows **host v…** when the bridge is reachable, or a red
 
 ## Use
 
-- **Button on the video.** Hover a video; a *Download* button sits in its top-right. Click it:
-  siphon re-opens the page, finds the real stream and saves it. The button shows
-  `Finding… → 42% → Saved ✓`.
+- **Button on the video.** A compact circular download button sits in the top-right corner of
+  each video (mounted inside the player when possible so it scrolls cleanly with zero lag, and
+  hidden whenever a modal or dialog covers it). Click it: siphon re-opens the page, finds the
+  real stream and saves it. A smooth ring tracks every phase without changing button size or
+  cluttering the video with text:
+  - *idle*: calm download icon
+  - *finding*: sweeping ring around a search icon
+  - *downloading*: 0–100% progress ring around a downward arrow
+  - *saved*: green checkmark (hover to crossfade to a copy icon; click to copy the file path)
+  - *failed*: coral alert icon (exact error reason in the tooltip)
 - **Button on Twitter/X images.** On x.com, each photo gets the same button; it grabs the
   whole tweet's images (full resolution). Logged-in content works automatically — the
   extension tells the host which browser it is, and the host reads that browser's cookies.
@@ -58,9 +65,6 @@ The popup's top-right shows **host v…** when the bridge is reachable, or a red
   small / archive).
 
 Files go to `~/Downloads` (override with `SIPHON_DOWNLOAD_DIR`).
-
-While it works, the button shows the siphon mark doing what the download is doing: finding the
-stream, swallowing it down, a gulp when it's saved, a recoil if it failed.
 
 ## Send it to your siphon box instead
 
