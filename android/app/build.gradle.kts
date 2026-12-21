@@ -33,8 +33,15 @@ android {
         versionName = "0.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+    }
+
+    // One APK per CPU type (~a third of the size each) plus a universal one for anyone unsure.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
         }
     }
 
@@ -79,6 +86,8 @@ android {
         jniLibs {
             useLegacyPackaging = true
             keepDebugSymbols += "**/*.zip.so"
+            // 32-bit x86 phones are gone; keep its libraries out of the universal APK.
+            excludes += "lib/x86/**"
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
