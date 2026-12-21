@@ -71,7 +71,7 @@ def capabilities() -> list[Cap]:
     ch = find_chrome()
     good = has_proprietary_codecs(ch)
     caps.append(Cap("chrome", "any-page sniff + blob capture", good,
-                    (f"{ch} (H.264/AAC)" if good else f"{ch}: Chromium builds lack H.264/AAC, many players won't load")
+                    (f"{ch} (H.264/AAC)" if good else f"{ch}: this browser can't play H.264/AAC, many players won't load")
                     if ch else "no Chrome: only sites yt-dlp/gallery-dl know will work",
                     "" if good else "install Google Chrome (or point SIPHON_CHROME at it)"))
 
