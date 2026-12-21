@@ -19,7 +19,8 @@ COPY workers/siphon-hub/container/relay_main.py /app/relay_main.py
 USER siphon
 ENV HOME=/home/siphon \
     PYTHONUNBUFFERED=1 \
-    SIPHON_RELAY_PORT=8080
+    SIPHON_RELAY_PORT=8080 \
+    SIPHON_RELAY_KIND=container
 EXPOSE 8080
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["python", "/app/relay_main.py"]

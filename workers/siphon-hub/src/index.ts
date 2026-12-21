@@ -109,7 +109,7 @@ export default {
 			if (!verifyRelaySecret(req, env)) return errResp(401, "invalid relay secret");
 			if (method === "POST" && path === "/api/relay/heartbeat")
 				return handleRelayHeartbeat(req, env);
-			if (method === "POST" && path === "/api/relay/claim") return handleRelayClaim(env);
+			if (method === "POST" && path === "/api/relay/claim") return handleRelayClaim(req, env);
 			const m = path.match(/^\/api\/relay\/jobs\/([^/]+)\/(progress|complete|fail)$/);
 			if (m && method === "POST") {
 				const [, jobId, op] = m;

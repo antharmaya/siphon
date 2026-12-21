@@ -42,6 +42,7 @@ export interface JobRow {
 	tags_json: string;
 	found_json: string;
 	tried_json: string;
+	claimed_by?: string | null;
 	chosen_json: string | null;
 	files_json: string;
 	vault_ids_json: string;

@@ -10,9 +10,10 @@ const SCHEMA = [
 	`CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, last_seen TEXT, revoked_at TEXT)`,
 	`CREATE TABLE IF NOT EXISTS pair_codes (code_hash TEXT PRIMARY KEY, email TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT)`,
 	`CREATE TABLE IF NOT EXISTS pair_limits (bucket TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)`,
-	`CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, url TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', stage TEXT, title TEXT, preset TEXT NOT NULL DEFAULT 'best', audio INTEGER NOT NULL DEFAULT 0, format TEXT, section TEXT, sponsorblock INTEGER NOT NULL DEFAULT 0, playlist INTEGER NOT NULL DEFAULT 0, dest TEXT NOT NULL DEFAULT 'r2', priority INTEGER NOT NULL DEFAULT 0, category TEXT, tags_json TEXT NOT NULL DEFAULT '[]', found_json TEXT NOT NULL DEFAULT '[]', tried_json TEXT NOT NULL DEFAULT '[]', chosen_json TEXT, files_json TEXT NOT NULL DEFAULT '[]', vault_ids_json TEXT NOT NULL DEFAULT '[]', remote_json TEXT NOT NULL DEFAULT '[]', logs_json TEXT NOT NULL DEFAULT '[]', size INTEGER, progress_json TEXT, error TEXT, added TEXT NOT NULL, started TEXT, finished TEXT, updated_at TEXT NOT NULL, created_by TEXT NOT NULL DEFAULT '')`,
+	`CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, url TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', stage TEXT, title TEXT, preset TEXT NOT NULL DEFAULT 'best', audio INTEGER NOT NULL DEFAULT 0, format TEXT, section TEXT, sponsorblock INTEGER NOT NULL DEFAULT 0, playlist INTEGER NOT NULL DEFAULT 0, dest TEXT NOT NULL DEFAULT 'r2', priority INTEGER NOT NULL DEFAULT 0, category TEXT, tags_json TEXT NOT NULL DEFAULT '[]', found_json TEXT NOT NULL DEFAULT '[]', tried_json TEXT NOT NULL DEFAULT '[]', chosen_json TEXT, files_json TEXT NOT NULL DEFAULT '[]', vault_ids_json TEXT NOT NULL DEFAULT '[]', remote_json TEXT NOT NULL DEFAULT '[]', logs_json TEXT NOT NULL DEFAULT '[]', size INTEGER, progress_json TEXT, error TEXT, added TEXT NOT NULL, started TEXT, finished TEXT, updated_at TEXT NOT NULL, created_by TEXT NOT NULL DEFAULT '', claimed_by TEXT)`,
 	`CREATE TABLE IF NOT EXISTS vault_items (id TEXT PRIMARY KEY, job_id TEXT, device_id TEXT, r2_key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT, source_url TEXT, source_kind TEXT, title TEXT, upload_id TEXT, status TEXT NOT NULL DEFAULT 'uploading', created_at TEXT NOT NULL, updated_at TEXT)`,
 	`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+	`CREATE TABLE IF NOT EXISTS relays (host TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'box', version TEXT, seen_at TEXT NOT NULL)`,
 	`CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, payload_json TEXT NOT NULL, created_at TEXT NOT NULL)`,
 ];
 
@@ -53,7 +54,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
 	await env.DB.batch(
-		["jobs", "vault_items", "pair_limits", "pair_codes", "events"].map((t) =>
+		["jobs", "vault_items", "pair_limits", "pair_codes", "events", "relays"].map((t) =>
 			env.DB.prepare(`DELETE FROM ${t}`),
 		),
 	);
@@ -179,5 +180,45 @@ describe("relay selection and keep-alive", () => {
 		expect(await relayHasWork(env.DB)).toBe(false);
 		await insertJob("fresh", "pending", iso(0.01 * HOUR), iso(0.01 * HOUR));
 		expect(await relayHasWork(env.DB)).toBe(true);
+	});
+});
+
+describe("several relays", () => {
+	const relayCall = (path: string, body: unknown) =>
+		worker.fetch(
+			new Request(`https://siphon.antharmaya.com/api/relay/${path}`, {
+				method: "POST",
+				headers: { "content-type": "application/json", "x-siphon-relay": testEnv().RELAY_SECRET },
+				body: JSON.stringify(body),
+			}),
+			testEnv(),
+			ctx,
+		);
+
+	it("keeps one heartbeat per relay and records which relay claimed each job", async () => {
+		expect(
+			(await relayCall("heartbeat", { host: "fed", kind: "box", version: "0.4.0" })).status,
+		).toBe(200);
+		expect(
+			(await relayCall("heartbeat", { host: "relay", kind: "container", version: "0.4.1" })).status,
+		).toBe(200);
+
+		const health = await new TunnelRelay(testEnv()).health();
+		expect(health.online).toBe(true);
+		expect(health.relays.map((r) => `${r.kind}:${r.host}`).sort()).toEqual([
+			"box:fed",
+			"container:relay",
+		]);
+
+		await insertJob("j1", "pending", iso(0.01 * HOUR), iso(0.01 * HOUR));
+		const res = (await (await relayCall("claim", { host: "relay", kind: "container" })).json()) as {
+			job: { id: string; claimedBy: string };
+		};
+		expect(res.job.id).toBe("j1");
+		expect(res.job.claimedBy).toBe("container:relay");
+
+		await insertJob("j2", "pending", iso(0.01 * HOUR), iso(0.01 * HOUR));
+		const old = (await (await relayCall("claim", {})).json()) as { job: { claimedBy: string } };
+		expect(old.job.claimedBy).toBe("box:box");
 	});
 });

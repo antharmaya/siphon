@@ -10,6 +10,31 @@ export interface RelayHealth {
 	lastSeen: string | null;
 	/** Container mode: asleep is normal; a new job starts it. */
 	onDemand?: boolean;
+	/** Every relay that has checked in, newest first. */
+	relays: RelayInfo[];
+}
+
+export interface RelayInfo {
+	host: string;
+	kind: string;
+	version: string | null;
+	lastSeen: string;
+	online: boolean;
+}
+
+const RELAY_ONLINE_MS = 90_000;
+
+function relayIdentity(body: { host?: unknown; kind?: unknown } | null): {
+	host: string;
+	kind: string;
+} {
+	const text = (v: unknown) => (typeof v === "string" ? v : "");
+	const host = text(body?.host).slice(0, 64) || "box";
+	const kind =
+		text(body?.kind)
+			.replace(/[^a-z0-9_-]/gi, "")
+			.slice(0, 16) || "box";
+	return { host, kind };
 }
 
 export interface RelayBackend {
@@ -51,18 +76,26 @@ export class TunnelRelay implements RelayBackend {
 	}
 }
 
-/** Last heartbeat any relay (laptop or container) posted to /api/relay/heartbeat. */
+/** Every relay's last heartbeat; the newest one fills the summary fields. */
 async function readHeartbeat(env: Env): Promise<Omit<RelayHealth, "mode">> {
 	const rows = await env.DB.prepare(
-		"SELECT key, value FROM settings WHERE key IN ('relay_seen_at', 'relay_host', 'relay_version')",
-	).all<{ key: string; value: string }>();
-	const map = Object.fromEntries((rows.results || []).map((r) => [r.key, r.value]));
-	const seenAt = map.relay_seen_at || null;
+		"SELECT host, kind, version, seen_at FROM relays ORDER BY seen_at DESC LIMIT 20",
+	).all<{ host: string; kind: string; version: string | null; seen_at: string }>();
+	const now = Date.now();
+	const relays: RelayInfo[] = (rows.results || []).map((r) => ({
+		host: r.host,
+		kind: r.kind,
+		version: r.version,
+		lastSeen: r.seen_at,
+		online: now - Date.parse(r.seen_at) < RELAY_ONLINE_MS,
+	}));
+	const newest = relays[0];
 	return {
-		online: Boolean(seenAt && Date.now() - Date.parse(seenAt) < 90_000),
-		host: map.relay_host || null,
-		version: map.relay_version || null,
-		lastSeen: seenAt,
+		online: relays.some((r) => r.online),
+		host: newest?.host ?? null,
+		version: newest?.version ?? null,
+		lastSeen: newest?.lastSeen ?? null,
+		relays,
 	};
 }
 
@@ -130,6 +163,7 @@ export function serializeJob(row: JobRow): Record<string, unknown> {
 		found: parse(row.found_json, []),
 		tried: parse(row.tried_json, []),
 		chosen: parse(row.chosen_json, null),
+		claimedBy: row.claimed_by ?? null,
 		files: parse(row.files_json, []),
 		vaultIds: parse(row.vault_ids_json, []),
 		remote: parse(row.remote_json, []),
@@ -143,33 +177,35 @@ export function serializeJob(row: JobRow): Record<string, unknown> {
 }
 
 export async function handleRelayHeartbeat(req: Request, env: Env): Promise<Response> {
-	const body = (await req.json().catch(() => null)) as { host?: string; version?: string } | null;
+	const body = (await req.json().catch(() => null)) as {
+		host?: string;
+		version?: string;
+		kind?: string;
+	} | null;
+	const { host, kind } = relayIdentity(body);
 	const now = new Date().toISOString();
-	await env.DB.batch([
-		env.DB.prepare(
-			"INSERT OR REPLACE INTO settings (key, value) VALUES ('relay_seen_at', ?1)",
-		).bind(now),
-		env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('relay_host', ?1)").bind(
-			String(body?.host || "box").slice(0, 64),
-		),
-		env.DB.prepare(
-			"INSERT OR REPLACE INTO settings (key, value) VALUES ('relay_version', ?1)",
-		).bind(String(body?.version || "").slice(0, 32)),
-	]);
+	await env.DB.prepare(
+		`INSERT INTO relays (host, kind, version, seen_at) VALUES (?1, ?2, ?3, ?4)
+		 ON CONFLICT(host) DO UPDATE SET kind = ?2, version = ?3, seen_at = ?4`,
+	)
+		.bind(host, kind, String(body?.version || "").slice(0, 32), now)
+		.run();
 	return jsonResp({ ok: true, serverTime: now });
 }
 
-export async function handleRelayClaim(env: Env): Promise<Response> {
+export async function handleRelayClaim(req: Request, env: Env): Promise<Response> {
+	const body = (await req.json().catch(() => null)) as { host?: string; kind?: string } | null;
+	const { host, kind } = relayIdentity(body);
 	const now = nowIso();
 	const row = await env.DB.prepare(
 		`UPDATE jobs
-		 SET status = 'active', stage = 'resolving', started = ?1, updated_at = ?1
+		 SET status = 'active', stage = 'resolving', started = ?1, updated_at = ?1, claimed_by = ?2
 		 WHERE id = (
 			SELECT id FROM jobs WHERE status = 'pending' ORDER BY priority DESC, added ASC LIMIT 1
 		 )
 		 RETURNING *`,
 	)
-		.bind(now)
+		.bind(now, `${kind}:${host}`)
 		.first<JobRow>();
 	if (!row) return jsonResp({ job: null });
 

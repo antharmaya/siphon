@@ -126,6 +126,15 @@ class HubRelay:
         self._thread: threading.Thread | None = None
 
     @property
+    def _identity(self) -> dict[str, str]:
+        """Who this relay is, for the hub's per-relay status and each job's claimed_by.
+        SIPHON_RELAY_KIND: "box" (a computer or server, default) or "container" (the cloud relay)."""
+        return {
+            "host": os.environ.get("SIPHON_RELAY_HOST") or socket.gethostname(),
+            "kind": os.environ.get("SIPHON_RELAY_KIND") or "box",
+        }
+
+    @property
     def _headers(self) -> dict[str, str]:
         return {"X-Siphon-Relay": self.secret, "Content-Type": "application/json"}
 
@@ -152,7 +161,7 @@ class HubRelay:
                         client.post(
                             f"{self.hub_url}/api/relay/heartbeat",
                             headers=self._headers,
-                            json={"host": socket.gethostname(), "version": __version__},
+                            json={**self._identity, "version": __version__},
                             timeout=10.0,
                         )
                     except Exception:
@@ -164,7 +173,7 @@ class HubRelay:
                     resp = client.post(
                         f"{self.hub_url}/api/relay/claim",
                         headers=self._headers,
-                        json={},
+                        json=self._identity,
                         timeout=15.0,
                     )
                     if resp.status_code == 200:
