@@ -21,12 +21,37 @@ class TestHttpServer(
     val maxConcurrent = AtomicInteger(0)
     private val concurrent = AtomicInteger(0)
     private val routes = mutableMapOf<String, Pair<Int, String>>()
+
+    /** A recorded request to a handler route. */
+    data class Hit(val method: String, val path: String, val query: String?, val headers: Map<String, String>, val body: ByteArray)
+
+    /** Reply for a handler route: status, body, extra headers. */
+    data class Reply(val code: Int, val body: String = "", val headers: Map<String, String> = emptyMap())
+
+    val hits = java.util.concurrent.CopyOnWriteArrayList<Hit>()
+    private val handlers = java.util.concurrent.ConcurrentHashMap<String, (Hit) -> Reply>()
     private val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
 
     init {
         server.executor = Executors.newCachedThreadPool()
         server.createContext("/") { ex ->
             val path = ex.requestURI.path
+            val handler = handlers.entries.firstOrNull { path.startsWith(it.key) }?.value
+            if (handler != null) {
+                val hit = Hit(
+                    ex.requestMethod, path, ex.requestURI.rawQuery,
+                    ex.requestHeaders.entries.associate { it.key.lowercase() to it.value.joinToString(",") },
+                    ex.requestBody.readBytes(),
+                )
+                hits += hit
+                val reply = handler(hit)
+                reply.headers.forEach { (k, v) -> ex.responseHeaders.add(k, v) }
+                ex.responseHeaders.add("Content-Type", "application/json")
+                val bytes = reply.body.toByteArray()
+                ex.sendResponseHeaders(reply.code, if (bytes.isEmpty()) -1 else bytes.size.toLong())
+                if (bytes.isNotEmpty()) ex.responseBody.use { it.write(bytes) } else ex.close()
+                return@createContext
+            }
             routes[path]?.let { (code, text) ->
                 val bytes = text.toByteArray()
                 ex.responseHeaders.add("Content-Type", "application/json")
@@ -81,6 +106,9 @@ class TestHttpServer(
     }
 
     fun route(path: String, code: Int, json: String) { routes[path] = code to json }
+
+    /** Handle every request whose path starts with [prefix]. */
+    fun handle(prefix: String, fn: (Hit) -> Reply) { handlers[prefix] = fn }
 
     val base: String get() = "http://127.0.0.1:${server.address.port}"
 
