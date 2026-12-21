@@ -62,7 +62,7 @@ changes the file's sharing settings, which siphon won't do on its own.
 
 ## The mark
 
-The logo is a golden spiral that sharpens to a point; every motion state is the same outline
-recomputed per frame (`assets/make.py`) and morphed with SVG `<animate>`, which works in every
-browser and inside `<img>` (CSS path morphing doesn't work in Safari). Each state has a still copy
-for reduced motion.
+The mark is a clean geometric siphon conduit (`assets/make.py`) — an open circular intake channel
+that curves along a G1 inner arch straight into a centered downward drop arrow. Every icon,
+lockup (`Bricolage Grotesque`), and UI state indicator (`resolving`, `downloading`, `done`, `error`)
+is generated from the same geometry and respects `prefers-reduced-motion`.
