@@ -1,13 +1,13 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/lockup-animated-dark.svg">
-    <img src="assets/lockup-animated-light.svg" alt="siphon" width="420">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/lockup-dark.svg">
+    <img src="assets/lockup-light.svg" alt="siphon" width="420">
   </picture>
 </p>
 
 <p align="center"><b>One sink for any download.</b><br>
 Video from 1,700+ sites, image posts, and the <code>blob:</code> video other tools can't reach.<br>
-A CLI, a desktop app, a button in your browser, and a queue. No account, no telemetry, your storage.</p>
+A CLI, a desktop app, an Android app, a button in your browser, and a queue. No account, no telemetry, your storage.</p>
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/antharmaya/siphon/master/install.sh | sh
@@ -117,6 +117,23 @@ hostnames it knows (no DNS rebinding), pairs each device with a one-time code (1
 tries), and accepts *what* to download (a link, a quality, a destination), never command-line
 flags. It only fetches http(s) links, never this machine's own addresses or cloud-metadata ones.
 It serves back only the files a job saved, from inside the download folder.
+
+## Siphon for Android
+
+[`android/`](android/) is a native Kotlin + Jetpack Compose app combining on-device downloads with
+Siphon Box sync:
+
+- **Share-sheet first (`ACTION_SEND` / `ACTION_VIEW`)**: share any post or link from X, YouTube,
+  Instagram, or your browser to grab immediately or inspect formats first.
+- **Three-tier on-device engine**: resumable HTTP `Range` downloads for direct files, bundled
+  `yt-dlp` + `ffmpeg` + `aria2c` for 1,700+ sites (with SponsorBlock and section trims), and an
+  in-app WebView media/`MediaSource` sniffer — saving straight to `Downloads/Siphon`.
+- **Siphon Box pairing**: pair via `siphon serve pair` (or an API token) over Tailscale,
+  Cloudflare tunnel, LAN, or `adb reverse`, watch live progress, and pull finished files onto your
+  phone.
+
+Download the APK from the [latest release](https://github.com/antharmaya/siphon/releases/latest),
+or build it yourself (`cd android && ./gradlew assembleRelease`).
 
 ## Desktop app & background engine
 

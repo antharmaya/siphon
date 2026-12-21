@@ -1,0 +1,406 @@
+package com.antharmaya.siphon.engine
+
+import android.content.Context
+import com.antharmaya.siphon.model.FormatOption
+import com.antharmaya.siphon.model.FoundDetails
+import com.antharmaya.siphon.model.FoundItem
+import com.antharmaya.siphon.model.JobChoice
+import com.antharmaya.siphon.model.JobProgress
+import com.antharmaya.siphon.model.LocalEngineMode
+import com.antharmaya.siphon.model.LocalJobRecord
+import com.antharmaya.siphon.model.SavedFileRef
+import com.antharmaya.siphon.model.SiphonFormatters
+import com.antharmaya.siphon.model.SiphonPreset
+import com.yausername.aria2c.Aria2c
+import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+data class LocalDownloadResult(
+    val title: String?,
+    val files: List<SavedFileRef>,
+    val size: Long,
+    val tried: List<List<String>>,
+    val chosen: JobChoice,
+)
+
+data class DirectProbe(
+    val isDirectDownload: Boolean,
+    val filename: String,
+    val mimeType: String,
+    val contentLength: Long?,
+    val acceptsRanges: Boolean,
+    val finalUrl: String,
+)
+
+class LocalDownloader(private val context: Context) {
+    private val initialized = AtomicBoolean(false)
+    private val initLock = Any()
+
+    private val httpClient = OkHttpClient.Builder()
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    fun ensureInitialized(): Result<String> = synchronized(initLock) {
+        if (initialized.get()) {
+            return Result.success(YoutubeDL.getInstance().versionName(context) ?: "ready")
+        }
+        return runCatching {
+            YoutubeDL.getInstance().init(context)
+            runCatching { FFmpeg.getInstance().init(context) }
+            runCatching { Aria2c.getInstance().init(context) }
+            initialized.set(true)
+            YoutubeDL.getInstance().versionName(context) ?: "ready"
+        }
+    }
+
+    fun updateYtDlp(): Result<String> = runCatching {
+        ensureInitialized().getOrThrow()
+        val status = YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.NIGHTLY)
+        val ver = YoutubeDL.getInstance().versionName(context) ?: ""
+        when (status) {
+            YoutubeDL.UpdateStatus.DONE -> "Updated yt-dlp ($ver)"
+            YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "Already up to date ($ver)"
+            else -> "yt-dlp check finished ($ver)"
+        }
+    }
+
+    fun ytDlpVersion(): String = runCatching {
+        YoutubeDL.getInstance().versionName(context) ?: ""
+    }.getOrDefault("")
+
+    fun probeDirect(url: String, headers: Map<String, String>): DirectProbe? {
+        val reqBuilder = Request.Builder().url(url).head()
+        headers.forEach { (k, v) -> reqBuilder.header(k, v) }
+        val resp = runCatching { httpClient.newCall(reqBuilder.build()).execute() }.getOrNull()
+        resp?.use { r ->
+            if (r.isSuccessful) {
+                val ct = r.header("Content-Type")?.lowercase() ?: ""
+                val cd = r.header("Content-Disposition")
+                val len = r.header("Content-Length")?.toLongOrNull()
+                val ranges = r.header("Accept-Ranges")?.contains("bytes", ignoreCase = true) == true
+                val finalUrl = r.request.url.toString()
+                val name = SiphonFormatters.inferFilename(finalUrl, cd, ct)
+                val looksDirect = !ct.contains("text/html") &&
+                    !ct.contains("application/xhtml") &&
+                    (ct.startsWith("video/") ||
+                        ct.startsWith("audio/") ||
+                        ct.startsWith("image/") ||
+                        ct.contains("application/octet-stream") ||
+                        ct.contains("application/pdf") ||
+                        ct.contains("application/zip") ||
+                        ct.contains("application/x-") ||
+                        cd?.contains("attachment", ignoreCase = true) == true ||
+                        len != null && len > 256_000 && !ct.contains("text/"))
+                if (!ct.contains("mpegurl") && !ct.contains("dash+xml")) {
+                    return DirectProbe(
+                        isDirectDownload = looksDirect,
+                        filename = name,
+                        mimeType = ct.substringBefore(';').ifBlank { "application/octet-stream" },
+                        contentLength = len,
+                        acceptsRanges = ranges,
+                        finalUrl = finalUrl,
+                    )
+                }
+            }
+        }
+        return null
+    }
+
+    fun inspect(url: String, headers: Map<String, String>, onLog: (String) -> Unit): Pair<List<FoundItem>, String?> {
+        val items = mutableListOf<FoundItem>()
+        var pageTitle: String? = null
+
+        val direct = probeDirect(url, headers)
+        if (direct != null && direct.isDirectDownload) {
+            pageTitle = direct.filename
+            items += FoundItem(
+                kind = if (direct.mimeType.startsWith("audio/")) "audio" else if (direct.mimeType.startsWith("video/")) "video" else "file",
+                source = "direct",
+                title = direct.filename,
+                note = "${direct.mimeType}${direct.contentLength?.let { " · ${SiphonFormatters.formatBytes(it)}" } ?: ""}",
+                details = FoundDetails(
+                    formats = listOf(
+                        FormatOption(
+                            id = "direct",
+                            ext = direct.filename.substringAfterLast('.', ""),
+                            size = direct.contentLength,
+                            note = direct.mimeType,
+                        ),
+                    ),
+                ),
+            )
+            onLog("Direct probe: ${direct.filename} (${direct.mimeType})")
+            return items to pageTitle
+        }
+
+        ensureInitialized().getOrThrow()
+        onLog("Inspecting formats with yt-dlp...")
+        val req = YoutubeDLRequest(url)
+        headers.forEach { (k, v) -> req.addOption("--add-header", "$k:$v") }
+        val info = YoutubeDL.getInstance().getInfo(req)
+        pageTitle = info.title
+        val formats = info.formats.orEmpty()
+            .filter { !it.formatId.isNullOrBlank() }
+            .sortedWith(compareByDescending<com.yausername.youtubedl_android.mapper.VideoFormat> { it.height ?: 0 }
+                .thenByDescending { it.tbr ?: 0.0 })
+            .take(18)
+            .map { f ->
+                FormatOption(
+                    id = f.formatId ?: "",
+                    ext = f.ext ?: "",
+                    height = f.height.takeIf { (it ?: 0) > 0 },
+                    fps = f.fps?.toDouble()?.takeIf { it > 0.0 },
+                    vcodec = f.vcodec?.takeIf { it != "none" },
+                    acodec = f.acodec?.takeIf { it != "none" },
+                    size = f.fileSize.takeIf { it > 0L },
+                    approx = f.fileSize <= 0L,
+                    note = f.formatNote,
+                )
+            }
+        items += FoundItem(
+            kind = "video",
+            source = "ytdlp",
+            title = info.title,
+            note = info.extractor,
+            details = FoundDetails(
+                duration = info.duration.takeIf { it > 0 }?.toDouble(),
+                formats = formats,
+            ),
+        )
+        onLog("Found ${formats.size} format(s) via ${info.extractor ?: "yt-dlp"}")
+        return items to pageTitle
+    }
+
+    fun executeJob(
+        job: LocalJobRecord,
+        onStage: (String) -> Unit,
+        onProgress: (JobProgress) -> Unit,
+        onLog: (String) -> Unit,
+        isCancelled: () -> Boolean,
+    ): LocalDownloadResult {
+        val tried = mutableListOf<List<String>>()
+        val engine = LocalEngineMode.entries.firstOrNull { it.id == job.engineMode } ?: LocalEngineMode.AUTO
+
+        if (engine != LocalEngineMode.YTDLP) {
+            onStage("resolving")
+            val t0 = System.currentTimeMillis()
+            val probe = probeDirect(job.url, job.headers)
+            val elapsed = String.format("%.1fs", (System.currentTimeMillis() - t0) / 1000.0)
+            if (probe != null && (probe.isDirectDownload || engine == LocalEngineMode.DIRECT)) {
+                tried += listOf("direct", "${probe.mimeType} ($elapsed)")
+                onLog("Downloading direct: ${probe.filename}")
+                onStage("downloading")
+                val saved = downloadDirectResumable(
+                    jobId = job.id,
+                    probe = probe,
+                    headers = job.headers,
+                    onProgress = onProgress,
+                    isCancelled = isCancelled,
+                )
+                return LocalDownloadResult(
+                    title = saved.name,
+                    files = listOf(saved),
+                    size = saved.sizeBytes ?: 0L,
+                    tried = tried,
+                    chosen = JobChoice(source = "direct", kind = "file", note = probe.mimeType),
+                )
+            } else {
+                tried += listOf("direct", if (probe == null) "no response" else "web page (${probe.mimeType})")
+            }
+        }
+
+        if (isCancelled()) throw InterruptedException("Paused or cancelled")
+
+        onStage("resolving")
+        onLog("Initializing yt-dlp...")
+        ensureInitialized().getOrThrow()
+
+        val workDir = File(context.filesDir, "work/${job.id}").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        try {
+            val req = YoutubeDLRequest(job.url)
+            req.addOption("-o", File(workDir, "%(title).120B [%(id)s].%(ext)s").absolutePath)
+            req.addOption("--newline")
+            req.addOption("--no-mtime")
+            job.headers.forEach { (k, v) -> req.addOption("--add-header", "$k:$v") }
+
+            if (!job.playlist) {
+                req.addOption("--no-playlist")
+            }
+
+            if (job.audioOnly) {
+                req.addOption("-x")
+                req.addOption("--audio-format", "m4a")
+                req.addOption("--audio-quality", "0")
+                if (!job.selectedFormat.isNullOrBlank() && job.selectedFormat != "direct") {
+                    req.addOption("-f", job.selectedFormat)
+                }
+            } else if (!job.selectedFormat.isNullOrBlank() && job.selectedFormat != "direct") {
+                req.addOption("-f", "${job.selectedFormat}+bestaudio/best")
+            } else {
+                when (SiphonPreset.fromId(job.preset)) {
+                    SiphonPreset.BEST -> req.addOption("-f", "bv*+ba/b")
+                    SiphonPreset.COMPAT -> {
+                        req.addOption("-f", "bv*[vcodec^=avc1]+ba[acodec^=mp4a]/b[ext=mp4]/b")
+                        req.addOption("--merge-output-format", "mp4")
+                    }
+                    SiphonPreset.SMALL -> req.addOption("-f", "bv*[height<=720]+ba/b[height<=720]/b")
+                    SiphonPreset.ARCHIVE -> {
+                        req.addOption("-f", "bv*+ba/b")
+                        req.addOption("--write-subs")
+                        req.addOption("--embed-subs")
+                        req.addOption("--embed-metadata")
+                        req.addOption("--embed-thumbnail")
+                    }
+                }
+            }
+
+            if (job.sponsorBlock) {
+                req.addOption("--sponsorblock-remove", "default")
+            }
+            if (!job.section.isNullOrBlank()) {
+                req.addOption("--download-sections", "*${job.section.trim()}")
+            }
+
+            onStage("downloading")
+            val tStart = System.currentTimeMillis()
+            val response = YoutubeDL.getInstance().execute(req, job.id) { progress, etaInSeconds, line ->
+                if (line.isNotBlank()) {
+                    onLog(line)
+                }
+                if (progress >= 0f) {
+                    val speedMatch = Regex("""at\s+([^\s]+/s)""").find(line)?.groupValues?.getOrNull(1)
+                    onProgress(
+                        JobProgress(
+                            percent = progress.toDouble().coerceIn(0.0, 100.0),
+                            speed = speedMatch,
+                            eta = etaInSeconds.takeIf { it > 0L }?.toDouble(),
+                        ),
+                    )
+                }
+            }
+            val elapsed = String.format("%.1fs", (System.currentTimeMillis() - tStart) / 1000.0)
+            tried += listOf("ytdlp", "ok ($elapsed)")
+
+            val outputs = workDir.listFiles()
+                ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
+                ?.sortedByDescending { it.length() }
+                .orEmpty()
+
+            if (outputs.isEmpty()) {
+                throw IOException("yt-dlp finished with no output files (exit ${response.exitCode})")
+            }
+
+            val savedRefs = outputs.map { f ->
+                MediaStoreSaver.saveFileToDownloads(context, f)
+            }
+            val totalSize = savedRefs.sumOf { it.sizeBytes ?: 0L }
+            val inferredTitle = savedRefs.firstOrNull()?.name?.substringBeforeLast('.')
+            return LocalDownloadResult(
+                title = inferredTitle,
+                files = savedRefs,
+                size = totalSize,
+                tried = tried,
+                chosen = JobChoice(
+                    source = "ytdlp",
+                    kind = if (job.audioOnly) "audio" else "video",
+                    note = job.preset,
+                ),
+            )
+        } finally {
+            workDir.deleteRecursively()
+        }
+    }
+
+    fun cancelYtdlp(jobId: String) {
+        runCatching { YoutubeDL.getInstance().destroyProcessById(jobId) }
+    }
+
+    private fun downloadDirectResumable(
+        jobId: String,
+        probe: DirectProbe,
+        headers: Map<String, String>,
+        onProgress: (JobProgress) -> Unit,
+        isCancelled: () -> Boolean,
+    ): SavedFileRef {
+        val partsDir = File(context.filesDir, "parts").apply { mkdirs() }
+        val partFile = File(partsDir, "$jobId.part")
+        var existingBytes = if (probe.acceptsRanges && partFile.exists()) partFile.length() else 0L
+
+        val reqBuilder = Request.Builder().url(probe.finalUrl).get()
+        headers.forEach { (k, v) -> reqBuilder.header(k, v) }
+        if (existingBytes > 0L) {
+            reqBuilder.header("Range", "bytes=$existingBytes-")
+        }
+
+        httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+            if (!resp.isSuccessful && resp.code != 206) {
+                if (resp.code == 416 && existingBytes > 0L) {
+                    existingBytes = 0L
+                    partFile.delete()
+                } else {
+                    throw IOException("HTTP ${resp.code} ${resp.message}")
+                }
+            }
+            val isPartial = resp.code == 206
+            val append = isPartial && existingBytes > 0L
+            if (!append) existingBytes = 0L
+
+            val bodyLen = resp.header("Content-Length")?.toLongOrNull()
+            val totalBytes = if (bodyLen != null) existingBytes + bodyLen else probe.contentLength
+            val buf = ByteArray(64 * 1024)
+            var downloaded = existingBytes
+            var lastReportMs = System.currentTimeMillis()
+            var lastBytes = downloaded
+
+            resp.body.byteStream().use { input ->
+                FileOutputStream(partFile, append).use { out ->
+                    while (true) {
+                        if (isCancelled()) {
+                            throw InterruptedException("Paused")
+                        }
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        downloaded += n
+                        val now = System.currentTimeMillis()
+                        if (now - lastReportMs >= 250L) {
+                            val dt = (now - lastReportMs) / 1000.0
+                            val bps = ((downloaded - lastBytes) / dt).toLong()
+                            val pct = if (totalBytes != null && totalBytes > 0L) {
+                                (downloaded * 100.0 / totalBytes).coerceIn(0.0, 100.0)
+                            } else null
+                            onProgress(
+                                JobProgress(
+                                    percent = pct,
+                                    speed = "${SiphonFormatters.formatBytes(bps)}/s",
+                                    done = downloaded,
+                                    total = totalBytes,
+                                ),
+                            )
+                            lastReportMs = now
+                            lastBytes = downloaded
+                        }
+                    }
+                }
+            }
+        }
+
+        val saved = MediaStoreSaver.saveFileToDownloads(context, partFile, probe.filename, probe.mimeType)
+        partFile.delete()
+        return saved
+    }
+}

@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.Siphon" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#0C172A</item>
+        <item name="android:navigationBarColor">#0C172A</item>
+    </style>
+</resources>

@@ -1,0 +1,147 @@
+package com.antharmaya.siphon.data
+
+import android.content.Context
+import androidx.core.content.edit
+import com.antharmaya.siphon.model.LocalEngineMode
+import com.antharmaya.siphon.model.LocalJobRecord
+import com.antharmaya.siphon.model.SiphonPreset
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.time.Instant
+
+class SiphonPrefs(private val context: Context) {
+    private val prefs = context.getSharedPreferences("siphon_prefs", Context.MODE_PRIVATE)
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        prettyPrint = false
+    }
+    private val jobsFile: File get() = File(context.filesDir, "local_jobs.json")
+    private val provenanceFile: File get() = File(context.filesDir, "siphon.jsonl")
+
+    var boxUrl: String
+        get() = prefs.getString("box_url", "") ?: ""
+        set(value) = prefs.edit { putString("box_url", normalizeUrl(value)) }
+
+    var boxToken: String
+        get() = prefs.getString("box_token", "") ?: ""
+        set(value) = prefs.edit { putString("box_token", value.trim()) }
+
+    var boxCookie: String
+        get() = prefs.getString("box_cookie", "") ?: ""
+        set(value) = prefs.edit { putString("box_cookie", value.trim()) }
+
+    var lastBoxEventId: String?
+        get() = prefs.getString("last_box_event_id", null)
+        set(value) = prefs.edit { putString("last_box_event_id", value) }
+
+    var defaultPreset: SiphonPreset
+        get() = SiphonPreset.fromId(prefs.getString("default_preset", "best"))
+        set(value) = prefs.edit { putString("default_preset", value.id) }
+
+    var defaultDestination: String
+        get() = prefs.getString("default_destination", "device") ?: "device"
+        set(value) = prefs.edit { putString("default_destination", value) }
+
+    var defaultAudioOnly: Boolean
+        get() = prefs.getBoolean("default_audio_only", false)
+        set(value) = prefs.edit { putBoolean("default_audio_only", value) }
+
+    var defaultReviewFirst: Boolean
+        get() = prefs.getBoolean("default_review_first", false)
+        set(value) = prefs.edit { putBoolean("default_review_first", value) }
+
+    var defaultSponsorBlock: Boolean
+        get() = prefs.getBoolean("default_sponsorblock", false)
+        set(value) = prefs.edit { putBoolean("default_sponsorblock", value) }
+
+    var autoPullFromBox: Boolean
+        get() = prefs.getBoolean("auto_pull_from_box", false)
+        set(value) = prefs.edit { putBoolean("auto_pull_from_box", value) }
+
+    var defaultEngineMode: LocalEngineMode
+        get() = LocalEngineMode.entries.firstOrNull {
+            it.id == prefs.getString("default_engine_mode", "auto")
+        } ?: LocalEngineMode.AUTO
+        set(value) = prefs.edit { putString("default_engine_mode", value.id) }
+
+    var ytDlpVersion: String
+        get() = prefs.getString("yt_dlp_version", "") ?: ""
+        set(value) = prefs.edit { putString("yt_dlp_version", value) }
+
+    val hasBoxConfig: Boolean
+        get() = boxUrl.isNotBlank() && (boxToken.isNotBlank() || boxCookie.isNotBlank())
+
+    fun clearBoxAuth() {
+        prefs.edit {
+            remove("box_token")
+            remove("box_cookie")
+            remove("last_box_event_id")
+        }
+    }
+
+    @Synchronized
+    fun loadLocalJobs(): List<LocalJobRecord> {
+        if (!jobsFile.exists()) return emptyList()
+        return runCatching {
+            json.decodeFromString<List<LocalJobRecord>>(jobsFile.readText())
+        }.getOrDefault(emptyList())
+    }
+
+    @Synchronized
+    fun saveLocalJobs(jobs: List<LocalJobRecord>) {
+        val tmp = File(context.filesDir, "local_jobs.json.tmp")
+        tmp.writeText(json.encodeToString(jobs))
+        tmp.renameTo(jobsFile)
+    }
+
+    @Serializable
+    private data class ProvenanceEntry(
+        val ts: String,
+        val id: String,
+        val url: String,
+        val origin: String,
+        val title: String?,
+        val source: String?,
+        val files: List<String>,
+        val size: Long?,
+    )
+
+    @Synchronized
+    fun appendProvenance(
+        id: String,
+        url: String,
+        origin: String,
+        title: String?,
+        source: String?,
+        files: List<String>,
+        size: Long?,
+    ) {
+        val entry = ProvenanceEntry(
+            ts = Instant.now().toString(),
+            id = id,
+            url = url,
+            origin = origin,
+            title = title,
+            source = source,
+            files = files,
+            size = size,
+        )
+        provenanceFile.appendText(json.encodeToString(entry) + "\n")
+    }
+
+    fun readProvenanceTail(maxLines: Int = 50): List<String> {
+        if (!provenanceFile.exists()) return emptyList()
+        return provenanceFile.readLines().takeLast(maxLines).reversed()
+    }
+
+    companion object {
+        fun normalizeUrl(raw: String): String {
+            val trimmed = raw.trim().trimEnd('/')
+            if (trimmed.isBlank()) return ""
+            return if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) trimmed else "http://$trimmed"
+        }
+    }
+}

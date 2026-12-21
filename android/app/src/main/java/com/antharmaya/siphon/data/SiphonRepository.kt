@@ -1,0 +1,583 @@
+package com.antharmaya.siphon.data
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import com.antharmaya.siphon.engine.DownloadService
+import com.antharmaya.siphon.engine.LocalDownloadResult
+import com.antharmaya.siphon.engine.LocalDownloader
+import com.antharmaya.siphon.model.BoxJob
+import com.antharmaya.siphon.model.BoxSettings
+import com.antharmaya.siphon.model.BoxStatus
+import com.antharmaya.siphon.model.CreateJobRequest
+import com.antharmaya.siphon.model.GrabOptions
+import com.antharmaya.siphon.model.JobOrigin
+import com.antharmaya.siphon.model.JobProgress
+import com.antharmaya.siphon.model.LocalJobRecord
+import com.antharmaya.siphon.model.SiphonPreset
+import com.antharmaya.siphon.model.StartJobRequest
+import com.antharmaya.siphon.model.UnifiedJob
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.UUID
+
+data class SiphonUiState(
+    val jobs: List<UnifiedJob> = emptyList(),
+    val boxConnected: Boolean = false,
+    val boxStatus: BoxStatus? = null,
+    val boxSettings: BoxSettings = BoxSettings(),
+    val boxError: String? = null,
+    val pullingBoxIds: Set<String> = emptySet(),
+    val ytDlpVersion: String = "",
+    val updatingYtDlp: Boolean = false,
+    val bannerMessage: String? = null,
+)
+
+class SiphonRepository(private val context: Context) {
+    val prefs = SiphonPrefs(context)
+    val boxClient = BoxClient(context, prefs)
+    val localDownloader = LocalDownloader(context)
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val localJobsLock = Any()
+    private val localJobs = mutableListOf<LocalJobRecord>()
+    private val boxJobsMap = LinkedHashMap<String, BoxJob>()
+    private var sseJob: Job? = null
+
+    private val _state = MutableStateFlow(
+        SiphonUiState(ytDlpVersion = prefs.ytDlpVersion),
+    )
+    val state: StateFlow<SiphonUiState> = _state.asStateFlow()
+
+    init {
+        synchronized(localJobsLock) {
+            localJobs.addAll(
+                prefs.loadLocalJobs().map { j ->
+                    if (j.status == "active") j.copy(status = "paused", stage = "queued", progress = null) else j
+                },
+            )
+        }
+        publishJobs()
+        if (prefs.hasBoxConfig) {
+            connectBoxStream()
+        }
+    }
+
+    fun clearBanner() {
+        _state.update { it.copy(bannerMessage = null) }
+    }
+
+    fun showBanner(msg: String) {
+        _state.update { it.copy(bannerMessage = msg) }
+    }
+
+    fun submitGrab(options: GrabOptions): String {
+        prefs.defaultPreset = options.preset
+        prefs.defaultAudioOnly = options.audioOnly
+        prefs.defaultReviewFirst = options.reviewFirst
+        prefs.defaultSponsorBlock = options.sponsorBlock
+        prefs.defaultEngineMode = options.engineMode
+
+        if (options.destination != "device") {
+            if (!prefs.hasBoxConfig) {
+                throw IllegalStateException("Connect a Siphon Box in Settings first")
+            }
+            prefs.defaultDestination = options.destination
+            scope.launch {
+                runCatching {
+                    boxClient.createJob(
+                        CreateJobRequest(
+                            url = options.url,
+                            preset = options.preset.id,
+                            audio = options.audioOnly,
+                            section = options.section?.takeIf { it.isNotBlank() },
+                            sponsorblock = options.sponsorBlock,
+                            playlist = options.playlist,
+                            dest = options.destination,
+                            category = options.category?.takeIf { it.isNotBlank() },
+                            hold = options.reviewFirst,
+                        ),
+                    )
+                }.onFailure { e ->
+                    showBanner(e.message ?: "Box request failed")
+                }
+            }
+            return "box"
+        }
+
+        prefs.defaultDestination = "device"
+        val id = UUID.randomUUID().toString().replace("-", "").take(8)
+        val record = LocalJobRecord(
+            id = id,
+            url = options.url,
+            status = if (options.reviewFirst) "held" else "pending",
+            stage = if (options.reviewFirst) "inspecting" else "queued",
+            preset = options.preset.id,
+            audioOnly = options.audioOnly,
+            section = options.section?.takeIf { it.isNotBlank() },
+            sponsorBlock = options.sponsorBlock,
+            playlist = options.playlist,
+            engineMode = options.engineMode.id,
+            category = options.category?.takeIf { it.isNotBlank() },
+            headers = options.headers,
+            added = nowIso(),
+        )
+        synchronized(localJobsLock) {
+            localJobs.add(0, record)
+            prefs.saveLocalJobs(localJobs)
+        }
+        publishJobs()
+
+        if (options.reviewFirst) {
+            inspectLocalJob(id)
+        } else {
+            DownloadService.kick(context)
+        }
+        return id
+    }
+
+    fun inspectLocalJob(id: String) {
+        scope.launch {
+            mutateLocal(id) { it.copy(status = "held", stage = "inspecting", error = null) }
+            val current = getLocal(id) ?: return@launch
+            runCatching {
+                localDownloader.inspect(current.url, current.headers) { log ->
+                    appendLocalLog(id, log)
+                }
+            }.onSuccess { (found, title) ->
+                mutateLocal(id) {
+                    it.copy(
+                        status = "held",
+                        stage = "ready",
+                        title = title ?: it.title,
+                        found = found,
+                        error = null,
+                    )
+                }
+            }.onFailure { e ->
+                mutateLocal(id) {
+                    it.copy(
+                        status = "held",
+                        stage = "failed",
+                        error = e.message ?: "Could not inspect link",
+                    )
+                }
+            }
+        }
+    }
+
+    fun startHeldJob(job: UnifiedJob, preset: SiphonPreset, audioOnly: Boolean, formatId: String?) {
+        if (job.origin == JobOrigin.BOX) {
+            scope.launch {
+                runCatching {
+                    boxClient.startJob(job.id, StartJobRequest(preset = preset.id, audio = audioOnly, format = formatId))
+                }.onFailure { e -> showBanner(e.message ?: "Could not start Box job") }
+            }
+            return
+        }
+        mutateLocal(job.id) {
+            it.copy(
+                status = "pending",
+                stage = "queued",
+                preset = preset.id,
+                audioOnly = audioOnly,
+                selectedFormat = formatId,
+                error = null,
+            )
+        }
+        DownloadService.kick(context)
+    }
+
+    fun pauseJob(job: UnifiedJob) {
+        if (job.origin == JobOrigin.BOX) {
+            scope.launch { runCatching { boxClient.pauseJob(job.id) }.onFailure { showBanner(it.message ?: "Pause failed") } }
+            return
+        }
+        if (job.status == "active") {
+            DownloadService.pause(context, job.id)
+        } else {
+            mutateLocal(job.id) { it.copy(status = "paused", stage = "queued", progress = null) }
+        }
+    }
+
+    fun resumeJob(job: UnifiedJob) {
+        if (job.origin == JobOrigin.BOX) {
+            scope.launch { runCatching { boxClient.resumeJob(job.id) }.onFailure { showBanner(it.message ?: "Resume failed") } }
+            return
+        }
+        mutateLocal(job.id) { it.copy(status = "pending", stage = "queued", error = null) }
+        DownloadService.kick(context)
+    }
+
+    fun retryJob(job: UnifiedJob) {
+        if (job.origin == JobOrigin.BOX) {
+            scope.launch { runCatching { boxClient.retryJob(job.id) }.onFailure { showBanner(it.message ?: "Retry failed") } }
+            return
+        }
+        if (job.status == "held") {
+            inspectLocalJob(job.id)
+            return
+        }
+        mutateLocal(job.id) {
+            it.copy(status = "pending", stage = "queued", error = null, progress = null)
+        }
+        DownloadService.kick(context)
+    }
+
+    fun deleteJob(job: UnifiedJob) {
+        if (job.origin == JobOrigin.BOX) {
+            scope.launch { runCatching { boxClient.deleteJob(job.id) }.onFailure { showBanner(it.message ?: "Delete failed") } }
+            return
+        }
+        if (job.status == "active") {
+            DownloadService.pause(context, job.id)
+        }
+        synchronized(localJobsLock) {
+            localJobs.removeAll { it.id == job.id }
+            prefs.saveLocalJobs(localJobs)
+        }
+        publishJobs()
+    }
+
+    fun clearFinishedLocal() {
+        synchronized(localJobsLock) {
+            localJobs.removeAll { it.status == "done" }
+            prefs.saveLocalJobs(localJobs)
+        }
+        publishJobs()
+    }
+
+    fun pullBoxJobToDevice(job: UnifiedJob) {
+        if (job.origin != JobOrigin.BOX || job.boxFiles.isEmpty()) return
+        scope.launch {
+            _state.update { it.copy(pullingBoxIds = it.pullingBoxIds + job.id) }
+            try {
+                job.boxFiles.forEachIndexed { idx, remotePath ->
+                    val name = remotePath.substringAfterLast('/')
+                    boxClient.downloadJobFileToDevice(job.id, idx, name)
+                }
+                showBanner("Saved ${job.boxFiles.size} file(s) to Downloads/Siphon")
+            } catch (e: Throwable) {
+                showBanner("Save failed: ${e.message}")
+            } finally {
+                _state.update { it.copy(pullingBoxIds = it.pullingBoxIds - job.id) }
+            }
+        }
+    }
+
+    suspend fun fetchBoxLog(jobId: String): List<String> = boxClient.getLog(jobId)
+
+    suspend fun pairBox(url: String, code: String): Result<BoxStatus> = runCatching {
+        val st = boxClient.pair(url, code)
+        val settings = runCatching { boxClient.getSettings() }.getOrDefault(BoxSettings())
+        _state.update { it.copy(boxStatus = st, boxSettings = settings, boxConnected = true, boxError = null) }
+        connectBoxStream()
+        st
+    }
+
+    suspend fun connectWithToken(url: String, token: String): Result<BoxStatus> = runCatching {
+        val st = boxClient.connectWithToken(url, token)
+        val settings = runCatching { boxClient.getSettings() }.getOrDefault(BoxSettings())
+        _state.update { it.copy(boxStatus = st, boxSettings = settings, boxConnected = true, boxError = null) }
+        connectBoxStream()
+        st
+    }
+
+    fun disconnectBox() {
+        sseJob?.cancel()
+        sseJob = null
+        prefs.clearBoxAuth()
+        synchronized(boxJobsMap) { boxJobsMap.clear() }
+        if (prefs.defaultDestination != "device") prefs.defaultDestination = "device"
+        _state.update {
+            it.copy(boxConnected = false, boxStatus = null, boxError = null)
+        }
+        publishJobs()
+    }
+
+    fun updateBoxSettings(concurrency: Int?, rateLimit: Long?) {
+        scope.launch {
+            runCatching {
+                val updated = boxClient.patchSettings(concurrency, rateLimit)
+                _state.update { it.copy(boxSettings = updated) }
+            }.onFailure { e -> showBanner(e.message ?: "Failed to update settings") }
+        }
+    }
+
+    fun updateYtDlp() {
+        scope.launch {
+            _state.update { it.copy(updatingYtDlp = true) }
+            val res = localDownloader.updateYtDlp()
+            val ver = localDownloader.ytDlpVersion()
+            if (ver.isNotBlank()) prefs.ytDlpVersion = ver
+            _state.update {
+                it.copy(
+                    updatingYtDlp = false,
+                    ytDlpVersion = ver.ifBlank { it.ytDlpVersion },
+                    bannerMessage = res.getOrElse { it.message ?: "yt-dlp update failed" },
+                )
+            }
+        }
+    }
+
+    fun connectBoxStream() {
+        sseJob?.cancel()
+        if (!prefs.hasBoxConfig) return
+        sseJob = scope.launch {
+            var backoff = 1_500L
+            while (true) {
+                runCatching {
+                    val st = boxClient.status()
+                    val settings = runCatching { boxClient.getSettings() }.getOrDefault(BoxSettings())
+                    _state.update { it.copy(boxStatus = st, boxSettings = settings, boxError = null) }
+                }.onFailure { e ->
+                    _state.update { it.copy(boxConnected = false, boxError = e.message) }
+                }
+                try {
+                    boxClient.eventsFlow().collect { ev ->
+                        when (ev) {
+                            is BoxEvent.Connected -> {
+                                if (ev.connected) backoff = 1_500L
+                                _state.update { it.copy(boxConnected = ev.connected, boxError = ev.error) }
+                            }
+                            is BoxEvent.Snapshot -> {
+                                synchronized(boxJobsMap) {
+                                    boxJobsMap.clear()
+                                    ev.jobs.forEach { boxJobsMap[it.id] = it }
+                                }
+                                publishJobs()
+                            }
+                            is BoxEvent.JobUpdated -> {
+                                val prevStatus = synchronized(boxJobsMap) {
+                                    val prev = boxJobsMap[ev.job.id]?.status
+                                    boxJobsMap[ev.job.id] = ev.job
+                                    prev
+                                }
+                                publishJobs()
+                                if (prefs.autoPullFromBox && prevStatus != "done" && ev.job.status == "done" && ev.job.files.isNotEmpty()) {
+                                    val u = toUnified(ev.job)
+                                    pullBoxJobToDevice(u)
+                                }
+                            }
+                            is BoxEvent.JobRemoved -> {
+                                synchronized(boxJobsMap) { boxJobsMap.remove(ev.id) }
+                                publishJobs()
+                            }
+                            is BoxEvent.SettingsUpdated -> {
+                                _state.update { it.copy(boxSettings = ev.settings) }
+                            }
+                            is BoxEvent.LiveProgress -> {
+                                synchronized(boxJobsMap) {
+                                    boxJobsMap[ev.id]?.let { cur ->
+                                        boxJobsMap[ev.id] = cur.copy(progress = ev.progress)
+                                    }
+                                }
+                                publishJobs()
+                            }
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+                delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(20_000L)
+            }
+        }
+    }
+
+    @Synchronized
+    fun claimNextPendingLocalJob(): LocalJobRecord? {
+        val next = synchronized(localJobsLock) {
+            val idx = localJobs.indexOfLast { it.status == "pending" }
+            if (idx < 0) null
+            else {
+                val claimed = localJobs[idx].copy(status = "active", stage = "resolving", started = nowIso(), error = null)
+                localJobs[idx] = claimed
+                prefs.saveLocalJobs(localJobs)
+                claimed
+            }
+        }
+        if (next != null) publishJobs()
+        return next
+    }
+
+    fun updateLocalStage(id: String, stage: String) =
+        mutateLocal(id) { it.copy(stage = stage) }
+
+    fun updateLocalProgress(id: String, progress: JobProgress) =
+        mutateLocal(id, persist = false) { it.copy(progress = progress) }
+
+    fun appendLocalLog(id: String, line: String) =
+        mutateLocal(id, persist = false) { it.copy(logs = (it.logs + line).takeLast(200)) }
+
+    fun completeLocalJob(id: String, result: LocalDownloadResult) {
+        mutateLocal(id) {
+            it.copy(
+                status = "done",
+                stage = "saved",
+                title = result.title ?: it.title,
+                savedFiles = result.files,
+                size = result.size,
+                tried = result.tried,
+                chosen = result.chosen,
+                finished = nowIso(),
+                progress = null,
+                error = null,
+            )
+        }
+        val finished = getLocal(id)
+        if (finished != null) {
+            prefs.appendProvenance(
+                id = finished.id,
+                url = finished.url,
+                origin = "device",
+                title = finished.title,
+                source = finished.chosen?.source,
+                files = finished.savedFiles.map { it.path.ifBlank { it.name } },
+                size = finished.size,
+            )
+        }
+    }
+
+    fun failLocalJob(id: String, error: String) =
+        mutateLocal(id) {
+            it.copy(status = "error", stage = "failed", error = error, finished = nowIso(), progress = null)
+        }
+
+    fun markLocalPaused(id: String) =
+        mutateLocal(id) { it.copy(status = "paused", stage = "queued", progress = null) }
+
+    private fun getLocal(id: String): LocalJobRecord? = synchronized(localJobsLock) {
+        localJobs.firstOrNull { it.id == id }
+    }
+
+    private fun mutateLocal(id: String, persist: Boolean = true, transform: (LocalJobRecord) -> LocalJobRecord) {
+        var changed = false
+        synchronized(localJobsLock) {
+            val idx = localJobs.indexOfFirst { it.id == id }
+            if (idx >= 0) {
+                localJobs[idx] = transform(localJobs[idx])
+                if (persist) prefs.saveLocalJobs(localJobs)
+                changed = true
+            }
+        }
+        if (changed) publishJobs()
+    }
+
+    private fun publishJobs() {
+        val localSnapshot = synchronized(localJobsLock) { localJobs.map(::toUnified) }
+        val boxSnapshot = synchronized(boxJobsMap) { boxJobsMap.values.map(::toUnified) }
+        val combined = (localSnapshot + boxSnapshot).sortedWith(
+            compareBy<UnifiedJob> { statusRank(it.status) }
+                .thenByDescending { it.added },
+        )
+        _state.update { it.copy(jobs = combined) }
+    }
+
+    private fun statusRank(status: String): Int = when (status) {
+        "active" -> 0
+        "held" -> 1
+        "pending" -> 2
+        "paused" -> 3
+        "error" -> 4
+        else -> 5
+    }
+
+    private fun toUnified(j: LocalJobRecord): UnifiedJob = UnifiedJob(
+        origin = JobOrigin.LOCAL,
+        key = "local:${j.id}",
+        id = j.id,
+        url = j.url,
+        status = j.status,
+        stage = j.stage,
+        title = j.title,
+        subtitleSource = "On device",
+        preset = j.preset,
+        audioOnly = j.audioOnly,
+        found = j.found,
+        tried = j.tried.mapNotNull { if (it.size >= 2) it[0] to it[1] else null },
+        chosen = j.chosen,
+        progress = j.progress,
+        size = j.size,
+        remote = emptyList(),
+        savedFiles = j.savedFiles,
+        boxFiles = emptyList(),
+        logs = j.logs,
+        added = j.added,
+        finished = j.finished,
+        category = j.category,
+        tags = j.tags,
+        error = j.error,
+    )
+
+    private fun toUnified(j: BoxJob): UnifiedJob {
+        val host = _state.value.boxStatus?.host?.takeIf { it.isNotBlank() } ?: "box"
+        return UnifiedJob(
+            origin = JobOrigin.BOX,
+            key = "box:${j.id}",
+            id = j.id,
+            url = j.url,
+            status = j.status,
+            stage = j.stage,
+            title = j.title,
+            subtitleSource = "Box · $host",
+            preset = j.preset,
+            audioOnly = j.audio,
+            found = j.found,
+            tried = j.tried.mapNotNull { if (it.size >= 2) it[0] to it[1] else null },
+            chosen = j.chosen,
+            progress = j.progress,
+            size = j.size,
+            remote = j.remote,
+            savedFiles = emptyList(),
+            boxFiles = j.files,
+            logs = emptyList(),
+            added = j.added,
+            finished = j.finished,
+            category = j.category,
+            tags = j.tags,
+            error = j.error,
+        )
+    }
+
+    fun openSavedFile(fileUri: String, mimeType: String) {
+        if (fileUri.isBlank()) return
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(Uri.parse(fileUri), mimeType.ifBlank { "*/*" })
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(intent)
+        }.onFailure {
+            Toast.makeText(context, "No app found to open ${mimeType}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun shareSavedFile(fileUri: String, mimeType: String) {
+        if (fileUri.isBlank()) return
+        runCatching {
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = mimeType.ifBlank { "*/*" }
+                putExtra(Intent.EXTRA_STREAM, Uri.parse(fileUri))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(share, "Share file").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
+        }
+    }
+
+    private fun nowIso(): String =
+        LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss"))
+}

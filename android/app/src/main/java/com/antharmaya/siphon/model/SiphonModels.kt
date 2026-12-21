@@ -1,0 +1,321 @@
+package com.antharmaya.siphon.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+enum class SiphonPreset(
+    val id: String,
+    val label: String,
+    val subtitle: String,
+) {
+    BEST("best", "Best", "Highest video + audio quality"),
+    COMPAT("compat", "Compat", "H.264 / AAC MP4 for every player"),
+    SMALL("small", "Small", "Up to 720p, compact size"),
+    ARCHIVE("archive", "Archive", "Best + metadata, subs & thumbnail");
+
+    companion object {
+        fun fromId(id: String?): SiphonPreset =
+            entries.firstOrNull { it.id == id } ?: BEST
+    }
+}
+
+enum class JobOrigin {
+    LOCAL,
+    BOX,
+}
+
+enum class LocalEngineMode(val id: String, val label: String) {
+    AUTO("auto", "Auto (Direct -> yt-dlp)"),
+    YTDLP("ytdlp", "Force yt-dlp"),
+    DIRECT("direct", "Direct HTTP"),
+}
+
+@Serializable
+data class CloudRemote(
+    val id: String = "",
+    val name: String = "",
+    val type: String = "",
+)
+
+@Serializable
+data class BoxStatus(
+    val version: String = "",
+    val api: Int = 1,
+    val tools: Map<String, String> = emptyMap(),
+    val host: String = "",
+    val downloads: String = "",
+    val features: List<String> = emptyList(),
+    val destinations: List<String> = listOf("device", "box"),
+    val clouds: List<CloudRemote> = emptyList(),
+    val capabilities: List<String> = emptyList(),
+)
+
+@Serializable
+data class FormatOption(
+    val id: String = "",
+    val ext: String = "",
+    val height: Int? = null,
+    val fps: Double? = null,
+    val video: String? = null,
+    val audio: String? = null,
+    val vcodec: String? = null,
+    val acodec: String? = null,
+    val size: Long? = null,
+    val approx: Boolean = false,
+    val note: String? = null,
+)
+
+@Serializable
+data class FoundDetails(
+    val duration: Double? = null,
+    val formats: List<FormatOption> = emptyList(),
+    val count: Int? = null,
+)
+
+@Serializable
+data class FoundItem(
+    val kind: String = "video",
+    val source: String = "",
+    val title: String? = null,
+    val note: String? = null,
+    val details: FoundDetails? = null,
+)
+
+@Serializable
+data class JobProgress(
+    val percent: Double? = null,
+    val speed: String? = null,
+    val done: Long? = null,
+    val total: Long? = null,
+    val eta: Double? = null,
+)
+
+@Serializable
+data class JobChoice(
+    val source: String = "",
+    val kind: String = "",
+    val note: String? = null,
+)
+
+@Serializable
+data class BoxJob(
+    val id: String,
+    val url: String,
+    val status: String = "pending",
+    val stage: String? = null,
+    val title: String? = null,
+    val found: List<FoundItem> = emptyList(),
+    val priority: Int = 0,
+    val category: String? = null,
+    val tags: List<String> = emptyList(),
+    val added: String = "",
+    val started: String? = null,
+    val finished: String? = null,
+    val files: List<String> = emptyList(),
+    val size: Long? = null,
+    val tried: List<List<String>> = emptyList(),
+    val chosen: JobChoice? = null,
+    val remote: List<String> = emptyList(),
+    val error: String? = null,
+    val progress: JobProgress? = null,
+    val preset: String? = null,
+    val audio: Boolean = false,
+)
+
+@Serializable
+data class BoxSettings(
+    val concurrency: Int = 2,
+    @SerialName("rate_limit") val rateLimit: Long? = null,
+)
+
+@Serializable
+data class CreateJobRequest(
+    val url: String,
+    val preset: String = "best",
+    val audio: Boolean = false,
+    val format: String? = null,
+    val section: String? = null,
+    val sponsorblock: Boolean = false,
+    val playlist: Boolean = false,
+    val dest: String = "box",
+    val priority: Int = 0,
+    val category: String? = null,
+    val tags: List<String>? = null,
+    val video: Boolean = false,
+    val hold: Boolean = false,
+)
+
+@Serializable
+data class StartJobRequest(
+    val preset: String? = null,
+    val audio: Boolean? = null,
+    val format: String? = null,
+)
+
+@Serializable
+data class SavedFileRef(
+    val name: String,
+    val uri: String = "",
+    val path: String = "",
+    val mimeType: String = "*/*",
+    val sizeBytes: Long? = null,
+)
+
+@Serializable
+data class LocalJobRecord(
+    val id: String,
+    val url: String,
+    val status: String = "pending",
+    val stage: String? = "queued",
+    val title: String? = null,
+    val preset: String = "best",
+    val audioOnly: Boolean = false,
+    val selectedFormat: String? = null,
+    val section: String? = null,
+    val sponsorBlock: Boolean = false,
+    val playlist: Boolean = false,
+    val engineMode: String = "auto",
+    val category: String? = null,
+    val tags: List<String> = emptyList(),
+    val headers: Map<String, String> = emptyMap(),
+    val added: String = "",
+    val started: String? = null,
+    val finished: String? = null,
+    val found: List<FoundItem> = emptyList(),
+    val savedFiles: List<SavedFileRef> = emptyList(),
+    val size: Long? = null,
+    val tried: List<List<String>> = emptyList(),
+    val chosen: JobChoice? = null,
+    val error: String? = null,
+    val progress: JobProgress? = null,
+    val logs: List<String> = emptyList(),
+)
+
+data class UnifiedJob(
+    val origin: JobOrigin,
+    val key: String,
+    val id: String,
+    val url: String,
+    val status: String,
+    val stage: String?,
+    val title: String?,
+    val subtitleSource: String,
+    val preset: String?,
+    val audioOnly: Boolean,
+    val found: List<FoundItem>,
+    val tried: List<Pair<String, String>>,
+    val chosen: JobChoice?,
+    val progress: JobProgress?,
+    val size: Long?,
+    val remote: List<String>,
+    val savedFiles: List<SavedFileRef>,
+    val boxFiles: List<String>,
+    val logs: List<String>,
+    val added: String,
+    val finished: String?,
+    val category: String?,
+    val tags: List<String>,
+    val error: String?,
+) {
+    val displayTitle: String
+        get() = title?.takeIf { it.isNotBlank() } ?: urlHostOrRaw(url)
+
+    val isRunningOrPending: Boolean
+        get() = status == "active" || status == "pending" || (status == "held" && stage == "inspecting")
+}
+
+data class GrabOptions(
+    val url: String,
+    val destination: String = "device", // "device", "box", or "cloud:<name>"
+    val preset: SiphonPreset = SiphonPreset.BEST,
+    val audioOnly: Boolean = false,
+    val reviewFirst: Boolean = false,
+    val sponsorBlock: Boolean = false,
+    val playlist: Boolean = false,
+    val section: String? = null,
+    val category: String? = null,
+    val headers: Map<String, String> = emptyMap(),
+    val engineMode: LocalEngineMode = LocalEngineMode.AUTO,
+)
+
+data class SniffedMedia(
+    val url: String,
+    val kind: String, // "video", "audio", "hls", "dash", "blob-hint"
+    val mimeType: String,
+    val title: String?,
+    val headers: Map<String, String>,
+    val sizeBytes: Long? = null,
+    val capturedAtMs: Long = System.currentTimeMillis(),
+)
+
+object SiphonFormatters {
+    private val URL_REGEX = Regex("""https?://[^\s<>"'\)\]]+""", RegexOption.IGNORE_CASE)
+
+    fun extractUrlFromShareText(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val match = URL_REGEX.find(raw.trim()) ?: return null
+        return match.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '"', '\'')
+    }
+
+    fun urlHostOrRaw(url: String): String {
+        val noScheme = url.substringAfter("://", url)
+        val host = noScheme.substringBefore("/").substringBefore("?").removePrefix("www.")
+        return host.ifBlank { url }
+    }
+
+    fun formatBytes(bytes: Long?): String {
+        if (bytes == null || bytes < 0L) return ""
+        if (bytes < 1024L) return "$bytes B"
+        val kb = bytes / 1024.0
+        if (kb < 1024.0) return String.format("%.0f KB", kb)
+        val mb = kb / 1024.0
+        if (mb < 1024.0) return String.format("%.1f MB", mb)
+        val gb = mb / 1024.0
+        return String.format("%.2f GB", gb)
+    }
+
+    fun formatDuration(seconds: Double?): String {
+        if (seconds == null || seconds <= 0.0) return ""
+        val total = seconds.toLong()
+        val h = total / 3600
+        val m = (total % 3600) / 60
+        val s = total % 60
+        return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%d:%02d", m, s)
+    }
+
+    fun inferFilename(url: String, contentDisposition: String?, mimeType: String?): String {
+        if (!contentDisposition.isNullOrBlank()) {
+            val utf8 = Regex("""filename\*=(?:UTF-8''|utf-8'')([^;\r\n]+)""").find(contentDisposition)?.groupValues?.getOrNull(1)
+            val plain = Regex("""filename="?([^";\r\n]+)"?""").find(contentDisposition)?.groupValues?.getOrNull(1)
+            val rawName = utf8 ?: plain
+            if (!rawName.isNullOrBlank()) {
+                return sanitizeFilename(java.net.URLDecoder.decode(rawName, "UTF-8"))
+            }
+        }
+        val cleanPath = url.substringBefore("?").substringBefore("#").substringAfterLast("/", "")
+        val decoded = runCatching { java.net.URLDecoder.decode(cleanPath, "UTF-8") }.getOrDefault(cleanPath)
+        val sanitized = sanitizeFilename(decoded)
+        if (sanitized.isNotBlank() && sanitized.contains('.')) return sanitized
+        val ext = when {
+            mimeType == null -> "bin"
+            mimeType.contains("mp4") -> "mp4"
+            mimeType.contains("webm") -> "webm"
+            mimeType.contains("matroska") || mimeType.contains("mkv") -> "mkv"
+            mimeType.contains("mpeg") && mimeType.contains("audio") -> "mp3"
+            mimeType.contains("m4a") || mimeType.contains("mp4a") -> "m4a"
+            mimeType.contains("ogg") -> "ogg"
+            mimeType.contains("pdf") -> "pdf"
+            mimeType.contains("zip") -> "zip"
+            mimeType.contains("png") -> "png"
+            mimeType.contains("jpeg") || mimeType.contains("jpg") -> "jpg"
+            else -> "bin"
+        }
+        val base = sanitized.ifBlank { "siphon_${System.currentTimeMillis()}" }
+        return "$base.$ext"
+    }
+
+    fun sanitizeFilename(name: String): String =
+        name.replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), "_").trim().take(160)
+}
+
+fun urlHostOrRaw(url: String): String = SiphonFormatters.urlHostOrRaw(url)

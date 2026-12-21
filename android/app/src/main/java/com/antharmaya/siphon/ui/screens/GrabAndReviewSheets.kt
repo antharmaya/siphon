@@ -1,0 +1,536 @@
+package com.antharmaya.siphon.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.antharmaya.siphon.data.SiphonPrefs
+import com.antharmaya.siphon.data.SiphonUiState
+import com.antharmaya.siphon.model.FormatOption
+import com.antharmaya.siphon.model.GrabOptions
+import com.antharmaya.siphon.model.JobOrigin
+import com.antharmaya.siphon.model.LocalEngineMode
+import com.antharmaya.siphon.model.SiphonFormatters
+import com.antharmaya.siphon.model.SiphonPreset
+import com.antharmaya.siphon.model.UnifiedJob
+import com.antharmaya.siphon.ui.theme.LocalSiphonColors
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun GrabSheet(
+    initialUrl: String,
+    initialHeaders: Map<String, String> = emptyMap(),
+    prefs: SiphonPrefs,
+    state: SiphonUiState,
+    onDismiss: () -> Unit,
+    onSubmit: (GrabOptions) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val clipboard = LocalClipboardManager.current
+
+    var url by remember(initialUrl) { mutableStateOf(initialUrl) }
+    var destination by remember {
+        mutableStateOf(
+            if (!state.boxConnected && prefs.defaultDestination != "device") "device" else prefs.defaultDestination,
+        )
+    }
+    var preset by remember { mutableStateOf(prefs.defaultPreset) }
+    var audioOnly by remember { mutableStateOf(prefs.defaultAudioOnly) }
+    var reviewFirst by remember { mutableStateOf(prefs.defaultReviewFirst) }
+    var sponsorBlock by remember { mutableStateOf(prefs.defaultSponsorBlock) }
+    var playlist by remember { mutableStateOf(false) }
+    var section by remember { mutableStateOf("") }
+    var engineMode by remember { mutableStateOf(prefs.defaultEngineMode) }
+    var showMore by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Grab with Siphon",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+
+            OutlinedTextField(
+                value = url,
+                onValueChange = { url = it },
+                label = { Text("URL") },
+                placeholder = { Text("https://...") },
+                singleLine = true,
+                trailingIcon = {
+                    TextButton(
+                        onClick = {
+                            val clip = clipboard.getText()?.text
+                            url = SiphonFormatters.extractUrlFromShareText(clip) ?: clip.orEmpty()
+                        },
+                    ) {
+                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Paste", fontSize = 12.sp)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Text("Save to", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = destination == "device",
+                    onClick = { destination = "device" },
+                    label = { Text("This phone") },
+                )
+                if (state.boxConnected) {
+                    val hostName = state.boxStatus?.host?.takeIf { it.isNotBlank() } ?: "Box"
+                    FilterChip(
+                        selected = destination == "box",
+                        onClick = { destination = "box" },
+                        label = { Text("Box · $hostName") },
+                    )
+                    state.boxStatus?.clouds.orEmpty().forEach { cloud ->
+                        FilterChip(
+                            selected = destination == cloud.id,
+                            onClick = { destination = cloud.id },
+                            label = { Text(cloud.name) },
+                        )
+                    }
+                }
+            }
+
+            Text("Quality", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                SiphonPreset.entries.forEach { p ->
+                    FilterChip(
+                        selected = preset == p,
+                        onClick = { preset = p },
+                        label = { Text(p.label) },
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Audio only", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text("Extract clean M4A/AAC track", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = audioOnly, onCheckedChange = { audioOnly = it })
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Review formats first", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text("Inspect sizes & codecs before downloading", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = reviewFirst, onCheckedChange = { reviewFirst = it })
+            }
+
+            Surface(
+                onClick = { showMore = !showMore },
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("More options (section, SponsorBlock, engine)", style = MaterialTheme.typography.labelLarge)
+                    Icon(
+                        imageVector = if (showMore) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = showMore) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = section,
+                        onValueChange = { section = it },
+                        label = { Text("Time section (optional)") },
+                        placeholder = { Text("0:30-1:45") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Remove SponsorBlock segments", style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = sponsorBlock, onCheckedChange = { sponsorBlock = it })
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Download entire playlist", style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = playlist, onCheckedChange = { playlist = it })
+                    }
+                    if (destination == "device") {
+                        Text("On-device resolver", style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LocalEngineMode.entries.forEach { m ->
+                                FilterChip(
+                                    selected = engineMode == m,
+                                    onClick = { engineMode = m },
+                                    label = { Text(m.id.uppercase()) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            val parsedUrl = SiphonFormatters.extractUrlFromShareText(url) ?: url.trim()
+            Button(
+                onClick = {
+                    if (parsedUrl.startsWith("http://") || parsedUrl.startsWith("https://")) {
+                        onSubmit(
+                            GrabOptions(
+                                url = parsedUrl,
+                                destination = destination,
+                                preset = preset,
+                                audioOnly = audioOnly,
+                                reviewFirst = reviewFirst,
+                                sponsorBlock = sponsorBlock,
+                                playlist = playlist,
+                                section = section.trim().takeIf { it.isNotBlank() },
+                                headers = initialHeaders,
+                                engineMode = engineMode,
+                            ),
+                        )
+                    }
+                },
+                enabled = parsedUrl.startsWith("http://") || parsedUrl.startsWith("https://"),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+            ) {
+                Icon(Icons.Rounded.Download, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (reviewFirst) "Inspect link" else "Download now", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReviewSheet(
+    job: UnifiedJob,
+    onDismiss: () -> Unit,
+    onStartChoice: (preset: SiphonPreset, audioOnly: Boolean, formatId: String?) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val item = job.found.firstOrNull()
+    val formats = item?.details?.formats.orEmpty()
+    val semantic = LocalSiphonColors.current
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = job.displayTitle,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val infoLine = listOfNotNull(
+                item?.source?.takeIf { it.isNotBlank() },
+                item?.note?.takeIf { it.isNotBlank() },
+                SiphonFormatters.formatDuration(item?.details?.duration).takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            if (infoLine.isNotBlank()) {
+                Text(infoLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { onStartChoice(SiphonPreset.BEST, false, null) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Best video")
+                }
+                OutlinedButton(
+                    onClick = { onStartChoice(SiphonPreset.BEST, true, null) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Audio only")
+                }
+            }
+
+            if (formats.isNotEmpty()) {
+                HorizontalDivider()
+                Text("Available streams", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(280.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(formats) { f: FormatOption ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, semantic.subtleBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val isAudioOnly = f.vcodec == null && f.height == null && f.acodec != null
+                                    onStartChoice(SiphonPreset.BEST, isAudioOnly, f.id)
+                                },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    val headline = buildString {
+                                        if (f.height != null) append("${f.height}p") else append(f.ext.uppercase().ifBlank { "Stream" })
+                                        f.fps?.let { if (it >= 45) append(" ${it.toInt()}fps") }
+                                        if (f.ext.isNotBlank()) append(" · ${f.ext}")
+                                    }
+                                    Text(headline, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                                    val codecs = listOfNotNull(f.vcodec, f.acodec, f.note).joinToString(" · ")
+                                    if (codecs.isNotBlank()) {
+                                        Text(
+                                            codecs,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = f.size?.let { (if (f.approx) "~" else "") + SiphonFormatters.formatBytes(it) } ?: f.id,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = semantic.accent,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun JobDetailSheet(
+    job: UnifiedJob,
+    fetchBoxLogs: suspend (String) -> List<String>,
+    onDismiss: () -> Unit,
+    onOpenSavedFile: (uri: String, mime: String) -> Unit,
+    onShareSavedFile: (uri: String, mime: String) -> Unit,
+    onPullBoxFile: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val clipboard = LocalClipboardManager.current
+    val semantic = LocalSiphonColors.current
+    var logs by remember(job.key, job.logs.size) { mutableStateOf(job.logs) }
+
+    LaunchedEffect(job.key) {
+        if (job.origin == JobOrigin.BOX) {
+            runCatching { fetchBoxLogs(job.id) }.onSuccess { logs = it }
+        }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(job.displayTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = job.url,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { clipboard.setText(AnnotatedString(job.url)) }) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Copy")
+                }
+            }
+
+            if (job.savedFiles.isNotEmpty()) {
+                Text("Saved on phone", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                job.savedFiles.forEach { file ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, semantic.subtleBorder),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(file.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    listOfNotNull(file.path.takeIf { it.isNotBlank() }, SiphonFormatters.formatBytes(file.sizeBytes).takeIf { it.isNotBlank() }).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(onClick = { onOpenSavedFile(file.uri, file.mimeType) }) {
+                                Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Open")
+                            }
+                            TextButton(onClick = { onShareSavedFile(file.uri, file.mimeType) }) {
+                                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            } else if (job.origin == JobOrigin.BOX && job.boxFiles.isNotEmpty()) {
+                Button(onClick = onPullBoxFile, modifier = Modifier.fillMaxWidth()) {
+                    Text("Save ${job.boxFiles.size} file(s) to Downloads/Siphon")
+                }
+            }
+
+            if (job.chosen != null || job.tried.isNotEmpty()) {
+                Text("Diagnosis", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        job.chosen?.let { c ->
+                            Text(
+                                "Chosen: ${c.source} (${c.kind})${c.note?.let { " · $it" } ?: ""}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = semantic.ok,
+                            )
+                        }
+                        job.tried.forEach { (name, outcome) ->
+                            Text("$name -> $outcome", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+
+            if (logs.isNotEmpty()) {
+                Text("Engine log", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = semantic.drench,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = logs.takeLast(35).joinToString("\n"),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(10.dp),
+                    )
+                }
+            }
+        }
+    }
+}
