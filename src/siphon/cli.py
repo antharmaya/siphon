@@ -34,7 +34,7 @@ from rich.progress import BarColumn, DownloadColumn, Progress, TextColumn, TimeR
 from rich.prompt import Prompt
 from rich.table import Table
 
-from . import __version__, events, netcheck, paths
+from . import __version__, events, netcheck, paths, validate
 from .download import DrmProtected, download
 from .models import Candidate, human_size
 from .resolve import resolve
@@ -96,6 +96,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="upload each file to your cloud (rclone remote), e.g. gdrive:siphon; 'cloud' = your default")
     p.add_argument("--keep", action="store_true", help="with --to: keep the local copy too")
     p.add_argument("--no-log", action="store_true", help="don't append provenance to <output>/siphon.jsonl")
+    p.add_argument("--no-validate", action="store_true",
+                   help="keep outputs that fail the media checks (HTML/JSON/playlist saved as media, empty or "
+                        "init-only files, audio/compat mismatches); by default they are moved to .siphon-rejected/")
     p.add_argument("--progress-json", action="store_true",
                    help="write machine-readable events (JSON lines) to stdout; human output stays on stderr")
     p.add_argument("-q", "--quiet", action="store_true")
@@ -353,6 +356,20 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
             err.print(f"[red]✗ {type(e).__name__}:[/] {esc(str(e)[:300])}")
             ok = False
             continue
+        if not getattr(args, "no_validate", False):
+            check = validate.check_outputs(files, audio_only=args.audio, preset=args.preset,
+                                           expect_images=_expects_images(c))
+            if not check.ok:
+                why = "; ".join(check.reasons)
+                moved = validate.quarantine(files, outdir)
+                log(f"output failed checks ({why}); moved {len(moved)} file(s) to {validate.REJECTED_DIR}/")
+                if c.kind == "site" and fallback:
+                    log("retrying with the browser sniffer")
+                    return act(url, fallback(), args, ydl, outdir, None)
+                events.emit("error", message=f"download failed the media checks: {why}")
+                err.print(f"[red]✗ the download didn't pass the media checks:[/] {esc(why)}")
+                ok = False
+                continue
         for f in files:
             err.print(f"[green]✓[/] {esc(str(f))}  [dim]{human_size(f.stat().st_size) if f.exists() else ''}[/]")
             if not f.exists():
@@ -368,6 +385,13 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
             if remote and not args.keep:
                 f.unlink(missing_ok=True)
     return ok, []
+
+
+def _expects_images(c: Candidate) -> bool:
+    """An image post: gallery-dl found photos. (A gallery that is only a video expects none.)"""
+    if c.kind != "gallery" or not c.info:
+        return False
+    return (c.info.get("count", 0) - c.info.get("videos", 0)) > 0
 
 
 def choose(cands: list[Candidate], args) -> list[Candidate]:

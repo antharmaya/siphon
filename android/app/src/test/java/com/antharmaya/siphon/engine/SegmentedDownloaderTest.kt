@@ -27,7 +27,9 @@ class SegmentedDownloaderTest {
     @Test
     fun multiConnection_downloadsExactBytes() {
         val body = data(5_000_000)
-        TestHttpServer(body).use { srv ->
+        // A small per-chunk delay so the connections overlap; at full local speed each could finish
+        // before the next opened, and the concurrency assertion would be luck.
+        TestHttpServer(body, perChunkDelayMs = 2).use { srv ->
             val part = File(dir, "a.part")
             val out = SegmentedDownloader(client, maxConnections = 4, minSplit = 256 * 1024, adaptive = false)
                 .download(srv.url(), part)

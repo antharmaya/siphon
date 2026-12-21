@@ -10,8 +10,11 @@ Catches silent failures before a job is ever marked done:
 
 from __future__ import annotations
 
+import json
 import re
+import shutil
 import struct
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -286,3 +289,66 @@ def validate_error_message(message: str | None) -> ValidationResult:
     elif len(text) < 4:
         reasons.append(f"error message too short to be actionable: {text!r}")
     return ValidationResult(ok=not reasons, reasons=reasons)
+
+
+REJECTED_DIR = ".siphon-rejected"
+
+
+def _ffprobe() -> str | None:
+    from . import tools
+
+    d = tools.ffmpeg_dir()
+    if d and (Path(d) / "ffprobe").is_file():
+        return str(Path(d) / "ffprobe")
+    return shutil.which("ffprobe")
+
+
+def probe_streams(path: Path, timeout: float = 30) -> dict[str, Any] | None:
+    """ffprobe's streams + format for one file, or None when ffprobe is missing or fails."""
+    exe = _ffprobe()
+    if not exe:
+        return None
+    try:
+        out = subprocess.run([exe, "-v", "error", "-show_entries",
+                              "stream=codec_type,codec_name:format=duration", "-of", "json", str(path)],
+                             capture_output=True, text=True, timeout=timeout, check=True).stdout
+        return json.loads(out)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def check_outputs(files: list[Path], *, audio_only: bool = False, preset: str = "best",
+                  expect_images: bool = False) -> ValidationResult:
+    """The gate every runner calls before it calls a job done: bytes first, then intent.
+
+    Stream checks (audio-only, compat codecs) use ffprobe on the largest audio/video file when
+    ffprobe is available; without it only the byte checks run.
+    """
+    present = [f for f in files if f.exists()]
+    media = [f for f in present if f.suffix.lower().lstrip(".") in MEDIA_EXTS]
+    probe = None
+    if media and (audio_only or preset == "compat"):
+        probe = probe_streams(max(media, key=lambda f: f.stat().st_size))
+    return validate_output_against_intent(present or files, audio_only=audio_only, preset=preset,
+                                          expect_images=expect_images, probe_streams=probe)
+
+
+def quarantine(files: list[Path], outdir: Path) -> list[Path]:
+    """Move rejected outputs into <outdir>/.siphon-rejected/ (kept for a look, out of the way)."""
+    moved: list[Path] = []
+    dest_dir = outdir / REJECTED_DIR
+    for f in files:
+        if not f.exists():
+            continue
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / f.name
+        n = 1
+        while dest.exists():
+            dest = dest_dir / f"{f.stem} ({n}){f.suffix}"
+            n += 1
+        try:
+            f.replace(dest)
+            moved.append(dest)
+        except OSError:
+            pass
+    return moved

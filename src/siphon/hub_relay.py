@@ -15,7 +15,7 @@ from pathlib import Path
 
 import httpx
 
-from . import __version__, jobs, paths, queue
+from . import __version__, jobs, paths, queue, validate
 
 HUB_CONFIG_PATH = paths.STATE / "hub.json"
 TUNNEL_TOKEN_PATH = paths.STATE / "tunnel.token"
@@ -240,7 +240,17 @@ class HubRelay:
                     logs = logs[-200:]
 
             rc = proc.wait()
-            files = sorted((p for p in outdir.rglob("*") if p.is_file() and not p.name.endswith((".part", ".ytdl"))), key=lambda p: p.stat().st_size, reverse=True)
+            files = sorted(
+                (p for p in outdir.rglob("*")
+                 if p.is_file() and not p.name.endswith((".part", ".ytdl"))
+                 # rejected outputs and capture scratch live in dot-folders; never upload them
+                 and not any(part.startswith(".") for part in p.relative_to(outdir).parts[:-1])),
+                key=lambda p: p.stat().st_size, reverse=True)
+            # Second look before anything leaves this machine: never upload a disguised error page.
+            bad = [r for f in files if not (r := validate.inspect_media_bytes(f)).ok]
+            if rc == 0 and files and bad:
+                self._post_fail(client, job_id, "; ".join(bad[0].reasons), logs)
+                return
             if rc != 0 or not files:
                 msg = result_meta.get("error") or (logs[-1] if logs else f"siphon exited {rc}")
                 self._post_fail(client, job_id, str(msg), logs)

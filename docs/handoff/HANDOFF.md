@@ -44,7 +44,11 @@ session or the laptop). Rules and checks: `AGENTS.md`. Direction: `docs/vision-a
    Fixed by one rule, "the name follows the bytes" (`validate.name_follows_bytes`, phone
    `engine/ContainerNames.kt`): yt-dlp's ffmpeg downloader always writes MP4 for HLS, whatever the
    merged extension. Reproduced and tested with a local two-rendition HLS fixture.
-2. `validate.py` is not wired in yet: no runner checks outputs before `done` (vision §3, phase 1).
+2. ~~`validate.py` is not wired in yet.~~ Wired: the CLI runs `validate.check_outputs()` after every
+   download (bytes, then audio-only/compat intent with ffprobe) and moves failures to
+   `.siphon-rejected/` (`--no-validate` keeps them); the hub relay re-checks bytes before upload;
+   the phone checks every file with `engine/OutputCheck.kt` before saving. `serve` and the relay
+   run the CLI, so they inherit the gate.
 3. The hub job record keeps `container:<hash>` for jobs claimed before the `cloud` name.
 4. Debian Chromium lacks H.264/AAC, so some players won't play during sniff in the container.
    Google Chrome fixes it but its licence terms need checking before it goes in a public image.

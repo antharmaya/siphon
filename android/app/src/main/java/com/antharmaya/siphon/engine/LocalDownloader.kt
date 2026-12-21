@@ -141,11 +141,22 @@ class LocalDownloader(
                     ),
                 )
             }
+            requireMedia(part, m.fileName)
             saved += MediaStoreSaver.saveFileToDownloads(context, part, m.fileName, m.mimeType)
             part.delete()
         }
         dir.deleteRecursively()
         return saved
+    }
+
+    /**
+     * A job isn't done until what it saves is real media (see [OutputCheck]). A failure stops the
+     * job with the reason, so it shows as an error (and can be handed to the Box) instead of
+     * leaving a login page named .mp4 in Downloads.
+     */
+    private fun requireMedia(file: File, name: String) {
+        val check = OutputCheck.inspect(file, name)
+        if (!check.ok) throw IOException("Not saved, the download isn't valid media: ${check.reason}")
     }
 
     private fun speedLabel(bps: Long, connections: Int): String =
@@ -473,9 +484,12 @@ class LocalDownloader(
                 throw IOException("yt-dlp finished with no output files (exit ${response.exitCode})")
             }
 
-            val savedRefs = outputs.map { f ->
-                // The name follows the bytes (yt-dlp can name an MP4 section clip .mkv).
-                MediaStoreSaver.saveFileToDownloads(context, f, ContainerNames.followBytes(f.name, f))
+            // The name follows the bytes (yt-dlp can name an MP4 section clip .mkv); then every file
+            // is checked under that name before any is saved.
+            val named = outputs.map { it to ContainerNames.followBytes(it.name, it) }
+            named.forEach { (f, name) -> requireMedia(f, name) }
+            val savedRefs = named.map { (f, name) ->
+                MediaStoreSaver.saveFileToDownloads(context, f, name)
             }
             val totalSize = savedRefs.sumOf { it.sizeBytes ?: 0L }
             val inferredTitle = savedRefs.firstOrNull()?.name?.substringBeforeLast('.')
@@ -533,6 +547,7 @@ class LocalDownloader(
         }
         val name = ContainerNames.followBytes(probe.filename, partFile)
         val mime = if (name == probe.filename) probe.mimeType else null // renamed: guess from the real name
+        requireMedia(partFile, name)
         val saved = MediaStoreSaver.saveFileToDownloads(context, partFile, name, mime)
         partFile.delete()
         SegmentedDownloader.stateFile(partFile).delete()
