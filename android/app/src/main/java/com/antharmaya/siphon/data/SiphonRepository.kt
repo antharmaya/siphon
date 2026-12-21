@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.coroutineScope
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -398,69 +400,116 @@ class SiphonRepository(private val context: Context) {
         if (!prefs.hasBoxConfig) return
         sseJob = scope.launch {
             var backoff = 1_500L
+            // Live stream failures while the box itself answered. Some paths (a Cloudflare quick
+            // tunnel, some proxies) block or buffer event streams; after two, poll instead.
+            var streamFailures = 0
             while (true) {
-                runCatching {
+                val reachable = runCatching {
                     val st = boxClient.status()
                     val settings = runCatching { boxClient.getSettings() }.getOrDefault(BoxSettings())
                     _state.update { it.copy(boxStatus = st, boxSettings = settings, boxError = null) }
                 }.onFailure { e ->
                     _state.update { it.copy(boxConnected = false, boxError = e.message) }
+                }.isSuccess
+
+                if (reachable && streamFailures >= 2) {
+                    pollBox(60_000L)
+                    streamFailures = 1 // try the live stream once more, then back to polling
+                    continue
                 }
+
                 var cleanEnd = false
+                var opened = false
                 try {
-                    boxClient.eventsFlow().collect { ev ->
-                        when (ev) {
-                            is BoxEvent.Connected -> {
-                                if (ev.connected) backoff = 1_500L
-                                _state.update { it.copy(boxConnected = ev.connected, boxError = ev.error) }
-                            }
-                            is BoxEvent.Snapshot -> {
-                                synchronized(boxJobsMap) {
-                                    boxJobsMap.clear()
-                                    ev.jobs.forEach { boxJobsMap[it.id] = it }
-                                }
-                                publishJobs()
-                            }
-                            is BoxEvent.JobUpdated -> {
-                                val prevStatus = synchronized(boxJobsMap) {
-                                    val prev = boxJobsMap[ev.job.id]?.status
-                                    boxJobsMap[ev.job.id] = ev.job
-                                    prev
-                                }
-                                publishJobs()
-                                if (prefs.autoPullFromBox && prevStatus != "done" && ev.job.status == "done" && ev.job.files.isNotEmpty()) {
-                                    val u = toUnified(ev.job)
-                                    pullBoxJobToDevice(u)
-                                }
-                            }
-                            is BoxEvent.JobRemoved -> {
-                                synchronized(boxJobsMap) { boxJobsMap.remove(ev.id) }
-                                publishJobs()
-                            }
-                            is BoxEvent.SettingsUpdated -> {
-                                _state.update { it.copy(boxSettings = ev.settings) }
-                            }
-                            is BoxEvent.LiveProgress -> {
-                                synchronized(boxJobsMap) {
-                                    boxJobsMap[ev.id]?.let { cur ->
-                                        boxJobsMap[ev.id] = cur.copy(progress = ev.progress)
-                                    }
-                                }
-                                publishJobs()
-                            }
+                    coroutineScope {
+                        val watchdog = launch {
+                            delay(10_000L)
+                            if (!opened) throw java.io.IOException("event stream sent nothing")
                         }
+                        boxClient.eventsFlow().collect { ev ->
+                            if (ev !is BoxEvent.Connected || ev.connected) opened = true
+                            handleBoxEvent(ev)
+                            if (ev is BoxEvent.Connected && ev.connected) backoff = 1_500L
+                        }
+                        watchdog.cancel()
                     }
                     cleanEnd = true
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    if (!isActive) throw e
                 } catch (_: Throwable) {
                 }
-                if (cleanEnd) {
+                if (cleanEnd && opened) {
                     // The hub closes each event stream after ~20 s; reconnect right away.
+                    streamFailures = 0
                     backoff = 1_500L
                     delay(300)
                     continue
                 }
+                if (reachable) streamFailures++
                 delay(backoff)
                 backoff = (backoff * 2).coerceAtMost(20_000L)
+            }
+        }
+    }
+
+    /** Fallback when the live stream can't get through: fetch the job list every 2 s. */
+    private suspend fun pollBox(forMs: Long) {
+        val until = System.currentTimeMillis() + forMs
+        while (System.currentTimeMillis() < until) {
+            val ok = runCatching {
+                val jobs = boxClient.listJobs()
+                handleBoxEvent(BoxEvent.Connected(true, null))
+                val ids = jobs.map { it.id }.toSet()
+                val gone = synchronized(boxJobsMap) { boxJobsMap.keys.filter { it !in ids } }
+                gone.forEach { handleBoxEvent(BoxEvent.JobRemoved(it)) }
+                jobs.forEach { job ->
+                    val same = synchronized(boxJobsMap) { boxJobsMap[job.id] == job }
+                    if (!same) handleBoxEvent(BoxEvent.JobUpdated(job))
+                }
+            }.isSuccess
+            if (!ok) return
+            delay(2_000L)
+        }
+    }
+
+    private fun handleBoxEvent(ev: BoxEvent) {
+        when (ev) {
+            is BoxEvent.Connected -> {
+                _state.update { it.copy(boxConnected = ev.connected, boxError = ev.error) }
+            }
+            is BoxEvent.Snapshot -> {
+                synchronized(boxJobsMap) {
+                    boxJobsMap.clear()
+                    ev.jobs.forEach { boxJobsMap[it.id] = it }
+                }
+                publishJobs()
+            }
+            is BoxEvent.JobUpdated -> {
+                val prevStatus = synchronized(boxJobsMap) {
+                    val prev = boxJobsMap[ev.job.id]?.status
+                    boxJobsMap[ev.job.id] = ev.job
+                    prev
+                }
+                publishJobs()
+                if (prefs.autoPullFromBox && prevStatus != "done" && ev.job.status == "done" && ev.job.files.isNotEmpty()) {
+                    val u = toUnified(ev.job)
+                    pullBoxJobToDevice(u)
+                }
+            }
+            is BoxEvent.JobRemoved -> {
+                synchronized(boxJobsMap) { boxJobsMap.remove(ev.id) }
+                publishJobs()
+            }
+            is BoxEvent.SettingsUpdated -> {
+                _state.update { it.copy(boxSettings = ev.settings) }
+            }
+            is BoxEvent.LiveProgress -> {
+                synchronized(boxJobsMap) {
+                    boxJobsMap[ev.id]?.let { cur ->
+                        boxJobsMap[ev.id] = cur.copy(progress = ev.progress)
+                    }
+                }
+                publishJobs()
             }
         }
     }
