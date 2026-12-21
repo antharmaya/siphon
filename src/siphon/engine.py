@@ -43,8 +43,10 @@ def default_cookies() -> tuple[str, str] | None:
     return None
 
 
-def unit_text(siphon: str, cookies: str | None) -> str:
-    cmd = [siphon, "serve", "--no-qr"] + (["--cookies-from-browser", cookies] if cookies else [])
+def unit_text(siphon: str, cookies: str | None, use_hub: bool = False) -> str:
+    cmd = ([siphon, "serve", "--no-qr"]
+           + (["--hub"] if use_hub else [])
+           + (["--cookies-from-browser", cookies] if cookies else []))
     return ("[Unit]\nDescription=siphon engine: downloads for the browser button, phone and desktop app\n\n"
             "[Service]\n"
             f"ExecStart={shlex.join(cmd)}\n"
@@ -86,7 +88,8 @@ def main(argv: list[str]) -> int:
     elif not a.no_cookies and (found := default_cookies()):
         who, cookies = found
     unit.parent.mkdir(parents=True, exist_ok=True)
-    unit.write_text(unit_text(siphon_exe(), cookies))
+    from . import hub_relay
+    unit.write_text(unit_text(siphon_exe(), cookies, use_hub=hub_relay.load_hub_config() is not None))
     for step in (("daemon-reload",), ("enable", UNIT_NAME), ("restart", UNIT_NAME)):
         r = _systemctl(*step)
         if r.returncode:

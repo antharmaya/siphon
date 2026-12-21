@@ -18,6 +18,7 @@ import subprocess
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 TS_SETUP = "install: curl -fsSL https://tailscale.com/install.sh | sh, then: sudo tailscale up"
 
@@ -118,6 +119,20 @@ def cloudflare(port: int, timeout: float = 40) -> Exposure:
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
     url = _watch(proc, r"https://[a-z0-9-]+\.trycloudflare\.com", timeout)
     return Exposure("cloudflare", url, url.split("://", 1)[1], proc, True)
+
+
+def cloudflare_named(token_file: Path, hostname: str) -> Exposure:
+    exe = shutil.which("cloudflared")
+    if not exe:
+        raise ReachError("cloudflared isn't installed: siphon setup cloudflared")
+    if not token_file.is_file():
+        raise ReachError(f"tunnel token missing: {token_file}")
+    cmd = [exe, "tunnel", "--no-autoupdate", "run", "--token-file", str(token_file)]
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.6)
+    if proc.poll() is not None:
+        raise ReachError("cloudflared named tunnel exited immediately; check tunnel token")
+    return Exposure("cloudflare-named", f"https://{hostname}", hostname, proc, False)
 
 
 def lan_ip() -> str | None:

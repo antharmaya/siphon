@@ -64,6 +64,7 @@ exclude = [
     "/android",
     "/dist",
     "/.venv",
+    "/workers",
 ]
 
 [tool.pytest.ini_options]

@@ -135,6 +135,7 @@ class App:
         self.subs: list[pyqueue.Queue] = []
         self.subs_lock = threading.Lock()
         self.runner = jobs.Runner(outdir, concurrency, on_update=self.broadcast, **(runner_kwargs or {}))
+        self.relay = None
         self._caps: tuple[float, list] = (0.0, [])
 
     def broadcast(self, job: dict) -> None:
@@ -306,6 +307,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._pair_link(parse_qs(url.query).get("code", [""])[0])
             if method == "POST" and path == "/api/pair":
                 return self._pair_api()
+            if method == "POST" and path == "/api/relay/wake":
+                return self._relay_wake()
             how = self._auth()
             if not how:
                 return self._err(401, "not paired: run `siphon serve pair` on the box and enter the code")
@@ -418,6 +421,16 @@ class Handler(BaseHTTPRequestHandler):
         if not sid:
             return self._err(401, "that code is wrong or expired; run `siphon serve pair` for a new one")
         self._json(200, {"ok": True}, {"Set-Cookie": self._set_session(sid)})
+
+    def _relay_wake(self) -> None:
+        relay = self.app.relay
+        if not relay:
+            return self._err(404, "hub relay is not active on this box")
+        hdr = self.headers.get("X-Siphon-Relay") or ""
+        if not hdr or not hmac.compare_digest(hdr, relay.secret):
+            return self._err(401, "invalid relay secret")
+        relay.wake.set()
+        self._json(200, {"ok": True})
 
     def _events(self) -> None:
         """Server-sent events: a snapshot, then every job change, with a heartbeat."""
@@ -589,6 +602,9 @@ def main(argv: list[str]) -> int:
     way.add_argument("--funnel", action="store_true", help="a public https URL via Tailscale Funnel (pairing still required)")
     way.add_argument("--cloudflare", action="store_true", help="a public https URL via a Cloudflare quick tunnel, no account")
     p.add_argument("--no-qr", action="store_true", help="don't print the pairing QR code")
+    p.add_argument("--hub", nargs="?", const="auto", default=None, metavar="URL",
+                   help="connect as Path A Box relay to a siphon-hub Worker (uses saved hub.json if URL omitted)")
+    p.add_argument("--keep-relay-files", action="store_true", help="keep a local copy of files uploaded via --hub")
     p.add_argument("--cookies", metavar="FILE", help="cookies.txt used for every job (a server has no browser to borrow a login from)")
     p.add_argument("--cookies-from-browser", metavar="BROWSER", help="use this machine's browser login for every job")
     p.add_argument("--allow-loopback-urls", action="store_true", help=argparse.SUPPRESS)  # tests / local dev
@@ -626,10 +642,37 @@ def main(argv: list[str]) -> int:
         app.allow_hosts.add(exposure.host)
         app.https_hosts.add(exposure.host)
         base = exposure.url
+
     elif a.listen in ("0.0.0.0", "::"):
         base = f"http://{reach.lan_ip() or socket.gethostname()}:{a.port}"
     else:
         base = f"http://{'[' + a.listen + ']' if ':' in a.listen else a.listen}:{a.port}"
+
+    from . import hub_relay
+    hub_exp = None
+    hub_cfg = hub_relay.load_hub_config()
+    hub_url = (hub_cfg or {}).get("hub_url", "") if a.hub == "auto" else (a.hub or "")
+    hub_secret = (hub_cfg or {}).get("relay_secret", "")
+    if a.hub and hub_url and hub_secret:
+        app.relay = hub_relay.HubRelay(
+            hub_url,
+            hub_secret,
+            extra_args=extra,
+            keep_dir=outdir if a.keep_relay_files else None,
+        )
+        app.relay.start()
+        err.print(f"  relay linked to [bold]{hub_url}[/]", soft_wrap=True)
+        relay_host = (hub_cfg or {}).get("relay_hostname", "")
+        if not exposure and relay_host and hub_relay.TUNNEL_TOKEN_PATH.is_file():
+            try:
+                hub_exp = reach.cloudflare_named(hub_relay.TUNNEL_TOKEN_PATH, relay_host)
+                app.allow_hosts.add(relay_host)
+                app.https_hosts.add(relay_host)
+                err.print(f"  named tunnel active at [bold]https://{relay_host}[/]", soft_wrap=True)
+            except reach.ReachError as e:
+                err.print(f"  [yellow]![/] named tunnel not started ({e}); using outbound polling", soft_wrap=True)
+    elif a.hub:
+        err.print("  [yellow]![/] --hub requested without hub.json / SIPHON_RELAY_SECRET", soft_wrap=True)
     from .store import me
     local_host = "127.0.0.1" if a.listen in ("0.0.0.0", "127.0.0.1", "localhost") else ("::1" if a.listen in ("::", "::1") else a.listen)
     with _auth_lock:
@@ -664,6 +707,10 @@ def main(argv: list[str]) -> int:
     except KeyboardInterrupt:
         err.print("stopping; unfinished jobs resume next time")
     finally:
+        if app.relay:
+            app.relay.stop()
+        if hub_exp:
+            hub_exp.stop()
         if exposure:
             exposure.stop()
         app.runner.stop()
