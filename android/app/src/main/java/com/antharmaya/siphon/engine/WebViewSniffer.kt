@@ -82,8 +82,13 @@ object WebViewSniffer {
             else -> return null
         }
 
-        // Skip tiny init/segment noise when master playlist is expected
-        if (lowerPath.endsWith(".ts") || lowerPath.endsWith(".m4s")) return null
+        // Skip segment / CMAF init header noise (e.g. X/Twitter 786B ftypiso5 init.mp4 files).
+        val lowerUrl = urlStr.lowercase()
+        if (lowerPath.endsWith(".ts") || lowerPath.endsWith(".m4s") ||
+            lowerPath.endsWith("/init.mp4") || lowerPath.contains("/init/") ||
+            lowerUrl.contains("bytestart=") || lowerUrl.contains("byteend=") ||
+            (lowerPath.endsWith(".mp4") && Regex("""/(?:vid|aud)/(?:avc1|mp4a|av01)/\d+""").containsMatchIn(lowerPath) && !lowerUrl.contains("tag="))
+        ) return null
 
         val headers = LinkedHashMap<String, String>()
         req.requestHeaders["User-Agent"]?.let { headers["User-Agent"] = it }
