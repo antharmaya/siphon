@@ -124,9 +124,10 @@ class Store:
         if c is None:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             c = sqlite3.connect(self.path, timeout=30, isolation_level=None, check_same_thread=False)
-            c.execute("PRAGMA journal_mode=WAL")
             c.execute("PRAGMA busy_timeout=30000")
-            self._migrate(c)
+            with _init_lock:
+                c.execute("PRAGMA journal_mode=WAL")
+                self._migrate(c)
             conns[key] = c
         if not self._ready:
             with _init_lock:

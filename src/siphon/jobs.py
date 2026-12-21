@@ -180,6 +180,10 @@ class Runner:
         for live in list(self.live.values()):
             if p := live.get("proc"):
                 p.terminate()
+        cur = threading.current_thread()
+        for t in self.threads:
+            if t is not cur:
+                t.join(timeout=2)
 
     def submit(self, intent: dict, allow_loopback: bool = False) -> dict:
         intent = dict(intent)

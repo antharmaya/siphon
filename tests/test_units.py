@@ -176,7 +176,9 @@ def test_sweep_stale_captures(tmp_path):
     from siphon.cli import sweep_stale_captures
 
     old, new, bf = tmp_path / ".siphon-capture-1", tmp_path / ".siphon-capture-2", tmp_path / ".siphon-bf-x"
-    old.mkdir(); new.mkdir(); bf.mkdir()
+    old.mkdir()
+    new.mkdir()
+    bf.mkdir()
     for d in (old, bf):
         os.utime(d, (time.time() - 7200, time.time() - 7200))
     sweep_stale_captures(tmp_path)
