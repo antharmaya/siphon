@@ -359,11 +359,82 @@ def test_a_post_with_no_video_is_not_handed_to_the_browser(monkeypatch):
 
     monkeypatch.setattr(gallery, "probe", lambda *a, **k: None)
     monkeypatch.setattr(R, "sniff", fake_sniff)
+    monkeypatch.setattr(R.embed, "discover", lambda *a, **k: [])
     res = R.resolve("https://x.com/NASA/status/1", "auto", Ydl("[twitter] 1: No video could be found in this tweet"), SniffOptions())
     assert res.best is None and not sniffed
     # An extractor that broke (not "no video") still falls back to the browser.
     R.resolve("https://x.com/NASA/status/2", "auto", Ydl("[twitter] 2: Unable to extract guest token"), SniffOptions())
     assert sniffed == ["https://x.com/NASA/status/2"]
+
+
+VIMEO_LIKE_PAGE = """<html><head>
+<link rel="alternate" type="application/json+oembed" href="/api/oembed.json?url=https%3A%2F%2Fvideo.example%2F42">
+<meta name="twitter:player" content="https://player.video.example/video/42?h=abc">
+<meta property="og:video:url" content="https://player.video.example/video/42?h=abc&amp;x=1">
+</head><body>
+<iframe src="https://ads.example/banner"></iframe>
+<iframe src="https://www.youtube.com/embed/jNQXAC9IVRw"></iframe>
+</body></html>"""
+
+
+def test_embed_finds_the_official_player_a_page_publishes():
+    """og:video / twitter:player / oEmbed links are how sites publish their embed player; iframes count
+    only when an extractor claims them (an ad iframe is not a player)."""
+    from siphon.resolve import embed
+
+    def claims(u):
+        return "youtube.com/embed" in u
+
+    embeds, oembeds = embed.parse_page("https://video.example/42", VIMEO_LIKE_PAGE, claims)
+    assert embeds == ["https://player.video.example/video/42?h=abc&x=1",  # og:video first
+                      "https://player.video.example/video/42?h=abc",
+                      "https://www.youtube.com/embed/jNQXAC9IVRw"]
+    assert oembeds == ["https://video.example/api/oembed.json?url=https%3A%2F%2Fvideo.example%2F42"]
+    assert embed._iframe_src('<iframe src="https://p.example/v/1?a=1&amp;b=2" width=1>') == "https://p.example/v/1?a=1&b=2"
+
+
+def test_embed_registry_matches_the_providers_url_schemes():
+    from siphon.resolve import embed
+
+    providers = [{"provider_name": "Vid", "endpoints": [
+        {"schemes": ["https://vid.example/*", "https://*.vid.example/v/*"], "url": "https://vid.example/oembed.{format}"}]},
+        {"provider_name": "Other", "endpoints": [{"schemes": ["https://other.example/*"], "url": "https://other.example/o"}]}]
+    assert embed.registry_endpoints("https://vid.example/123", providers) == ["https://vid.example/oembed.json"]
+    assert embed.registry_endpoints("https://www.vid.example/v/9", providers) == ["https://vid.example/oembed.json"]
+    assert embed.registry_endpoints("https://nope.example/1", providers) == []
+
+
+def test_a_refused_page_falls_back_to_its_embed_player_before_the_browser(monkeypatch):
+    """Vimeo (2026-12): the page needs a login, its embed player with the page as Referer does not.
+    The chain tries the embed player and only then the browser."""
+    from siphon import resolve as R
+    from siphon.models import Candidate
+    from siphon.resolve.sniff import SniffOptions
+    from siphon.ytdlp import Unsupported
+
+    page, player = "https://vimeo.com/1251800528", "https://player.vimeo.com/video/1251800528?h=x"
+    calls = []
+
+    class Ydl:
+        class cfg:
+            cookies_from_browser = cookies_file = None
+
+        def probe(self, url, referer=None):
+            calls.append((url, referer))
+            if url == page:
+                raise Unsupported("The web client only works when logged-in")
+            return Candidate(url=url, kind="site", source="ytdlp", page_url=referer, note="Vimeo extractor via the embed player",
+                             headers={"Referer": referer})
+
+    async def no_sniff(*a, **k):
+        raise AssertionError("went to the browser although the embed player answered")
+
+    monkeypatch.setattr(R, "sniff", no_sniff)
+    monkeypatch.setattr(R.embed, "discover", lambda url, **k: [player])
+    res = R.resolve(page, "auto", Ydl(), SniffOptions())
+    assert calls == [(page, None), (player, page)]
+    assert res.best.headers == {"Referer": page} and res.best.page_url == page
+    assert [t[0] for t in res.tried] == ["ytdlp", "embed"]
 
 
 def test_parse_section_and_feature_params():

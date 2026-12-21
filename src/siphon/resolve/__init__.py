@@ -2,6 +2,7 @@
 
   direct  ~0.1s  the URL is itself a media file/manifest (not asked of pages yt-dlp knows)
   ytdlp   ~1-5s  a dedicated extractor knows the site (best metadata, all formats)
+  embed   ~1-3s  the site refused: try its official embed player with the page as Referer
   sniff   ~5-30s load it in Chrome and watch the network / record the blob: stream
 
 `auto` stops at the first that answers. The browser is the most general resolver
@@ -19,7 +20,7 @@ from typing import Callable, Literal
 from ..media import classify
 from ..models import Candidate
 from ..ytdlp import Unsupported, YtdlpEngine, dedicated_extractor
-from . import direct, gallery
+from . import direct, embed, gallery
 from .sniff import SniffOptions, SniffResult, sniff
 
 Engine = Literal["auto", "direct", "ytdlp", "sniff"]
@@ -110,12 +111,29 @@ def resolve(url: str, engine: Engine, ydl: YtdlpEngine, sopts: SniffOptions, pro
             res.tried.append(("ytdlp", f"no: {e}"[:110] + took()))
             if engine == "ytdlp" or (ded and NO_VIDEO.search(str(e))):
                 return res
+            if ded:
+                c = _via_embed(url, ydl, proxy, log)
+                res.tried.append(("embed", (c.note if c else "no embed player answered") + took()))
+                if c:
+                    res.candidates.append(c)
+                    return res
 
     log("opening the page in Chrome and watching the network…" if not sopts.headed
         else "opening Chrome — browse to the video and play it")
     r = asyncio.run(sniff(url, sopts, on_found))
     _absorb(res, r, took())
     return res
+
+
+def _via_embed(url: str, ydl: YtdlpEngine, proxy: str | None, log: Callable[[str], None]) -> Candidate | None:
+    """The site's page refused; its official embed player (found by embed.discover) often doesn't."""
+    log("the page refused; looking for its official embed player…")
+    for player in embed.discover(url, proxy=proxy, claims=lambda u: dedicated_extractor(u) is not None):
+        try:
+            return ydl.probe(player, referer=url)
+        except Unsupported:
+            continue
+    return None
 
 
 async def _race(url: str, ydl: YtdlpEngine, sopts: SniffOptions, on_found):

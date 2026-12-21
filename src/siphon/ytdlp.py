@@ -18,7 +18,7 @@ from typing import Any
 
 import yt_dlp
 from yt_dlp.networking.impersonate import ImpersonateTarget
-from yt_dlp.utils import DownloadError
+from yt_dlp.utils import DownloadError, smuggle_url
 
 from . import events, tools
 from .media import safe_filename
@@ -191,9 +191,20 @@ class YtdlpEngine:
 
     # ------------------------------------------------------------- resolve
 
-    def probe(self, url: str) -> Candidate:
-        """Ask yt-dlp's extractors. Raises Unsupported when only the generic one tried and failed."""
-        with yt_dlp.YoutubeDL(self.params(quiet=True, no_warnings=True, noprogress=True, logger=_Silent())) as ydl:
+    def probe(self, url: str, referer: str | None = None) -> Candidate:
+        """Ask yt-dlp's extractors. Raises Unsupported when only the generic one tried and failed.
+
+        `referer`: the page that embeds `url` (an embed player). Extractors read it from the smuggled
+        URL data, and every request of this job sends it, so Referer-gated players and CDNs answer.
+        """
+        page = clean = url
+        extra: dict[str, Any] = {}
+        if referer:
+            extra["http_headers"] = {"Referer": referer}
+            url = _with_referer(url, referer)
+            page = referer
+        with yt_dlp.YoutubeDL(self.params(quiet=True, no_warnings=True, noprogress=True, logger=_Silent(),
+                                          **extra)) as ydl:
             try:
                 info = ydl.extract_info(url, download=False, process=False)
             except DownloadError as e:
@@ -220,13 +231,13 @@ class YtdlpEngine:
         if info.get("_type") in ("playlist", "multi_video"):
             entries = info.get("entries")
             n = len(entries) if isinstance(entries, list) else info.get("playlist_count")
-        note = f"{info.get('extractor_key', '?')} extractor"
+        note = f"{info.get('extractor_key', '?')} extractor" + (" via the embed player" if referer else "")
         if n is not None:
             note += f" · playlist of {n}"
         elif info.get("_type") == "playlist":
             note += " · playlist"
-        return Candidate(url=url, kind="site", source="ytdlp", page_url=url, title=info.get("title"),
-                         score=200, note=note, info=info)
+        return Candidate(url=clean, kind="site", source="ytdlp", page_url=page, title=info.get("title"),
+                         score=200, note=note, info=info, headers={"Referer": referer} if referer else {})
 
     @staticmethod
     def details(info: dict | None) -> dict | None:
@@ -268,7 +279,8 @@ class YtdlpEngine:
 
     def download_site(self, cand: Candidate) -> list[Path]:
         before = len(self.files)
-        with yt_dlp.YoutubeDL(self.params()) as ydl:
+        over: dict[str, Any] = {"http_headers": dict(cand.headers)} if cand.headers else {}
+        with yt_dlp.YoutubeDL(self.params(**over)) as ydl:
             if self.cfg.preset == "archive" and (cand.info or {}).get("extractor_key") == "Youtube" \
                     and (cand.info or {}).get("_type", "video") == "video":
                 samples = []
@@ -284,7 +296,8 @@ class YtdlpEngine:
             if cand.info is not None:
                 ydl.process_ie_result(cand.info, download=True)
             else:
-                ydl.download([cand.url])
+                ref = cand.headers.get("Referer")
+                ydl.download([_with_referer(cand.url, ref) if ref else cand.url])
         return self.files[before:]
 
     def download_stream(self, cand: Candidate, name: str) -> list[Path]:
@@ -298,6 +311,11 @@ class YtdlpEngine:
         )) as ydl:
             ydl.download([cand.url])
         return self.files[before:]
+
+
+def _with_referer(url: str, referer: str) -> str:
+    """yt-dlp's way to hand an extractor the embedding page (Vimeo, Wistia, ... read it)."""
+    return smuggle_url(url, {"referer": referer, "http_headers": {"Referer": referer}})
 
 
 def _parse_section(spec: str) -> tuple[float, float | None]:
