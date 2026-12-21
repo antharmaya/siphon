@@ -159,6 +159,63 @@ def inspect_media_bytes(path: Path) -> ValidationResult:
     return ValidationResult(ok=True, detected_kind=ext or "binary")
 
 
+def sniff_container(path: Path) -> str | None:
+    """The container a media file really is, from its first bytes; None when it can't tell.
+
+    Returns "mp4", "m4a" (ISO-BMFF audio brands), "mkv", "webm" or "ts".
+    """
+    try:
+        with path.open("rb") as fh:
+            head = fh.read(4096)
+    except OSError:
+        return None
+    if len(head) >= 12 and head[4:8] == b"ftyp":
+        brand = head[8:12]
+        return "m4a" if brand in (b"M4A ", b"M4B ") else "mp4"
+    if head.startswith(b"\x1a\x45\xdf\xa3"):
+        # EBML header: DocType says which Matroska flavour this is.
+        return "webm" if b"webm" in head[:64] else "mkv"
+    if len(head) >= 377 and head[0] == 0x47 and head[188] == 0x47 and head[376] == 0x47:
+        return "ts"
+    return None
+
+
+# Extensions that already describe each container correctly.
+_FITS = {
+    "mp4": {"mp4", "m4v", "mov"},
+    "m4a": {"m4a", "m4b", "mp4"},
+    "mkv": {"mkv"},
+    "webm": {"webm", "mkv"},
+    "ts": {"ts", "m2ts", "mts"},
+}
+
+
+def name_follows_bytes(path: Path) -> Path:
+    """Rename a media file whose extension doesn't match its container, and return the new path.
+
+    One rule for a class of bugs, not a per-site patch: e.g. yt-dlp writes a section clip of an HLS
+    source as MP4 bytes but names it .mkv when the merged format resolved to mkv. Players and
+    MediaStore go by the extension, so the name is fixed to follow the bytes. Files that aren't
+    media, or whose container can't be told, are left alone.
+    """
+    ext = path.suffix.lower().lstrip(".")
+    if ext not in MEDIA_EXTS | {"ts", "m2ts", "mts", "m4b"}:
+        return path
+    real = sniff_container(path)
+    if real is None or ext in _FITS[real]:
+        return path
+    target = path.with_suffix(f".{real}")
+    n = 1
+    while target.exists():
+        target = path.with_name(f"{path.stem} ({n}).{real}")
+        n += 1
+    try:
+        path.rename(target)
+    except OSError:
+        return path
+    return target
+
+
 def validate_output_against_intent(
     files: list[Path],
     *,

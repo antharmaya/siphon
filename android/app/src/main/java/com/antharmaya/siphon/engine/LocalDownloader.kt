@@ -474,7 +474,8 @@ class LocalDownloader(
             }
 
             val savedRefs = outputs.map { f ->
-                MediaStoreSaver.saveFileToDownloads(context, f)
+                // The name follows the bytes (yt-dlp can name an MP4 section clip .mkv).
+                MediaStoreSaver.saveFileToDownloads(context, f, ContainerNames.followBytes(f.name, f))
             }
             val totalSize = savedRefs.sumOf { it.sizeBytes ?: 0L }
             val inferredTitle = savedRefs.firstOrNull()?.name?.substringBeforeLast('.')
@@ -530,7 +531,9 @@ class LocalDownloader(
                 ),
             )
         }
-        val saved = MediaStoreSaver.saveFileToDownloads(context, partFile, probe.filename, probe.mimeType)
+        val name = ContainerNames.followBytes(probe.filename, partFile)
+        val mime = if (name == probe.filename) probe.mimeType else null // renamed: guess from the real name
+        val saved = MediaStoreSaver.saveFileToDownloads(context, partFile, name, mime)
         partFile.delete()
         SegmentedDownloader.stateFile(partFile).delete()
         return saved

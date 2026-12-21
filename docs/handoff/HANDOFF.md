@@ -40,8 +40,10 @@ session or the laptop). Rules and checks: `AGENTS.md`. Direction: `docs/vision-a
 
 ## Known bugs, ranked
 
-1. A section clip (`--section`) of an HLS source is written as MP4 bytes with an `.mkv` name
-   (seen on Vimeo; YouTube sections are fine). `validate.py` catches it; fix the naming.
+1. ~~A section clip (`--section`) of an HLS source is written as MP4 bytes with an `.mkv` name.~~
+   Fixed by one rule, "the name follows the bytes" (`validate.name_follows_bytes`, phone
+   `engine/ContainerNames.kt`): yt-dlp's ffmpeg downloader always writes MP4 for HLS, whatever the
+   merged extension. Reproduced and tested with a local two-rendition HLS fixture.
 2. `validate.py` is not wired in yet: no runner checks outputs before `done` (vision §3, phase 1).
 3. The hub job record keeps `container:<hash>` for jobs claimed before the `cloud` name.
 4. Debian Chromium lacks H.264/AAC, so some players won't play during sniff in the container.

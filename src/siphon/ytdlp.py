@@ -23,6 +23,7 @@ from yt_dlp.utils import DownloadError, smuggle_url
 from . import events, tools
 from .media import safe_filename
 from .models import Candidate
+from .validate import name_follows_bytes
 
 DEFAULT_TEMPLATE = "%(title).180B [%(id)s].%(ext)s"
 
@@ -140,7 +141,8 @@ class YtdlpEngine:
             "no_warnings": c.quiet,
             "verbose": c.verbose,
             "noprogress": c.quiet,
-            "post_hooks": [lambda f: self.files.append(Path(f))],
+            # A file's name must match its bytes (see validate.name_follows_bytes).
+            "post_hooks": [lambda f: self.files.append(name_follows_bytes(Path(f)))],
             # YouTube's n/sig challenges need a JS runtime; node is enough when deno is absent.
             "js_runtimes": {"deno": {}, "node": {}},
             "windowsfilenames": False,
