@@ -87,7 +87,8 @@ class Spiral:
             k = min((box[2] - box[0]) / bw, (box[3] - box[1]) / bh)
             ox = box[0] + ((box[2] - box[0]) - bw * k) / 2 - min(xs) * k
             oy = box[1] + ((box[3] - box[1]) - bh * k) / 2 - min(ys) * k
-        T = lambda p: (ox + p[0] * k, oy + p[1] * k)
+        def T(p):
+            return (ox + p[0] * k, oy + p[1] * k)
         self.fit = (k, ox, oy)
         self.k = k
         self.W = W * k
@@ -303,13 +304,18 @@ def main() -> None:
         (WEB / "states" / f"{name}.svg").write_text(text)
     (WEB / "mark.svg").write_text(out["mark.svg"])
     (WEB / "lockup.svg").write_text(out["lockup.svg"])
-    # The extension's button is always dark, so its states use the fixed dark palette.
+    # The extension's button sits over playing video: idle stays still, and active states run one
+    # short motion on state change then hold still (reduced-motion keeps .still everywhere).
     ext = ROOT / "extension/states"
     ext.mkdir(exist_ok=True)
     T = theme("dark") + ALIVE_CSS
-    ext_states = {"idle": svg(64, 64, alive(frames_idle(), 3.2), T)}
-    for name, text in states().items():
-        ext_states[name] = text.replace(theme("auto"), theme("dark"))
+    ext_states = {
+        "idle": svg(64, 64, MARK.body(), theme("dark")),
+        "resolving": svg(64, 64, alive(frames_sink() + frames_sink()[:1], 1.2, once=True), T, "finding"),
+        "downloading": svg(64, 64, alive(frames_swallow() + frames_swallow()[:1], 1.1, once=True), T, "downloading"),
+    }
+    for name in ("done", "error"):
+        ext_states[name] = states()[name].replace(theme("auto"), theme("dark"))
     for name, text in ext_states.items():
         (ext / f"{name}.svg").write_text(text)
     if rsvg := shutil.which("rsvg-convert"):

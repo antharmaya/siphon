@@ -1,6 +1,6 @@
 # Next: the in-page button (placement, interaction, motion)
 
-Status: noted 2026-12-21, not started. Pick this up the next time the extension is touched.
+Status: done 2026-12-21 (implemented and verified in headless Chromium; circular icon button with SVG progress ring).
 
 ## What happened
 

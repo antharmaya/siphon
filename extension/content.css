@@ -1,47 +1,229 @@
 .siphon-dl-holder {
   position: absolute;
-  z-index: 2147483646;
+  z-index: 65;
   pointer-events: none;
 }
-.siphon-dl-btn {
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 11px;
-  font: 600 12px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  color: #fff;
-  background: rgba(20, 22, 28, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 8px;
-  cursor: pointer;
-  backdrop-filter: blur(6px);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
-  opacity: 0.55;
-  transition: opacity 0.15s ease, background 0.15s ease, transform 0.1s ease;
+.siphon-dl-holder.siphon-fixed {
+  position: fixed;
+  z-index: 65;
 }
+@supports (anchor-name: --x) {
+  .siphon-dl-holder.siphon-anchored {
+    position: absolute;
+    inset: auto;
+    top: calc(anchor(top) + 10px);
+    right: calc(anchor(right) + 10px);
+    z-index: 65;
+  }
+}
+.siphon-dl-holder.siphon-hidden,
+.siphon-dl-holder.siphon-hidden .siphon-dl-btn {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.siphon-dl-btn {
+  --siphon-ring-color: #6da5f8;
+  --siphon-track-color: rgba(255, 255, 255, 0.16);
+  --siphon-spring: linear(
+    0, .065, .209, .377, .538, .676, .786, .869, .927, .967, .991,
+    1.005, 1.011, 1.013, 1.013, 1.011, 1.009, 1.007, 1.005, 1.003, 1.002
+  );
+  position: relative;
+  box-sizing: border-box;
+  pointer-events: auto;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #f1f3f4;
+  background: rgba(20, 22, 28, 0.84);
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.38);
+  opacity: 0.68;
+  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.18s ease;
+}
+
 .siphon-dl-holder:hover .siphon-dl-btn,
 .siphon-dl-btn:focus-visible,
 .siphon-dl-btn.siphon-working,
 .siphon-dl-btn.siphon-done,
-.siphon-dl-btn.siphon-error { opacity: 1; }
-.siphon-dl-holder { opacity: 1; }
-.siphon-dl-btn:hover { background: rgba(13, 17, 23, 0.94); border-color: rgba(109, 165, 248, 0.6); transform: translateY(-1px); }
-.siphon-dl-btn:active { transform: translateY(0); }
-/* The living mark carries the state; the button stays dark so the mark reads on any video. */
-.siphon-dl-btn.siphon-working { background: rgba(13, 17, 23, 0.94); cursor: progress; }
-.siphon-dl-btn.siphon-done { background: rgba(13, 17, 23, 0.94); color: #9fd8ae; }
-.siphon-dl-btn.siphon-error { background: rgba(13, 17, 23, 0.94); color: #f4a39a; }
-.siphon-state { width: 16px; height: 16px; flex: 0 0 auto; display: block; }
-.siphon-dl-btn.siphon-stack { flex-direction: column; gap: 5px; padding: 9px 12px 8px; min-width: 78px; }
-.siphon-dl-btn.siphon-stack .siphon-state { width: 36px; height: 36px; }
-.siphon-dl-label { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.siphon-dl-btn.siphon-error {
+  opacity: 1;
+}
+.siphon-dl-btn:hover {
+  background: rgba(13, 17, 23, 0.94);
+}
+.siphon-dl-btn:focus-visible {
+  outline: 2px solid #6da5f8;
+  outline-offset: 2px;
+}
+.siphon-dl-btn.siphon-working {
+  background: rgba(13, 17, 23, 0.94);
+  color: #8ab4f8;
+  cursor: default;
+}
+.siphon-dl-btn.siphon-done {
+  --siphon-ring-color: #81c995;
+  background: rgba(13, 17, 23, 0.94);
+  color: #81c995;
+}
+.siphon-dl-btn.siphon-error {
+  --siphon-ring-color: #f28b82;
+  background: rgba(13, 17, 23, 0.94);
+  color: #f28b82;
+  cursor: default;
+}
+
+/* Google Material-style circular progress / indeterminate ring drawn via crisp SVG strokes. */
+.siphon-ring-svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+  transform: rotate(-90deg);
+}
+.siphon-ring-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.22);
+  stroke-width: 1.5;
+  transition: stroke 0.15s ease, stroke-width 0.15s ease;
+}
+.siphon-dl-btn:hover .siphon-ring-track {
+  stroke: rgba(109, 165, 248, 0.55);
+}
+.siphon-dl-btn.siphon-working .siphon-ring-track,
+.siphon-dl-btn.siphon-done .siphon-ring-track,
+.siphon-dl-btn.siphon-error .siphon-ring-track {
+  stroke: var(--siphon-track-color);
+  stroke-width: 2.5;
+}
+.siphon-ring-arc {
+  fill: none;
+  stroke: var(--siphon-ring-color);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  opacity: 0;
+  transition: stroke-dashoffset 0.24s cubic-bezier(0.2, 0, 0, 1), stroke 0.18s ease, opacity 0.15s ease;
+}
+.siphon-dl-btn.siphon-working .siphon-ring-arc,
+.siphon-dl-btn.siphon-done .siphon-ring-arc,
+.siphon-dl-btn.siphon-error .siphon-ring-arc {
+  opacity: 1;
+}
+.siphon-dl-btn[data-state="downloading"] .siphon-ring-arc,
+.siphon-dl-btn[data-state="done"] .siphon-ring-arc,
+.siphon-dl-btn[data-state="error"] .siphon-ring-arc {
+  stroke-dashoffset: calc(100 - var(--siphon-val, 0));
+}
+
+.siphon-dl-btn[data-state="resolving"] .siphon-ring-svg {
+  animation: siphon-ring-rotate 1.4s linear infinite;
+}
+.siphon-dl-btn[data-state="resolving"] .siphon-ring-arc {
+  stroke-dasharray: 65 100;
+  stroke-dashoffset: 0;
+  animation: siphon-ring-dash 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (forced-colors: active) {
+  .siphon-ring-arc { stroke: CanvasText; }
+  .siphon-ring-track { stroke: GrayText; }
+}
+
+@keyframes siphon-ring-rotate {
+  to { transform: rotate(270deg); }
+}
+@keyframes siphon-ring-dash {
+  0%   { stroke-dasharray: 2 100; stroke-dashoffset: 0; }
+  50%  { stroke-dasharray: 68 100; stroke-dashoffset: -18; }
+  100% { stroke-dasharray: 2 100; stroke-dashoffset: -98; }
+}
+
+.siphon-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 20px;
+  block-size: 20px;
+  pointer-events: none;
+}
+.siphon-svg {
+  grid-area: 1 / 1;
+  inline-size: 20px;
+  block-size: 20px;
+  display: block;
+}
+.siphon-svg-hover {
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+.siphon-dl-btn.siphon-done:not(.siphon-copied):hover .siphon-svg-primary {
+  opacity: 0;
+}
+.siphon-dl-btn.siphon-done:not(.siphon-copied):hover .siphon-svg-hover {
+  opacity: 1;
+}
+.siphon-svg-primary {
+  transition: opacity 0.14s ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .siphon-dl-btn[data-state="resolving"] .siphon-icon,
+  .siphon-dl-btn[data-state="done"] .siphon-icon {
+    animation: siphon-pop 465ms var(--siphon-spring) both;
+  }
+  .siphon-dl-btn[data-state="downloading"] .siphon-icon {
+    animation: siphon-drop 220ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+  .siphon-dl-btn[data-state="error"] .siphon-icon {
+    animation: siphon-shake 320ms ease-out both;
+  }
+}
+
+@keyframes siphon-pop {
+  from { opacity: 0; transform: scale(0.72); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes siphon-drop {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes siphon-shake {
+  0%   { transform: translateX(0); }
+  25%  { transform: translateX(-3px); }
+  50%  { transform: translateX(3px); }
+  75%  { transform: translateX(-2px); }
+  100% { transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .siphon-dl-btn,
+  .siphon-ring-arc,
+  .siphon-ring-track,
+  .siphon-svg-primary,
+  .siphon-svg-hover {
+    transition: none;
+  }
+  .siphon-dl-btn[data-state="resolving"] .siphon-ring-svg {
+    animation-duration: 6s;
+  }
+  .siphon-dl-btn[data-state="resolving"] .siphon-ring-arc {
+    animation: none;
+    stroke-dasharray: 38 100;
+    stroke-dashoffset: 0;
+  }
+}
 
 .siphon-menu {
-  position: absolute;
   z-index: 2147483647;
-  display: flex;
-  flex-direction: column;
   min-width: 170px;
   padding: 5px;
   background: rgba(20, 22, 28, 0.97);
@@ -50,6 +232,20 @@
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(8px);
   font: 500 13px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.siphon-menu:popover-open,
+.siphon-menu.siphon-menu-fallback {
+  display: flex;
+  flex-direction: column;
+}
+@supports (position-area: block-end) {
+  .siphon-menu.siphon-menu-anchored {
+    position: fixed;
+    inset: auto;
+    margin: 6px 0 0 0;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
 }
 .siphon-menu-item {
   text-align: left;

@@ -140,3 +140,20 @@ def test_store_build_still_keeps_youtube_out():
     m = b.store_manifest(json.loads((b.SRC / "manifest.json").read_text()))
     assert all("*://*.youtube.com/*" in cs["exclude_matches"] for cs in m["content_scripts"])
     assert "youtube.com" in b.store_policy()
+def test_inpage_button_stays_still_compact_and_modal_aware():
+    from pathlib import Path
+
+    ext = Path(__file__).resolve().parents[1] / "extension"
+    css = (ext / "content.css").read_text()
+    js = (ext / "content.js").read_text()
+
+    assert ".siphon-stack" not in css and "siphon-stack" not in js
+    assert "translateY(-1px)" not in css
+    assert "siphon-ring-arc" in css and "siphon-ring-svg" in js and "siphon-dl-label" not in js
+    assert "r.right - 150" not in js
+    assert "elementFromPoint" in js
+    assert '[role="dialog"]' in js and '[aria-modal="true"]' in js
+    assert "anchor-name" in css and "anchor-name" in js
+
+    for svg in (ext / "states").glob("*.svg"):
+        assert 'repeatCount="indefinite"' not in svg.read_text(), svg.name
