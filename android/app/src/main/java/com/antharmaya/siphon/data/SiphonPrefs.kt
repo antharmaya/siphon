@@ -84,6 +84,21 @@ class SiphonPrefs(private val context: Context) {
         get() = prefs.getBoolean("send_to_box_on_failure", false)
         set(value) = prefs.edit { putBoolean("send_to_box_on_failure", value) }
 
+    /** Copy each finished on-device download to the hub's R2 vault. Off by default. */
+    var backupToVault: Boolean
+        get() = prefs.getBoolean("backup_to_vault", false)
+        set(value) = prefs.edit { putBoolean("backup_to_vault", value) }
+
+    /** Auth headers for the paired Box or hub (Bearer token, or session cookie + X-Siphon). */
+    fun boxAuthHeaders(isMutation: Boolean = true): Map<String, String> = when {
+        boxToken.isNotBlank() -> mapOf("Authorization" to "Bearer $boxToken")
+        boxCookie.isNotBlank() -> buildMap {
+            put("Cookie", "siphon=$boxCookie")
+            if (isMutation) put("X-Siphon", "1")
+        }
+        else -> emptyMap()
+    }
+
     var ytDlpLastUpdateOkMs: Long
         get() = prefs.getLong("yt_dlp_last_update_ok_ms", 0L)
         set(value) = prefs.edit { putLong("yt_dlp_last_update_ok_ms", value) }

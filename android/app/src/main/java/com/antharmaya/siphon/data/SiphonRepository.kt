@@ -54,8 +54,24 @@ class SiphonRepository(private val context: Context) {
     val boxClient = BoxClient(context, prefs)
     val localDownloader = LocalDownloader(context) { prefs.useInAppSignIn }
 
-    /** Where a failed on-device job goes when "Send to Box when the phone fails" is on. */
+    /** Where a failed on-device job goes when "Send to Box if the phone fails" is on. */
     var escalator: Escalator = BoxEscalator(boxClient)
+
+    /** Uploads to the hub's R2 vault (only when the paired server is the hub). */
+    val vaultClient = VaultClient(
+        client = okhttp3.OkHttpClient.Builder()
+            .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .writeTimeout(120, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(120, java.util.concurrent.TimeUnit.SECONDS)
+            .build(),
+        baseUrl = { prefs.boxUrl },
+        authHeaders = { prefs.boxAuthHeaders() },
+        tempDir = context.cacheDir,
+    )
+
+    /** True when the paired server is the hub, which has a vault (a desktop Box has none). */
+    val hubHasVault: Boolean
+        get() = _state.value.boxStatus?.features?.contains("vault") == true
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val localJobsLock = Any()
@@ -390,6 +406,7 @@ class SiphonRepository(private val context: Context) {
                 }.onFailure { e ->
                     _state.update { it.copy(boxConnected = false, boxError = e.message) }
                 }
+                var cleanEnd = false
                 try {
                     boxClient.eventsFlow().collect { ev ->
                         when (ev) {
@@ -433,7 +450,14 @@ class SiphonRepository(private val context: Context) {
                             }
                         }
                     }
+                    cleanEnd = true
                 } catch (_: Throwable) {
+                }
+                if (cleanEnd) {
+                    // The hub closes each event stream after ~20 s; reconnect right away.
+                    backoff = 1_500L
+                    delay(300)
+                    continue
                 }
                 delay(backoff)
                 backoff = (backoff * 2).coerceAtMost(20_000L)
@@ -482,6 +506,9 @@ class SiphonRepository(private val context: Context) {
             )
         }
         val finished = getLocal(id)
+        if (finished != null && prefs.backupToVault && prefs.hasBoxConfig && hubHasVault) {
+            backupToVault(finished)
+        }
         if (finished != null) {
             prefs.appendProvenance(
                 id = finished.id,
@@ -492,6 +519,36 @@ class SiphonRepository(private val context: Context) {
                 files = finished.savedFiles.map { it.path.ifBlank { it.name } },
                 size = finished.size,
             )
+        }
+    }
+
+    /** Copy a finished job's files to the hub's R2 vault, one by one, logging each. */
+    private fun backupToVault(job: LocalJobRecord) {
+        scope.launch {
+            val ids = mutableListOf<String>()
+            for (f in job.savedFiles) {
+                val size = f.sizeBytes ?: continue
+                if (size <= 0L) continue
+                val res = runCatching {
+                    vaultClient.upload(
+                        name = f.name,
+                        size = size,
+                        mime = f.mimeType,
+                        open = {
+                            if (f.uri.isNotBlank()) {
+                                context.contentResolver.openInputStream(Uri.parse(f.uri))
+                                    ?: throw java.io.IOException("can't open ${f.name}")
+                            } else {
+                                java.io.File(f.path).inputStream()
+                            }
+                        },
+                        job = VaultClient.JobRef(url = job.url, source = job.chosen?.source, title = job.title),
+                    )
+                }
+                res.onSuccess { ids += it.id; appendLocalLog(job.id, "Backed up to vault: ${f.name}") }
+                    .onFailure { appendLocalLog(job.id, "Vault backup failed for ${f.name}: ${it.message}") }
+            }
+            if (ids.isNotEmpty()) mutateLocal(job.id) { it.copy(vaultIds = it.vaultIds + ids) }
         }
     }
 

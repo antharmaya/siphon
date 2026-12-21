@@ -1,7 +1,7 @@
 # Siphon vault on Cloudflare (Phase B design)
 
-Status: design only. Nothing here is provisioned. The laptop session builds and deploys it
-(see `docs/handoff/CLOUD-SPLIT.md`); the owner says go before any Cloudflare resource exists.
+Status: built and live by the laptop session (`workers/siphon-hub`, master 27bd4f2). The live
+contract is in the code; the section "Live contract vs this design" lists where it differs.
 
 ## What it is
 
@@ -117,3 +117,20 @@ paired device), so the phone sees them in the library.
 - Settings: "Vault" row (pair with code, like the Box).
 - Optional per-job "Save to vault" and a "Back up downloads to vault" toggle (off by default).
 - Library tab shows Device / Vault badges; "Stream" uses the 15-minute GET URL.
+
+## Live contract vs this design
+
+Checked against `workers/siphon-hub/src` at 27bd4f2. The Android client follows the live code.
+
+| Topic | This design | Live hub | Android |
+|---|---|---|---|
+| Pair code | 8 digits, 5 min | 10 characters (2-9, A-Z without I/L/O), shown `ABCDE-23456`, 10 min, from `POST /api/pair/code` on the signed-in page | accepts both 8-digit Box codes and 10-character hub codes |
+| Pair endpoint | `POST /api/device/pair` | `POST /api/pair` `{code, name}` → `{ok, token, device}` + `siphon` cookie | stores the token as a Bearer token (cookie only for a desktop Box) |
+| Pair guessing limit | 5 per IP per 10 min | 20 failures per day for everyone, then 429 | none needed; note a stranger could use up the day's 20 tries and block pairing until tomorrow |
+| Device paths | `/api/device/*` | none; `/api/devices` (list/revoke) is behind Access | not used |
+| Upload part size | fixed 8 MiB | `max(8 MiB, size/250)`; one presigned URL per part in the create reply | uses the hub's part size; parts over 32 MiB are staged in the cache dir, not memory |
+| Upload body field | `job: {url, source, title}` | same, plus optional `jobId` | sends `job` |
+| Stale uploads | daily cron aborts uploads older than 24 h | no cron; an abandoned upload stays `uploading` in D1 and as an incomplete R2 multipart | client aborts on any failure; a cron is still worth adding on the hub |
+| Signed GET | 15 min | 15 min, plus a Worker-streamed `/api/vault/items/:id/file` with Range | unchanged; job files pull through `/api/v1/jobs/:id/files/:n` |
+| Event stream | n/a | `/api/v1/events` closes after ~20 s by design; clients reconnect with `Last-Event-ID` | reconnects quietly instead of showing "not connected" each time |
+| Status | n/a | `/api/v1/status` features include `vault` and `relay` | "Back up to vault" is only offered when `vault` is listed |

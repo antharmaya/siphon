@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,7 +67,7 @@ fun BoxSettingsSheet(
     val scope = rememberCoroutineScope()
     val semantic = LocalSiphonColors.current
 
-    var boxUrl by remember { mutableStateOf(prefs.boxUrl.ifBlank { "http://127.0.0.1:8765" }) }
+    var boxUrl by remember { mutableStateOf(prefs.boxUrl.ifBlank { "https://siphon.antharmaya.com" }) }
     var useToken by remember { mutableStateOf(false) }
     var pairCode by remember { mutableStateOf("") }
     var tokenInput by remember { mutableStateOf(prefs.boxToken) }
@@ -75,6 +76,8 @@ fun BoxSettingsSheet(
     var autoPull by remember { mutableStateOf(prefs.autoPullFromBox) }
     var useSignIn by remember { mutableStateOf(prefs.useInAppSignIn) }
     var sendToBox by remember { mutableStateOf(prefs.sendToBoxOnFailure) }
+    var backupVault by remember { mutableStateOf(prefs.backupToVault) }
+    val hasVault = state.boxConnected && state.boxStatus?.features?.contains("vault") == true
     var concurrency by remember(state.boxSettings.concurrency) {
         mutableFloatStateOf(state.boxSettings.concurrency.toFloat().coerceIn(1f, 8f))
     }
@@ -122,7 +125,7 @@ fun BoxSettingsSheet(
                     OutlinedTextField(
                         value = boxUrl,
                         onValueChange = { boxUrl = it },
-                        label = { Text("Box address (LAN / Tailscale / adb reverse)") },
+                        label = { Text("Hub or Box address") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -131,7 +134,7 @@ fun BoxSettingsSheet(
                         FilterChip(
                             selected = !useToken,
                             onClick = { useToken = false },
-                            label = { Text("8-digit pair code") },
+                            label = { Text("Pair code") },
                         )
                         FilterChip(
                             selected = useToken,
@@ -144,10 +147,13 @@ fun BoxSettingsSheet(
                         OutlinedTextField(
                             value = pairCode,
                             onValueChange = { pairCode = it },
-                            label = { Text("Code from `siphon serve pair`") },
-                            placeholder = { Text("1234-5678") },
+                            label = { Text("Code from the hub page or `siphon serve pair`") },
+                            placeholder = { Text("ABCDE-23456") },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Ascii,
+                                capitalization = KeyboardCapitalization.Characters,
+                            ),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
@@ -239,11 +245,18 @@ fun BoxSettingsSheet(
                         onChange = { useSignIn = it; prefs.useInAppSignIn = it },
                     )
                     SettingSwitch(
-                        title = "Send to Box if the phone fails",
-                        subtitle = if (state.boxConnected) "Box retries it" else "Pair a Box first",
+                        title = "Hand off if the phone fails",
+                        subtitle = if (state.boxConnected) "Hub or Box retries it" else "Pair with the hub first",
                         checked = sendToBox,
                         enabled = state.boxConnected || sendToBox,
                         onChange = { sendToBox = it; prefs.sendToBoxOnFailure = it },
+                    )
+                    SettingSwitch(
+                        title = "Back up to vault",
+                        subtitle = if (hasVault) "Copies each download to your vault" else "Pair with the hub first",
+                        checked = backupVault,
+                        enabled = hasVault || backupVault,
+                        onChange = { backupVault = it; prefs.backupToVault = it },
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(

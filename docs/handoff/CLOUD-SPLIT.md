@@ -32,6 +32,9 @@ session builds the APK, runs `./gradlew testDebugUnitTest`, and installs on the 
 | `android/app/src/main/java/com/antharmaya/siphon/engine/YtDlpAutoUpdate.kt` (new) | background yt-dlp update on first launch, then weekly |
 | `android/app/src/main/java/com/antharmaya/siphon/engine/Escalation.kt` (new) | the escalation hook (interface below) |
 | `android/app/src/main/java/com/antharmaya/siphon/data/BoxEscalator.kt` (new) | default escalator: posts to the Box's `/api/v1/jobs` |
+| `android/app/src/main/java/com/antharmaya/siphon/data/BoxClient.kt` | pairing with the hub (10-character codes, device token), quiet SSE reconnects |
+| `android/app/src/main/java/com/antharmaya/siphon/data/HubContract.kt` (new) | pair code formats and pair request/response shapes |
+| `android/app/src/main/java/com/antharmaya/siphon/data/VaultClient.kt` (new) | R2 vault uploads through the hub's presigned multipart flow |
 | `android/app/src/main/java/com/antharmaya/siphon/data/SiphonPrefs.kt` | new settings only (after `hasBoxConfig`) |
 | `android/app/src/main/java/com/antharmaya/siphon/data/SiphonRepository.kt` | small wiring: background yt-dlp check, send-to-Box on failure |
 | `android/app/src/main/java/com/antharmaya/siphon/ui/screens/BoxSettingsSheet.kt` | two new toggles |
@@ -57,7 +60,8 @@ session builds the APK, runs `./gradlew testDebugUnitTest`, and installs on the 
   one it will ask here first. Laptop session owns versions.
 - `android/app/src/main/java/com/antharmaya/siphon/ui/**` other than `BoxSettingsSheet.kt`,
   `MainActivity.kt`, `model/SiphonModels.kt`: laptop session owns; the cloud session may add
-  fields to `model/SiphonModels.kt` with defaults only (no renames, no removals).
+  fields to `model/SiphonModels.kt` with defaults only (no renames, no removals). So far:
+  `LocalJobRecord.vaultIds`.
 
 ## What the cloud session will not build (yours if you want it)
 

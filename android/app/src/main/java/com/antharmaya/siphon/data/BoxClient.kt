@@ -63,9 +63,6 @@ private data class ProgressEventPayload(
 private data class LogPayload(val lines: List<String> = emptyList())
 
 @Serializable
-private data class PairPayload(val code: String)
-
-@Serializable
 private data class SettingsPatchPayload(
     val concurrency: Int? = null,
     val rate_limit: Long? = null,
@@ -116,10 +113,12 @@ class BoxClient(
     suspend fun pair(rawUrl: String, rawCode: String): BoxStatus = withContext(Dispatchers.IO) {
         val normalized = SiphonPrefs.normalizeUrl(rawUrl)
         if (normalized.isBlank()) throw IOException("Enter the Siphon Box address")
-        val digits = rawCode.filter(Char::isDigit)
-        if (digits.length != 8) throw IOException("Enter the 8-digit pairing code")
+        val code = PairCodes.normalize(rawCode)
+            ?: throw IOException("Enter the pairing code (8 digits from a Box, or 10 characters from the hub)")
 
-        val body = json.encodeToString(PairPayload(digits)).toRequestBody(mediaTypeJson)
+        val deviceName = listOf(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
+            .filter { it.isNotBlank() }.joinToString(" ").take(60).ifBlank { "Android" }
+        val body = json.encodeToString(PairRequest(code, deviceName)).toRequestBody(mediaTypeJson)
         val req = Request.Builder()
             .url("$normalized/api/pair")
             .post(body)
@@ -130,14 +129,19 @@ class BoxClient(
             if (!resp.isSuccessful) {
                 throw IOException(extractApiError(text, resp.code))
             }
+            // The hub returns a device token (used as a Bearer token); the desktop Box only
+            // sets a session cookie.
+            val token = runCatching { json.decodeFromString<PairResponse>(text).token }.getOrNull()
             val cookieHeader = resp.headers("Set-Cookie")
                 .firstOrNull { it.startsWith("siphon=") }
                 ?.substringAfter("siphon=")
                 ?.substringBefore(";")
-                ?: throw IOException("Paired, but box returned no session cookie")
+            if (token.isNullOrBlank() && cookieHeader.isNullOrBlank()) {
+                throw IOException("Paired, but the server returned no token or session cookie")
+            }
             prefs.boxUrl = normalized
-            prefs.boxToken = ""
-            prefs.boxCookie = cookieHeader
+            prefs.boxToken = token.orEmpty()
+            prefs.boxCookie = if (token.isNullOrBlank()) cookieHeader.orEmpty() else ""
             prefs.lastBoxEventId = null
         }
         status()
@@ -297,7 +301,8 @@ class BoxClient(
             }
 
             override fun onClosed(eventSource: EventSource) {
-                trySend(BoxEvent.Connected(false, "Stream closed"))
+                // A clean close is normal: the hub ends each stream after ~20 s and the client
+                // reconnects with Last-Event-ID, so don't flash "not connected" for it.
                 close()
             }
 

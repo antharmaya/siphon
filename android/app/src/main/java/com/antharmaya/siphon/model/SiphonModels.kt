@@ -189,6 +189,8 @@ data class LocalJobRecord(
     val error: String? = null,
     val progress: JobProgress? = null,
     val logs: List<String> = emptyList(),
+    /** Vault item ids, when the files were backed up to the hub's R2 vault. */
+    val vaultIds: List<String> = emptyList(),
 )
 
 data class UnifiedJob(
