@@ -66,6 +66,7 @@ class LocalDownloader(
         .followSslRedirects(true)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        .named()
         .addNetworkInterceptor(guard)
         .build()
 

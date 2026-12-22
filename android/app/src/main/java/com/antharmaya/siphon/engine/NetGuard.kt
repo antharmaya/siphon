@@ -78,4 +78,20 @@ class NetGuard(private val lookup: (String) -> List<InetAddress> = { InetAddress
 /** This client with every hop of every redirect checked. */
 fun OkHttpClient.guarded(guard: NetGuard = NetGuard()): OkHttpClient = newBuilder().addNetworkInterceptor(guard).build()
 
+/** Siphon says who it is. Picture hosts that turn away a library's default name, or a program dressed as a browser, let it in. */
+const val SIPHON_UA = "Siphon/${com.antharmaya.siphon.BuildConfig.VERSION_NAME} (Android; +https://github.com/antharmaya/siphon)"
+
+/**
+ * Requests that don't name themselves go out under Siphon's own name. A site that refuses it is
+ * asked once more the way the phone's browser asks, since some only know browsers.
+ */
+fun OkHttpClient.Builder.named(): OkHttpClient.Builder = addInterceptor { c ->
+    val asked = c.request()
+    if (asked.header("User-Agent") != null) return@addInterceptor c.proceed(asked)
+    val first = c.proceed(asked.newBuilder().header("User-Agent", SIPHON_UA).build())
+    if (first.code != 403 || asked.method != "GET") return@addInterceptor first
+    first.close()
+    c.proceed(asked.newBuilder().header("User-Agent", EmbedFinder.UA).header("Accept", asked.header("Accept") ?: "*/*").header("Accept-Language", asked.header("Accept-Language") ?: "en").build())
+}
+
 fun Request.Builder.asked(asked: Asked): Request.Builder = tag(Asked::class.java, asked)

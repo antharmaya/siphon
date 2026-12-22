@@ -9,7 +9,7 @@ import org.junit.Test
 
 /** Real public links, over the network: run with SIPHON_LIVE=1 when a site may have changed. */
 class LiveLinksTest {
-    private val http = OkHttpClient.Builder().addNetworkInterceptor(NetGuard()).build()
+    private val http = OkHttpClient.Builder().named().addNetworkInterceptor(NetGuard()).build()
 
     @Before fun asked() = assumeTrue(System.getenv("SIPHON_LIVE") == "1")
 
@@ -83,5 +83,23 @@ class LiveLinksTest {
     @Test fun ordinaryPagesGiveTheirPictures() = listOf("https://apod.nasa.gov/apod/ap231224.html", "https://en.wikipedia.org/wiki/Aurora", "https://www.gutenberg.org/ebooks/11", "https://www.kernel.org/", "https://www.bbc.com/news").forEach { u ->
         val f = com.antharmaya.siphon.engine.sites.PageContents.read(u, web.text(u)!!, PagePeek().peek(u)?.images.orEmpty())
         println("LIVE page: $u ${f.pictures.size} pictures ${f.pictures.take(3)} ${f.files.size} files ${f.files.take(3).map { it.second }}")
+    }
+
+    @Test fun openPostsAnswerForThemselves() = listOf(
+        "https://commons.wikimedia.org/wiki/File:Aurora_borealis_over_Eielson_Air_Force_Base,_Alaska.jpg", "https://commons.wikimedia.org/wiki/Category:Aurora_borealis",
+        "https://mastodon.social/@Mastodon/109382006402042919", "https://www.wga.hu/", "https://iiif.wellcomecollection.org/presentation/v2/b18035723", "https://www.flickr.com/photos/nasacommons/9460188482",
+    ).forEach { u ->
+        val t0 = System.nanoTime()
+        val p = com.antharmaya.siphon.engine.open.OpenWeb(http).read(u)
+        println("LIVE open: $u -> ${p?.via} '${p?.title}' by ${p?.author}, ${p?.pieces?.size} pieces, more: ${p?.truncated}, ${(System.nanoTime() - t0) / 1_000_000} ms; first ${p?.pieces?.firstOrNull()}")
+        p?.pieces?.firstOrNull()?.let { assertTrue(u, DirectProber.probe(http, it.url, mapOf("Referer" to u))!!.isDirectDownload) }
+    }
+
+    @Test fun blueskyPostsGiveTheirPictures() {
+        val feed = web.text("https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=bsky.app&filter=posts_with_media&limit=20") ?: return println("LIVE bsky: no feed")
+        val uri = Regex(""""uri":"(at://[^"]+app\.bsky\.feed\.post/[^"]+)"[^{]*""").findAll(feed).map { it.groupValues[1] }.firstOrNull() ?: return println("LIVE bsky: no post")
+        val (did, key) = Regex("at://([^/]+)/app.bsky.feed.post/(.+)").find(uri)!!.destructured
+        val p = com.antharmaya.siphon.engine.open.OpenWeb(http).read("https://bsky.app/profile/$did/post/$key")
+        println("LIVE bsky: $uri -> ${p?.title} ${p?.pieces}")
     }
 }
