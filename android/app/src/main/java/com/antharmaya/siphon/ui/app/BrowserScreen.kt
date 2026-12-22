@@ -268,7 +268,8 @@ fun BrowserScreen(
                     settings.setSupportMultipleWindows(true) // so a new window is asked for, not just opened
                     // Many sites, sign-ins above all, turn away a page shown inside an app; this is the phone's own Chrome.
                     settings.userAgentString = settings.userAgentString.replace("; wv)", ")").replace(Regex(" Version/[0-9.]+"), "")
-                    addJavascriptInterface(bridge, PageBridge.NAME)
+                    val hears: PageBridge = bridge
+                    addJavascriptInterface(hears, PageBridge.NAME)
                     // From the page's first moment, in every frame; older phones get it a little later.
                     val early = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
                     if (early) WebViewCompat.addDocumentStartJavaScript(this, listener, setOf("*"))
