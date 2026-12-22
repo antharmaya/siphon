@@ -4,6 +4,7 @@
   ytdlp   ~1-5s  a dedicated extractor knows the site (best metadata, all formats)
   embed   ~1-3s  the site refused: try its official embed player with the page as Referer
   sniff   ~5-30s load it in Chrome and watch the network / record the blob: stream
+  document ~1s   nothing played: a page that declares its document (citation_pdf_url) gives that file
 
 `auto` stops at the first that answers. The browser is the most general resolver
 and also the slowest and the most fragile, so it is the fallback, never the default.
@@ -20,7 +21,7 @@ from typing import Callable, Literal
 from ..media import classify
 from ..models import Candidate
 from ..ytdlp import Unsupported, YtdlpEngine, dedicated_extractor
-from . import direct, embed, gallery
+from . import direct, document, embed, gallery
 from .sniff import SniffOptions, SniffResult, sniff
 
 Engine = Literal["auto", "direct", "ytdlp", "sniff"]
@@ -81,6 +82,7 @@ def resolve(url: str, engine: Engine, ydl: YtdlpEngine, sopts: SniffOptions, pro
         if site:
             res.candidates.append(site)
         _absorb(res, r, took())
+        _document_if_empty(res, url, proxy, took)
         return res
 
     # Image posts (tweets, IG posts): gallery-dl gets every image AND any video. Prefer it over
@@ -122,7 +124,18 @@ def resolve(url: str, engine: Engine, ydl: YtdlpEngine, sopts: SniffOptions, pro
         else "opening Chrome — browse to the video and play it")
     r = asyncio.run(sniff(url, sopts, on_found))
     _absorb(res, r, took())
+    _document_if_empty(res, url, proxy, took)
     return res
+
+
+def _document_if_empty(res: Resolution, url: str, proxy: str | None, took: Callable[[], str]) -> None:
+    """Nothing to play: a scholarly or archive page may still declare the one file it stands for."""
+    if res.best is not None:
+        return
+    c = document.discover(url, proxy=proxy)
+    res.tried.append(("document", (c.note if c else "no declared document") + took()))
+    if c:
+        res.candidates.append(c)
 
 
 def _via_embed(url: str, ydl: YtdlpEngine, proxy: str | None, log: Callable[[str], None]) -> Candidate | None:

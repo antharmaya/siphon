@@ -5,8 +5,9 @@ Kept free of I/O so the sniffer's judgement calls are unit-testable without a br
 
 from __future__ import annotations
 
+import mimetypes
 import re
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
 from .models import Kind
 
@@ -70,6 +71,80 @@ def classify(url: str, content_type: str | None = None) -> Kind | None:
     if ct == "application/octet-stream" and ext in FILE_EXTS:
         return "file"
     return None
+
+
+# A response is a page when it says so or its first bytes do; anything else someone links to is a file.
+PAGE_TYPES = ("text/html", "application/xhtml+xml")
+_HTML_START = re.compile(rb"^\s*(?:\xef\xbb\xbf)?\s*(?:<!doctype\s+html|<html\b|<head\b|<body\b)", re.I)
+# Types whose usual extension Python's table gets wrong or lacks.
+_MIME_EXT = {
+    "application/gzip": "gz", "application/x-gzip": "gz", "application/x-tar": "tar",
+    "application/zip": "zip", "application/x-7z-compressed": "7z", "application/vnd.rar": "rar",
+    "application/x-rar-compressed": "rar", "application/x-xz": "xz", "application/zstd": "zst",
+    "application/vnd.android.package-archive": "apk", "application/x-iso9660-image": "iso",
+    "application/x-msdownload": "exe", "application/x-debian-package": "deb",
+    "application/epub+zip": "epub", "application/json": "json", "text/plain": "txt",
+    "text/csv": "csv", "image/jpeg": "jpg", "image/svg+xml": "svg", "audio/mpeg": "mp3",
+    "audio/mp4": "m4a", "video/quicktime": "mov",
+}
+_DISP_PARAM = re.compile(r"""(?:^|;)\s*([\w*-]+)\s*=\s*("(?:[^"\\]|\\.)*"|[^;]*)""")
+
+
+def is_page(content_type: str | None, head: bytes = b"") -> bool:
+    """True for an HTML page (by its Content-Type, or by its first bytes when the type lies)."""
+    ct = (content_type or "").split(";")[0].strip().lower()
+    return ct in PAGE_TYPES or bool(_HTML_START.match(head))
+
+
+def is_attachment(disposition: str | None) -> bool:
+    return (disposition or "").strip().lower().startswith("attachment")
+
+
+def disposition_filename(disposition: str | None) -> str | None:
+    """The file name a Content-Disposition header gives (RFC 6266), or None.
+
+    `filename*=UTF-8''na%C3%AFve.pdf` (RFC 5987) wins over `filename=`: it is the one that carries
+    non-ASCII names correctly. Percent-decoding keeps `+` as `+`. Any path is cut to its last part.
+    """
+    if not disposition:
+        return None
+    params: dict[str, str] = {}
+    for key, raw in _DISP_PARAM.findall(disposition):
+        v = raw.strip()
+        if v.startswith('"') and v.endswith('"') and len(v) >= 2:
+            v = re.sub(r"\\(.)", r"\1", v[1:-1])
+        params[key.lower()] = v
+    name = None
+    if star := params.get("filename*"):
+        charset, _, rest = star.partition("'")
+        _lang, _, value = rest.partition("'")
+        if value:
+            try:
+                name = unquote(value, encoding=charset or "utf-8", errors="strict")
+            except (LookupError, UnicodeDecodeError):
+                name = unquote(value, encoding="latin-1")
+    if not name:
+        name = params.get("filename")
+    if not name:
+        return None
+    name = name.replace("\\", "/").rsplit("/", 1)[-1].strip().strip(".")
+    return name or None
+
+
+def ext_for_mime(mime: str | None) -> str:
+    """The usual extension for a MIME type, without the dot ('' when unknown or generic)."""
+    m = (mime or "").split(";")[0].strip().lower()
+    if not m or m == "application/octet-stream":
+        return ""
+    if m in _MIME_EXT:
+        return _MIME_EXT[m]
+    guess = mimetypes.guess_extension(m, strict=False)
+    return guess.lstrip(".") if guess else ""
+
+
+def url_filename(url: str) -> str:
+    """The last part of a URL's path, percent-decoded ('' for a bare host or a trailing slash)."""
+    return unquote(urlsplit(url).path.rsplit("/", 1)[-1])
 
 
 def is_segment(url: str, content_type: str | None = None) -> bool:

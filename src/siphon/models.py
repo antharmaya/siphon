@@ -39,6 +39,8 @@ class Candidate:
     note: str = ""
     info: dict[str, Any] | None = None  # raw yt-dlp ie_result for kind == "site"
     tracks: list[tuple[str, str]] = field(default_factory=list)  # (local path, mime) for kind == "capture"
+    # The name the server gives the file (Content-Disposition, else the URL), for plain files.
+    filename: str | None = None
 
     def label(self) -> str:
         bits = [self.kind.upper()]

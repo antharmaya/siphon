@@ -15,7 +15,7 @@ from typing import Callable
 from urllib.parse import urlsplit
 
 from .. import netcheck, tools
-from ..media import ext_of, safe_filename
+from ..media import ext_for_mime, ext_of, safe_filename
 from ..models import Candidate
 from ..ytdlp import YtdlpEngine
 from .segmented import SegmentedDownloader
@@ -40,6 +40,8 @@ def unique(path: Path) -> Path:
 
 
 def name_for(c: Candidate) -> str:
+    if c.filename:  # the server's own name, minus the extension the caller adds back
+        return c.filename.rsplit(".", 1)[0] if "." in c.filename else c.filename
     if c.title:
         return c.title
     tail = c.url.rstrip("/").rsplit("/", 1)[-1].split("?")[0]
@@ -72,7 +74,8 @@ def download(c: Candidate, outdir: Path, ydl: YtdlpEngine, connections: int, pro
     # browser-bound CDN refuses Python (TLS fingerprint, client hints, bound cookies).
     can_fallback = browser_fallback is not None and c.source in ("sniff", "dom") and c.kind in ("file", "hls")
 
-    ext = ext_of(c.url) or ((c.mime or "video/mp4").split("/")[-1].split(";")[0]) or "mp4"
+    ext = (c.filename.rsplit(".", 1)[1] if c.filename and "." in c.filename else "") \
+        or ext_of(c.url) or ext_for_mime(c.mime) or "mp4"
 
     def via_browser(err: Exception) -> list[Path]:
         log(f"external download refused ({str(err)[:90]}); letting Chrome make the requests")

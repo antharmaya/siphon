@@ -151,7 +151,7 @@ def inspect_media_bytes(path: Path) -> ValidationResult:
         return ValidationResult(ok=True, detected_kind="webp")
 
     if ext == "pdf":
-        if not head.startswith(b"%PDF-"):
+        if b"%PDF-" not in head:  # the spec allows junk before the header; readers look in the first 1 KB
             return ValidationResult(ok=False, reasons=["invalid PDF header"], detected_kind="corrupt")
         return ValidationResult(ok=True, detected_kind="pdf")
 
