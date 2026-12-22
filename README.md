@@ -68,6 +68,11 @@ No sudo needed. The same engine has a desktop app (`siphon app`), a queue, and a
 A small button on every video and picture, in Chrome, Brave, Edge, Vivaldi, Firefox and their cousins. One click
 hands it to the Siphon on your computer. [Set it up](docs/usage.md#the-browser-button)
 
+## To the places that are yours
+
+The phone sends files by itself to your Nextcloud or NAS, an R2, S3 or Backblaze bucket, a memory card or a USB drive:
+one file, a whole handful, or a copy of everything you save. It checks each one arrived whole.
+
 ## Your devices, together
 
 Start on the phone and let your computer, a server at home or your own Cloudflare account do the heavy part; the

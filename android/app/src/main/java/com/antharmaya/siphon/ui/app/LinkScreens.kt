@@ -206,12 +206,12 @@ fun LookScreen(
     val plays = clip || single != null || (many != null && held == null) || look == LinkLook.Unknown
     val torrent = many?.pieceOf == Picks.TORRENT
     val here = torrent || com.antharmaya.siphon.engine.sites.Magnets.isOne(url.orEmpty()) || SiphonFormatters.host(url.orEmpty()) == "mega.nz" // only this phone can open these yet
-    val spots = places(state).let { if (here) it.take(1) else it }
+    val spots = places(state).filter { !here || onPhone(it.id) }
     val side = sideways()
     fun options() = GrabOptions(
-        url = many?.link ?: option?.url ?: url.orEmpty(), destination = if (here) "device" else dest, preset = preset, audioOnly = audio && (clip || look == LinkLook.Unknown), reviewFirst = review && plays, sponsorBlock = sponsor && plays,
+        url = many?.link ?: option?.url ?: url.orEmpty(), destination = if (here && !onPhone(dest)) "device" else dest, preset = preset, audioOnly = audio && (clip || look == LinkLook.Unknown), reviewFirst = review && plays, sponsorBlock = sponsor && plays,
         section = section.trim().takeIf { it.isNotBlank() && plays }, headers = headers, engineMode = engine, id = jobId, title = (option?.look as? LinkLook.File)?.name ?: facts.title, thumb = facts.picture,
-        formatSelector = if (torrent) Picks.TORRENT else post?.engine?.takeIf { dest == "device" }, pieces = post?.pieces?.size?.takeIf { !post.truncated }, author = post?.author,
+        formatSelector = if (torrent) Picks.TORRENT else post?.engine?.takeIf { onPhone(dest) }, pieces = post?.pieces?.size?.takeIf { !post.truncated }, author = post?.author,
     )
 
     val slides = rememberPagerState { pieces.size.coerceAtLeast(1) }
@@ -257,7 +257,7 @@ fun LookScreen(
                                     Toggle("Skip sponsors", SettingHelp.SPONSORBLOCK, sponsor) { sponsor = it }
                                     Gap(8.dp)
                                     Field(section, { section = it }, "Only a part, like 0:30-1:45")
-                                    if (dest == "device") { Gap(12.dp); Say(SettingHelp.RESOLVER, size = 14.sp); Gap(6.dp); SegBar(listOf(LocalEngineMode.AUTO to "Auto", LocalEngineMode.YTDLP to "yt-dlp", LocalEngineMode.DIRECT to "Direct"), engine, { engine = it }) }
+                                    if (onPhone(dest)) { Gap(12.dp); Say(SettingHelp.RESOLVER, size = 14.sp); Gap(6.dp); SegBar(listOf(LocalEngineMode.AUTO to "Auto", LocalEngineMode.YTDLP to "yt-dlp", LocalEngineMode.DIRECT to "Direct"), engine, { engine = it }) }
                                 }
                             }
                         }
@@ -352,8 +352,12 @@ private fun moreLine(review: Boolean, sponsor: Boolean, section: String, engine:
 /** A place files can land, from what is really connected. */
 data class Place(val id: String, val name: String, val on: String, val line: String, val icon: Int)
 
+/** The phone does the work itself: the files stay on it, or go on from it to a place of the person's own. */
+fun onPhone(destination: String) = destination == "device" || destination.startsWith("place:")
+
 fun places(state: SiphonUiState): List<Place> = buildList {
     add(Place("device", "This phone", "on this phone", "In Downloads, in the Siphon folder", R.drawable.ph_device_mobile))
+    state.ownPlaces.forEach { p -> add(Place("place:${p.id}", p.name, "in ${p.name}", "And a copy stays on this phone", Places.icon(p))) }
     if (state.boxConnected) {
         val host = state.boxStatus?.host?.takeIf { it.isNotBlank() } ?: "Your other machine"
         add(Place("box", host, "on $host", "Stays there until you bring it here", if (Places.isHub(state)) R.drawable.place_cloudflare else R.drawable.ph_hard_drives))
@@ -439,10 +443,10 @@ fun Toggle(title: String, help: String, on: Boolean, enabled: Boolean = true, on
 }
 
 @Composable
-fun Field(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, focus: Boolean = false, keyboard: KeyboardType = KeyboardType.Text, onDone: (() -> Unit)? = null) {
+fun Field(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, focus: Boolean = false, keyboard: KeyboardType = KeyboardType.Text, /** The hint moves up and stays once something is typed. */ named: Boolean = false, onDone: (() -> Unit)? = null) {
     val f = remember { FocusRequester() }
     if (focus) LaunchedEffect(Unit) { delay(260); runCatching { f.requestFocus() } }
-    OutlinedTextField(value, onChange, modifier.fillMaxWidth().focusRequester(f), placeholder = { Say(hint) }, singleLine = true, shape = rounded(24.dp),
+    OutlinedTextField(value, onChange, modifier.fillMaxWidth().focusRequester(f), placeholder = if (named) null else ({ Say(hint) }), label = if (named) ({ Text(hint, color = Night.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }) else null, singleLine = true, visualTransformation = if (keyboard == KeyboardType.Password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None, shape = rounded(24.dp),
         keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onDone?.invoke(); defaultKeyboardAction(ImeAction.Done) }))
 }
 

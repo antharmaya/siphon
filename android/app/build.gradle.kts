@@ -31,8 +31,8 @@ android {
         applicationId = "com.antharmaya.siphon"
         minSdk = 26
         targetSdk = 36
-        versionCode = 509
-        versionName = "0.5.9"
+        versionCode = 600
+        versionName = "0.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

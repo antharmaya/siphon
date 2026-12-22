@@ -17,6 +17,7 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
             val p = j.progress?.percent?.let { (it / 100).toFloat().coerceIn(0f, 1f) }
             return when (j.status) {
                 "active" -> when {
+                    j.sendingTo != null -> JobWords("Sending to ${j.sendingTo}" + if (p != null) ", ${(p * 100).toInt()}%" else "", Tone.LIVE, MarkState.BACKING_UP, p ?: 0f)
                     j.logs.lastOrNull()?.let(JOINING::containsMatchIn) == true ->
                         JobWords(if (j.audioOnly) "Getting the sound ready" else "Joining picture and sound", Tone.LIVE, MarkState.JOINING, 1f)
                     j.stage == "uploading" -> JobWords(if (away) "Storing it on $name" else "Moving to its place", Tone.LIVE, MarkState.BACKING_UP, 1f)
@@ -37,6 +38,7 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
                     else -> JobWords("Didn't work", Tone.BAD, MarkState.FAILED)
                 }
                 "done" -> when {
+                    j.sendingTo != null -> JobWords("In ${j.sendingTo}", Tone.GOOD, MarkState.REST)
                     j.origin == JobOrigin.BOX && j.savedFiles.isEmpty() -> JobWords("On $name", Tone.GOOD, MarkState.REST)
                     j.savedFiles.size > 1 -> JobWords("${j.savedFiles.size} ${if (j.savedFiles.all { it.mimeType.startsWith("image/") }) "pictures" else "files"}, saved", Tone.GOOD, MarkState.REST)
                     j.audioOnly -> JobWords("Sound saved", Tone.GOOD, MarkState.REST)

@@ -36,6 +36,8 @@ object Places {
         }
     }
 
+    fun icon(p: com.antharmaya.siphon.send.OwnPlace): Int = if (p.kind == com.antharmaya.siphon.send.OwnPlace.FOLDER) R.drawable.ph_folder_simple else icon(p.kind, p.name + " " + p.address)
+
     /** The machine is a Cloudflare hub: it keeps files in its own vault. */
     fun isHub(s: SiphonUiState) = s.boxConnected && s.boxStatus?.features?.contains("vault") == true
 

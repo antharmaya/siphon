@@ -78,6 +78,7 @@ sealed class Screen(val key: String) {
     data object Library : Screen("library")
     data object Connections : Screen("connections")
     data object Pair : Screen("pair")
+    data object AddPlace : Screen("add-place")
     data object Yours : Screen("yours")
 }
 
@@ -101,6 +102,8 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         var start by remember { mutableStateOf(if (opening) 0f else null) }
         var mark by remember { mutableStateOf<Pair<Offset, Float>?>(null) }
 
+        var sending by remember { mutableStateOf<Triple<List<com.antharmaya.siphon.model.SavedFileRef>, String?, String?>?>(null) }
+        var waiting by remember { mutableStateOf<((com.antharmaya.siphon.send.OwnPlace) -> Unit)?>(null) }
         var held by remember { mutableStateOf<HomeItem?>(null) }
         var opened by remember { mutableStateOf<((String) -> Unit)?>(null) }
         val openFile = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
@@ -135,11 +138,20 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         }
 
         BackHandler(stack.size > 1) { back() }
+        // Files on their way to a place: which one, when there are several; how to add one, when there is none.
+        fun sendOff(files: List<com.antharmaya.siphon.model.SavedFileRef>, title: String?, thumb: String?) {
+            val all = state.ownPlaces
+            fun to(p: com.antharmaya.siphon.send.OwnPlace) { repo.send(files, p, title, thumb); repo.showBanner("Sending to ${p.name}") }
+            if (all.isEmpty()) { waiting = { p -> to(p) }; go(Screen.AddPlace) } else if (all.size == 1) to(all[0]) else sending = Triple(files, title, thumb)
+        }
+        sending?.let { (files, title, thumb) ->
+            DeedSheet(title ?: "${files.size} files", "Where to?", state.ownPlaces.map { p -> Deed(Places.icon(p), p.name) { repo.send(files, p, title, thumb); repo.showBanner("Sending to ${p.name}") } }, { sending = null }) { Picture(listOfNotNull(thumb), title.orEmpty(), Modifier.fillMaxSize(), label = files.firstOrNull()?.name?.let(::extension)) }
+        }
         held?.let { i ->
             val lead = i.jobs[0]
             DeedSheet(if (i is HomeItem.Many) i.title else lead.displayTitle, (if (i is HomeItem.Many) i.words else com.antharmaya.siphon.model.JobWords.of(lead)).text, deeds(
                 i, { openItem(i) }, { jobs -> repo.shareFiles(jobs.flatMap { it.savedFiles }.map { it.uri to it.mimeType }) }, { clip.setText(androidx.compose.ui.text.AnnotatedString(it)); repo.showBanner("Copied") },
-                { open(it.url) }, repo::pauseJob, repo::resumeJob, repo::retryJob, { it.forEach(repo::deleteJob) },
+                { open(it.url) }, repo::pauseJob, repo::resumeJob, repo::retryJob, { it.forEach(repo::deleteJob) }, { jobs -> sendOff(jobs.flatMap { it.savedFiles }, if (i is HomeItem.Many) i.title else lead.displayTitle, lead.pictures().firstOrNull()) },
             ), { held = null }) { Picture(lead.pictures(), lead.id, Modifier.fillMaxSize(), lead.kind(), label = lead.pictureLabel()) }
         }
         Box(Modifier.fillMaxSize().background(Night.Bg)) {
@@ -171,7 +183,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                 )
                                 is Screen.Choose -> ChooseScreen(s.look, faces, places(state).firstOrNull { it.id == s.options.destination && it.id != "device" }?.on, repo.faces::want, { val id = "rest-${System.nanoTime() % 1_000_000_000}"; var done = false; try { repo.look(s.options.url, s.options.headers, id, com.antharmaya.siphon.model.LinkLooks.MAX_ENTRIES).also { done = true }.let { if (it is LinkLook.Post) it.choices(s.options.url) else it } } finally { if (!done) repo.cancelLook(id) } }, ::back) { pick ->
                                     // Pieces of one post stay one download; a playlist's picks are one each.
-                                    val piece = s.look.pieceOf?.takeIf { s.options.destination == "device" }
+                                    val piece = s.look.pieceOf?.takeIf { onPhone(s.options.destination) }
                                     runCatching { if (piece != null) repo.submitGrab(s.options.copy(formatSelector = Picks.tag(piece, pick.entries.map { it.index }), pieces = pick.entries.size)) else repo.submitGroup(s.options, pick) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") }
                                 }
                                 is Screen.Job -> {
@@ -202,6 +214,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                 Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = { d, list ->
                                     when (d) {
                                         LibraryDeed.SHARE -> repo.shareFiles(list.map { it.uri to it.mimeType })
+                                        LibraryDeed.SEND -> sendOff(list.map { com.antharmaya.siphon.model.SavedFileRef(it.name, it.uri, mimeType = it.mimeType, sizeBytes = it.size) }, list.singleOrNull()?.title, list[0].pictures.firstOrNull())
                                         LibraryDeed.COPY_LINK -> { clip.setText(androidx.compose.ui.text.AnnotatedString(list.mapNotNull { it.url }.distinct().joinToString("\n"))); repo.showBanner("Copied") }
                                         LibraryDeed.DELETE -> scope.launch {
                                             val gone = list.count { repo.deleteSaved(it) }
@@ -210,7 +223,8 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         }
                                     }
                                 }) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
-                                Screen.Connections -> ConnectionsScreen(repo.prefs, state, ::back, { go(Screen.Browser("https://duckduckgo.com")) }, { go(Screen.Pair) }, { repo.connectBoxStream() }, { repo.disconnectBox() }, { c, r -> repo.updateBoxSettings(c, r) })
+                                Screen.Connections -> ConnectionsScreen(repo.prefs, state, ::back, { go(Screen.Browser("https://duckduckgo.com")) }, { go(Screen.Pair) }, { repo.connectBoxStream() }, { repo.disconnectBox() }, { c, r -> repo.updateBoxSettings(c, r) }, { waiting = null; go(Screen.AddPlace) }, repo::savePlaces)
+                                Screen.AddPlace -> AddPlaceScreen(::back, { p, s -> repo.addPlace(p, s) }) { p -> back(); repo.showBanner("${p.name} is connected"); waiting?.invoke(p); waiting = null }
                                 Screen.Pair -> PairScreen(repo.prefs, ::back, { u, c -> repo.pairBox(u, c) }, { u, t -> repo.connectWithToken(u, t) }) { back(); repo.showBanner("Paired") }
                                 Screen.Yours -> SettingsScreen(look, { look = it; it.save(repo.prefs) }, repo.prefs, state.jobs, state.ytDlpVersion.takeIf { it.isNotBlank() }?.let { "yt-dlp $it" }.orEmpty(), state.updatingYtDlp,
                                     repo::updateYtDlp, repo::clearFinishedLocal, { android.webkit.CookieManager.getInstance().removeAllCookies(null) }, { repo.networkChanged(); repo.carryOn() }, ::back)

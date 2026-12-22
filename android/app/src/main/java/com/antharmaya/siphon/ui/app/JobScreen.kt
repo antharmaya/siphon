@@ -71,6 +71,10 @@ private fun elsewhere(j: UnifiedJob) = j.origin == JobOrigin.BOX
 /** The steps a download really goes through, and which one it's on. */
 fun steps(j: UnifiedJob): List<Step> {
     val w = JobWords.of(j)
+    if (j.sendingTo != null) {
+        val now = j.status == "active"
+        return listOf(Step("On this phone", "", Step.At.DONE), Step("Send it to ${j.sendingTo}", if (now) j.progress?.speed.orEmpty() else "", if (now) Step.At.NOW else Step.At.NEXT), Step("Make sure it's whole", "", Step.At.NEXT))
+    }
     val post = j.pieces != null
     val n = when {
         j.status == "done" -> 9
@@ -167,9 +171,9 @@ fun JobScreen(
 @Composable
 private fun Facts(job: UnifiedJob) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     listOfNotNull(
-        "From" to SiphonFormatters.host(job.url),
+        ("From" to SiphonFormatters.host(job.url)).takeIf { !job.url.startsWith("file:") },
         SiphonFormatters.formatBytes(job.size).takeIf { it.isNotEmpty() }?.let { "Size" to it },
-        "Where" to if (job.savedFiles.isNotEmpty()) "Downloads, Siphon" else job.subtitleSource.removePrefix("Box · "),
+        "Where" to if (job.sendingTo != null) "${job.sendingTo}, and this phone" else if (job.savedFiles.isNotEmpty()) "Downloads, Siphon" else job.subtitleSource.removePrefix("Box · "),
         maxOf(job.savedFiles.size, job.boxFiles.size).takeIf { it > 1 }?.let { "Files" to "$it" },
         job.remote.takeIf { it.isNotEmpty() }?.let { "Also in" to it.joinToString(", ") },
     ).forEach { (k, v) -> Row { Say(k, modifier = Modifier.width(92.dp)); Say(v, Night.Ink, weight = FontWeight.Medium) } }

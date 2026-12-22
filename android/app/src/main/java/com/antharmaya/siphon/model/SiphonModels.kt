@@ -205,6 +205,10 @@ data class LocalJobRecord(
     /** For a post: how many pieces were asked for, and who made it. */
     val pieces: Int? = null,
     val author: String? = null,
+    /** A place of the person's own (see [com.antharmaya.siphon.send.OwnPlace]): where the files go once they are here. */
+    val sendTo: String? = null,
+    /** Set when this isn't a download but a send: the files, already on this phone. */
+    val sending: List<SavedFileRef> = emptyList(),
 )
 
 data class UnifiedJob(
@@ -237,6 +241,8 @@ data class UnifiedJob(
     val groupIndex: Int? = null,
     val thumb: String? = null,
     val pieces: Int? = null,
+    /** For a send: the name of the place the files go to. */
+    val sendingTo: String? = null,
 ) {
     /** The title people know: without the "[id]" and extension a saved video's file name carries. */
     val displayTitle: String

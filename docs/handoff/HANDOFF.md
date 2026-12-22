@@ -176,6 +176,13 @@ quality review sheet.
   along the drawn streams while one is on its way.
 - **Say where it runs.** A new link always starts on "This phone"; anything else is named on the
   button and the card ("Get it on siphon-hub", "Storing it on siphon-hub").
+- **0.6.0: the phone sends, too.** `send/`: `DavCarrier` (Nextcloud, NAS; large files in chunks that survive a lost
+  connection), `S3Carrier` (R2, S3, B2, MinIO; signed on the phone, large files in parts), `FolderCarrier` (card, USB). A send is
+  a `LocalJobRecord` with `sending` files, run by `Sender` in the same queue as downloads. Passwords are locked with a key in Android's
+  key store (`Secrets`). Checked against a real R2 bucket and a real WebDAV server: `SendTest` with `SIPHON_S3`, `SIPHON_DAV`.
+  Holding a picture in the library picks it, dragging on picks a run; holding a download on Home shows what it can do.
+  `engine/open/` reads posts through open formats (Duet, #15). Requests carry Siphon's own name (`named()`): Wikimedia and
+  others refuse a library's default one. App data stays out of cloud backups.
 - **0.5.9: a link offers what it holds.** `engine/sites/` has one small reader per place (`Site`): GitHub, GitLab, Codeberg,
   Hugging Face, Google Drive, Dropbox, OneDrive, MediaFire, Pixeldrain, the Internet Archive, MEGA. `look` says what is there,
   `address` finds the file at the moment it is needed (some addresses last minutes). `LinkLook.Offer` lists several things

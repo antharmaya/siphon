@@ -48,6 +48,7 @@ import com.antharmaya.siphon.model.BoxStatus
 import com.antharmaya.siphon.model.Machine
 import com.antharmaya.siphon.model.RunMode
 import com.antharmaya.siphon.model.SettingHelp
+import com.antharmaya.siphon.send.OwnPlace
 import com.antharmaya.siphon.ui.engine.MarkState
 import com.antharmaya.siphon.ui.engine.StreamMark
 import com.antharmaya.siphon.ui.engine.Streams
@@ -67,6 +68,8 @@ fun ConnectionsScreen(
     onRetry: () -> Unit,
     onDisconnect: () -> Unit,
     onMachineSettings: (Int, Long?) -> Unit,
+    onAddPlace: () -> Unit = {},
+    onPlaces: (List<OwnPlace>) -> Unit = {},
 ) {
     val m = Machine.of(state)
     val vault = Places.isHub(state)
@@ -116,6 +119,17 @@ fun ConnectionsScreen(
             }
             Part("Files land in")
             Node(R.drawable.ph_folder_simple, "This phone", "In Downloads, in the Siphon folder", Night.Good)
+            state.ownPlaces.forEach { p ->
+                val at = "place:${p.id}"
+                Node(Places.icon(p), p.name, if (p.always) "Gets a copy of everything" else "When you choose it", Night.Good, if (open == at) "Close" else "Manage", { sure = false; open = if (open == at) "" else at })
+                AnimatedVisibility(open == at) {
+                    Column(Modifier.padding(start = 64.dp, bottom = 10.dp).fillMaxWidth().clip(rounded(26.dp)).background(Night.Panel).padding(16.dp, 10.dp)) {
+                        Toggle("Send a copy of everything", "Each download also goes to ${p.name}, by itself.", p.always) { on -> onPlaces(state.ownPlaces.map { if (it.id == p.id) it.copy(always = on) else it }) }
+                        SmallButton(if (sure) "Yes, remove it" else "Remove", { if (sure) { open = ""; sure = false; onPlaces(state.ownPlaces.filterNot { it.id == p.id }) } else sure = true }, ink = Night.Bad)
+                    }
+                }
+            }
+            Node(R.drawable.ph_plus, "A place of your own", "Nextcloud, a NAS, R2, S3, a memory card", Night.Muted, "Add", onAddPlace, joined = false)
             if (vault) Node(R.drawable.ph_vault, "Your vault", if (backup) "Keeping a copy of what you save" else "Off", if (backup) Night.Good else Night.Muted, if (backup) "Turn off" else "Turn on", { backup = !backup; prefs.backupToVault = backup }, joined = backup)
             if (state.boxPaired) Places.clouds(state).forEach { c ->
                 val through = (m as? Machine.Ready)?.name ?: (m as? Machine.OutOfReach)?.name ?: "your other machine"

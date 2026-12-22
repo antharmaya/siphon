@@ -134,6 +134,11 @@ class SiphonPrefs(private val context: Context) {
         set(value) = prefs.edit { putBoolean("send_to_box_on_failure", value) }
 
     /** Copy each finished on-device download to the hub's R2 vault. Off by default. */
+    /** Places of the person's own that this phone sends to by itself. Their passwords are stored locked. */
+    var ownPlaces: List<com.antharmaya.siphon.send.OwnPlace>
+        get() = runCatching { json.decodeFromString<List<com.antharmaya.siphon.send.OwnPlace>>(prefs.getString("own_places", null) ?: "[]") }.getOrDefault(emptyList())
+        set(value) = prefs.edit { putString("own_places", json.encodeToString(value)) }
+
     var backupToVault: Boolean
         get() = prefs.getBoolean("backup_to_vault", false)
         set(value) = prefs.edit { putBoolean("backup_to_vault", value) }

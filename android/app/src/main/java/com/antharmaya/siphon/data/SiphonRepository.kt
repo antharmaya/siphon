@@ -23,6 +23,7 @@ import com.antharmaya.siphon.model.JobOrigin
 import com.antharmaya.siphon.model.JobProgress
 import com.antharmaya.siphon.model.LinkLook
 import com.antharmaya.siphon.model.LocalJobRecord
+import com.antharmaya.siphon.model.SavedFileRef
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.SiphonPreset
 import com.antharmaya.siphon.model.StartJobRequest
@@ -62,12 +63,14 @@ data class SiphonUiState(
     val ytDlpVersion: String = "",
     val updatingYtDlp: Boolean = false,
     val bannerMessage: String? = null,
+    val ownPlaces: List<com.antharmaya.siphon.send.OwnPlace> = emptyList(),
 )
 
 class SiphonRepository(private val context: Context) {
     val prefs = SiphonPrefs(context)
     val boxClient = BoxClient(context, prefs)
     val localDownloader = LocalDownloader(context, { prefs.useInAppSignIn }) { prefs.choices }
+    val sender = com.antharmaya.siphon.send.Sender(context) { prefs.ownPlaces }
     private val pagePeek = PagePeek()
     /** Titles and pictures for links and saved files, wherever the download runs. */
     val faces: Faces by lazy { Faces(context, scope, pagePeek::peek) }
@@ -98,7 +101,7 @@ class SiphonRepository(private val context: Context) {
     private var sseJob: Job? = null
 
     private val _state = MutableStateFlow(
-        SiphonUiState(ytDlpVersion = prefs.ytDlpVersion),
+        SiphonUiState(ytDlpVersion = prefs.ytDlpVersion, ownPlaces = prefs.ownPlaces),
     )
     val state: StateFlow<SiphonUiState> = _state.asStateFlow()
 
@@ -186,7 +189,8 @@ class SiphonRepository(private val context: Context) {
 
         faces.learn(mapOf(options.url to Face(options.title, options.thumb)))
         if (options.thumb == null) faces.want(listOf(options.url))
-        if (options.destination != "device") {
+        val place = ownPlace(options.destination)
+        if (place == null && options.destination != "device") {
             if (!prefs.hasBoxConfig) {
                 throw IllegalStateException("Connect a Siphon Box in Settings first")
             }
@@ -234,6 +238,7 @@ class SiphonRepository(private val context: Context) {
             category = options.category?.takeIf { it.isNotBlank() },
             headers = options.headers,
             added = nowIso(),
+            sendTo = place?.id,
         )
         synchronized(localJobsLock) {
             localJobs.add(0, record)
@@ -311,7 +316,8 @@ class SiphonRepository(private val context: Context) {
             prefs.defaultSponsorBlock = options.sponsorBlock
             prefs.defaultEngineMode = options.engineMode
         }
-        if (options.destination != "device") {
+        val place = ownPlace(options.destination)
+        if (place == null && options.destination != "device") {
             if (!prefs.hasBoxConfig) throw IllegalStateException("Connect a Siphon Box in Settings first")
             scope.launch {
                 var failed = 0
@@ -353,6 +359,7 @@ class SiphonRepository(private val context: Context) {
                 groupId = groupId,
                 groupTitle = pick.groupTitle,
                 groupIndex = e.index,
+                sendTo = place?.id,
             )
         }
         synchronized(localJobsLock) {
@@ -741,6 +748,8 @@ class SiphonRepository(private val context: Context) {
             )
         }
         val finished = getLocal(id)
+        if (finished != null && finished.sending.isNotEmpty()) return
+        if (finished != null) (prefs.ownPlaces.filter { it.always || it.id == finished.sendTo }).forEach { send(finished.savedFiles, it, finished.title, finished.thumb, finished.url) }
         if (finished != null) faces.keep(finished.savedFiles.map { it.uri }, finished.url, finished.title.takeIf { finished.savedFiles.size == 1 || finished.chosen?.source in setOf("x", "page", "gallery") }, finished.thumb)
         if (finished != null && prefs.backupToVault && prefs.hasBoxConfig && hubHasVault) {
             backupToVault(finished)
@@ -888,6 +897,7 @@ class SiphonRepository(private val context: Context) {
         groupIndex = j.groupIndex,
         thumb = j.thumb ?: faces.state.value.of(j.url)?.image,
         pieces = j.pieces,
+        sendingTo = if (j.sending.isEmpty()) null else prefs.ownPlaces.firstOrNull { it.id == j.sendTo }?.name ?: j.chosen?.note ?: "a place that's gone",
     )
 
     private fun toUnified(j: BoxJob): UnifiedJob {
@@ -959,6 +969,36 @@ class SiphonRepository(private val context: Context) {
             val share = Intent(Intent.ACTION_SEND_MULTIPLE).setType(type).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(real.map { Uri.parse(it.first) })).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             context.startActivity(Intent.createChooser(share, "Share ${real.size} files").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }.onFailure { showBanner("Too many to share at once. Try fewer") }
+    }
+
+    private fun ownPlace(destination: String) = destination.removePrefix("place:").takeIf { it != destination }?.let { id -> prefs.ownPlaces.firstOrNull { it.id == id } ?: throw IllegalStateException("That place isn't connected any more") }
+
+    /** Puts a send in the queue: it runs, pauses and carries on like a download. */
+    fun send(files: List<SavedFileRef>, place: com.antharmaya.siphon.send.OwnPlace, title: String? = null, thumb: String? = null, url: String? = null) {
+        val real = files.filter { it.uri.isNotBlank() }
+        if (real.isEmpty()) return
+        val first = real[0]
+        val record = LocalJobRecord(
+            id = newJobId(), url = url ?: "file:${first.name}", title = if (real.size == 1) title ?: SiphonFormatters.cleanTitle(first.name) else title?.takeIf { it.isNotBlank() } ?: "${real.size} files",
+            thumb = thumb ?: first.uri.takeIf { first.mimeType.startsWith("image/") || first.mimeType.startsWith("video/") }, added = nowIso(), sendTo = place.id, sending = real, pieces = real.size.takeIf { it > 1 },
+        )
+        synchronized(localJobsLock) { localJobs.add(0, record); prefs.saveLocalJobs(localJobs) }
+        publishJobs()
+        DownloadService.kick(context)
+    }
+
+    /** Tries the place first; only one that answers is kept. */
+    suspend fun addPlace(place: com.antharmaya.siphon.send.OwnPlace, secret: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            try { sender.carrier(place, secret).check() } catch (e: java.net.UnknownHostException) { throw java.io.IOException("Nothing answers at that address. Check it, and that this phone is online") } catch (e: javax.net.ssl.SSLException) { throw java.io.IOException("That address isn't secured properly, so nothing was sent to it") }
+            savePlaces(prefs.ownPlaces.filterNot { it.id == place.id } + place.copy(secret = if (secret.isEmpty()) "" else com.antharmaya.siphon.send.Secrets.lock(secret)))
+        }
+    }
+
+    fun savePlaces(all: List<com.antharmaya.siphon.send.OwnPlace>) {
+        prefs.ownPlaces = all
+        _state.update { it.copy(ownPlaces = all) }
+        publishJobs()
     }
 
     private fun nowIso(): String =

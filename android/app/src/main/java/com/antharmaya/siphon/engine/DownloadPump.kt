@@ -115,19 +115,21 @@ object DownloadPump {
         val label = job.title?.takeIf { it.isNotBlank() } ?: job.url.substringAfter("://").take(42)
         show(host, job.id, Showing(label, "Finding it", null))
         try {
-            val result = repo.localDownloader.executeJob(
-                job = job,
-                onStage = { st ->
+            val word = if (job.sending.isEmpty()) "Arriving" else "Sending"
+            val run = if (job.sending.isEmpty()) repo.localDownloader::executeJob else repo.sender::run
+            val result = run(
+                job,
+                { st ->
                     repo.updateLocalStage(job.id, st)
-                    show(host, job.id, Showing(label, if (st == "downloading") "Arriving" else "Finding it", null))
+                    show(host, job.id, Showing(label, if (st == "downloading" || st == "uploading") word else "Finding it", null))
                 },
-                onProgress = { p: JobProgress ->
+                { p: JobProgress ->
                     repo.updateLocalProgress(job.id, p)
-                    val detail = listOfNotNull("Arriving", p.percent?.let { "${it.toInt()}%" }, p.speed?.substringBefore(" · ")?.takeIf { it.isNotBlank() }).joinToString(", ")
+                    val detail = listOfNotNull(word, p.percent?.let { "${it.toInt()}%" }, p.speed?.substringBefore(" · ")?.takeIf { it.isNotBlank() }).joinToString(", ")
                     show(host, job.id, Showing(label, detail, p.percent?.toInt()))
                 },
-                onLog = { line -> repo.appendLocalLog(job.id, line) },
-                isCancelled = { stop.get() != null },
+                { line -> repo.appendLocalLog(job.id, line) },
+                { stop.get() != null },
             )
             repo.completeLocalJob(job.id, result)
             host.done(job.title?.takeIf { it.isNotBlank() } ?: result.title ?: label, true, null)

@@ -214,7 +214,7 @@ private fun Empty(onConnections: () -> Unit) = Column(Modifier.fillMaxWidth().pa
 }
 
 /** What can be done with one download, held down on Home. */
-fun deeds(i: HomeItem, open: () -> Unit, share: (List<UnifiedJob>) -> Unit, copy: (String) -> Unit, again: (UnifiedJob) -> Unit, pause: (UnifiedJob) -> Unit, resume: (UnifiedJob) -> Unit, retry: (UnifiedJob) -> Unit, remove: (List<UnifiedJob>) -> Unit): List<Deed> {
+fun deeds(i: HomeItem, open: () -> Unit, share: (List<UnifiedJob>) -> Unit, copy: (String) -> Unit, again: (UnifiedJob) -> Unit, pause: (UnifiedJob) -> Unit, resume: (UnifiedJob) -> Unit, retry: (UnifiedJob) -> Unit, remove: (List<UnifiedJob>) -> Unit, send: (List<UnifiedJob>) -> Unit = {}): List<Deed> {
     val live = i.jobs.filter { it.status == "active" || it.status == "pending" }
     val paused = i.jobs.filter { it.status == "paused" }
     val failed = i.jobs.filter { it.status == "error" }
@@ -226,8 +226,9 @@ fun deeds(i: HomeItem, open: () -> Unit, share: (List<UnifiedJob>) -> Unit, copy
         if (paused.isNotEmpty()) Deed(R.drawable.ph_play, if (paused.size == 1) "Carry on" else "Carry on with ${paused.size}") { paused.forEach(resume) } else null,
         if (failed.isNotEmpty()) Deed(R.drawable.ph_arrow_clockwise, if (failed.size == 1) "Try again" else "Try ${failed.size} again") { failed.forEach(retry) } else null,
         if (here.isNotEmpty()) Deed(R.drawable.ph_share_fat, "Share") { share(here) } else null,
-        one?.let { j -> Deed(R.drawable.ph_copy, "Copy its link") { copy(j.url) } },
-        one?.takeIf { it.status == "done" }?.let { j -> Deed(R.drawable.ph_arrow_counter_clockwise, "Get it another way") { again(j) } },
+        if (here.isNotEmpty()) Deed(R.drawable.ph_paper_plane_tilt, "Send to a place of yours") { send(here) } else null,
+        one?.takeIf { it.url.startsWith("http") || it.url.startsWith("magnet") }?.let { j -> Deed(R.drawable.ph_copy, "Copy its link") { copy(j.url) } },
+        one?.takeIf { it.status == "done" && it.sendingTo == null }?.let { j -> Deed(R.drawable.ph_arrow_counter_clockwise, "Get it another way") { again(j) } },
         Deed(R.drawable.ph_x, if (i.jobs.any { it.status in HomeItem.OPEN }) "Stop and remove" else "Remove from this list", Night.Bad) { remove(i.jobs) },
     )
 }

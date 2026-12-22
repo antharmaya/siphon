@@ -145,7 +145,7 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
 }
 
 /** What can be done with what's picked. */
-enum class LibraryDeed { SHARE, COPY_LINK, DELETE }
+enum class LibraryDeed { SHARE, SEND, COPY_LINK, DELETE }
 
 private fun pickedLine(chosen: List<LibraryItem>) = "${chosen.size} picked" + (chosen.sumOf { it.size ?: 0L }.takeIf { it > 0 }?.let { ", ${SiphonFormatters.formatBytes(it)}" } ?: "")
 
@@ -155,6 +155,7 @@ private fun PickBar(chosen: List<LibraryItem>, sure: Boolean, onDo: (LibraryDeed
     val links = chosen.count { it.url != null }
     val deeds = listOfNotNull(
         Deed(R.drawable.ph_share_fat, "Share") { onDo(LibraryDeed.SHARE) },
+        Deed(R.drawable.ph_paper_plane_tilt, "Send") { onDo(LibraryDeed.SEND) },
         if (links > 0) Deed(R.drawable.ph_copy, if (links == 1) "Copy link" else "Copy links") { onDo(LibraryDeed.COPY_LINK) } else null,
         Deed(R.drawable.ph_trash, if (sure) "Delete ${chosen.size}?" else "Delete", if (sure) Color.Black else Night.Ink) { onDo(LibraryDeed.DELETE) },
     )

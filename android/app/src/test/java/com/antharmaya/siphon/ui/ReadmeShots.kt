@@ -101,4 +101,10 @@ class ReadmeShots {
     @Test fun magnet() = shoot("magnet") { look(torrent, torrent.link!!) }
     @Test fun choosing() = shoot("choosing") { com.antharmaya.siphon.ui.app.ChooseScreen(torrent, onClose = {}) {} }
     @Test fun pulled() = shoot("pulled") { androidx.compose.foundation.layout.Row { listOf(0f, .25f, .5f, .75f, 1f).forEach { com.antharmaya.siphon.ui.engine.StreamMark(com.antharmaya.siphon.ui.engine.MarkState.PULLED, 70.dp, progress = it) } } }
+
+    private val mine = listOf(com.antharmaya.siphon.send.OwnPlace("1", "webdav", "Nextcloud", "https://cloud.example.com", always = true), com.antharmaya.siphon.send.OwnPlace("2", "s3", "R2", "https://x.r2.cloudflarestorage.com"), com.antharmaya.siphon.send.OwnPlace("3", "folder", "SD card", "content://x"))
+    @Test fun ways() = shoot("ways") { com.antharmaya.siphon.ui.app.AddPlaceScreen({}, { _, _ -> Result.success(Unit) }) {} }
+    @Test fun bucket() = shoot("bucket") { com.antharmaya.siphon.ui.app.AddPlaceScreen({}, { _, _ -> Result.success(Unit) }, "s3") {} }
+    @Test fun connections() = shoot("connections") { com.antharmaya.siphon.ui.app.ConnectionsScreen(prefs, SiphonUiState(ownPlaces = mine), {}, {}, {}, {}, {}, { _, _ -> }) }
+    @Test fun sending() = shoot("sending") { JobScreen(cliffs.copy(sendingTo = "Nextcloud", stage = "uploading"), false, { emptyList() }, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
 }

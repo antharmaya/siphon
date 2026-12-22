@@ -80,7 +80,7 @@ class HoldTest {
         )
         fun names(j: UnifiedJob) = deeds(HomeItem.One(j), {}, {}, {}, {}, {}, {}, {}, {}).map { it.name }
         assertEquals(listOf("Open", "Pause", "Copy its link", "Stop and remove"), names(job("active")))
-        assertEquals(listOf("Open", "Share", "Copy its link", "Get it another way", "Remove from this list"), names(job("done", true)))
+        assertEquals(listOf("Open", "Share", "Send to a place of yours", "Copy its link", "Get it another way", "Remove from this list"), names(job("done", true)))
         assertTrue("Try again" in names(job("error")))
         assertTrue("Carry on" in names(job("paused")))
     }
