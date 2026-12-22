@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from siphon import media, netcheck
+from siphon import intake, media, netcheck
 
 RULES = json.loads((Path(__file__).parent / "shared" / "link_rules.json").read_text(encoding="utf-8"))
 
@@ -31,3 +31,13 @@ def test_what_a_response_is(r):
 @pytest.mark.parametrize("ip,scope", RULES["network_scopes"].items())
 def test_network_scopes(ip, scope):
     assert netcheck.scope(ip) == scope
+
+
+@pytest.mark.parametrize("r", RULES["intake"], ids=lambda r: r["why"])
+def test_start_or_ask(r):
+    link = intake.Link(r["kind"], live=r.get("live", False), truncated=r.get("truncated", False))
+    assert intake.decide(link, {"always_ask": r.get("always_ask", False), "kinds": r.get("kinds", {})}) == r["do"]
+
+
+def test_default_rules():
+    assert intake.DEFAULTS == RULES["defaults"]

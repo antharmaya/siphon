@@ -53,6 +53,7 @@ A job is one thing the user asked for (a URL); it may produce many files.
 | `stage` | string | finer detail: `queued`, `resolving`, `downloading`, `uploading`, `saved`; for `held`: `inspecting`, `ready`, `failed` |
 | `title` | string or null | the page's title, once known |
 | `found` | object[] | for `held` jobs: what the link offers (`kind`, `source`, `title`, `note`, `details` with `duration`, `formats[]`: `id`, `height`, `video`, `audio`, `size`, `approx`) |
+| `link` | object or null | for `held` jobs, once `ready`: `kind` (`file`, `video`, `playlist`, `gallery`, `other`), `live`, `truncated` |
 | `priority` | int | higher runs first; default 0 |
 | `category` | string or null | user's label, e.g. `movies` |
 | `tags` | string[] | |
@@ -72,6 +73,9 @@ A job is one thing the user asked for (a URL); it may produce many files.
   image-post check (feature `jobs.video`).
   `hold: true` (feature `jobs.hold`): don't download yet. The job is `held`, the engine inspects the
   link (stage `inspecting` → `ready` with `found`, or `failed` with `error`), and it waits.
+  `hold: "auto"` (feature `jobs.hold.auto`): the same look, then the job starts by itself when the link
+  is one obvious thing, or stays `held` and `ready` when the `intake` settings say to ask. A failed look
+  stays `held`. Check the feature first: an older engine ignores `"auto"` and starts the job at once.
 - `POST /api/v1/jobs/{id}/start` `{"preset"?, "audio"?, "format"?}` → job, now `pending` with that
   choice. 409 unless `held`.
 - `POST /api/v1/jobs/{id}/inspect` → job; inspects a `held` job's link again (after `failed`).
@@ -91,10 +95,15 @@ A job is one thing the user asked for (a URL); it may produce many files.
 ### Settings
 Feature `settings`. Engine-wide, stored in the job database.
 
-- `GET /api/v1/settings` → `{"concurrency": 2, "rate_limit": null}`.
+- `GET /api/v1/settings` → `{"concurrency": 2, "rate_limit": null, "intake": {"always_ask": false,
+  "kinds": {"file": "start", "video": "start", "playlist": "ask", "gallery": "ask", "other": "ask"}}}`.
 - `PATCH /api/v1/settings` `{"concurrency"?: 1-8, "rate_limit"?: bytes/s (at least 10240) or null}` → settings.
   A raised `concurrency` starts waiting jobs at once. `rate_limit` is shared evenly by the downloads
   allowed at once and applies to each download from when it starts (running ones keep their speed).
+
+- `PATCH` also takes `"intake": {"always_ask"?: bool, "kinds"?: {kind: "start" | "ask"}}` (feature
+  `settings.intake`); kinds you leave out keep their rule. A live stream, and a list too long to count,
+  always ask. The rules apply to `hold: "auto"` jobs and to the `siphon` command on a terminal.
 
 ### Events
 `GET /api/v1/events` is a server-sent event stream.

@@ -197,7 +197,7 @@ def _tool_versions() -> dict:
 
 
 # What this engine serves (docs/api-v1.md). Clients check these, never the version number.
-FEATURES = ["jobs", "events.resume", "jobs.priority", "jobs.category", "jobs.tags", "jobs.pause", "jobs.edit", "jobs.video", "jobs.log", "settings", "jobs.hold"]
+FEATURES = ["jobs", "events.resume", "jobs.priority", "jobs.category", "jobs.tags", "jobs.pause", "jobs.edit", "jobs.video", "jobs.log", "settings", "jobs.hold", "jobs.hold.auto", "settings.intake"]
 JOB_RE = re.compile(r"^/api/jobs/([0-9a-f]{4,8})(?:/(retry|pause|resume|log|start|inspect|files/(\d+)|link/(\d+)))?$")
 
 

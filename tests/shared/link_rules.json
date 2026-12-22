@@ -17,6 +17,20 @@
     {"why": "an HLS playlist sent as text", "url": "https://a.example/live", "type": "text/plain", "head": "#EXTM3U\n#EXTINF:2,", "is": "stream"},
     {"why": "a DASH manifest sent as XML", "url": "https://a.example/live", "type": "application/xml", "head": "<?xml version=\"1.0\"?><MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\">", "is": "stream"}
   ],
+  "defaults": {"file": "start", "video": "start", "playlist": "ask", "gallery": "ask", "other": "ask"},
+  "intake": [
+    {"why": "one file starts", "kind": "file", "do": "start"},
+    {"why": "one video starts", "kind": "video", "do": "start"},
+    {"why": "a playlist asks", "kind": "playlist", "do": "ask"},
+    {"why": "a remembered playlist starts", "kind": "playlist", "kinds": {"playlist": "start"}, "do": "start"},
+    {"why": "remembering one kind leaves the others", "kind": "gallery", "kinds": {"playlist": "start"}, "do": "ask"},
+    {"why": "a list too long to count still asks", "kind": "playlist", "truncated": true, "kinds": {"playlist": "start"}, "do": "ask"},
+    {"why": "a live stream asks", "kind": "video", "live": true, "do": "ask"},
+    {"why": "always ask wins over a remembered kind", "kind": "file", "always_ask": true, "kinds": {"file": "start"}, "do": "ask"},
+    {"why": "a kind can be made to ask", "kind": "video", "kinds": {"video": "ask"}, "do": "ask"},
+    {"why": "anything unclear asks", "kind": "other", "do": "ask"},
+    {"why": "a kind nobody knows asks", "kind": "hologram", "do": "ask"}
+  ],
   "network_scopes": {
     "93.184.215.14": 0, "2606:2800:21f:cb07:6820:80da:af6b:8b2c": 0, "64:ff9b::5db8:d70e": 0,
     "10.0.0.1": 1, "172.16.4.4": 1, "192.168.1.1": 1, "100.64.0.9": 1, "fd00::1": 1,

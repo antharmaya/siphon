@@ -79,12 +79,18 @@ siphon -P compat URL                # H.264+AAC MP4: plays on any phone/TV/edito
 siphon -P archive URL               # best + metadata, chapters, subs, thumbnail, info.json (MKV)
 siphon --live-duration 600 URL      # record 10 minutes of a live stream
 siphon --sponsorblock URL           # cut sponsor segments (comma list to add intro,outro,...)
+siphon --entries URL                # list a playlist; then --items 1,3,5-7 takes some of it
+siphon -y URL                       # never ask; --ask always does (see below)
 siphon --section 1:30-2:45 URL      # download only that span
 siphon -r 2M URL                    # cap speed
 siphon --archive seen.txt -a list.txt   # batch, skip anything already downloaded
 siphon --proxy socks5h://127.0.0.1:1080 URL   # route through a tunnel (env: SIPHON_PROXY)
 siphon queue add URL... [flags]     # queue jobs (flags stored per job); list / run -N 3 / pause / resume / clear / rm ID
 ```
+
+On a terminal, one file or one video starts at once; a playlist, a gallery, a live stream or a page with
+several videos asks first. `siphon intake` shows the rule for each kind and changes it, for example
+`siphon intake playlist start`. Scripts and the queue are never asked.
 
 Blocked sites are diagnosed in about 4 s instead of hanging: siphon tells an ISP DNS sinkhole
 (fixable with any proxy) apart from a platform geofence (needs an exit in another country).

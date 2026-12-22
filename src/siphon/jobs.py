@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urlsplit
 
-from . import paths, queue
+from . import intake, paths, queue
 
 PRESETS = ("best", "compat", "small", "archive")
 SPONSOR_CATS = {"sponsor", "intro", "outro", "selfpromo", "preview", "filler", "interaction", "music_offtopic"}
@@ -127,7 +127,7 @@ MIN_RATE = 10 * 1024  # bytes/s; below this a "limit" is a stall
 
 def check_settings(changes: dict) -> dict:
     """Validate a settings change from a client."""
-    if extra := set(changes) - {"concurrency", "rate_limit"}:
+    if extra := set(changes) - {"concurrency", "rate_limit", "intake"}:
         raise BadRequest(f"unknown setting(s): {', '.join(sorted(extra))}")
     out = {}
     if "concurrency" in changes:
@@ -140,6 +140,11 @@ def check_settings(changes: dict) -> dict:
         if r is not None and (isinstance(r, bool) or not isinstance(r, int) or r < MIN_RATE):
             raise BadRequest(f"rate_limit must be null (no limit) or bytes per second, at least {MIN_RATE}")
         out["rate_limit"] = r
+    if "intake" in changes:
+        try:
+            out["intake"] = intake.check(changes["intake"])
+        except ValueError as e:
+            raise BadRequest(str(e)) from e
     return out
 
 
@@ -191,9 +196,10 @@ class Runner:
         url = validate_url(intent.get("url", ""), allow_loopback)
         args = build_args(intent)
         dest = parse_dest(intent.get("dest"))
-        hold = intent.get("hold") is True
+        auto = intent.get("hold") == "auto"  # look first, then start it unless the rules say to ask
+        hold = auto or intent.get("hold") is True
         job = queue.db().add([url], args, dest=dest, source="serve", files=[], stage="inspecting" if hold else "queued",
-                             **({"status": "held"} if hold else {}), **meta)[0]
+                             **({"status": "held"} if hold else {}), **({"auto": True} if auto else {}), **meta)[0]
         out = self.view(job)
         self.on_update(out)
         if hold:
@@ -219,9 +225,15 @@ class Runner:
             tail = (r.stderr or "").strip().splitlines()
             self.update(job_id, stage="failed", error=(tail[-1][:200] if tail else "no media found on the page"))
             return
+        link = found[0].get("link") or {}
         keep = [{k: c.get(k) for k in ("kind", "source", "title", "note", "size", "details")} for c in found[:20]]
         title = next((c["title"] for c in keep if c.get("title")), None)
-        self.update(job_id, stage="ready", found=keep, title=title, error=None)
+        self.update(job_id, stage="ready", found=keep, link=link, title=title, error=None)
+        if job.get("auto") and link and intake.decide(intake.Link(**link), self.settings()["intake"]) == "start":
+            try:
+                self.start_held(job_id, {})
+            except Conflict:
+                pass  # someone started or removed it while it was being inspected
 
     def start_held(self, job_id: str, choice: dict) -> dict:
         """Queue a reviewed job with what the user picked (preset, audio, format)."""
@@ -330,10 +342,14 @@ class Runner:
     # -------------------------------------------------------------- work
     def settings(self) -> dict:
         stored = queue.db().settings()
-        return {"concurrency": stored.get("concurrency", self.n), "rate_limit": stored.get("rate_limit")}
+        return {"concurrency": stored.get("concurrency", self.n), "rate_limit": stored.get("rate_limit"),
+                "intake": intake.merged(stored.get("intake"))}
 
     def set_settings(self, changes: dict) -> dict:
-        queue.db().set_settings(**check_settings(changes))
+        changes = check_settings(changes)
+        if "intake" in changes:
+            changes["intake"] = intake.merged(queue.db().settings().get("intake"), changes["intake"])
+        queue.db().set_settings(**changes)
         out = self.settings()
         self.n = out["concurrency"]
         self.wake.set()  # a raised cap starts waiting jobs now

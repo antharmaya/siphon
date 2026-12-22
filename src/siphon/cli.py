@@ -5,6 +5,7 @@
     siphon --browse URL              you drive Chrome, siphon catches every stream you play
     siphon 'blob:https://site/uuid'  (blob links are tab-local; opens browse mode at that site)
     siphon queue add URL...          add to the download queue (then: queue run -N 3)
+    siphon intake                    which links start at once, and which ask first
     siphon doctor                    what works on this machine, and the fix for what doesn't
     siphon setup                     fetch missing tools (ffmpeg, deno, rclone, cloudflared), no sudo
     siphon setup browser             connect the browser extension to this siphon
@@ -31,10 +32,10 @@ from urllib.parse import urlsplit
 from rich.console import Console
 from rich.markup import escape as esc
 from rich.progress import BarColumn, DownloadColumn, Progress, TextColumn, TimeRemainingColumn, TransferSpeedColumn
-from rich.prompt import Prompt
+from rich.prompt import Confirm, Prompt
 from rich.table import Table
 
-from . import __version__, events, netcheck, paths, validate
+from . import __version__, events, intake, netcheck, paths, validate
 from .download import DrmProtected, LocalNetworkRefused, download
 from .listing import ITEMS_RE, look
 from .models import Candidate, human_size
@@ -90,6 +91,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-playlist", action="store_true", help="only the video, not the whole playlist")
     p.add_argument("--entries", action="store_true", help="list what's in a playlist, channel or album, without downloading")
     p.add_argument("--items", metavar="LIST", help="from a playlist, only these entries, e.g. 1,3,5-7 (numbers from --entries)")
+    way = p.add_mutually_exclusive_group()
+    way.add_argument("--ask", action="store_true", help="show what the link holds and ask before downloading")
+    way.add_argument("-y", "--yes", action="store_true", help="never ask: take everything the link holds (see 'siphon intake')")
     p.add_argument("--no-gallery", action="store_true", help="don't use gallery-dl for image posts (tweets, IG, ...)")
     p.add_argument("--gallery-all", action="store_true", help="for a profile/feed URL, download the whole thing (can be huge)")
     p.add_argument("--live-duration", type=float, metavar="SECONDS",
@@ -125,6 +129,8 @@ def main(argv: list[str] | None = None) -> int:
     if raw[:1] == ["app"]:
         from .app import main as app_main
         return app_main(raw[1:])
+    if raw[:1] == ["intake"]:
+        return intake.main(raw[1:])
     if raw[:1] == ["cloud"]:
         from .cloud import main as cloud_main
         return cloud_main(raw[1:])
@@ -225,15 +231,19 @@ def show_entries(urls: list[str], args, ydl: YtdlpEngine) -> int:
         if d["kind"] == "single":
             print(f"one video: {d['title'] or url}")
             continue
-        more = " (more on the site)" if d["truncated"] else ""
-        print(f"{d['title'] or url}: {len(d['entries'])} entries{more}")
-        for e in d["entries"]:
-            s = int(e["duration"] or 0)
-            length = f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s else ""
-            print(f"{e['index'] or '-':>5}  {length:>8}  {e['title'] or e['url']}")
+        print_entries(url, d, count=len(d["entries"]))
     if args.json:
         print(json.dumps(looks, indent=2))
     return 1 if failures else 0
+
+
+def print_entries(url: str, d: dict, count: int, to: Console | None = None) -> None:
+    say = print if to is None else (lambda s: to.print(s, markup=False, soft_wrap=True))
+    say(f"{d['title'] or url}: {count} entries{' (more on the site)' if d['truncated'] else ''}")
+    for e in d["entries"]:
+        s = int(e["duration"] or 0)
+        length = f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s else ""
+        say(f"{e['index'] or '-':>5}  {length:>8}  {e['title'] or e['url']}")
 
 
 def _interrupt(*_) -> None:
@@ -264,6 +274,7 @@ def proxy_for(url: str, base: str | None, domains: str) -> str | None:
 
 def run_one(url: str, args, ydl: YtdlpEngine, outdir: Path, log) -> tuple[bool, list[dict]]:
     events.emit("resolving", url=url)
+    args.asked, ydl.cfg.items = False, args.items  # an answer for one link is not an answer for the next
     engine = "sniff" if (args.sniff or args.browse) else args.engine
     page_url = url[5:] if url.startswith("blob:") else url
     args.proxy = proxy_for(page_url, args.proxy_base, args.proxy_domains)
@@ -344,8 +355,9 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
 
     if args.json:
         out = []
+        link = intake.of(res.candidates).to_json()
         for c in res.candidates:
-            d = {"page": url, **c.to_json()}
+            d = {"page": url, "link": link, **c.to_json()}
             if c.kind == "site" and (det := YtdlpEngine.details(c.info)):
                 d["details"] = det
             elif c.kind == "gallery" and c.info:
@@ -379,6 +391,9 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
                   "the bytes on the wire are ciphertext without a licensed CDM.")
         return False, []
 
+    if not ask_first(url, res.candidates, args, ydl):
+        err.print("[dim]nothing downloaded[/]")
+        return True, []
     targets = choose(res.candidates, args)
     ok = True
     for c in targets:
@@ -427,6 +442,67 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
             if remote and not args.keep:
                 f.unlink(missing_ok=True)
     return ok, []
+
+
+def ask_first(url: str, cands: list[Candidate], args, ydl: YtdlpEngine) -> bool:
+    """Smart defaults (intake.py): on a terminal, ask about a link that isn't one obvious thing.
+    False means the person said no. Where nobody can answer, or a flag already did, go ahead."""
+    decided = args.yes or args.items or args.all or args.pick or args.gallery_all
+    interactive = sys.stdin.isatty() and err.is_terminal and not args.quiet and not events.enabled()
+    if args.asked or not interactive or (decided and not args.ask):
+        return True
+    link = intake.of(cands)
+    if link.live and args.live_duration and not args.ask:
+        return True
+    if link.kind == "gallery" and link.truncated:
+        return True  # a whole feed is refused further on, with the flag that allows it
+    rules = intake.load()
+    if args.ask:
+        rules = {**rules, "always_ask": True}
+    if intake.decide(link, rules) == "start":
+        return True
+    args.asked = True  # a retry through the browser is the same question
+    if link.kind == "playlist":
+        return pick_entries(url, ydl)
+    if link.kind == "other":
+        args.pick = True  # the table is already on screen; choose() asks which of it
+        return True
+    best = max((c for c in cands if not c.drm), key=lambda c: c.score)
+    what = best.title or best.filename or url
+    if link.live:
+        what += " is live, and records until it ends or you press Ctrl+C. Start"
+    elif link.kind == "gallery":
+        what += f": download all of it ({best.note})"
+    else:
+        what = f"Download {what}"
+    return Confirm.ask(esc(what) + "?", default=True, console=err)
+
+
+def pick_entries(url: str, ydl: YtdlpEngine, show: int = 30) -> bool:
+    """List a playlist and take the entries the person names. False for none."""
+    try:
+        d = look(url, ydl)
+    except Exception as e:
+        err.print(f"[yellow]![/] couldn't list the playlist: {esc(str(e)[:200])}")
+        return Confirm.ask("Download all of it?", default=False, console=err)
+    entries = d.get("entries") or []
+    if not entries:
+        return Confirm.ask("Nothing could be listed. Try to download it anyway?", default=False, console=err)
+    print_entries(url, {**d, "entries": entries[:show]}, count=len(entries), to=err)
+    if len(entries) > show:
+        err.print(f"[dim]… and {len(entries) - show} more; siphon --entries lists them all[/]")
+    if any(e["index"] is None for e in entries):  # a channel's tabs: entries have no numbers to pick by
+        return Confirm.ask(f"Download all {len(entries)}?", default=False, console=err)
+    err.print("[dim]to take whole playlists without this question: siphon intake playlist start[/]")
+    while True:
+        a = Prompt.ask("Which ones? all, none, or numbers like 1,3,5-7", default="all", console=err).replace(" ", "").lower()
+        if a in ("none", "n", "no", "0"):
+            return False
+        if a in ("all", "a", "y", "yes"):
+            return True
+        if ITEMS_RE.fullmatch(a):
+            ydl.cfg.items = a
+            return True
 
 
 def _expects_images(c: Candidate) -> bool:

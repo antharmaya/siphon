@@ -228,7 +228,7 @@ def test_settings_cap_running_jobs_and_share_the_speed_limit(tmp_path, monkeypat
     monkeypatch.setattr(queue, "QUEUE", tmp_path / "state" / "queue.json")
     slow = [sys.executable, "-c", "import time; time.sleep(60)"]
     r = jobs.Runner(tmp_path, 2, siphon_cmd=slow)
-    assert r.set_settings({"concurrency": 1, "rate_limit": 4 << 20}) == {"concurrency": 1, "rate_limit": 4 << 20}
+    assert r.set_settings({"concurrency": 1, "rate_limit": 4 << 20}).items() >= {"concurrency": 1, "rate_limit": 4 << 20}.items()
     r.start()
     try:
         ids = [r.submit({"url": f"https://a.example/{i}"}, allow_loopback=True)["id"] for i in range(3)]
