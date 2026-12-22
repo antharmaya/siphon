@@ -141,6 +141,26 @@ The plain-file failures in the base test are the first slice of it.
 Reuse what exists: held jobs and review-first, the box's inspect (`jobs.py`), PR 8's capture sheet
 (select all, qualities), PR 6's base test (add playlist, file and gallery links to measure it).
 
+Engineering notes for it:
+- **Root cause of the plain-file failures:** `src/siphon/media.py:65` calls a response a file only
+  for `video/*`, `audio/*` or a media extension, and `resolve/direct.py` returns `None` otherwise,
+  ignoring `Content-Disposition`. The phone's direct probe does the same. Rule: HTML is a page (go
+  on to extractors); anything else, or `Content-Disposition: attachment`, is the file.
+- **File name:** `Content-Disposition` `filename*=` is RFC 5987 (percent-decode as UTF-8, `+` stays
+  `+`), then `filename=`, then the URL's last segment; then "the name follows the bytes".
+- **Resume:** trust it only on a 206 with a `Content-Range` total.
+- **Contract:** inspect returns `{id, title, size, items:[{name, size, kind, qualities}]}` and is
+  cancellable; create takes `{inspectId, pick:[indexes], options}`; an empty pick means all.
+- **Playlist sheet controls:** select all, invert, reverse order, a from–to range, drag to select,
+  and a live "N selected · size" count.
+- **Fast listing:** for a YouTube channel or playlist, the public feed
+  (`youtube.com/feeds/videos.xml?channel_id=` or `?playlist_id=`) gives the latest 15 at once;
+  yt-dlp `--flat-playlist` gives the full list. Show the feed first, fill in the rest.
+- **Folders by kind:** Videos, Music, Pictures, Documents, Compressed, Programs, chosen by
+  extension, each changeable.
+- **Licences:** Siphon is MIT. Adapt code only from MIT or Apache-2.0 projects, keeping their
+  notice; read GPL and AGPL projects for ideas only.
+
 ## Next, in order
 
 1. **Phone test** (owner's phone, APK from 2026-12-22): share `https://vimeo.com/1251800528`
