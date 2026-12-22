@@ -37,7 +37,7 @@ Status: **draft**, being built 2026-10. Items marked *(planned)* are not served 
 ### Status
 `GET /api/v1/status` →
 ```json
-{"version": "0.4.0", "api": 1, "tools": {"yt-dlp": "2026.08.19", "gallery-dl": "1.30.2"}, "host": "fed", "downloads": "/home/u/Downloads",
+{"version": "0.4.0", "api": 1, "tools": {"yt-dlp": "2026.08.19"}, "host": "fed", "downloads": "/home/u/Downloads",
  "features": ["jobs", "events.resume", "jobs.priority", "jobs.category", "jobs.tags", "jobs.pause", "jobs.edit"],
  "destinations": ["device", "box"], "clouds": [...], "capabilities": [...]}
 ```

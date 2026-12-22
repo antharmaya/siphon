@@ -13,7 +13,6 @@ Chrome, Chromium, Brave and Edge, and in Firefox, Zen and LibreWolf (140 or late
 
 An extension cannot run a program directly, so the button talks to a tiny **native
 messaging host** (`host/siphon_host.py`) that runs `siphon` and streams progress back.
-This is the same mechanism Video DownloadHelper's "CoApp" used.
 
 ## Install (one time)
 

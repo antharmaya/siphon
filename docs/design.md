@@ -6,22 +6,22 @@ each module's docstring.
 ## One type in the middle
 
 Everything that finds media produces a `Candidate` (`models.py`); everything that saves media
-consumes one. Resolvers (`resolve/`: direct URL, yt-dlp, gallery-dl, the Chrome sniffer, in-page
+consumes one. Resolvers (`resolve/`: direct URL, yt-dlp, open formats, pictures from the shown page, the Chrome sniffer, in-page
 capture) never know how files are written; downloaders (`download/`) never know how media was
 found. A new way to find video is a new resolver, nothing else.
 
 ## Site support belongs upstream
 
-yt-dlp and gallery-dl maintain 1,700+ extractors as sites change. siphon uses them as libraries
+yt-dlp maintains 1,700+ extractors as sites change. siphon uses it as a library
 and never forks an extractor, so it inherits every fix on update and its own surface stays small.
-siphon's own work is what they don't do: the browser sniffer, blob/MediaSource capture, the
+siphon's own work is what it doesn't do: the picture engine, the browser sniffer, blob/MediaSource capture, the
 segmented downloader, the queue, setup, block diagnosis, the server and the extension.
 
 ## Machine-readable progress
 
 `siphon --progress-json` writes one JSON event per stdout line. Everything that runs siphon as a
 subprocess (the queue, `siphon serve`, the extension's host) reads that channel instead of parsing
-console text. yt-dlp, gallery-dl and ffmpeg all print to stdout themselves, so enabling the
+console text. yt-dlp and ffmpeg both print to stdout themselves, so enabling the
 channel duplicates fd 1 for the events and points fd 1 at stderr: nothing else can reach it.
 
 ## siphon serve

@@ -1,7 +1,7 @@
 # Handoff — 2026-12-21
 
 State of Siphon at the end of the laptop session, for whoever picks it up next (a Claude Duet
-session or the laptop). Rules and checks: `AGENTS.md`. Direction: `docs/vision-and-direction-2026-12-21.md`.
+session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's private notes.
 
 ## Live now
 
@@ -75,7 +75,7 @@ documents 4/4, images 1/2. Still failing, ranked:
 1. **Live** 0/3: one test stream is dead (404, replace the link); an Akamai test stream gives "no
    media found"; a DASH live stream makes ffmpeg exit 183. Live needs its own look.
 2. `Category:Big_Buck_Bunny` passes the 200 MB cap: give the corpus entry a limit (not an engine bug).
-3. The Wikimedia file page passed on the second run through gallery-dl; the first run's failure was
+3. The Wikimedia file page passed on the second run; the first run's failure was
    labelled `auth_required` although the page is public. Fix the label: "wrote no files" is not
    "needs sign-in".
 
@@ -110,18 +110,16 @@ teaching anything new. Not in CI: live sites change and would make CI flaky.
     alone blocks YouTube (store policy) and the README says why.
 11. **Peer-to-peer:** evaluate iroh (Apache-2.0, has Kotlin/Android and Python bindings) for direct
     phone↔box transfer and pairing without a hub; prototype before adopting.
-12. **Research task:** study how Soul Browser drives adoption and teaches users its features;
-    bring back concrete onboarding and learning patterns. Findings go to the owner, not this repo.
 
 ## Link intake: identify anything, then let the user choose (owner, 2026-12-22)
 
-The owner's direction for the next big piece, modelled on qBittorrent's "add torrent" dialog.
+The owner's direction for the next big piece.
 The plain-file failures in the base test are the first slice of it.
 
 1. **Identify any link** with one cheap look (HEAD, then a ranged GET and a byte sniff): a file of
    any type (PDF, zip, APK, ISO, image) · a media file or stream manifest · a page with media
    (extractor, embed player, browser) · a playlist, channel or album (yt-dlp flat extraction:
-   entries in about a second, nothing downloaded) · a post or gallery (gallery-dl) · a plain page
+   entries in about a second, nothing downloaded) · a post or gallery · a plain page
    (saved as a page). `Content-Disposition: attachment` or any non-HTML type means "this is the file".
 2. **"What's here" sheet before downloading:** title, source, total size; every item with a
    checkbox, size and quality; select all / none / invert; filter; where to save (folder or
@@ -205,17 +203,31 @@ quality review sheet.
   all but Dropbox, OneDrive, MediaFire and Pixeldrain, for which no public link was at hand. Not read yet: Gofile, WeTransfer.
 - **0.5.7: our own engines, no youtubedl-android.** `android/native/build.sh` makes them (python.org's Android Python, FFmpeg as
   LGPL, QuickJS, yt-dlp, a small starter) into `native/out`, which Gradle's `placeEngines` puts in the app; run it once before
-  building. `Runner` unpacks, starts, stops and updates them. arm64 only. gallery-dl is the one GPL part left, in test builds.
+  building. `Runner` unpacks, starts, stops and updates them. arm64 only. Nothing in it is GPL since 0.6.3.
   Downloads run side by side (`Choices.atOnce`). `PhoneFit` is the default quality: nothing finer than the screen, nothing the chip
   can't decode (a 4K AV1 film came down for a 1080p phone that couldn't play it). A look tries the site's embed player before it says
   a sign-in is needed, and reads YouTube without its puzzle. Settings (`SettingsScreen`) shows each choice live. Known: joining and
   copying a big file into Downloads still takes a minute or two on Android 10; 11+ moves it.
-- **0.5.6: the phone has the picture engine too.** `GalleryEngine` runs gallery-dl as its own program with yt-dlp's Python;
-  Gradle fetches the pinned wheels (`fetchPictureEngine`), `update()` brings newer ones from PyPI, hash-checked. A look asks both
-  engines at once and pictures win. Pieces of one post are one job (`Picks`: `gallery:1,3`). `LinkLook.Locked` offers the sign-in.
-  Unfinished files live in `files/work/<job>` and survive a pause or restart (`forget`, `keepOnly` clean up); `PartProgress`
-  makes picture + sound one bar. aria2 is gone: nothing used it. Next: the phone's real browser as a third engine, for sites
-  that turn scripts away (Reddit and Unsplash did on 2026-12-22).
+- **0.6.3 (being built):**
+  - *Our own picture engine.* `engine/PageEye.kt` opens a post in the phone's browser on a display that only exists in memory, waits until real
+    pictures have shown, scrolls, and hands the page to `sites/PageContents.kt`, which tells the post's own pictures from the ones around it
+    (links that lead away, later `<article>`s, sizes). `sites/Largest.kt` names the larger copies to try, the shown one last. Desktop twin:
+    `resolve/pagepost.py`. A site needs at most one line in each. A sign-in page or a robot check is told apart (`PagePeek.isWall`).
+  - *Nothing GPL is left,* on the phone or the desktop: no picture engine from elsewhere, no mutagen, and `siphon setup ffmpeg` fetches the LGPL build.
+  - *YouTube is read once, in two or three seconds.* `QUICK` leaves JavaScript out, so yt-dlp picks the player that answers without the puzzle; the
+    answer has every quality and is kept (`Ahead.keep`) for the download. Never name a player: which one works changes every few months.
+  - *The engine mends itself:* a failure that looks like a changed site fetches a newer yt-dlp (at most every 6 h) and tries once more.
+  - *Songs* (`sites/Songs.kt`), *speed as film or wheel*, tracking parts taken off shared links, ways forward instead of dead ends.
+  - *The sheet.* `GetActivity` + `ui/app/GetSheet.kt`: a shared or tapped link, selected text, the Quick Settings tile or a hold on the icon raise a
+    sheet over the app someone is in. One button (`model/Quick.kt` says what it takes), usable before the look is done; then the picture goes up
+    into the status bar. The finished notification opens the file, shares it, or tries again. Settings can skip the sheet.
+  - *Versions a site doesn't describe are measured* (`src/siphon/measure.py`, shipped word for word in the app and run inside yt-dlp): the first bytes
+    say size, length and codecs, and at the same size the one that clearly holds more wins. VP9 and AV1 with AAC are joined into MP4.
+  - *Instagram and Threads posts* come whole, every slide, signed out: `sites/Slides.kt`, `pagepost.slides`. Share links are followed first
+    (`engine/Follow.kt`, `resolve/follow.py`).
+  - *A video that only plays on its own site* is looked for elsewhere: the same name and the same length, or nothing (`Songs.same`, `resolve/elsewhere.py`).
+  - *The hub's page* is new (`workers/siphon-hub/src/ui.ts`, `page.css.ts`, `page.js.ts`): a wall, not a table. Not deployed yet.
+- **0.5.6 to 0.6.2 carried another project's picture engine; 0.6.3 replaced it with our own** (see 0.6.3 below).
 - **0.5.5: first build checked on a live Android 10 phone (Xiaomi, MIUI 12).** Found there and nowhere else: MIUI's own
   dark mode repaints dark text (opted out in the themes and `MainActivity`); a relative `m` after `z` in a vector path is
   drawn wrong on old Android (`DrawablesTest` guards it). A first look lists 50 entries and the choosing screen brings
@@ -226,7 +238,7 @@ quality review sheet.
   endpoint (403 for every post, 2026-12-22), so `XPostResolver` asks as a signed-out visitor (guest token, the
   request yt-dlp makes). A page where yt-dlp knows of no video offers its document, else the pictures it declares
   (`LocalDownloader.lookAtPage`, format id `page-pictures`). Instagram and Imgur declare none to a signed-out phone:
-  their picture posts still need another way (the engine uses gallery-dl; the phone has nothing like it yet).
+  their picture posts still need another way (done in 0.6.3).
   Run `SIPHON_LIVE=1 ./gradlew testDebugUnitTest --tests '*LiveLinksTest'` when a site may have changed.
 - **One moving thing at a time** (owner's rule): never put the animated mark on a background that is itself moving.
 - **Places' icons are our own drawings** (`assets/place_icons.py` writes `place_*.xml`; `ui/app/Places.kt` picks one).

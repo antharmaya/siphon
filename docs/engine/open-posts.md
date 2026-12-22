@@ -39,7 +39,7 @@ Public specifications and permissively licensed schemas only. No other downloade
 
 ## Where it sits
 
-- **Engine:** after the direct check, before gallery-dl and yt-dlp. A site another engine knows is asked only
+- **Engine:** after the direct check, before yt-dlp and the picture engine. A site another engine knows is asked only
   when the address itself looks like one of these formats.
 - **Phone:** it gets a 0.9 s head start on the other engines, and its answer is still used when it needs longer.
   Pictures win. A post that is only a video goes to yt-dlp first, which knows its qualities.

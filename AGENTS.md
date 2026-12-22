@@ -1,7 +1,7 @@
 # Working on Siphon
 
 Read `docs/handoff/HANDOFF.md` first: what is live, what is verified, what is next.
-Direction: `docs/vision-and-direction-2026-12-21.md`.
+Direction: the owner's private notes (ask).
 
 ## Layout
 
@@ -37,4 +37,6 @@ cd workers/siphon-hub && npm ci && npm run check && npm test
 - **One fix for a class of sites, never one per site.** A site failing is a sample of a pattern
   (see the archetypes in the vision doc). Fix the pattern, add a test for it.
 - **Verify by looking:** a green test is a claim. For downloads, open the file (ffprobe, a frame).
-- **Public repo, product only:** no business plans, pricing, or competitor notes here.
+- **Public repo, product only:** no business plans, pricing, research or roadmaps here, and never the name of another
+  downloader, in code, comments or docs. Say what Siphon does. Projects it is built on are credited; nobody is compared.
+- **No GPL:** nothing GPL or AGPL is linked, imported, bundled or fetched. Ideas may be read about; code may not be copied.

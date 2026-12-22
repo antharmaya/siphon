@@ -145,5 +145,4 @@ Intel 11th gen / NVIDIA RTX 30). `-P archive` keeps everything in MKV, and for Y
 samples several responses, because the same format ID is served at different bitrates
 (measured: 374 vs 711 kbps).
 
-See [landscape-2026-10-08.md](landscape-2026-10-08.md) for the competitor/technique research and measured speed numbers,
-and [docs/design.md](design.md) for the decisions behind the server, the clouds and the mark.
+See [docs/design.md](design.md) for the decisions behind the server, the clouds and the mark.

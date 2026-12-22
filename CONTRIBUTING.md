@@ -6,19 +6,19 @@ because the fastest way to help is often a pull request to a different project.
 ## Where your change goes
 
 **A site doesn't work, or you want a new one** → almost always **upstream**.
-siphon recognises sites through [yt-dlp](https://github.com/yt-dlp/yt-dlp) (video) and
-[gallery-dl](https://github.com/mikf/gallery-dl) (image posts). Their communities keep 1,700+
+siphon recognises sites through [yt-dlp](https://github.com/yt-dlp/yt-dlp) (video), whose community keeps 1,700+
 extractors working as sites change, and siphon picks up every fix on update. Report or fix it there:
 
 - video site: yt-dlp's [issue tracker](https://github.com/yt-dlp/yt-dlp/issues) or an extractor PR.
   A site too niche for yt-dlp can ship as a [yt-dlp plugin](https://github.com/yt-dlp/yt-dlp#plugins)
   package; siphon loads plugins like yt-dlp does.
-- image site: gallery-dl's [issue tracker](https://github.com/mikf/gallery-dl/issues).
+- picture site: here. siphon reads any page in a real browser; what a site needs is at most one line in `resolve/pagepost.py`
+  and its twin `Largest.kt`: where the larger copy is, or what the post's own pictures look like.
 
 Before filing, run `siphon -v URL` and check which resolver handled it. If yt-dlp has an
 extractor for the site and it fails there too, it's an upstream bug.
 
-**Everything siphon does on top of them** → **here**. That's the browser sniffer, blob/MediaSource
+**Everything siphon does on top of it** → **here**. That's the browser sniffer, blob/MediaSource
 capture, the downloader, the queue, setup, block diagnosis and the browser extension.
 
 ## The seams

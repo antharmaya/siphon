@@ -45,31 +45,30 @@ Web Worker isn't hooked.
 
 ## Segmented downloader
 
-IDM-style dynamic segmentation: when a connection goes idle, it steals the back half of
+Dynamic segmentation: when a connection goes idle, it steals the back half of
 the largest range still in flight. Resume is checkpointed to `<file>.part.json` and
 validated against size + ETag.
 
 Parallelism is **adaptive**. It starts with 1 connection and adds one at a time only
 while total throughput rises by at least 15%. Measured on a 40 Mbit line, one connection
-already saturates the link: fixed 16 connections took 28 s against 6.3 s for one, and
-aria2c degrades the same way. More connections only help when each one is capped
+already saturates the link: fixed 16 connections took 28 s against 6.3 s for one.
+More connections only help when each one is capped
 (throttling CDNs, file hosts). `-N` sets the ceiling (default 8).
 
 ## What it stands on
 
-Two excellent projects, and the parts they don't cover:
+One excellent project, and the parts it doesn't cover:
 
 - **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** ships 1,700+ site extractors. siphon uses it as a library
   for every site it recognises.
-- **[gallery-dl](https://github.com/mikf/gallery-dl)** knows image posts: X/Twitter, Instagram,
-  Reddit and more. siphon uses it for photos, at full resolution.
-- **Everything else is siphon's own:** a real Chrome that watches the network on pages no
+- **Everything else is siphon's own:** a picture engine that opens a post in a browser out of sight, tells its own
+  pictures from the ones around it and finds each one's largest copy; a real Chrome that watches the network on pages no
   extractor knows; an in-page recorder for `blob:` and MediaSource video; a browser button that
   downloads what you're looking at; an adaptive segmented downloader with resume; a persistent
   queue; a diagnosis that tells an ISP block from a geofence in seconds instead of hanging; and
   `siphon setup`, which fetches its own dependencies.
 
-New sites come from yt-dlp and gallery-dl, whose communities keep them working as sites change;
+New video sites come from yt-dlp, whose community keeps them working as sites change;
 siphon inherits each fix the moment you update. See [CONTRIBUTING.md](../CONTRIBUTING.md) for where a
 contribution belongs.
 
@@ -81,3 +80,8 @@ fed from obscured URLs (the network pass can't win there, so only capture can), 
 Blob. Every output file is checked with ffprobe for its streams and duration. Each core
 mechanism (work-stealing, resume, adaptive growth, the appendBuffer hook, the Blob grab, the
 checksum and path guards in `siphon setup`) has been broken on purpose to confirm its test fails.
+
+## Copy-protected media
+
+Siphon doesn't decrypt anything. Where a service plays something only in its own app, Siphon looks for the same thing in the open:
+a song's page says which song it is, and that song is searched for by name, artist and length (`engine/sites/Songs.kt`).
