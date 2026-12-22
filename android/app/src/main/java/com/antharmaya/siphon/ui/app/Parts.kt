@@ -173,6 +173,21 @@ fun Tap(onClick: () -> Unit, modifier: Modifier = Modifier, label: String? = nul
 /** One thing that can be done, as a line in a sheet or a button in a bar. */
 class Deed(@param:DrawableRes val icon: Int, val name: String, val tint: Color = Night.Ink, val act: () -> Unit)
 
+/** One thing Siphon asks, once, with what it is good for. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun AskSheet(title: String, line: String, yes: String, no: String, onAnswer: (Boolean) -> Unit) =
+    androidx.compose.material3.ModalBottomSheet({ onAnswer(false) }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Night.Panel) { Asking(title, line, yes, no, onAnswer) }
+
+@Composable
+fun Asking(title: String, line: String, yes: String, no: String, onAnswer: (Boolean) -> Unit) = Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 18.dp), Arrangement.spacedBy(10.dp)) {
+    Big(title, 26.sp)
+    Say(line, size = 16.sp)
+    Gap(8.dp)
+    MainButton(yes, { onAnswer(true) }, Modifier.fillMaxWidth())
+    QuietButton(no, { onAnswer(false) }, Modifier.fillMaxWidth())
+}
+
 /** What can be done with one thing, held down: its picture and name, then the deeds. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable

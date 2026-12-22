@@ -1,11 +1,11 @@
 package com.antharmaya.siphon.engine
 
+import android.content.Context
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.Dispatchers
 import com.antharmaya.siphon.data.SiphonRepository
 import com.antharmaya.siphon.model.JobProgress
 import com.antharmaya.siphon.model.LocalJobRecord
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -14,17 +14,17 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * The on-phone download loop. One runs at a time, hosted either by a user-initiated data
- * transfer job (Android 14+, no fixed time limit) or by [DownloadService] (older phones, or when
- * the system refuses the job). New jobs added while it runs are picked up without a second start.
+ * The on-phone download loop. One runs at a time. What keeps the app alive meanwhile are its [Hold]s: a foreground
+ * service and, on Android 14 and later, a user-initiated transfer job. Phones take either away for reasons of their
+ * own (the app swiped away, a change of network, a daily allowance), so the loop belongs to neither: it goes on while
+ * one is left, and only when the last is gone does what was running go back in line.
  */
 object DownloadPump {
-    /** What the runner shows while the pump works. */
-    interface Host {
-        fun progress(jobId: String?, title: String, text: String, percent: Int?)
-        fun done(id: String, title: String, ok: Boolean, error: String?, files: List<com.antharmaya.siphon.model.SavedFileRef>)
-        fun finished()
-    }
+    /** Something that keeps the app alive while the loop runs. */
+    interface Hold { fun finished() }
+
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val holds = LinkedHashSet<Hold>()
 
     private enum class Stop { USER, SYSTEM }
 
@@ -32,13 +32,13 @@ object DownloadPump {
     private val showing = LinkedHashMap<String, Showing>()
 
     /** One notification for everything that's running: the download itself when alone, else all of them together. */
-    private fun show(host: Host, id: String, now: Showing?) {
+    private fun show(context: Context, id: String, now: Showing?) {
         val all = synchronized(showing) { if (now == null) showing.remove(id) else showing[id] = now; showing.toMap() }
         val one = all.entries.singleOrNull()
-        if (one != null) host.progress(one.key, one.value.title, one.value.text, one.value.percent)
+        if (one != null) DownloadNotifications.showProgress(context, one.key, one.value.title, one.value.text, one.value.percent)
         else if (all.isNotEmpty()) {
             val percent = all.values.sumOf { it.percent ?: 0 } / all.size
-            host.progress(null, "${all.size} arriving", "$percent%: " + all.values.joinToString(", ") { it.title }, percent)
+            DownloadNotifications.showProgress(context, null, "${all.size} arriving", "$percent%: " + all.values.joinToString(", ") { it.title }, percent)
         }
     }
 
@@ -49,8 +49,19 @@ object DownloadPump {
 
     val isRunning: Boolean get() = synchronized(lock) { running }
 
-    /** Starts the loop in [scope] unless one is already running. Returns false if already running. */
-    fun start(scope: CoroutineScope, repo: SiphonRepository, host: Host): Boolean {
+    /** Another hold on the app, and the loop started if none runs. */
+    fun hold(context: Context, repo: SiphonRepository, hold: Hold) {
+        synchronized(lock) { holds += hold }
+        start(context.applicationContext, repo)
+    }
+
+    /** The phone took a hold away. The loop goes on with what is left; with nothing left, it can't. */
+    fun letGo(repo: SiphonRepository, hold: Hold) {
+        val last = synchronized(lock) { holds -= hold; holds.isEmpty() && running }
+        if (last) { repo.stoppedByPhone(); stopForSystem(repo) }
+    }
+
+    private fun start(context: Context, repo: SiphonRepository) {
         val me = scope.launch(start = CoroutineStart.LAZY) {
             val self = coroutineContext[Job]
             try {
@@ -65,24 +76,23 @@ object DownloadPump {
                             next = synchronized(lock) { repo.claimNextPendingLocalJob().also { if (it == null) running = false } }
                             if (next == null) break
                         }
-                        if (next == null) delay(300) else busy += launch(Dispatchers.IO) { runJob(repo, next, host) }
+                        if (next == null) delay(300) else busy += launch(Dispatchers.IO) { runJob(repo, next, context) }
                     }
                 }
             } finally {
-                synchronized(lock) { if (job === self) running = false }
-                host.finished()
+                val done = synchronized(lock) { if (job === self) running = false; holds.toList().also { holds.clear() } }
+                done.forEach { runCatching { it.finished() } }
             }
         }
         synchronized(lock) {
             if (running) {
                 me.cancel()
-                return false
+                return
             }
             running = true
             job = me
         }
         me.start()
-        return true
     }
 
     /** The user paused one job: it stays paused until they resume it. */
@@ -109,11 +119,11 @@ object DownloadPump {
         job?.cancel()
     }
 
-    private suspend fun runJob(repo: SiphonRepository, job: LocalJobRecord, host: Host) {
+    private suspend fun runJob(repo: SiphonRepository, job: LocalJobRecord, context: Context) {
         val stop = AtomicReference<Stop?>(null)
         stops[job.id] = stop
         val label = job.title?.takeIf { it.isNotBlank() } ?: job.url.substringAfter("://").take(42)
-        show(host, job.id, Showing(label, "Finding it", null))
+        show(context, job.id, Showing(label, "Finding it", null))
         try {
             val word = if (job.sending.isEmpty()) "Arriving" else "Sending"
             val run = if (job.sending.isEmpty()) repo.localDownloader::executeJob else repo.sender::run
@@ -121,18 +131,18 @@ object DownloadPump {
                 job,
                 { st ->
                     repo.updateLocalStage(job.id, st)
-                    show(host, job.id, Showing(label, if (st == "downloading" || st == "uploading") word else "Finding it", null))
+                    show(context, job.id, Showing(label, if (st == "downloading" || st == "uploading") word else "Finding it", null))
                 },
                 { p: JobProgress ->
                     repo.updateLocalProgress(job.id, p)
                     val detail = listOfNotNull(word, p.percent?.let { "${it.toInt()}%" }, p.speed?.substringBefore(" · ")?.takeIf { it.isNotBlank() }).joinToString(", ")
-                    show(host, job.id, Showing(label, detail, p.percent?.toInt()))
+                    show(context, job.id, Showing(label, detail, p.percent?.toInt()))
                 },
                 { line -> repo.appendLocalLog(job.id, line) },
                 { stop.get() != null },
             )
             repo.completeLocalJob(job.id, result)
-            host.done(job.id, job.title?.takeIf { it.isNotBlank() } ?: result.title ?: label, true, null, if (job.sending.isEmpty()) result.files else emptyList())
+            DownloadNotifications.showDone(context, job.title?.takeIf { it.isNotBlank() } ?: result.title ?: label, true, null, job.id, if (job.sending.isEmpty()) result.files else emptyList())
         } catch (t: Throwable) {
             when {
                 stop.get() == Stop.SYSTEM -> {
@@ -144,13 +154,13 @@ object DownloadPump {
                 else -> {
                     val msg = t.message ?: "Download failed"
                     repo.failLocalJob(job.id, msg)
-                    host.done(job.id, label, false, msg, emptyList())
+                    DownloadNotifications.showDone(context, label, false, msg, job.id)
                 }
             }
             if (t is kotlinx.coroutines.CancellationException) throw t
         } finally {
             stops.remove(job.id)
-            show(host, job.id, null)
+            show(context, job.id, null)
         }
     }
 }

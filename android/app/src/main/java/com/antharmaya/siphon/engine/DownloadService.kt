@@ -8,18 +8,19 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import com.antharmaya.siphon.SiphonApp
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 
 /**
- * Fallback runner for [DownloadPump]: a dataSync foreground service, used below Android 14 and
- * when Android refuses a user-initiated job. On Android 15+ dataSync gets 6 hours a day; when that
- * runs out, [onTimeout] puts running jobs back in the queue and stops cleanly instead of crashing.
+ * Keeps the app alive while [DownloadPump] works: a dataSync foreground service, on every phone. Killed with the app,
+ * it is started again by Android. On Android 15+ dataSync gets 6 hours a day; when that runs out the transfer job
+ * ([DownloadJobService]) is what is left.
  */
 class DownloadService : Service() {
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val hold = object : DownloadPump.Hold {
+        override fun finished() {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+    }
     private var foreground = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -33,29 +34,10 @@ class DownloadService : Service() {
             }
             else -> {
                 goForeground()
-                val started = DownloadPump.start(
-                    serviceScope,
-                    repo,
-                    object : DownloadPump.Host {
-                        override fun progress(jobId: String?, title: String, text: String, percent: Int?) =
-                            DownloadNotifications.showProgress(this@DownloadService, jobId, title, text, percent)
-
-                        override fun done(id: String, title: String, ok: Boolean, error: String?, files: List<com.antharmaya.siphon.model.SavedFileRef>) =
-                            DownloadNotifications.showDone(this@DownloadService, title, ok, error, id, files)
-
-                        override fun finished() {
-                            stopForeground(STOP_FOREGROUND_REMOVE)
-                            stopSelf()
-                        }
-                    },
-                )
-                if (!started) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
-                }
+                DownloadPump.hold(this, repo, hold)
             }
         }
-        return START_NOT_STICKY
+        return if (intent?.action == ACTION_STOP) START_NOT_STICKY else START_STICKY
     }
 
     private fun goForeground() {
@@ -71,14 +53,14 @@ class DownloadService : Service() {
 
     /** Android 15+: the daily dataSync allowance ran out. Must stop within seconds. */
     override fun onTimeout(startId: Int, fgsType: Int) {
-        Log.i(TAG, "dataSync time limit reached; requeueing running downloads")
-        DownloadPump.stopForSystem((application as SiphonApp).repository)
+        Log.i(TAG, "dataSync time limit reached")
+        DownloadPump.letGo((application as SiphonApp).repository, hold)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     override fun onDestroy() {
-        serviceScope.cancel()
+        DownloadPump.letGo((application as SiphonApp).repository, hold)
         super.onDestroy()
     }
 
@@ -87,14 +69,10 @@ class DownloadService : Service() {
         const val ACTION_START = "com.antharmaya.siphon.action.START"
         const val ACTION_STOP = "com.antharmaya.siphon.action.STOP"
 
-        /** Start downloading queued jobs: a user-initiated job when Android allows it, else this service. */
+        /** Starts what is in line, with every hold on the app this phone gives. */
         fun kick(context: Context) {
             if (DownloadPump.isRunning) return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-                DownloadJobService.schedule(context)
-            ) {
-                return
-            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) DownloadJobService.schedule(context)
             val intent = Intent(context, DownloadService::class.java).apply { action = ACTION_START }
             try {
                 context.startForegroundService(intent)

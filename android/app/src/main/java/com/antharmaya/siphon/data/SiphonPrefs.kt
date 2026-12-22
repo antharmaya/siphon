@@ -144,6 +144,11 @@ class SiphonPrefs(private val context: Context) {
         get() = prefs.getBoolean("share_straight", false)
         set(value) = prefs.edit { putBoolean("share_straight", value) }
 
+    /** The phone cut a download off while Siphon was closed: 1 not yet said, 2 asked about. */
+    var phoneStops: Int
+        get() = prefs.getInt("phone_stops", 0)
+        set(value) = prefs.edit { putInt("phone_stops", value) }
+
     var askedForNotices: Boolean
         get() = prefs.getBoolean("asked_notices", false)
         set(value) = prefs.edit { putBoolean("asked_notices", value) }

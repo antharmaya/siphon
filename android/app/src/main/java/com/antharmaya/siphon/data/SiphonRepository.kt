@@ -64,6 +64,8 @@ data class SiphonUiState(
     val updatingYtDlp: Boolean = false,
     val bannerMessage: String? = null,
     val ownPlaces: List<com.antharmaya.siphon.send.OwnPlace> = emptyList(),
+    /** The phone stopped a download when Siphon was closed, and could be asked not to. */
+    val askToKeepGoing: Boolean = false,
 )
 
 class SiphonRepository(private val context: Context) {
@@ -110,15 +112,18 @@ class SiphonRepository(private val context: Context) {
     private var waited = false
 
     init {
+        var cut = false
         synchronized(localJobsLock) {
             localJobs.addAll(
-                prefs.loadLocalJobs().map { j ->
+                prefs.loadLocalJobs().onEach { if (it.status == "active") cut = true }.map { j ->
                     // Cut off with the app, not paused by anyone: it goes back in line.
                     if (j.status == "active") j.copy(status = "pending", stage = "queued", progress = null) else j
                 },
             )
         }
         publishJobs()
+        if (cut && endedByPhone()) stoppedByPhone()
+        _state.update { it.copy(askToKeepGoing = shouldAsk()) }
         watchNetwork()
         // Unfinished files belong to jobs still in the list; anything else is left over.
         val unfinished = synchronized(localJobsLock) { localJobs.filter { it.status != "done" }.map { it.id }.toSet() }
@@ -691,6 +696,32 @@ class SiphonRepository(private val context: Context) {
                 publishJobs()
             }
         }
+    }
+
+    /** Closed from outside while it worked: swiped away or cleared, not updated, crashed or restarted. */
+    private fun endedByPhone(): Boolean = android.os.Build.VERSION.SDK_INT < 30 || runCatching {
+        val why = context.getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull()?.reason
+        why in setOf(android.app.ApplicationExitInfo.REASON_USER_REQUESTED, android.app.ApplicationExitInfo.REASON_OTHER, android.app.ApplicationExitInfo.REASON_SIGNALED, android.app.ApplicationExitInfo.REASON_FREEZER)
+    }.getOrDefault(false)
+
+    private fun mayRun() = context.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
+    private fun shouldAsk() = prefs.phoneStops == 1 && !mayRun()
+
+    /** Nothing keeps Siphon alive any more. The next time it is open, the person can let it run. */
+    fun stoppedByPhone() {
+        if (prefs.phoneStops == 0) prefs.phoneStops = 1
+        _state.update { it.copy(askToKeepGoing = shouldAsk()) }
+    }
+
+    /** Asked once. [yes]: Android's own question comes up. */
+    fun keepGoing(yes: Boolean) {
+        prefs.phoneStops = 2
+        _state.update { it.copy(askToKeepGoing = false) }
+        if (yes) runCatching {
+            @android.annotation.SuppressLint("BatteryLife") // a download someone started is what this is for
+            val ask = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(ask)
+        }.onFailure { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
     }
 
     /** "Only on Wi-Fi" is on and this connection counts what it carries. */

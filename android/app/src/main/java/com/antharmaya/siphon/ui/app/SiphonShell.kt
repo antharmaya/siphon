@@ -160,6 +160,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
             fun to(p: com.antharmaya.siphon.send.OwnPlace) { repo.send(files, p, title, thumb); repo.showBanner("Sending to ${p.name}") }
             if (all.isEmpty()) { waiting = { p -> to(p) }; go(Screen.AddPlace) } else if (all.size == 1) to(all[0]) else sending = Triple(files, title, thumb)
         }
+        if (state.askToKeepGoing) AskSheet("Let downloads finish when Siphon is closed?", "This phone stopped one when you closed the app. What had arrived is kept, and it goes on now.", "Let them finish", "Not now", repo::keepGoing)
         sending?.let { (files, title, thumb) ->
             DeedSheet(title ?: "${files.size} files", "Where to?", state.ownPlaces.map { p -> Deed(Places.icon(p), p.name) { repo.send(files, p, title, thumb); repo.showBanner("Sending to ${p.name}") } }, { sending = null }) { Picture(listOfNotNull(thumb), title.orEmpty(), Modifier.fillMaxSize(), label = files.firstOrNull()?.name?.let(::extension)) }
         }
