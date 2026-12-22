@@ -50,8 +50,27 @@ session or the laptop). Rules and checks: `AGENTS.md`. Direction: `docs/vision-a
    the phone checks every file with `engine/OutputCheck.kt` before saving. `serve` and the relay
    run the CLI, so they inherit the gate.
 3. The hub job record keeps `container:<hash>` for jobs claimed before the `cloud` name.
-4. Debian Chromium lacks H.264/AAC, so some players won't play during sniff in the container.
-   Google Chrome fixes it but its licence terms need checking before it goes in a public image.
+   **Won't fix:** no client reads `claimedBy`, and only a few days of rows have the old value.
+   Don't edit live rows for it; if a screen ever shows "ran on", map the label there.
+4. ~~Debian Chromium lacks H.264/AAC.~~ **Not a bug:** Debian builds Chromium with
+   `proprietary_codecs=true` and `ffmpeg_branding="Chrome"`. The warning came from `siphon doctor`
+   guessing by the binary's name; it now asks the browser (`MediaSource.isTypeSupported` for
+   avc1/mp4a). Don't bundle Google Chrome: Google's terms bar redistributing it, and its H.264
+   notice covers personal use only. To confirm in the container: `siphon doctor` should show
+   `/usr/bin/chromium (H.264/AAC)`.
+
+## Base test set (vision §9, first slice)
+
+`scripts/eval_corpus.py` runs real public links from `eval/public-corpus.toml` (21 links over
+7 kinds, free-licence or public-domain files and published test streams, short clips only),
+checks every saved file by bytes and ffprobe, and reports pass or a named reason per kind.
+Run it where sites are reachable (the laptop or the container, not the cloud agent):
+
+    uv run python scripts/eval_corpus.py --report eval/reports/$(date +%F).json
+
+Social posts, ad-heavy players and file-host links go in a private corpus outside git
+(`--corpus ~/siphon-corpus.toml` or `SIPHON_CORPUS`). Grow toward 200 once the 21 stop
+teaching anything new. Not in CI: live sites change and would make CI flaky.
 
 ## What the owner asked for (product requirements, in force)
 

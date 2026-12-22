@@ -45,7 +45,8 @@ def _where(p: str | None) -> str:
     return f"{p} (fetched by siphon)" if tools.managed(p) else (p or "")
 
 
-def capabilities() -> list[Cap]:
+def capabilities(*, ask_browser: bool = False) -> list[Cap]:
+    """ask_browser starts the browser to check its codecs (seconds): doctor only, never status."""
     import yt_dlp
 
     from .resolve.cdp import find_chrome, has_proprietary_codecs
@@ -69,9 +70,9 @@ def capabilities() -> list[Cap]:
                     "" if js else "siphon setup deno", required=True))
 
     ch = find_chrome()
-    good = has_proprietary_codecs(ch)
+    good = has_proprietary_codecs(ch, ask=ask_browser)
     caps.append(Cap("chrome", "any-page sniff + blob capture", good,
-                    (f"{ch} (H.264/AAC)" if good else f"{ch}: Chromium builds lack H.264/AAC, many players won't load")
+                    (f"{ch} (H.264/AAC)" if good else f"{ch}: this browser can't play H.264/AAC, many players won't load")
                     if ch else "no Chrome: only sites yt-dlp/gallery-dl know will work",
                     "" if good else "install Google Chrome (or point SIPHON_CHROME at it)"))
 
@@ -105,7 +106,7 @@ def capabilities() -> list[Cap]:
 
 def doctor() -> int:
     paths.use_managed_bin()
-    caps = capabilities()
+    caps = capabilities(ask_browser=True)
     for c in caps:
         mark = "[green]✓[/]" if c.ok else ("[dim]·[/]" if c.ok is None else "[yellow]![/]")
         err.print(f"  {mark} {c.label:<34} [dim]{esc(c.detail)}[/]", soft_wrap=True)

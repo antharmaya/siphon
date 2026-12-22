@@ -17,6 +17,7 @@ import asyncio
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -51,8 +52,45 @@ def find_chrome() -> str | None:
     return None
 
 
-def has_proprietary_codecs(exe: str | None) -> bool:
-    return bool(exe) and "chromium" not in Path(exe).name and "ms-playwright" not in exe
+# MediaSource answers for the exact types players ask about before they fetch a segment.
+_CODEC_PAGE = ("data:text/html,<script>document.write('siphon-codecs:'+("
+               "MediaSource.isTypeSupported('video/mp4; codecs=\"avc1.42E01E\"')&&"
+               "MediaSource.isTypeSupported('audio/mp4; codecs=\"mp4a.40.2\"')))</script>")
+_codec_cache: dict[str, bool] = {}
+
+
+def probe_codecs(exe: str, timeout: float = 20) -> bool | None:
+    """Ask the browser itself whether it plays H.264 and AAC through MediaSource.
+    True/False is the browser's own answer; None means it couldn't be asked."""
+    with tempfile.TemporaryDirectory(prefix="siphon-codecs-") as tmp:
+        argv = [exe, "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp}",
+                *os.environ.get("SIPHON_CHROME_FLAGS", "").split(), "--dump-dom", _CODEC_PAGE]
+        try:
+            out = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None
+    if "siphon-codecs:true" in out:
+        return True
+    if "siphon-codecs:false" in out:
+        return False
+    return None
+
+
+def has_proprietary_codecs(exe: str | None, *, ask: bool = False) -> bool:
+    """Whether this browser can play H.264/AAC, so players start and sniff/capture work.
+    Builds differ (Debian's Chromium has the codecs, Playwright's doesn't), so with ask=True
+    the browser is started and asked (a few seconds; `siphon doctor` does this). Otherwise,
+    and when it can't be asked, an earlier answer in this process or the name decides, so
+    status endpoints never wait on a browser launch."""
+    if not exe:
+        return False
+    if ask and exe not in _codec_cache:
+        answer = probe_codecs(exe)
+        if answer is not None:
+            _codec_cache[exe] = answer
+    if exe in _codec_cache:
+        return _codec_cache[exe]
+    return "chromium" not in Path(exe).name and "ms-playwright" not in exe
 
 
 def profile_in_use(user_data_dir: Path) -> bool:
