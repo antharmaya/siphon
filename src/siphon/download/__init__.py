@@ -59,6 +59,10 @@ def download(c: Candidate, outdir: Path, ydl: YtdlpEngine, connections: int, pro
     outdir.mkdir(parents=True, exist_ok=True)
     stem = safe_filename(name or name_for(c))
 
+    if c.kind == "gallery" and c.source == "open":
+        from ..resolve import openpost
+        return openpost.download(c, outdir, proxy=proxy, everything=getattr(ydl.cfg, "gallery_all", False),
+                                 rate=_rate(ydl), log=log)
     if c.kind == "gallery":
         from ..resolve import gallery
         return gallery.download(c, outdir, cookies_browser=ydl.cfg.cookies_from_browser,
@@ -89,11 +93,7 @@ def download(c: Candidate, outdir: Path, ydl: YtdlpEngine, connections: int, pro
 
     dest = unique(outdir / f"{stem}.{ext}")
     try:
-        rate = getattr(getattr(ydl, "cfg", None), "rate_limit", None)
-        if rate:
-            import yt_dlp.utils
-            rate = yt_dlp.utils.parse_bytes(rate)
-        SegmentedDownloader(connections=connections, proxy=proxy, progress=progress, rate=rate).download(
+        SegmentedDownloader(connections=connections, proxy=proxy, progress=progress, rate=_rate(ydl)).download(
             c.url, dest, c.headers, page=c.page_url or c.url)
         return [dest]
     except LocalNetworkRefused:
@@ -106,6 +106,15 @@ def download(c: Candidate, outdir: Path, ydl: YtdlpEngine, connections: int, pro
             if can_fallback:
                 return via_browser(e2)
             raise
+
+
+def _rate(ydl) -> float | None:
+    """The speed cap (`-r 2M`) in bytes a second."""
+    rate = getattr(getattr(ydl, "cfg", None), "rate_limit", None)
+    if not rate:
+        return None
+    import yt_dlp.utils
+    return yt_dlp.utils.parse_bytes(rate)
 
 
 def _capture_ext(c: Candidate) -> str:

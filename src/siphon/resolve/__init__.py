@@ -2,6 +2,7 @@
 
   direct  ~0.1s  the URL is itself a media file/manifest (not asked of pages yt-dlp knows)
   ytdlp   ~1-5s  a dedicated extractor knows the site (best metadata, all formats)
+  open    ~1s    a post on a site that speaks an open format (ActivityPub, AT Protocol, MediaWiki, IIIF)
   embed   ~1-3s  the site refused: try its official embed player with the page as Referer
   sniff   ~5-30s load it in Chrome and watch the network / record the blob: stream
   document ~1s   nothing played: a page that declares its document (citation_pdf_url) gives that file
@@ -21,7 +22,7 @@ from typing import Callable, Literal
 from ..media import classify
 from ..models import Candidate
 from ..ytdlp import Unsupported, YtdlpEngine, dedicated_extractor
-from . import direct, document, embed, gallery
+from . import direct, document, embed, gallery, openpost
 from .sniff import SniffOptions, SniffResult, sniff
 
 Engine = Literal["auto", "direct", "ytdlp", "sniff"]
@@ -72,6 +73,18 @@ def resolve(url: str, engine: Engine, ydl: YtdlpEngine, sopts: SniffOptions, pro
             return res
         if looks_media:
             ded = dedicated_extractor(url)
+
+    # A site that publishes its posts in an open format answers for itself: one or two small requests, ahead
+    # of an engine that has to know the site.
+    pictures = engine == "auto" and not sopts.headed and not getattr(sopts, "no_gallery", False)
+    if pictures and (ded is None or openpost.told_by_address(url)):
+        c = openpost.probe(url, proxy=proxy)
+        info = (c.info or {}) if c else {}
+        if c and (ded is None or info["videos"] < info["count"]):
+            res.tried.append(("open", f"{info['via']}: {c.note}" + took()))
+            res.candidates.append(c)
+            return res
+        res.tried.append(("open", ("no open format" if c is None else "video-only, deferring to yt-dlp") + took()))
 
     # Unknown site (no dedicated extractor): don't make the browser wait for yt-dlp's
     # Generic probe (~5s, usually fruitless). Run both at once; best result wins on score.

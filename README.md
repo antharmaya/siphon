@@ -44,7 +44,7 @@ On the phone:
 | | |
 |---|---|
 | **Video and sound** | More than a thousand sites, playlists and channels, live streams, just the sound, or only the part you name |
-| **Pictures** | Every picture of an X post at full size, and on a computer, whole galleries from hundreds of sites |
+| **Pictures** | Every picture of a post at full size, from X, Bluesky, Mastodon and its cousins, Wikimedia Commons, and the digitised books of libraries and museums; and on a computer, whole galleries from hundreds of sites |
 | **Files and papers** | Any file behind a link, on several connections at once; the PDF behind a paper's page |
 | **Projects** | A GitHub, GitLab or Codeberg link: the whole project, its newest release, one folder, or the app built for your phone |
 | **Shared clouds** | Google Drive files and whole folders, Docs as PDF or Word, MEGA, Dropbox, MediaFire, the Internet Archive |

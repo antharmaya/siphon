@@ -18,14 +18,15 @@ Kind = Literal["file", "hls", "dash", "site", "capture", "gallery"]
 # site : a page yt-dlp has a dedicated extractor for; `info` carries its result
 # capture: bytes recorded inside the page (MediaSource appendBuffer / Blob objects);
 #          `tracks` holds the local files, the downloader only has to mux them
-# gallery: an image/mixed post (tweet, IG post...) resolved by gallery-dl; `info` holds the count
+# gallery: an image/mixed post, read by siphon itself (source "open", see resolve.openpost) or by
+#          gallery-dl; `info` holds the count
 
 
 @dataclass
 class Candidate:
     url: str
     kind: Kind
-    source: str  # which resolver found it: direct | ytdlp | sniff | dom
+    source: str  # which resolver found it: direct | ytdlp | open | gallery | sniff | dom
     page_url: str = ""
     title: str | None = None
     mime: str | None = None

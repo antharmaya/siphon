@@ -25,6 +25,10 @@ import com.antharmaya.siphon.model.Piece
 import com.antharmaya.siphon.model.SavedFileRef
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.SiphonPreset
+import com.antharmaya.siphon.engine.open.OpenFetch
+import com.antharmaya.siphon.engine.open.OpenPost
+import com.antharmaya.siphon.engine.open.OpenPosts
+import com.antharmaya.siphon.engine.open.OpenWeb
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -76,6 +80,7 @@ class LocalDownloader(
     private val leftLooks: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val runner = Runner(context, httpClient)
     private val gallery = GalleryEngine(context, httpClient, runner)
+    private val openWeb = OpenWeb(httpClient)
 
     fun ensureInitialized(): Result<String> = synchronized(initLock) {
         if (!initialized.get()) runCatching { runner.ready() }.onFailure { return Result.failure(it) }
@@ -196,7 +201,12 @@ class LocalDownloader(
             return if (isTorrent(direct)) torrentAt(url, direct)?.let { m -> torrents.look(m) { lookId in leftLooks } } ?: LinkLook.Unknown
             else LinkLook.File(direct.filename, direct.mimeType, direct.contentLength)
         }
-        if (ensureInitialized().isFailure) return LinkLook.Unknown
+        // A site that publishes its posts in an open format answers for itself, often before the engines have
+        // started. It gets a head start; when it needs longer, its answer is still used below.
+        val open = java.util.concurrent.FutureTask { if (YOUTUBE.containsMatchIn(url)) null else openWeb.read(url, cap) }.also { Thread(it, "$lookId-o").start() }
+        fun openPost(ms: Long) = runCatching { open.get(ms, TimeUnit.MILLISECONDS) }.getOrNull()
+        openPost(HEAD_START_MS)?.takeIf { it.hasPictures }?.let { return it.look() }
+        if (ensureInitialized().isFailure) return openPost(8_000)?.look() ?: LinkLook.Unknown
         // Both engines look at once. A post's pictures win over yt-dlp's answer, which leaves them out.
         val signed = withSignIn(url, headers)
         val pictures = java.util.concurrent.FutureTask { gallery.probe(url, signed, "$lookId-g", cap) }.also { Thread(it).start() }
@@ -205,10 +215,13 @@ class LocalDownloader(
         val video = if ((quick is LinkLook.Unknown || quick is LinkLook.Locked) && YOUTUBE.containsMatchIn(url)) lookForVideo(url, signed, lookId, cap) else quick
         val found = runCatching { pictures.get(if (video is LinkLook.Single || video is LinkLook.Collection) 12 else 50, TimeUnit.SECONDS) }.getOrDefault(GalleryEngine.Found.Nothing)
         runner.cancel("$lookId-g")
+        val post = openPost(0)
+        if (post?.hasPictures == true) return post.look()
         if (found is GalleryEngine.Found.Pieces && found.post.pieces.any { !it.video }) return found.post
         // On a page no engine knows by name, the video may be only a part of what someone wants from it.
         if (video is LinkLook.Single && video.site.equals("Generic", true)) return runCatching { offerPage(url, video) }.getOrNull() ?: video
         if (video !is LinkLook.Unknown && video !is LinkLook.Locked) return video
+        if (post != null) return post.look()
         if (found is GalleryEngine.Found.Pieces) return found.post
         // Turned away at the page: the site's own embed player often shows the same thing to anyone.
         // Only when that says no too is a sign-in really needed.
@@ -394,6 +407,11 @@ class LocalDownloader(
 
         when (Picks.kind(job.selectedFormat)) {
             Picks.PAGE -> { onStage("downloading"); return downloadPagePictures(job, headers, onProgress, onLog, isCancelled) }
+            Picks.OPEN -> {
+                val post = openWeb.read(job.url, if (job.pieces == null) OPEN_ALL else maxOf(OpenPosts.CAP, Picks.chosen(job.selectedFormat)?.max() ?: 0, job.pieces)) ?: throw IOException("The post doesn't answer any more")
+                onStage("downloading")
+                return downloadOpenPost(job, post, tried, onProgress, onLog, isCancelled)
+            }
             Picks.GALLERY -> { onStage("downloading"); return downloadGallery(job, headers, tried, onProgress, onLog, isCancelled) }
         }
         if (Magnets.isOne(job.url)) { onStage("downloading"); return downloadTorrent(job, job.url, onProgress, onLog, isCancelled) }
@@ -462,6 +480,13 @@ class LocalDownloader(
 
         if (isCancelled()) throw InterruptedException("Paused or cancelled")
 
+        if (engine == LocalEngineMode.AUTO && !job.audioOnly && job.selectedFormat.isNullOrBlank() && !YOUTUBE.containsMatchIn(job.url)) {
+            val post = openWeb.read(job.url)
+            tried += listOf("open", if (post == null) "no open format" else "${post.via}, ${post.pieces.size} piece(s)")
+            // A post that is only a video is yt-dlp's first: it knows its qualities.
+            if (post?.hasPictures == true) { onStage("downloading"); return downloadOpenPost(job, post, tried, onProgress, onLog, isCancelled) }
+        }
+
         onStage("resolving")
         onLog("Initializing yt-dlp...")
         ensureInitialized().getOrThrow()
@@ -526,6 +551,7 @@ class LocalDownloader(
     /** yt-dlp found nothing to play: the picture engine may know the post. Null when it doesn't either. */
     private fun fromPictures(job: LocalJobRecord, headers: Map<String, String>, tried: MutableList<List<String>>, onStage: (String) -> Unit, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult? {
         if (job.audioOnly) return null
+        openWeb.read(job.url)?.let { onStage("downloading"); return downloadOpenPost(job, it, tried, onProgress, onLog, isCancelled) }
         val post = (gallery.probe(job.url, headers, job.id, 1) as? GalleryEngine.Found.Pieces)?.post
         if (isCancelled()) throw InterruptedException("Paused or cancelled")
         if (post == null) return null
@@ -538,16 +564,33 @@ class LocalDownloader(
         val dir = workDir(job.id).apply { mkdirs() }
         gallery.download(job.url, headers, job.selectedFormat, dir, job.id, choices().limitKb, { n -> onProgress(JobProgress(percent = job.pieces?.takeIf { it > 0 }?.let { (n * 100.0 / it).coerceAtMost(100.0) })) }, onLog)
         if (isCancelled()) throw InterruptedException("Paused or cancelled")
+        return saveAll(job, dir, "gallery", tried, onLog)
+    }
+
+    /** Every piece of an open post, or the ones picked. */
+    private fun downloadOpenPost(job: LocalJobRecord, post: OpenPost, tried: MutableList<List<String>>, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
+        val dir = workDir(job.id).apply { mkdirs() }
+        val pieces = Picks.of(job.selectedFormat, post.pieces).filterNot { guard.inward(it.url, job.url) }
+        val gone = OpenFetch(segmented).fetch(pieces, dir, job.url, isCancelled, onLog) { i, p ->
+            val here = p.total?.takeIf { it > 0 }?.let { p.done.toDouble() / it } ?: 0.0
+            onProgress(JobProgress(percent = ((i + here) * 100 / pieces.size).coerceIn(0.0, 100.0), speed = speedLabel(p.bytesPerSec, p.connections), done = p.done, total = p.total))
+        }
+        if (gone > 0) tried += listOf("open", "$gone of ${pieces.size} no longer there")
+        return saveAll(job.copy(title = job.title ?: post.title, author = null), dir, "open", tried, onLog)
+    }
+
+    /** What a post left in [dir]: each file checked, then saved under a name that says who made it. */
+    private fun saveAll(job: LocalJobRecord, dir: File, source: String, tried: MutableList<List<String>>, onLog: (String) -> Unit): LocalDownloadResult {
         val by = job.author?.let(SiphonFormatters::sanitizeFilename)?.takeIf { it.isNotBlank() }
-        val (good, bad) = dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(".part") }.sortedWith(compareBy({ it.name.length }, { it.name })).map { f ->
-            f to ContainerNames.followBytes(f.name, f).let { n -> if (by == null || n.contains(by, true)) n else "$by - $n" }
+        val (good, bad) = dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".part.json") }.sortedWith(if (source == "open") compareBy { it.name } else compareBy({ it.name.length }, { it.name })).map { f ->
+            f to ContainerNames.followBytes(if (source == "open") OpenFetch.nameOf(f) else f.name, f).let { n -> if (by == null || n.contains(by, true)) n else "$by - $n" }
         }.partition { (f, n) -> OutputCheck.inspect(f, n).ok }
         bad.forEach { (f, n) -> onLog("Left out, not a real file: $n (${OutputCheck.inspect(f, n).reason})") }
         if (good.isEmpty()) throw IOException("Not saved, the download isn't valid media: ${bad.firstOrNull()?.let { (f, n) -> OutputCheck.inspect(f, n).reason }}")
         val saved = good.map { (f, n) -> save(f, n, null, job.url) }
         dir.deleteRecursively()
-        tried += listOf("gallery", "${saved.size} file(s)")
-        return LocalDownloadResult(job.title ?: saved[0].name, saved, saved.sumOf { it.sizeBytes ?: 0L }, tried, JobChoice(source = "gallery", kind = "image", note = "${saved.size} file(s)"))
+        tried += listOf(source, "${saved.size} file(s)")
+        return LocalDownloadResult(job.title ?: saved[0].name, saved, saved.sumOf { it.sizeBytes ?: 0L }, tried, JobChoice(source = source, kind = "image", note = "${saved.size} file(s)"))
     }
 
     private fun save(file: File, name: String, mime: String?, url: String): SavedFileRef =
@@ -753,7 +796,16 @@ class LocalDownloader(
 
         /** Format id meaning "every photo and video of the X post". */
         const val X_ALL = Picks.X
-        private val PSEUDO_FORMATS = setOf("direct", Picks.X, Picks.PAGE, Picks.GALLERY)
+        private val PSEUDO_FORMATS = setOf("direct", Picks.X, Picks.PAGE, Picks.GALLERY, Picks.OPEN)
+
+        /** How long an open format gets to answer before the engines are started too. */
+        private const val HEAD_START_MS = 900L
+
+        /** "Get everything" on a long book or category still ends somewhere. */
+        private const val OPEN_ALL = 5_000
+
+        private val OpenPost.hasPictures get() = pieces.any { it.kind == "image" }
+        private fun OpenPost.look() = LinkLook.Post(title, pieces.map { Piece(it.url, it.preview ?: it.url.takeIf { _ -> it.kind == "image" }, it.kind != "image") }, author = author, engine = Picks.OPEN, truncated = truncated)
 
         private val YOUTUBE = Regex("""^https?://(?:[\w-]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be)/""", RegexOption.IGNORE_CASE)
 

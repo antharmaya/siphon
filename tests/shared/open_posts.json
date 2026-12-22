@@ -1,0 +1,927 @@
+{
+ "about": "What the engine (tests/test_open_posts.py) and the phone (OpenPostsTest.kt) must both read. `web` is the whole web a case can reach: anything else doesn't answer. Every name and address is invented.",
+ "cases": [
+  {
+   "why": "ActivityPub: a note with two pictures",
+   "url": "https://social.example/@mira/112233445566778899",
+   "web": {
+    "https://social.example/@mira/112233445566778899": {
+     "type": "text/html",
+     "body": "<!doctype html><html><head><title>t</title><link href=\"https://social.example/users/mira/statuses/112233445566778899\" rel=\"alternate\" type='application/activity+json'></head><body></body></html>"
+    },
+    "https://social.example/users/mira/statuses/112233445566778899": {
+     "type": "application/activity+json",
+     "body": {
+      "@context": [
+       "https://www.w3.org/ns/activitystreams"
+      ],
+      "id": "https://social.example/users/mira/statuses/112233445566778899",
+      "type": "Note",
+      "summary": null,
+      "attributedTo": "https://social.example/users/mira",
+      "content": "<p>Fog over the lake &amp; a heron<br>second line</p><p><a href=\"https://x.example\">https://x.example</a></p>",
+      "attachment": [
+       {
+        "type": "Document",
+        "mediaType": "image/jpeg",
+        "url": "https://files.example/a/original/one.jpg",
+        "name": "A lake",
+        "width": 4000,
+        "height": 3000
+       },
+       {
+        "type": "Document",
+        "mediaType": "image/png",
+        "url": "https://files.example/a/original/two.png",
+        "name": null
+       }
+      ]
+     }
+    }
+   },
+   "post": {
+    "via": "activitypub",
+    "title": "Fog over the lake & a heron",
+    "author": "mira",
+    "truncated": false,
+    "pieces": [
+     {
+      "url": "https://files.example/a/original/one.jpg",
+      "kind": "image",
+      "name": "mira_112233445566778899_1.jpg",
+      "preview": null
+     },
+     {
+      "url": "https://files.example/a/original/two.png",
+      "kind": "image",
+      "name": "mira_112233445566778899_2.png",
+      "preview": null
+     }
+    ]
+   }
+  },
+  {
+   "why": "ActivityPub: several sizes of one picture, the largest one wins",
+   "url": "https://photos.example/p/ana/77",
+   "web": {
+    "https://photos.example/p/ana/77": {
+     "type": "text/html",
+     "body": "<!doctype html><html><head><title>t</title><link href=\"/p/ana/77.json\" rel=\"alternate\" type='application/activity+json'></head><body></body></html>"
+    },
+    "https://photos.example/p/ana/77.json": {
+     "type": "application/activity+json",
+     "body": {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      "id": "https://photos.example/p/ana/77",
+      "type": "Note",
+      "attributedTo": [
+       {
+        "type": "Person",
+        "id": "https://photos.example/users/ana",
+        "preferredUsername": "ana"
+       }
+      ],
+      "content": "",
+      "attachment": {
+       "type": "Image",
+       "url": [
+        {
+         "type": "Link",
+         "href": "https://photos.example/s/small.webp",
+         "mediaType": "image/webp",
+         "width": 320,
+         "height": 240
+        },
+        {
+         "type": "Link",
+         "href": "https://photos.example/s/large.webp",
+         "mediaType": "image/webp",
+         "width": 3200,
+         "height": 2400
+        },
+        {
+         "type": "Link",
+         "href": "https://photos.example/p/ana/77",
+         "mediaType": "text/html"
+        }
+       ],
+       "icon": {
+        "type": "Image",
+        "url": "https://photos.example/s/small.webp"
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "via": "activitypub",
+    "title": null,
+    "author": "ana",
+    "truncated": false,
+    "pieces": [
+     {
+      "url": "https://photos.example/s/large.webp",
+      "kind": "image",
+      "name": "ana_77_1.webp",
+      "preview": "https://photos.example/s/small.webp"
+     }
+    ]
+   }
+  },
+  {
+   "why": "ActivityPub: a note with nothing to save",
+   "url": "https://social.example/@mira/5",
+   "web": {
+    "https://social.example/@mira/5": {
+     "type": "text/html",
+     "body": "<!doctype html><html><head><title>t</title><link href=\"https://social.example/users/mira/statuses/5\" rel=\"alternate\" type='application/activity+json'></head><body></body></html>"
+    },
+    "https://social.example/users/mira/statuses/5": {
+     "type": "application/activity+json",
+     "body": {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      "id": "https://social.example/5",
+      "type": "Note",
+      "attributedTo": "https://social.example/users/mira",
+      "content": "<p>Only words</p>",
+      "attachment": [
+       {
+        "type": "Link",
+        "href": "https://news.example/story",
+        "mediaType": "text/html"
+       }
+      ]
+     }
+    },
+    "https://social.example/api/v1/statuses/5": {
+     "type": "application/json",
+     "body": {
+      "id": "5",
+      "content": "<p>Only words</p>",
+      "account": {
+       "acct": "mira"
+      },
+      "media_attachments": []
+     }
+    }
+   },
+   "post": null
+  },
+  {
+   "why": "Mastodon: the server signs its ActivityPub, its own API still answers",
+   "url": "https://closed.example/@ola/109",
+   "web": {
+    "https://closed.example/@ola/109": {
+     "type": "text/html",
+     "body": "<!doctype html><html><head><title>t</title><link href=\"https://closed.example/users/ola/statuses/109\" rel=\"alternate\" type='application/activity+json'></head><body></body></html>"
+    },
+    "https://closed.example/api/v1/statuses/109": {
+     "type": "application/json",
+     "body": {
+      "id": "109",
+      "reblog": null,
+      "spoiler_text": "",
+      "content": "<p>Rain</p>",
+      "account": {
+       "username": "ola",
+       "acct": "ola"
+      },
+      "media_attachments": [
+       {
+        "id": "1",
+        "type": "image",
+        "url": "https://closed.example/m/1.jpg",
+        "preview_url": "https://closed.example/m/1s.jpg",
+        "remote_url": null
+       },
+       {
+        "id": "2",
+        "type": "gifv",
+        "url": "https://closed.example/m/2.mp4",
+        "preview_url": "https://closed.example/m/2s.png",
+        "remote_url": null
+       },
+       {
+        "id": "3",
+        "type": "unknown",
+        "url": "https://closed.example/m/3.xyz",
+        "preview_url": null,
+        "remote_url": null
+       }
+      ]
+     }
+    }
+   },
+   "post": {
+    "via": "mastodon",
+    "title": "Rain",
+    "author": "ola",
+    "truncated": false,
+    "pieces": [
+     {
+      "url": "https://closed.example/m/1.jpg",
+      "kind": "image",
+      "name": "ola_109_1.jpg",
+      "preview": "https://closed.example/m/1s.jpg"
+     },
+     {
+      "url": "https://closed.example/m/2.mp4",
+      "kind": "video",
+      "name": "ola_109_2.mp4",
+      "preview": "https://closed.example/m/2s.png"
+     }
+    ]
+   }
+  },
+  {
+   "why": "AT Protocol: a post's address, two pictures",
+   "url": "https://bsky.app/profile/cats.example.com/post/3lbp2abcdefgh",
+   "web": {
+    "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=cats.example.com": {
+     "type": "application/json",
+     "body": {
+      "did": "did:plc:abcdefghijklmnopqrstuvwx"
+     }
+    },
+    "https://public.api.bsky.app/xrpc/app.bsky.feed.getPosts?uris=at%3A%2F%2Fdid%3Aplc%3Aabcdefghijklmnopqrstuvwx%2Fapp.bsky.feed.post%2F3lbp2abcdefgh": {
+     "type": "application/json",
+     "body": {
+      "posts": [
+       {
+        "uri": "at://x",
+        "cid": "c",
+        "author": {
+         "did": "did:plc:abcdefghijklmnopqrstuvwx",
+         "handle": "cats.example.com"
+        },
+        "record": {
+         "$type": "app.bsky.feed.post",
+         "text": "Two cats"
+        },
+        "embed": {
+         "$type": "app.bsky.embed.images#view",
+         "images": [
+          {
+           "thumb": "https://cdn.example/t/1@jpeg",
+           "fullsize": "https://cdn.example/f/1@jpeg",
+           "alt": ""
+          },
+          {
+           "thumb": "https://cdn.example/t/2@jpeg",
+           "fullsize": "https://cdn.example/f/2@jpeg",
+           "alt": ""
+          }
+         ]
+        },
+        "indexedAt": "2026-01-01T00:00:00Z"
+       }
+      ]
+     }
+    }
+   },
+   "post": {
+    "via": "atproto",
+    "title": "Two cats",
+    "author": "cats.example.com",
+    "truncated": false,
+    "pieces": [
+     {
+      "url": "https://cdn.example/f/1@jpeg",
+      "kind": "image",
+      "name": "cats.example.com_3lbp2abcdefgh_1.jpg",
+      "preview": "https://cdn.example/t/1@jpeg"
+     },
+     {
+      "url": "https://cdn.example/f/2@jpeg",
+      "kind": "image",
+      "name": "cats.example.com_3lbp2abcdefgh_2.jpg",
+      "preview": "https://cdn.example/t/2@jpeg"
+     }
+    ]
+   }
+  },
+  {
+   "why": "AT Protocol: another app's page that links its record, a quote with a gallery",
+   "url": "https://other.example/t/9",
+   "web": {
+    "https://other.example/t/9": {
+     "type": "text/html",
+     "body": "<!doctype html><html><head><title>t</title><link rel=\"alternate\" href=\"at://did:plc:abcdefghijklmnopqrstuvwx/app.bsky.feed.post/3lbp2abcdefgi\"></head><body></body></html>"
+    },
+    "https://public.api.bsky.app/xrpc/app.bsky.feed.getPosts?uris=at%3A%2F%2Fdid%3Aplc%3Aabcdefghijklmnopqrstuvwx%2Fapp.bsky.feed.post%2F3lbp2abcdefgi": {
+     "type": "application/json",
+     "body": {
+      "posts": [
+       {
+        "uri": "at://x",
+        "cid": "c",
+        "author": {
+         "did": "did:plc:abcdefghijklmnopqrstuvwx",
+         "handle": "cats.example.com"
+        },
+        "record": {
+         "$type": "app.bsky.feed.post",
+         "text": ""
+        },
+        "embed": {
+         "$type": "app.bsky.embed.recordWithMedia#view",
+         "record": {
+          "record": {}
+         },
+         "media": {
+          "$type": "app.bsky.embed.gallery#view",
+          "items": [
+           {
+            "$type": "app.bsky.embed.gallery#viewImage",
+            "thumbnail": "https://cdn.example/t/3",
+            "fullsize": "https://cdn.example/f/3",
+            "alt": "",
+            "aspectRatio": {
+             "width": 1,
+             "height": 1
+            }
+           }
+          ]
+         }
+        },
+        "indexedAt": "2026-01-01T00:00:00Z"
+       }
+      ]
+     }
+    }
+   },
+   "post": {
+    "via": "atproto",
+    "title": null,
+    "author": "cats.example.com",
+    "truncated": false,
+    "pieces": [
+     {
+      "url": "https://cdn.example/f/3",
+      "kind": "image",
+      "name": "cats.example.com_3lbp2abcdefgi_1.jpg",
+      "preview": "https://cdn.example/t/3"
+     }
+    ]
+   }
+  },
+  {
+   "why": "AT Protocol: a video is the video engine's",
+   "url": "https://bsky.app/profile/did:plc:abcdefghijklmnopqrstuvwx/post/3lbp2abcdefgj",
+   "web": {
+    "https://public.api.bsky.app/xrpc/app.bsky.feed.getPosts?uris=at%3A%2F%2Fdid%3Aplc%3Aabcdefghijklmnopqrstuvwx%2Fapp.bsky.feed.post%2F3lbp2abcdefgj": {
+     "type": "application/json",
+     "body": {
+      "posts": [
+       {
+        "uri": "at://x",
+        "cid": "c",
+        "author": {
+         "did": "did:plc:abcdefghijklmnopqrstuvwx",
+         "handle": "cats.example.com"
+        },
+        "record": {
+         "$type": "app.bsky.feed.post",
+         "text": "Two cats"
+        },
+        "embed": {
+         "$type": "app.bsky.embed.video#view",
+         "cid": "c",
+         "playlist": "https://video.example/p.m3u8",
+         "thumbnail": "https://video.example/t.jpg"
+        },
+        "indexedAt": "2026-01-01T00:00:00Z"
+       }
+      ]
+     }
+    }
+   },
+   "post": null
+  },
+  {
+   "why": "MediaWiki: a file's page gives the file, whatever the wiki calls its files",
+   "url": "https://wiki.example/wiki/Datei:Gro%C3%9Fe_Welle.jpg",
+   "web": {
+    "https://wiki.example/wiki/Datei:Gro%C3%9Fe_Welle.jpg": {
+     "type": "text/html",
+     "body": "<!doctype html><html><head><title>t</title><link rel=\"EditURI\" type=\"application/rsd+xml\" href=\"//wiki.example/w/api.php?action=rsd\"><script>RLCONF={\"wgNamespaceNumber\":6,\"wgPageName\":\"Datei:Gro\\u00dfe_Welle.jpg\",\"wgAction\":\"view\"};</script></head><body></body></html>"
+    },
+    "https://wiki.example/w/api.php?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cuser&iiurlwidth=640&titles=Datei%3AGro%C3%9Fe%20Welle.jpg": {
+     "type": "application/json",
+     "body": {
+      "query": {
+       "pages": [
+        {
+         "ns": 6,
+         "title": "Datei:Große Welle.jpg",
+         "imageinfo": [
+          {
+           "user": "Ansel",
+           "size": 1,
+           "width": 2,
+           "height": 2,
+           "url": "https://up.example/a/Gro%C3%9Fe_Welle.jpg",
+           "thumburl": "https://up.example/a/Gro%C3%9Fe_Welle.jpg/640px",
+           "descriptionurl": "https://wiki.example/x",
+           "mime": "image/jpeg"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   },
+   "post": {
+    "via": "mediawiki",
+    "title": "Große Welle",
+    "author": "Ansel",
+    "truncated": false,
+    "pieces": [
+     {
+      "url": "https://up.example/a/Gro%C3%9Fe_Welle.jpg",
+      "kind": "image",
+      "name": "Große Welle.jpg",
+      "preview": "https://up.example/a/Gro%C3%9Fe_Welle.jpg/640px"
+     }
+    ]
+   }
+  },
+  {
+   "why": "MediaWiki: a category gives its files, page after page, up to the cap",
+   "url": "https://wiki.example/wiki/Category:Some_bunnies",
+   "cap": 2,
+   "web": {
+    "https://wiki.example/wiki/Category:Some_bunnies": {
+     "type": "text/html",
+     "body": "<!doctype html><html><head><title>t</title><link rel=\"EditURI\" type=\"application/rsd+xml\" href=\"//wiki.example/w/api.php?action=rsd\"><script>RLCONF={\"wgNamespaceNumber\":14,\"wgPageName\":\"Category:Some_bunnies\",\"wgAction\":\"view\"};</script></head><body></body></html>"
+    },
+    "https://wiki.example/w/api.php?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cuser&iiurlwidth=640&generator=categorymembers&gcmtype=file&gcmlimit=50&gcmtitle=Category%3ASome%20bunnies": {
+     "type": "application/json",
+     "body": {
+      "continue": {
+       "gcmcontinue": "file|42|7",
+       "continue": "gcmcontinue||"
+      },
+      "query": {
+       "pages": [
+        {
+         "ns": 6,
+         "title": "File:A.png",
+         "imageinfo": [
+          {
+           "user": "Ansel",
+           "size": 1,
+           "width": 2,
+           "height": 2,
+           "url": "https://up.example/A.png",
+           "thumburl": "https://up.example/A.png/640px",
+           "descriptionurl": "https://wiki.example/x",
+           "mime": "image/png"
+          }
+         ]
+        },
+        {
+         "ns": 6,
+         "title": "File:Notes.pdf",
+         "imageinfo": [
+          {
+           "user": "Ansel",
+           "size": 1,
+           "width": 2,
+           "height": 2,
+           "url": "https://up.example/Notes.pdf",
+           "thumburl": "https://up.example/Notes.pdf/640px",
+           "descriptionurl": "https://wiki.example/x",
+           "mime": "application/pdf"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    "https://wiki.example/w/api.php?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cuser&iiurlwidth=640&generator=categorymembers&gcmtype=file&gcmlimit=50&gcmtitle=Category%3ASome%20bunnies&continue=gcmcontinue%7C%7C&gcmcontinue=file%7C42%7C7": {
+     "type": "application/json",
+     "body": {
+      "query": {
+       "pages": [
+        {
+         "ns": 6,
+         "title": "File:B.webm",
+         "imageinfo": [
+          {
+           "user": "Ansel",
+           "size": 1,
+           "width": 2,
+           "height": 2,
+           "url": "https://up.example/B.webm",
+           "thumburl": "https://up.example/B.webm/640px",
+           "descriptionurl": "https://wiki.example/x",
+           "mime": "video/webm"
+          }
+         ]
+        },
+        {
+         "ns": 6,
+         "title": "File:C.ogg",
+         "imageinfo": [
+          {
+           "user": "Ansel",
+           "size": 1,
+           "width": 2,
+           "height": 2,
+           "url": "https://up.example/C.ogg",
+           "thumburl": "https://up.example/C.ogg/640px",
+           "descriptionurl": "https://wiki.example/x",
+           "mime": "application/ogg"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   },
+   "post": {
+    "via": "mediawiki",
+    "title": "Some bunnies",
+    "author": null,
+    "truncated": true,
+    "pieces": [
+     {
+      "url": "https://up.example/A.png",
+      "kind": "image",
+      "name": "A.png",
+      "preview": "https://up.example/A.png/640px"
+     },
+     {
+      "url": "https://up.example/B.webm",
+      "kind": "video",
+      "name": "B.webm",
+      "preview": "https://up.example/B.webm/640px"
+     }
+    ]
+   }
+  },
+  {
+   "why": "MediaWiki: an article is for reading",
+   "url": "https://wiki.example/wiki/Rabbit",
+   "web": {
+    "https://wiki.example/wiki/Rabbit": {
+     "type": "text/html",
+     "body": "<!doctype html><html><head><title>t</title><link rel=\"EditURI\" type=\"application/rsd+xml\" href=\"//wiki.example/w/api.php?action=rsd\"><script>RLCONF={\"wgNamespaceNumber\":0,\"wgPageName\":\"Rabbit\",\"wgAction\":\"view\"};</script></head><body></body></html>"
+    }
+   },
+   "post": null
+  },
+  {
+   "why": "IIIF 3: the link is a manifest, each page at full size",
+   "url": "https://lib.example/book/manifest.json",
+   "cap": 2,
+   "web": {
+    "https://lib.example/book/manifest.json": {
+     "type": "application/ld+json",
+     "body": {
+      "@context": "http://iiif.io/api/presentation/3/context.json",
+      "id": "https://lib.example/book/manifest.json",
+      "type": "Manifest",
+      "label": {
+       "en": [
+        "A Book of Hours"
+       ]
+      },
+      "items": [
+       {
+        "id": "https://lib.example/c1",
+        "type": "Canvas",
+        "items": [
+         {
+          "type": "AnnotationPage",
+          "items": [
+           {
+            "type": "Annotation",
+            "motivation": "painting",
+            "body": {
+             "id": "https://images.example/iiif/3/p1/full/1000,/0/default.jpg",
+             "type": "Image",
+             "format": "image/jpeg",
+             "service": [
+              {
+               "id": "https://images.example/iiif/3/p1",
+               "type": "ImageService3",
+               "profile": "level1"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "https://lib.example/c2",
+        "type": "Canvas",
+        "items": [
+         {
+          "type": "AnnotationPage",
+          "items": [
+           {
+            "type": "Annotation",
+            "motivation": "painting",
+            "body": {
+             "id": "https://images.example/iiif/3/p2/full/1000,/0/default.jpg",
+             "type": "Image",
+             "format": "image/jpeg",
+             "service": [
+              {
+               "id": "https://images.example/iiif/3/p2",
+               "type": "ImageService3",
+               "profile": "level1"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "https://lib.example/c3",
+        "type": "Canvas",
+        "items": [
+         {
+          "type": "AnnotationPage",
+          "items": [
+           {
+            "type": "Annotation",
+            "motivation": "painting",
+            "body": {
+             "id": "https://images.example/iiif/3/p3/full/1000,/0/default.jpg",
+             "type": "Image",
+             "format": "image/jpeg",
+             "service": [
+              {
+               "id": "https://images.example/iiif/3/p3",
+               "type": "ImageService3",
+               "profile": "level1"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "post": {
+    "via": "iiif",
+    "title": "A Book of Hours",
+    "author": null,
+    "truncated": true,
+    "pieces": [
+     {
+      "url": "https://images.example/iiif/3/p1/full/max/0/default.jpg",
+      "kind": "image",
+      "name": "A Book of Hours 001.jpg",
+      "preview": "https://images.example/iiif/3/p1/full/400,/0/default.jpg"
+     },
+     {
+      "url": "https://images.example/iiif/3/p2/full/max/0/default.jpg",
+      "kind": "image",
+      "name": "A Book of Hours 002.jpg",
+      "preview": "https://images.example/iiif/3/p2/full/400,/0/default.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "why": "IIIF 2: a museum page that links its manifest, a choice of pictures, a picture with no service",
+   "url": "https://museum.example/object/12",
+   "web": {
+    "https://museum.example/object/12": {
+     "type": "text/html",
+     "body": "<!doctype html><html><head><title>t</title></head><body><p title=\"a > b\">x</p><a class=icon href=/iiif/2/12/manifest>IIIF</a></body></html>"
+    },
+    "https://museum.example/iiif/2/12/manifest": {
+     "type": "application/json",
+     "body": {
+      "@context": "http://iiif.io/api/presentation/2/context.json",
+      "@type": "sc:Manifest",
+      "label": [
+       {
+        "@value": "Vase",
+        "@language": "en"
+       }
+      ],
+      "sequences": [
+       {
+        "canvases": [
+         {
+          "images": [
+           {
+            "motivation": "sc:painting",
+            "resource": {
+             "@type": "oa:Choice",
+             "default": {
+              "@id": "https://museum.example/x.jpg",
+              "@type": "dctypes:Image",
+              "service": {
+               "@context": "http://iiif.io/api/image/2/context.json",
+               "@id": "https://images.example/iiif/2/v1/",
+               "profile": "http://iiif.io/api/image/2/level2.json"
+              }
+             },
+             "item": []
+            }
+           }
+          ]
+         },
+         {
+          "images": [
+           {
+            "resource": {
+             "@id": "https://museum.example/plain/v2.png",
+             "@type": "dctypes:Image",
+             "format": "image/png"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "post": {
+    "via": "iiif",
+    "title": "Vase",
+    "author": null,
+    "truncated": false,
+    "pieces": [
+     {
+      "url": "https://images.example/iiif/2/v1/full/full/0/default.jpg",
+      "kind": "image",
+      "name": "Vase 001.jpg",
+      "preview": "https://images.example/iiif/2/v1/full/400,/0/default.jpg"
+     },
+     {
+      "url": "https://museum.example/plain/v2.png",
+      "kind": "image",
+      "name": "Vase 002.png",
+      "preview": null
+     }
+    ]
+   }
+  },
+  {
+   "why": "oEmbed: a photo card",
+   "url": "https://pics.example/photos/77/",
+   "web": {
+    "https://pics.example/photos/77/": {
+     "type": "text/html",
+     "body": "<!doctype html><html><head><title>t</title><link rel=\"alternate\" type=\"application/json+oembed\" href=\"https://pics.example/oembed?url=https%3A%2F%2Fpics.example%2Fphotos%2F77&amp;format=json\"></head><body></body></html>"
+    },
+    "https://pics.example/oembed?url=https%3A%2F%2Fpics.example%2Fphotos%2F77&format=json": {
+     "type": "application/json",
+     "body": {
+      "type": "photo",
+      "version": "1.0",
+      "title": "Dunes",
+      "author_name": "Noor",
+      "url": "https://cdn.pics.example/77_big.jpg",
+      "width": 2048,
+      "height": 1365,
+      "thumbnail_url": "https://cdn.pics.example/77_t.jpg",
+      "thumbnail_width": 150,
+      "thumbnail_height": 150
+     }
+    }
+   },
+   "post": {
+    "via": "oembed",
+    "title": "Dunes",
+    "author": "Noor",
+    "truncated": false,
+    "pieces": [
+     {
+      "url": "https://cdn.pics.example/77_big.jpg",
+      "kind": "image",
+      "name": "Noor_77_1.jpg",
+      "preview": "https://cdn.pics.example/77_t.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "why": "oEmbed: a video card is the video engine's",
+   "url": "https://pics.example/v/1",
+   "web": {
+    "https://pics.example/v/1": {
+     "type": "text/html",
+     "body": "<!doctype html><html><head><title>t</title><link rel=alternate type=application/json+oembed href=/oembed?v=1></head><body></body></html>"
+    },
+    "https://pics.example/oembed?v=1": {
+     "type": "application/json",
+     "body": {
+      "type": "video",
+      "html": "<iframe></iframe>"
+     }
+    }
+   },
+   "post": null
+  },
+  {
+   "why": "Hostile: only web addresses, and names that stay in the folder",
+   "url": "https://bad.example/@x/1",
+   "web": {
+    "https://bad.example/@x/1": {
+     "type": "text/html",
+     "body": "<!doctype html><html><head><title>t</title><!-- <link href=\"https://bad.example/comment\" rel=\"alternate\" type='application/activity+json'> --><script>\"<link rel=alternate type=application/activity+json href=https://bad.example/script>\"</script><link href=\"https://bad.example/note\" rel=\"alternate\" type='application/activity+json'></head><body></body></html>"
+    },
+    "https://bad.example/note": {
+     "type": "application/activity+json",
+     "body": {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      "id": "https://bad.example/..%2F..%2Fetc",
+      "type": "Note",
+      "attributedTo": "https://bad.example/users/..\\..\\x",
+      "attachment": [
+       {
+        "type": "Document",
+        "mediaType": "image/jpeg",
+        "url": "javascript:alert(1)"
+       },
+       {
+        "type": "Document",
+        "mediaType": "image/jpeg",
+        "url": "file:///etc/passwd"
+       },
+       "text",
+       null,
+       7,
+       {
+        "type": "Document",
+        "mediaType": "image/jpeg",
+        "url": {
+         "href": [
+          "x"
+         ]
+        }
+       },
+       {
+        "type": "Document",
+        "mediaType": "image/jpeg",
+        "url": "https://bad.example/ok.jpg"
+       }
+      ]
+     }
+    }
+   },
+   "post": {
+    "via": "activitypub",
+    "title": null,
+    "author": "..\\..\\x",
+    "truncated": false,
+    "pieces": [
+     {
+      "url": "https://bad.example/ok.jpg",
+      "kind": "image",
+      "name": "x_..2F..2Fetc_1.jpg",
+      "preview": null
+     }
+    ]
+   }
+  },
+  {
+   "why": "A page that speaks none of them",
+   "url": "https://plain.example/",
+   "web": {
+    "https://plain.example/": {
+     "type": "text/html",
+     "body": "<!doctype html><html><head><title>t</title><link rel=\"alternate\" type=\"application/rss+xml\" href=\"/feed\"></head><body></body></html>"
+    }
+   },
+   "post": null
+  },
+  {
+   "why": "Broken: an answer that isn't what it says",
+   "url": "https://social.example/@mira/6",
+   "web": {
+    "https://social.example/@mira/6": {
+     "type": "text/html",
+     "body": "<!doctype html><html><head><title>t</title><link href=\"https://social.example/note6\" rel=\"alternate\" type='application/activity+json'></head><body></body></html>"
+    },
+    "https://social.example/note6": {
+     "type": "application/activity+json",
+     "body": "{\"type\":\"Note\",\"attachment\":["
+    }
+   },
+   "post": null
+  }
+ ]
+}
