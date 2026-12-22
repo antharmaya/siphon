@@ -125,7 +125,7 @@ fun linkFacts(url: String, look: LinkLook?, peek: PagePeek.Peek?): LinkFacts {
         LinkLook.Locked -> LinkFacts(peek?.title, peek?.image, "$host wants you signed in to see this", LibraryItem.Kind.VIDEO, false)
         is LinkLook.Post -> LinkFacts(look.title ?: peek?.title, look.pieces.firstOrNull()?.picture ?: peek?.image, postLine(look) + ", from $host", LibraryItem.Kind.PHOTO, false)
         is LinkLook.Collection -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, "${count(look)}${total(look)}, from $host", if (look.noun == "files") LibraryItem.Kind.FILE else if (look.noun == "tracks") LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
-        else -> LinkFacts(peek?.title, peek?.image, if (busy) "Looking at $host" else "From $host. What's in it shows once it starts", LibraryItem.Kind.VIDEO, busy)
+        else -> LinkFacts(peek?.title, peek?.image, if (busy && com.antharmaya.siphon.engine.sites.Magnets.isOne(url)) "Asking people what's inside it" else if (busy) "Looking at $host" else "From $host. What's in it shows once it starts", LibraryItem.Kind.VIDEO, busy)
     }
 }
 

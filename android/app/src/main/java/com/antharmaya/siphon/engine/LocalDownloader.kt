@@ -403,7 +403,7 @@ class LocalDownloader(
 
     private fun downloadTorrent(job: LocalJobRecord, magnet: String, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
         val dir = workDir(job.id)
-        val files = torrents.download(magnet, Picks.chosen(job.selectedFormat), dir, { choices().limitKb }, onProgress, onLog, isCancelled)
+        val files = torrents.download(magnet, Picks.chosen(job.selectedFormat), dir, { choices().limitKb }, job.id, onProgress, onLog, isCancelled)
         // The bytes were checked against the torrent itself, so they are saved as they are.
         val saved = files.map { save(it, it.name, null, "torrent") }
         dir.deleteRecursively()
@@ -980,6 +980,16 @@ class LocalDownloader(
         segmented.download(probe.finalUrl, partFile, headers, isCancelled, asked) { p ->
             val pct = p.total?.takeIf { it > 0L }?.let { (p.done * 100.0 / it).coerceIn(0.0, 100.0) }
             val eta = if (p.total != null && p.bytesPerSec > 0) (p.total - p.done).toDouble() / p.bytesPerSec else null
+            val spans = p.spans
+            if (spans != null && p.total != null && com.antharmaya.siphon.model.Insides.isWatched(jobId)) com.antharmaya.siphon.model.Insides.show(jobId, com.antharmaya.siphon.model.Inside(
+                map = com.antharmaya.siphon.model.Insides.spans(p.total, spans),
+                now = spans.map { (it.second * com.antharmaya.siphon.model.Insides.CELLS / p.total.coerceAtLeast(1)).toInt() }.toSet(),
+                says = if (p.connections == 1) "Coming over one connection" else "Coming over ${p.connections} connections",
+                numbers = listOfNotNull(
+                    "Arrived" to "${SiphonFormatters.formatBytes(p.done)} of ${SiphonFormatters.formatBytes(p.total)}", "Coming in" to "${SiphonFormatters.formatBytes(p.bytesPerSec)}/s",
+                    eta?.let { "Left" to SiphonFormatters.formatDuration(it) }, "From" to SiphonFormatters.host(probe.finalUrl), "Kind" to probe.mimeType,
+                ),
+            ), p.bytesPerSec)
             onProgress(
                 JobProgress(
                     percent = pct,

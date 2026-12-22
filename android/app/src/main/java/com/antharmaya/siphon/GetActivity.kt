@@ -1,9 +1,7 @@
 package com.antharmaya.siphon
 
-import android.Manifest
 import android.content.ClipboardManager
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -18,12 +16,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.core.content.ContextCompat
 import com.antharmaya.siphon.engine.sites.Magnets
 import com.antharmaya.siphon.model.GrabOptions
 import com.antharmaya.siphon.model.LinkLook
 import com.antharmaya.siphon.model.Quick
 import com.antharmaya.siphon.model.SiphonFormatters
+import com.antharmaya.siphon.ui.app.Allow
 import com.antharmaya.siphon.ui.app.GetSheet
 import com.antharmaya.siphon.ui.theme.Look
 import com.antharmaya.siphon.ui.theme.SiphonTheme
@@ -36,7 +34,7 @@ class GetActivity : ComponentActivity() {
     private var url by mutableStateOf<String?>(null)
     private var clip = false // the link is the copied one, readable once this window has the focus
 
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { finish() }
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { finish() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,10 +93,11 @@ class GetActivity : ComponentActivity() {
 
     /** The first time, Siphon asks whether it may show how downloads are going: that is where they went. */
     private fun leave() {
-        val prefs = (application as SiphonApp).repository.prefs
-        val ask = Build.VERSION.SDK_INT >= 33 && !prefs.askedForNotices && (application as SiphonApp).repository.state.value.jobs.isNotEmpty() &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        if (ask) { prefs.askedForNotices = true; askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) } else finish()
+        val repo = (application as SiphonApp).repository
+        val ask = if (repo.state.value.jobs.isEmpty()) emptyList() else Allow.atStart(this, repo.prefs.askedForNotices)
+        if (ask.isEmpty()) return finish()
+        repo.prefs.askedForNotices = true
+        askNotifications.launch(ask.toTypedArray())
     }
 
     override fun finish() {

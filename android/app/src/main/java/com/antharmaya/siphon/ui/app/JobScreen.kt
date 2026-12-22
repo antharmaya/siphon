@@ -108,6 +108,9 @@ fun JobScreen(
     /** Another way to it: this address, in Siphon's browser. */
     onBrowse: (String) -> Unit = {},
     onFinish: () -> Unit = {},
+    /** What is going on inside it, while it runs here; and what can be done to it. */
+    inside: com.antharmaya.siphon.model.Inside? = null,
+    reins: com.antharmaya.siphon.model.Reins? = null,
 ) {
     val w = JobWords.of(job)
     var log by rememberSaveable { mutableStateOf(false) }
@@ -115,7 +118,9 @@ fun JobScreen(
     var enough by remember(job.id) { mutableStateOf(false) }
     val open = job.status in HomeItem.OPEN
     val side = sideways()
+    var within by rememberSaveable { mutableStateOf(false) }
     if (log) { LogView(job, fetchLog) { log = false }; return }
+    if (within && inside != null) { InsideScreen(job.displayTitle, inside, speed(job), reins, { within = false }); return }
     Box(Modifier.fillMaxSize().background(Night.Bg)) {
         Box((if (side) Modifier.fillMaxWidth(.42f).fillMaxHeight() else Modifier.fillMaxWidth().height(400.dp)).travels(job.pictureKey())) {
             Picture(job.pictures(), job.id, Modifier.fillMaxSize(), job.kind(), when { open -> w.progress ?: 0f; job.status == "error" -> 0f; else -> null }, w.tone == Tone.LIVE, label = job.pictureLabel())
@@ -144,6 +149,11 @@ fun JobScreen(
                         if (job.tried.isNotEmpty()) triedWords(job.tried.map { it.first })?.let { Say(it, size = 15.sp) }
                     }
                     job.status == "done" -> Facts(job)
+                    inside != null && inside.map.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        PieceMap(inside)
+                        Say(listOf(inside.giversSay, inside.says).firstOrNull { it.isNotBlank() } ?: w.text, size = 15.sp)
+                        if (partsOf(inside, reins).isNotEmpty()) SmallButton("See inside", { within = true })
+                    }
                     else -> Column { val s = steps(job); s.forEachIndexed { i, x -> StepRow(x, i == s.lastIndex) } }
                 }
                 Gap(8.dp)

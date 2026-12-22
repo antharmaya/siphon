@@ -136,6 +136,7 @@ object DownloadPump {
                 },
                 { p: JobProgress ->
                     repo.updateLocalProgress(job.id, p)
+                    com.antharmaya.siphon.model.Insides.showPlain(job.id, p)
                     val detail = listOfNotNull(word, p.percent?.let { "${it.toInt()}%" }, p.speed?.substringBefore(" · ")?.takeIf { it.isNotBlank() }).joinToString(", ")
                     show(context, job.id, Showing(label, detail, p.percent?.toInt()))
                 },
@@ -161,6 +162,7 @@ object DownloadPump {
             if (t is kotlinx.coroutines.CancellationException) throw t
         } finally {
             stops.remove(job.id)
+            com.antharmaya.siphon.model.Insides.end(job.id)
             show(context, job.id, null)
         }
     }

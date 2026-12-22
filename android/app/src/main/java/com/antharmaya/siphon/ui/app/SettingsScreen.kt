@@ -213,6 +213,8 @@ private fun DownloadsPart(prefs: SiphonPrefs, c: Choices, set: (Choices) -> Unit
     SegBar(listOf(1024 to "1 MB", 2048 to "2 MB", 5120 to "5 MB", 0 to "Full"), c.limitKb, { set(c.copy(limitKb = it)) })
     Gap(12.dp)
     Toggle("Only on Wi-Fi", "Off Wi-Fi, downloads wait and keep what they have.", c.wifiOnly) { set(c.copy(wifiOnly = it)) }
+    Label("What this phone allows")
+    Allowed()
     var straight by remember { mutableStateOf(prefs.shareStraight) }
     Toggle("Shared links start at once", "No sheet: share, and it's on its way. Off, a small sheet lets you choose first.", straight) { straight = it; prefs.shareStraight = it }
     Label("Quality", Quality.name(preset))

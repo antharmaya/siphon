@@ -64,8 +64,8 @@ data class SiphonUiState(
     val updatingYtDlp: Boolean = false,
     val bannerMessage: String? = null,
     val ownPlaces: List<com.antharmaya.siphon.send.OwnPlace> = emptyList(),
-    /** The phone stopped a download when Siphon was closed, and could be asked not to. */
-    val askToKeepGoing: Boolean = false,
+    /** Asked once, when it is good for something: null, or whether the phone has already stopped one. */
+    val askToKeepGoing: Boolean? = null,
 )
 
 class SiphonRepository(private val context: Context) {
@@ -123,7 +123,7 @@ class SiphonRepository(private val context: Context) {
         }
         publishJobs()
         if (cut && endedByPhone()) stoppedByPhone()
-        _state.update { it.copy(askToKeepGoing = shouldAsk()) }
+        _state.update { it.copy(askToKeepGoing = toAsk()) }
         watchNetwork()
         // Unfinished files belong to jobs still in the list; anything else is left over.
         val unfinished = synchronized(localJobsLock) { localJobs.filter { it.status != "done" }.map { it.id }.toSet() }
@@ -231,6 +231,7 @@ class SiphonRepository(private val context: Context) {
         }
 
         if (rememberChoices) prefs.defaultDestination = "device"
+        if (options.playlist || com.antharmaya.siphon.engine.sites.Magnets.isOne(options.url)) longOne()
         val id = options.id ?: newJobId()
         val record = LocalJobRecord(
             id = id,
@@ -328,6 +329,7 @@ class SiphonRepository(private val context: Context) {
      */
     fun submitGroup(options: GrabOptions, pick: GroupPick, rememberChoices: Boolean = true): Int {
         if (pick.entries.isEmpty()) return 0
+        if (pick.entries.size >= 5) longOne()
         faces.learn(pick.entries.associate { it.url to Face(it.title, it.thumb) })
         faces.want(pick.entries.filter { it.referer == null }.map { it.url })
         val place = ownPlace(options.destination)
@@ -708,23 +710,25 @@ class SiphonRepository(private val context: Context) {
     }.getOrDefault(false)
 
     private fun mayRun() = context.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
-    private fun shouldAsk() = prefs.phoneStops == 1 && !mayRun()
+    private fun toAsk(): Boolean? = if (mayRun()) null else when (prefs.phoneStops) { 1 -> true; 3 -> false; else -> null }
+
+    /** Something long was started: many files, or one that comes from other people. */
+    private fun longOne() {
+        if (prefs.phoneStops == 0) prefs.phoneStops = 3
+        _state.update { it.copy(askToKeepGoing = toAsk()) }
+    }
 
     /** Nothing keeps Siphon alive any more. The next time it is open, the person can let it run. */
     fun stoppedByPhone() {
-        if (prefs.phoneStops == 0) prefs.phoneStops = 1
-        _state.update { it.copy(askToKeepGoing = shouldAsk()) }
+        if (prefs.phoneStops != 2) prefs.phoneStops = 1
+        _state.update { it.copy(askToKeepGoing = toAsk()) }
     }
 
     /** Asked once. [yes]: Android's own question comes up. */
     fun keepGoing(yes: Boolean) {
         prefs.phoneStops = 2
-        _state.update { it.copy(askToKeepGoing = false) }
-        if (yes) runCatching {
-            @android.annotation.SuppressLint("BatteryLife") // a download someone started is what this is for
-            val ask = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(ask)
-        }.onFailure { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+        _state.update { it.copy(askToKeepGoing = null) }
+        if (yes) com.antharmaya.siphon.ui.app.Allow.RUN.ask(context)
     }
 
     /** "Only on Wi-Fi" is on and this connection counts what it carries. */

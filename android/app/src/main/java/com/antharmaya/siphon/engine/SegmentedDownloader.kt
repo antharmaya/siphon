@@ -53,7 +53,8 @@ class SegmentedDownloader(
         val contentDisposition: String?,
     )
 
-    data class Progress(val done: Long, val total: Long?, val connections: Int, val bytesPerSec: Long)
+    /** [spans]: the stretches that are here, from (inclusive) to (exclusive), when it comes over several connections. */
+    data class Progress(val done: Long, val total: Long?, val connections: Int, val bytesPerSec: Long, val spans: List<Pair<Long, Long>>? = null)
 
     data class Outcome(val probe: Probe, val bytes: Long, val peakConnections: Int, val resumedFrom: Long)
 
@@ -200,7 +201,7 @@ class SegmentedDownloader(
                     val done = plan.doneBytes()
                     val tickRate = ((done - lastTickBytes) * 1e9 / maxOf(1L, now - lastTick)).toLong()
                     lastTick = now; lastTickBytes = done
-                    onProgress(Progress(done, size, live(), tickRate))
+                    onProgress(Progress(done, size, live(), tickRate, plan.snapshot().map { it.start to it.pos }))
                     if (now - lastSave >= 500_000_000L) {
                         saveState(part, probe, plan.snapshot()); lastSave = now
                     }

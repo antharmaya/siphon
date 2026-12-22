@@ -129,6 +129,7 @@ class WalkTest {
             text("Get it").assertIsDisplayed()
             waitFor("More")
             text("More").tap()
+            waitFor("Just the sound")
             text("Just the sound").tap()
             text("Skip sponsors").performScrollTo().assertIsDisplayed()
             text("Get it").tap()

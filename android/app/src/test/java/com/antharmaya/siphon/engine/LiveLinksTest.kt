@@ -74,9 +74,60 @@ class LiveLinksTest {
         val l = t.look(m) as com.antharmaya.siphon.model.LinkLook.Collection
         println("LIVE torrent: ${l.title} in ${(System.nanoTime() - t0) / 1e9}s ${l.entries.map { it.title to it.size }}")
         val small = l.entries.minBy { it.size!! }
-        val f = t.download(m, listOf(small.index), java.io.File(dir, "out"), { 0 }, { println("  $it") }, { println("  $it") }, { false })
+        val f = t.download(m, listOf(small.index), java.io.File(dir, "out"), { 0 }, "j", { println("  $it") }, { println("  $it") }, { false })
         println("LIVE torrent file: ${f.map { it.name to it.length() }}")
         assertEquals(small.size, f.single().length())
+        dir.deleteRecursively()
+    }
+
+    /** The connection stays a while after use, then ends by itself and is written down; the next one starts from that. */
+    @Test fun theNetworkIsLeftAndComeBackTo() {
+        val dir = java.nio.file.Files.createTempDirectory("tor").toFile()
+        val so = java.io.File(dir, "libtorrent4j.so")
+        javaClass.getResourceAsStream("/lib/x86_64/libtorrent4j.so")!!.use { i -> so.outputStream().use { i.copyTo(it) } }
+        System.setProperty("libtorrent4j.jni.path", so.path)
+        val t = TorrentEngine(java.io.File(dir, "kept"))
+        fun look(m: String) { val t0 = System.nanoTime(); val l = t.look(m); println("LIVE net: ${(l as? com.antharmaya.siphon.model.LinkLook.Collection)?.title} in ${(System.nanoTime() - t0) / 1_000_000} ms") }
+        look("magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c")
+        look("magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10")
+        Thread.sleep(100_000)
+        val net = java.io.File(dir, "kept/network")
+        println("LIVE net: written down ${net.length()} bytes")
+        assertTrue(net.length() > 0)
+        look("magnet:?xt=urn:btih:a88fda5954e89178c372716a6a78b8180ed4dad3")
+        Thread.sleep(95_000)
+        println("LIVE net: left again")
+    }
+
+    @Volatile private var last: com.antharmaya.siphon.model.Inside? = null
+    @Volatile private var steered = false
+
+    /** Cut off in the middle, as by a phone that closes the app: the next start goes on from there, with people it knows. */
+    @Test fun aTorrentThatWasCutOffGoesOn() {
+        val dir = java.nio.file.Files.createTempDirectory("tor").toFile()
+        val so = java.io.File(dir, "libtorrent4j.so")
+        javaClass.getResourceAsStream("/lib/x86_64/libtorrent4j.so")!!.use { i -> so.outputStream().use { i.copyTo(it) } }
+        System.setProperty("libtorrent4j.jni.path", so.path)
+        val m = "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337&tr=udp%3A%2F%2Fexplodie.org%3A6969&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451"
+        fun go(name: String, until: Long): Long {
+            val t = TorrentEngine(java.io.File(dir, "kept"))
+            val t0 = System.nanoTime(); var first = -1L; var done = 0L; var moving = -1.0
+            fun s() = (System.nanoTime() - t0) / 1e9
+            runCatching {
+                t.download(m, null, java.io.File(dir, "out"), { 0 }, "j", { p -> if (first < 0) first = p.done ?: 0; done = p.done ?: 0; if (moving < 0 && done > first) moving = s() }, { println("LIVE cut $name ${"%.1f".format(s())}s: $it") }, { done >= until || s() > 150 })
+            }.onFailure { println("LIVE cut $name ended: ${it.message}") }
+            println("LIVE cut $name: began at ${first / 1024} KB, moving after ${"%.1f".format(moving)}s, left at ${done / 1024} KB after ${"%.1f".format(s())}s")
+            return first
+        }
+        com.antharmaya.siphon.model.Insides.watch("j")
+        val seen = Thread { try { while (true) { Thread.sleep(1500); com.antharmaya.siphon.model.Insides.all.value["j"]?.let { i -> last = i }; com.antharmaya.siphon.model.Insides.reins("j")?.let { r -> if (!steered) { steered = true; r.inOrder(true) } } } } catch (_: InterruptedException) { } }.apply { isDaemon = true; start() }
+        go("first", 40L shl 20)
+        println("LIVE cut kept: ${java.io.File(dir, "kept").list()?.toList()}")
+        val again = go("again", 60L shl 20)
+        seen.interrupt()
+        val i = last!!
+        println("LIVE inside: ${i.says}. ${i.giversSay}. in order ${i.held}; map ${i.map.size}, first cells ${i.map.take(6)}; lists ${i.lists}; files ${i.files.take(3)}; ${i.givers.take(3)}; ${i.numbers}")
+        assertTrue("goes on from what was here: $again", again > 30L shl 20)
         dir.deleteRecursively()
     }
 

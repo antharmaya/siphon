@@ -1,8 +1,6 @@
 package com.antharmaya.siphon
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -14,15 +12,21 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.antharmaya.siphon.model.JobOrigin
 import com.antharmaya.siphon.model.SiphonFormatters
+import com.antharmaya.siphon.ui.app.Allow
 import com.antharmaya.siphon.ui.app.Incoming
 import com.antharmaya.siphon.ui.app.SiphonShell
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var incoming by mutableStateOf<Incoming?>(null)
 
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,7 +37,8 @@ class MainActivity : ComponentActivity() {
         // The opening plays on a fresh open only. A shared link goes straight to its download.
         val opening = savedInstanceState == null && incoming == null
         setContent { SiphonShell(repo, incoming, { incoming = null; askForNotifications() }, opening) }
-        if (repo.state.value.jobs.isNotEmpty()) askForNotifications()
+        // As the first download starts: that is when it is good for something.
+        lifecycleScope.launch { repo.state.map { s -> s.jobs.any { it.origin == JobOrigin.LOCAL && it.status in setOf("active", "pending") } }.distinctUntilChanged().filter { it }.collect { askForNotifications() } }
     }
 
     override fun onStart() {
@@ -60,9 +65,9 @@ class MainActivity : ComponentActivity() {
 
     /** Asked when there is a download to report on, not before the person has seen the app. */
     private fun askForNotifications() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        val prefs = (application as SiphonApp).repository.prefs
+        val ask = Allow.atStart(this, prefs.askedForNotices).ifEmpty { return }
+        prefs.askedForNotices = true
+        askNotifications.launch(ask.toTypedArray())
     }
 }

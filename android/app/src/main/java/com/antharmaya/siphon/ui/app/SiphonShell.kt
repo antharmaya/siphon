@@ -160,7 +160,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
             fun to(p: com.antharmaya.siphon.send.OwnPlace) { repo.send(files, p, title, thumb); repo.showBanner("Sending to ${p.name}") }
             if (all.isEmpty()) { waiting = { p -> to(p) }; go(Screen.AddPlace) } else if (all.size == 1) to(all[0]) else sending = Triple(files, title, thumb)
         }
-        if (state.askToKeepGoing) AskSheet("Let downloads finish when Siphon is closed?", "This phone stopped one when you closed the app. What had arrived is kept, and it goes on now.", "Let them finish", "Not now", repo::keepGoing)
+        state.askToKeepGoing?.let { stopped -> AskSheet("Let downloads finish when Siphon is closed?", if (stopped) "This phone stopped one when you closed the app. What had arrived is kept, and it goes on now." else "This one may take a while. Some phones stop it as soon as the app is closed.", "Let them finish", "Not now", repo::keepGoing) }
         sending?.let { (files, title, thumb) ->
             DeedSheet(title ?: "${files.size} files", "Where to?", state.ownPlaces.map { p -> Deed(Places.icon(p), p.name) { repo.send(files, p, title, thumb); repo.showBanner("Sending to ${p.name}") } }, { sending = null }) { Picture(listOfNotNull(thumb), title.orEmpty(), Modifier.fillMaxSize(), label = files.firstOrNull()?.name?.let(::extension)) }
         }
@@ -207,9 +207,13 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                 }
                                 is Screen.Job -> {
                                     val j = state.jobs.firstOrNull { it.key == s.jobKey }
+                                    val insides by com.antharmaya.siphon.model.Insides.all.collectAsState()
+                                    val on = j != null && j.origin == com.antharmaya.siphon.model.JobOrigin.LOCAL && j.status == "active"
+                                    if (on) androidx.compose.runtime.DisposableEffect(j.id) { com.antharmaya.siphon.model.Insides.watch(j.id); onDispose { com.antharmaya.siphon.model.Insides.leave(j.id) } }
                                     if (j == null) LaunchedEffect(Unit) { if (stack.last() == s) back() } else JobScreen(
                                         j, j.id in state.pullingBoxIds, repo::fetchBoxLog, ::back, { repo.pauseJob(j) }, { repo.resumeJob(j) }, { repo.retryJob(j) }, { back(); repo.deleteJob(j) },
                                         onReview = { review = j.key }, onSignIn = { go(Screen.Browser(j.url, j.key)) }, onBring = { repo.pullBoxJobToDevice(j) }, onOpenFiles = { openFiles(j) }, onFinish = { repo.finishJob(j) }, onBrowse = { go(Screen.Browser(it)) },
+                                        inside = if (on) insides[j.id] else null, reins = com.antharmaya.siphon.model.Insides.reins(j.id),
                                     )
                                 }
                                 is Screen.Group -> {

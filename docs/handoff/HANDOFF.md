@@ -208,7 +208,15 @@ quality review sheet.
   can't decode (a 4K AV1 film came down for a 1080p phone that couldn't play it). A look tries the site's embed player before it says
   a sign-in is needed, and reads YouTube without its puzzle. Settings (`SettingsScreen`) shows each choice live. Known: joining and
   copying a big file into Downloads still takes a minute or two on Android 10; 11+ moves it.
-- **0.6.3 (being built):**
+- **0.7.0:**
+  - *Downloads go on when Siphon is closed.* `DownloadPump` owns its loop; `DownloadService` (all phones, sticky) and `DownloadJobService` (Android 14+) are two
+    holds on the app, and it stops only when both are gone. If the phone still ends one, or something long is started, Siphon asks once to be let run (`Allow`).
+  - *Inside* (`model/Inside.kt`, `ui/app/InsideScreen.kt`): one screen for what goes on in any download: a map, files, people, steering, numbers. Engines fill in what
+    they know (`Insides.show`), the rest get a plain map. Worked out only while someone looks.
+  - *Torrents* remember people and pieces (`<id>.resume`), what was steered (`<id>.reins`) and the network (`network`); the connection stays 90 s after use.
+    Nothing of the library may be named in a field or companion of `TorrentEngine`: it would load as the app starts.
+  - *Streams* (HLS, DASH, live) are Siphon's own (`engine/stream/`, #17). Real ones: `RealStreamsTest` with SIPHON_LIVE=1. Don't run live torrent tests and `WalkTest` in one process.
+- **0.6.3:**
   - *Our own picture engine.* `engine/PageEye.kt` opens a post in the phone's browser on a display that only exists in memory, waits until real
     pictures have shown, scrolls, and hands the page to `sites/PageContents.kt`, which tells the post's own pictures from the ones around it
     (links that lead away, later `<article>`s, sizes). `sites/Largest.kt` names the larger copies to try, the shown one last. Desktop twin:
