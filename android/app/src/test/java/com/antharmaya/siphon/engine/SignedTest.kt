@@ -57,4 +57,11 @@ class SignedTest {
         assertFalse(Signed.older("2027.1.1", "2026.12.18.233044"))
         assertFalse("nothing here yet", Signed.older("2026.12.12", ""))
     }
+
+    @Test
+    fun aRefusedUpdateSaysOnePlainLine() {
+        val e = assertThrows(UpdateRefused::class.java) { Signed.checksum(file("release.sums"), file("nightly.sig"), "yt-dlp") }
+        assertTrue(e.message!!.contains("signed")) // the exact reason, for the log
+        assertTrue(UpdateRefused.SHOWN.startsWith("That update didn't check out"))
+    }
 }

@@ -56,14 +56,15 @@ class Runner(private val context: Context, private val http: OkHttpClient) {
     private fun installYtDlp(zip: ByteArray, after: String = ""): File {
         val fresh = File(home, "new-yt-dlp")
         unpack(zip.inputStream(), fresh)
-        val version = VERSION.find(File(fresh, "yt_dlp/version.py").readText())?.groupValues?.get(1) ?: throw IOException("That isn't yt-dlp")
+        val version = runCatching { File(fresh, "yt_dlp/version.py").readText() }.getOrNull()?.let { VERSION.find(it) }?.groupValues?.get(1)
+            ?: run { fresh.deleteRecursively(); throw UpdateRefused("That isn't yt-dlp") }
         // An old release is signed as well as a new one, and may have faults that were mended since.
-        if (Signed.older(version, after)) { fresh.deleteRecursively(); throw IOException("The new yt-dlp is older than the one here") }
+        if (Signed.older(version, after)) { fresh.deleteRecursively(); throw UpdateRefused("The new yt-dlp is older than the one here") }
         val dir = File(home, "yt-dlp-$version").apply { deleteRecursively() }
         if (!fresh.renameTo(dir)) throw IOException("Couldn't put yt-dlp in place")
         // It has to start here, on this phone, before it takes over.
         val said = run(listOf(File(dir, "__main__.py").path, "--version"), listOf(dir), "check-yt-dlp", 60)
-        if (said.code != 0) { dir.deleteRecursively(); throw IOException("The new yt-dlp doesn't start: ${said.err.take(200)}") }
+        if (said.code != 0) { dir.deleteRecursively(); throw UpdateRefused("The new yt-dlp doesn't start: ${said.err.take(200)}") }
         File(dir, READY).writeText(version)
         home.listFiles { f -> f.name.startsWith("yt-dlp-") && f != dir }?.forEach { it.deleteRecursively() }
         return dir
@@ -78,7 +79,7 @@ class Runner(private val context: Context, private val http: OkHttpClient) {
         if (mark.isFile && mark.readText() == want && now.isNotEmpty()) return null
         val zip = bytes("$NIGHTLY/yt-dlp")
         val got = MessageDigest.getInstance("SHA-256").digest(zip).joinToString("") { "%02x".format(it) }
-        if (got != want) throw IOException("The new yt-dlp isn't the file that was published")
+        if (got != want) throw UpdateRefused("The new yt-dlp isn't the file that was published")
         val dir = installYtDlp(zip, now)
         mark.writeText(want)
         return dir.name.removePrefix("yt-dlp-").takeIf { it != now }

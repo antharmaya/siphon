@@ -9,15 +9,25 @@ import java.security.spec.RSAPublicKeySpec
 import java.util.Base64
 
 /**
+ * A new yt-dlp that failed a check: not signed by its authors, not the file that was published, older than the one
+ * here, or not starting on this phone. [message] is the exact reason, for the log; people are shown [SHOWN].
+ */
+class UpdateRefused(reason: String) : IOException(reason) {
+    companion object {
+        const val SHOWN = "That update didn't check out, so Siphon keeps the one that works and looks again later."
+    }
+}
+
+/**
  * Makes sure a new yt-dlp comes from yt-dlp's authors. They sign the list of checksums of every release (an OpenPGP
  * signature of a file, RFC 9580, version 4 with RSA); the key that has to have signed it came with the app.
  */
 object Signed {
     /** The checksum of [file] in a release's list. Throws unless [signature] is [by]'s, over exactly this list. */
     fun checksum(list: ByteArray, signature: ByteArray, file: String, by: PublicKey = YT_DLP): String {
-        if (!isBy(by, signature, list)) throw IOException("The new yt-dlp isn't signed by its authors")
+        if (!isBy(by, signature, list)) throw UpdateRefused("The new yt-dlp isn't signed by its authors")
         return String(list, Charsets.UTF_8).lineSequence().map { it.trim().split(WIDE) }.firstOrNull { it.size == 2 && it[1].removePrefix("*") == file && HASH.matches(it[0]) }?.get(0)
-            ?: throw IOException("No checksum for the new yt-dlp")
+            ?: throw UpdateRefused("No checksum for the new yt-dlp")
     }
 
     /** Whether version [a] came out before [b]: "2026.12.18.233044" is a date and a time. */

@@ -12,7 +12,9 @@ unpacked the phone makes sure who made it.
 4. It must not be older than the one here: an old release is signed too.
 5. It has to start on this phone before it takes over, as before.
 
-Anything else stops the update, and the engine that works today stays.
+Anything else stops the update, and the engine that works today stays. On screen that reads "That update didn't
+check out, so Siphon keeps the one that works and looks again later." The exact reason goes to the log only
+(`adb logcat -s Siphon`), and the next background check tries again.
 
 **When yt-dlp changes its key,** updates stop until an app release carries the new one. Take it from their repository
 and compare the fingerprint with what they announce.
