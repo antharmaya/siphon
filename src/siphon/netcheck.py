@@ -132,6 +132,27 @@ def inward(url: str, page: str) -> bool:
     return scope(urlsplit(url).hostname or "") > scope(urlsplit(page).hostname or "")
 
 
+class LocalNetworkRefused(Exception):
+    """A link that isn't on the local network led to an address that is."""
+
+
+def refuse_inward(url: str, page: str) -> None:
+    if inward(url, page):
+        raise LocalNetworkRefused(f"{urlsplit(url).hostname} is on a more local network than {page[:80]}")
+
+
+def hop_guard(page: str):
+    """An httpx request hook. httpx runs it before every hop of a redirect chain, so a public link that
+    redirects inward is refused before the request is sent, whatever address the caller keeps for later."""
+    return lambda request: refuse_inward(str(request.url), page)
+
+
+def async_hop_guard(page: str):
+    async def hook(request) -> None:
+        refuse_inward(str(request.url), page)
+    return hook
+
+
 def check(url: str) -> Reach:
     parts = urlsplit(url)
     host = parts.hostname or ""

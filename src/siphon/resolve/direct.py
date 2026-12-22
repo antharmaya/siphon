@@ -13,16 +13,21 @@ import re
 
 import httpx
 
+from .. import netcheck
 from ..media import classify, disposition_filename, ext_for_mime, is_attachment, is_page, url_filename
 from ..models import Candidate
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 
 
-def probe(url: str, headers: dict[str, str] | None = None, proxy: str | None = None, timeout: float = 15) -> Candidate | None:
+def probe(url: str, headers: dict[str, str] | None = None, proxy: str | None = None, timeout: float = 15,
+          page: str | None = None) -> Candidate | None:
+    """The file or manifest at `url`, or None. Raises LocalNetworkRefused when a redirect leads to a more
+    local network than `page` (the link someone asked for; `url` itself when nothing named it)."""
     hdrs = {"User-Agent": UA, "Range": "bytes=0-1023", **(headers or {})}
     try:
-        with httpx.Client(follow_redirects=True, timeout=timeout, proxy=proxy) as c:
+        with httpx.Client(follow_redirects=True, timeout=timeout, proxy=proxy,
+                          event_hooks={"request": [netcheck.hop_guard(page or url)]}) as c:
             with c.stream("GET", url, headers=hdrs) as r:
                 if r.status_code >= 400:
                     return None

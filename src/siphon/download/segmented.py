@@ -34,6 +34,8 @@ from typing import Callable
 
 import httpx
 
+from .. import netcheck
+
 ProgressFn = Callable[[int, int | None], None]
 
 _CONTENT_RANGE = re.compile(r"bytes\s+(\d+)-(\d+)/(\d+|\*)")
@@ -139,15 +141,17 @@ class SegmentedDownloader:
 
     # ---------------------------------------------------------------- public
 
-    def download(self, url: str, dest: Path, headers: dict[str, str] | None = None) -> Path:
-        return asyncio.run(self.adownload(url, dest, headers or {}))
+    def download(self, url: str, dest: Path, headers: dict[str, str] | None = None, page: str | None = None) -> Path:
+        """`page` is the link someone asked for: no redirect may lead to a more local network than it."""
+        return asyncio.run(self.adownload(url, dest, headers or {}, page))
 
-    async def adownload(self, url: str, dest: Path, headers: dict[str, str]) -> Path:
+    async def adownload(self, url: str, dest: Path, headers: dict[str, str], page: str | None = None) -> Path:
         headers = _clean(headers)
         dest.parent.mkdir(parents=True, exist_ok=True)
         limits = httpx.Limits(max_connections=self.connections + 2, max_keepalive_connections=self.connections + 2)
         async with httpx.AsyncClient(
-            follow_redirects=True, timeout=self.timeout, limits=limits, proxy=self.proxy, headers=headers
+            follow_redirects=True, timeout=self.timeout, limits=limits, proxy=self.proxy, headers=headers,
+            event_hooks={"request": [netcheck.async_hop_guard(page or url)]},
         ) as client:
             probe = await self._probe(client, url)
             part = dest.with_name(dest.name + ".part")

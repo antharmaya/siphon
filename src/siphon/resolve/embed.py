@@ -24,6 +24,8 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
+from .. import netcheck
+
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/140.0.0.0 Safari/537.36")
 REGISTRY_URL = "https://oembed.com/providers.json"
@@ -116,7 +118,7 @@ def _from_oembed(client: httpx.Client, endpoint: str, url: str) -> str | None:
         if r.status_code != 200:
             return None
         return _iframe_src(r.json().get("html", ""))
-    except (httpx.HTTPError, ValueError, AttributeError):
+    except (httpx.HTTPError, ValueError, AttributeError, netcheck.LocalNetworkRefused):
         return None
 
 
@@ -127,7 +129,8 @@ def discover(url: str, proxy: str | None = None, claims=None,
     found: list[str] = []
     endpoints: list[str] = []
     with httpx.Client(headers={"User-Agent": UA, "Accept-Language": "en"}, follow_redirects=True,
-                      proxy=proxy, timeout=10) as client:
+                      proxy=proxy, timeout=10,
+                      event_hooks={"request": [netcheck.hop_guard(url)]}) as client:
         try:
             with client.stream("GET", url) as r:
                 # Anything but a media file can carry player tags (some sites send text/plain).
@@ -141,7 +144,7 @@ def discover(url: str, proxy: str | None = None, claims=None,
                     embeds, endpoints = parse_page(str(r.url), body.decode(r.encoding or "utf-8", "replace"),
                                                    claims)
                     found += embeds
-        except httpx.HTTPError:
+        except (httpx.HTTPError, netcheck.LocalNetworkRefused):
             pass
         if not endpoints and not found:
             endpoints = registry_endpoints(url, _registry(client, cache))
