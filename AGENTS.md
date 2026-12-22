@@ -25,6 +25,7 @@ cd workers/siphon-hub && npm ci && npm run check && npm test
 
 ## Rules
 
+- **Version:** `python3 scripts/set-version.py 0.6.0` writes it everywhere. Setting it only in the app fails the tests.
 - **Commits:** author `varbees <harshavar968@gmail.com>`, Conventional Commits, no AI trailers,
   no `git add .` (add files by name).
 - **Never commit secrets:** `.dev.vars`, keystores, `keystore.properties`, `cookies.txt`, tokens.

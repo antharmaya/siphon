@@ -3,6 +3,7 @@ against actual user intent (catching silent bad downloads and non-deterministic 
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import shutil
@@ -197,12 +198,39 @@ def test_versions_in_sync_across_all_manifests():
     assert {__version__, py_ver, ext_ver, host_ver, android_ver} == {__version__}
 
 
-def test_android_ships_only_its_own_engine_starter():
+def test_set_version_changes_every_place_or_none(tmp_path):
+    spec = importlib.util.spec_from_file_location("set_version", ROOT / "scripts/set-version.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    for name in tool.PLACES:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / name, tmp_path / name)
+
+    tool.write("9.12.3", tmp_path)
+    assert set(tool.read(tmp_path).values()) == {"9.12.3"}
+    assert "versionCode = 91203" in (tmp_path / "android/app/build.gradle.kts").read_text()
+    with pytest.raises(SystemExit):  # Android refuses an app older than the one it has
+        tool.write("9.12.2", tmp_path)
+
+    (tmp_path / "uv.lock").write_text("")
+    with pytest.raises(SystemExit):
+        tool.write("9.13.0", tmp_path)
+    assert '"9.12.3"' in (tmp_path / "pyproject.toml").read_text()
+
+
+def test_android_release_keeps_what_is_read_by_name():
+    """R8 renames and drops what nothing calls. The saved queue is read back by class name."""
+    rules = (ROOT / "android/app/proguard-rules.pro").read_text()
+    assert "-keep class com.antharmaya.siphon.model.** { *; }" in rules
+
+
+def test_android_app_links_only_permissive_libraries():
+    """Siphon is MIT. What is compiled into the app has to come from one of these families."""
     gradle = (ROOT / "android/app/build.gradle.kts").read_text()
-    build = (ROOT / "android/native/build.sh").read_text()
-    assert "youtubedl-android" not in gradle
-    assert "--enable-gpl" not in re.sub(r"#.*", "", build)
-    assert "License: LGPL" in build  # the build itself refuses a GPL FFmpeg
+    linked = re.findall(r'^\s*implementation\((?:platform\()?"([^":]+):', gradle, re.M)
+    assert linked, "no dependencies found: has the file changed shape?"
+    permissive = ("androidx.", "org.jetbrains.kotlinx", "com.squareup.okhttp3", "io.coil-kt.coil3", "org.libtorrent4j")
+    assert [g for g in linked if not g.startswith(permissive)] == []
 
 
 def test_hub_config_never_ships_dev_no_access_enabled():
