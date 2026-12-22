@@ -176,6 +176,16 @@ quality review sheet.
   along the drawn streams while one is on its way.
 - **Say where it runs.** A new link always starts on "This phone"; anything else is named on the
   button and the card ("Get it on siphon-hub", "Storing it on siphon-hub").
+- **0.5.4: the look screen assumes nothing.** `LinkLook` now also knows a `Post` (pictures and videos of one post),
+  sound-only pages and live streams; the video choices show only once a video is found. X closed its embed
+  endpoint (403 for every post, 2026-12-22), so `XPostResolver` asks as a signed-out visitor (guest token, the
+  request yt-dlp makes). A page where yt-dlp knows of no video offers its document, else the pictures it declares
+  (`LocalDownloader.lookAtPage`, format id `page-pictures`). Instagram and Imgur declare none to a signed-out phone:
+  their picture posts still need another way (the engine uses gallery-dl; the phone has nothing like it yet).
+  Run `SIPHON_LIVE=1 ./gradlew testDebugUnitTest --tests '*LiveLinksTest'` when a site may have changed.
+- **One moving thing at a time** (owner's rule): never put the animated mark on a background that is itself moving.
+- **Places' icons are our own drawings** (`assets/place_icons.py` writes `place_*.xml`; `ui/app/Places.kt` picks one).
+- Every screen has a sideways layout (`sideways()` in `Parts.kt`) and is drawn with 1.6x text in `ScreenshotTest`.
 - **The opening is one path** (`ui/engine/OpeningOverlay.kt`, `Journey`): each stream in from its own edge,
   the big mark, out of the outlet as one, back as one straight down from the top, wound into the
   header's mark. The squeeze is one smooth rate, on the screen and off. Nothing fades or swaps.
