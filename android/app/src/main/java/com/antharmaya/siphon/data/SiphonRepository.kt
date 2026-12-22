@@ -700,7 +700,7 @@ class SiphonRepository(private val context: Context) {
             )
         }
         val finished = getLocal(id)
-        if (finished != null) faces.keep(finished.savedFiles.map { it.uri }, finished.url, finished.title.takeIf { finished.savedFiles.size == 1 }, finished.thumb)
+        if (finished != null) faces.keep(finished.savedFiles.map { it.uri }, finished.url, finished.title.takeIf { finished.savedFiles.size == 1 || finished.chosen?.source in setOf("x", "page") }, finished.thumb)
         if (finished != null && prefs.backupToVault && prefs.hasBoxConfig && hubHasVault) {
             backupToVault(finished)
         }

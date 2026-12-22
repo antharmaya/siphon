@@ -18,23 +18,6 @@ class XPostResolverTest {
     }
 
     @Test
-    fun syndicationToken_matchesTheEmbedWidget() {
-        // Expected values computed with Node: ((id / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, "")
-        assertEquals("6dq1a2xwd93", XPostResolver.syndicationToken("20"))
-        assertEquals("bhi2ay3f28n", XPostResolver.syndicationToken("1"))
-        assertEquals("2zqic77uqyk", XPostResolver.syndicationToken("1234567890123456789"))
-        assertEquals("4j1emwz4ck1", XPostResolver.syndicationToken("1868290137574592669"))
-        assertEquals("3uchycv2wqc", XPostResolver.syndicationToken("1585341984679469056"))
-    }
-
-    @Test
-    fun jsRadixString_printsLikeV8() {
-        assertEquals("2zq.ic77uqyk", XPostResolver.jsRadixString(1234567890123456789.0 / 1e15 * Math.PI, 36))
-        assertEquals("ff", XPostResolver.jsRadixString(255.0, 16))
-        assertEquals("0.1", XPostResolver.jsRadixString(0.5, 2))
-    }
-
-    @Test
     fun parse_returnsEveryPhotoAtOriginalSize() {
         val post = XPostResolver.parse("111", FOUR_PHOTOS)!!
         assertEquals(4, post.media.size)
@@ -42,7 +25,8 @@ class XPostResolverTest {
         assertEquals("someone_111_1.jpg", post.media[0].fileName)
         assertEquals("someone_111_4.png", post.media[3].fileName)
         assertEquals("image/png", post.media[3].mimeType)
-        assertEquals("@someone 111", post.title)
+        assertEquals("Four things worth seeing", post.title)
+        assertEquals("https://pbs.twimg.com/media/AAA?format=jpg&name=medium", post.media[0].preview)
     }
 
     @Test
@@ -52,45 +36,55 @@ class XPostResolverTest {
         assertEquals("https://video.twimg.com/hi.mp4", post.media[1].url)
         assertEquals(2_176_000L, post.media[1].bitrate)
         assertEquals("video/mp4", post.media[2].mimeType)
+        assertEquals(12.5, post.media[1].seconds!!, .001)
+        assertEquals("Post by @mix", post.title)
     }
 
     @Test
     fun parse_returnsNullForTombstonesAndTextOnlyPosts() {
-        assertNull(XPostResolver.parse("1", """{"__typename":"TweetTombstone","tombstone":{}}"""))
-        assertNull(XPostResolver.parse("1", """{"__typename":"Tweet","id_str":"1","text":"hi","user":{"screen_name":"a"}}"""))
+        assertNull(XPostResolver.parse("1", """{"data":{"tweetResult":{"result":{"__typename":"TweetTombstone","tombstone":{}}}}}"""))
+        assertNull(XPostResolver.parse("1", """{"data":{"tweetResult":{"result":{"__typename":"Tweet","legacy":{"full_text":"hi"}}}}}"""))
         assertNull(XPostResolver.parse("1", "not json"))
         assertNull(XPostResolver.parse("1", "{}"))
     }
 
     @Test
-    fun resolve_readsTheEndpointAndFallsBackOnErrors() {
+    fun resolve_asksAsAGuestAndRenewsAWornOutToken() {
         TestHttpServer(ByteArray(0)).use { srv ->
-            srv.route("/tweet-result", 200, FOUR_PHOTOS)
-            val ok = XPostResolver(OkHttpClient(), srv.url("/tweet-result")).resolve("https://x.com/someone/status/111")
-            assertEquals(4, ok?.media?.size)
-            assertNull(XPostResolver(OkHttpClient(), srv.url("/tweet-result")).resolve("https://example.com/video"))
-            srv.route("/missing", 404, "")
-            assertNull(XPostResolver(OkHttpClient(), srv.url("/missing")).resolve("https://x.com/someone/status/111"))
+            var given = 0
+            srv.handle("/activate") { given++; TestHttpServer.Reply(200, """{"guest_token":"g$given"}""") }
+            srv.handle("/post") { h -> if (h.headers.entries.any { it.key.equals("x-guest-token", true) && it.value == "g2" }) TestHttpServer.Reply(200, FOUR_PHOTOS) else TestHttpServer.Reply(403) }
+            val x = XPostResolver(OkHttpClient(), srv.url("/post"), srv.url("/activate"))
+            assertEquals(4, x.resolve("https://x.com/someone/status/111")?.media?.size)
+            assertEquals("a token that works is kept", 4, x.resolve("https://x.com/someone/status/111")?.media?.size)
+            assertEquals(2, given)
+            assertNull(x.resolve("https://example.com/video"))
+            srv.handle("/gone") { TestHttpServer.Reply(404) }
+            assertNull(XPostResolver(OkHttpClient(), srv.url("/gone"), srv.url("/activate")).resolve("https://x.com/someone/status/111"))
         }
+    }
+
+    /** A post wrapped the way X does for "limited visibility". */
+    @Test
+    fun parse_unwrapsLimitedPosts() {
+        val inner = FOUR_PHOTOS.substringAfter("\"result\":").removeSuffix("}}}")
+        assertEquals(4, XPostResolver.parse("111", """{"data":{"tweetResult":{"result":{"__typename":"TweetWithVisibilityResults","tweet":$inner}}}}""")!!.media.size)
     }
 
     companion object {
         private fun photo(id: String, ext: String = "jpg") =
             """{"type":"photo","media_url_https":"https://pbs.twimg.com/media/$id.$ext","original_info":{"width":1200,"height":800}}"""
 
-        val FOUR_PHOTOS = """
-            {"__typename":"Tweet","id_str":"111","text":"four","user":{"screen_name":"someone","name":"Some One"},
-             "mediaDetails":[${photo("AAA")},${photo("BBB")},${photo("CCC")},${photo("DDD", "png")}]}
-        """.trimIndent()
+        private fun answer(user: String, text: String, media: String) =
+            """{"data":{"tweetResult":{"result":{"__typename":"Tweet","core":{"user_results":{"result":{"legacy":{"screen_name":"$user"}}}},"legacy":{"full_text":"$text","extended_entities":{"media":[$media]}}}}}}"""
 
-        val MIXED = """
-            {"__typename":"Tweet","id_str":"222","user":{"screen_name":"mix"},
-             "mediaDetails":[${photo("P1")},
-              {"type":"video","video_info":{"variants":[
+        val FOUR_PHOTOS = answer("someone", "Four things worth seeing https://t.co/abc", "${photo("AAA")},${photo("BBB")},${photo("CCC")},${photo("DDD", "png")}")
+
+        val MIXED = answer("mix", "https://t.co/xyz", photo("P1") + """,
+              {"type":"video","media_url_https":"https://pbs.twimg.com/v.jpg","video_info":{"duration_millis":12500,"variants":[
                 {"content_type":"application/x-mpegURL","url":"https://video.twimg.com/pl.m3u8"},
                 {"bitrate":632000,"content_type":"video/mp4","url":"https://video.twimg.com/lo.mp4"},
                 {"bitrate":2176000,"content_type":"video/mp4","url":"https://video.twimg.com/hi.mp4"}]}},
-              {"type":"animated_gif","video_info":{"variants":[{"bitrate":0,"content_type":"video/mp4","url":"https://video.twimg.com/g.mp4"}]}}]}
-        """.trimIndent()
+              {"type":"animated_gif","video_info":{"variants":[{"bitrate":0,"content_type":"video/mp4","url":"https://video.twimg.com/g.mp4"}]}}""")
     }
 }

@@ -10,6 +10,7 @@ import com.antharmaya.siphon.model.LinkLook
 import com.antharmaya.siphon.model.LinkLooks
 import com.antharmaya.siphon.model.LocalEngineMode
 import com.antharmaya.siphon.model.LocalJobRecord
+import com.antharmaya.siphon.model.Piece
 import com.antharmaya.siphon.model.SavedFileRef
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.SiphonPreset
@@ -59,6 +60,7 @@ class LocalDownloader(
     private val xResolver = XPostResolver(httpClient)
     private val embedFinder = EmbedFinder(httpClient, context.cacheDir)
     private val documentFinder = DocumentFinder(httpClient)
+    private val pagePeek = PagePeek(guard = guard)
 
     fun ensureInitialized(): Result<String> = synchronized(initLock) {
         if (initialized.get()) {
@@ -172,11 +174,17 @@ class LocalDownloader(
         Asked(page = headers.entries.firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value ?: url, url = url)
 
     /**
-     * What a link is, before any download (link intake): a file (one ranged GET), else what
-     * yt-dlp's flat listing says: one video or a collection with its entries. Never throws;
+     * What a link is, before any download (link intake): an X post's pictures and videos, a file
+     * (one ranged GET), else what yt-dlp's flat listing says: one video or a collection with its
+     * entries. When yt-dlp knows of no video there, the page's own document or pictures. Never throws;
      * [LinkLook.Unknown] means "download as usual". [lookId] lets a newer look cancel this one.
      */
     fun look(url: String, headers: Map<String, String>, lookId: String): LinkLook {
+        runCatching { xResolver.resolve(url) }.getOrNull()?.let { post ->
+            val one = post.media.singleOrNull()?.takeIf { it.kind != "photo" }
+            return if (one != null) LinkLook.Single(post.title, one.seconds, "Twitter", one.preview)
+            else LinkLook.Post(post.title, post.media.map { Piece(it.url, it.preview, it.kind != "photo") })
+        }
         val direct = try {
             probeDirect(url, headers)
         } catch (e: LocalNetworkRefused) {
@@ -200,10 +208,35 @@ class LocalDownloader(
             val out = YoutubeDL.getInstance().execute(req, lookId, null).out
             LinkLooks.parse(out)
         } catch (e: Exception) {
-            LinkLook.Unknown
+            if (!NOTHING_PLAYS.containsMatchIn(ytdlpError(e))) LinkLook.Unknown else runCatching { lookAtPage(url) }.getOrDefault(LinkLook.Unknown)
         } finally {
             ytDlpLock.readLock().unlock()
         }
+    }
+
+    /** yt-dlp knows of no video there: what does the page itself offer? */
+    private fun lookAtPage(url: String): LinkLook {
+        // An embedded player is still a video; the download finds and plays it.
+        if (embedFinder.discover(url).any { !guard.inward(it, url) }) return LinkLook.Unknown
+        val asked = Asked(url)
+        documentFinder.discover(url) { link, h -> probeDirect(link, h, asked) }?.let { return LinkLook.File(it.filename, it.mimeType, it.contentLength) }
+        val page = pagePeek.peek(url) ?: return LinkLook.Unknown
+        return if (page.images.isEmpty()) LinkLook.Unknown else LinkLook.Post(page.title, page.images.map { Piece(it, it) }, declared = true)
+    }
+
+    /** Saves the pictures a page declares: only when the person was shown them and said yes. */
+    private fun downloadPagePictures(job: LocalJobRecord, headers: Map<String, String>, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
+        val page = pagePeek.peek(job.url)
+        val images = page?.images.orEmpty().ifEmpty { throw IOException("The page doesn't show a picture any more") }
+        val asked = Asked(job.url)
+        val h = headers + ("Referer" to job.url)
+        val files = images.mapIndexed { i, link ->
+            if (isCancelled()) throw InterruptedException("Paused or cancelled")
+            val probe = probeDirect(link, h, asked)?.takeIf { it.mimeType.startsWith("image/") } ?: throw IOException("Picture ${i + 1} of ${images.size} didn't answer with a picture")
+            onLog("Picture ${i + 1}/${images.size}: ${probe.filename}")
+            downloadDirectResumable("${job.id}-$i", probe, h, asked, { p -> onProgress(p.copy(percent = (i * 100.0 + (p.percent ?: 0.0)) / images.size, eta = null)) }, isCancelled)
+        }
+        return LocalDownloadResult(page?.title ?: files[0].name, files, files.sumOf { it.sizeBytes ?: 0L }, listOf(listOf("page", "${files.size} picture(s)")), JobChoice(source = "page", kind = "image", note = "${files.size} file(s)"))
     }
 
     fun cancelLook(lookId: String) {
@@ -310,6 +343,11 @@ class LocalDownloader(
         val tried = mutableListOf<List<String>>()
         val engine = LocalEngineMode.entries.firstOrNull { it.id == job.engineMode } ?: LocalEngineMode.AUTO
         val headers = withSignIn(job.url, job.headers)
+
+        if (job.selectedFormat == PAGE_PICTURES) {
+            onStage("downloading")
+            return downloadPagePictures(job, headers, onProgress, onLog, isCancelled)
+        }
 
         if (engine == LocalEngineMode.AUTO && XPostResolver.statusId(job.url) != null) {
             onStage("resolving")
@@ -600,7 +638,12 @@ class LocalDownloader(
 
         /** Format id meaning "every photo and video of the X post". */
         const val X_ALL = "x-all"
-        private val PSEUDO_FORMATS = setOf("direct", X_ALL)
+        /** Format id meaning "the pictures this page declares". */
+        const val PAGE_PICTURES = "page-pictures"
+        private val PSEUDO_FORMATS = setOf("direct", X_ALL, PAGE_PICTURES)
+
+        /** yt-dlp's ways of saying there is no video at a link, as opposed to not being let in. */
+        private val NOTHING_PLAYS = Regex("no video formats found|unsupported url|no video could be found|there'?s no video|there is no video", RegexOption.IGNORE_CASE)
 
         /** The site's extractor says the post has no video: an answer, not a refusal to work around. */
         private val NO_VIDEO = Regex(

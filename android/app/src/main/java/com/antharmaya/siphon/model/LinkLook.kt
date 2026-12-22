@@ -17,7 +17,16 @@ import kotlinx.serialization.json.longOrNull
 sealed class LinkLook {
     data object Looking : LinkLook()
     data class File(val name: String, val mimeType: String, val size: Long?) : LinkLook()
-    data class Single(val title: String?, val durationSec: Double?, val site: String?, val thumb: String? = null) : LinkLook()
+    data class Single(val title: String?, val durationSec: Double?, val site: String?, val thumb: String? = null, val sound: Boolean = false, val live: Boolean = false) : LinkLook()
+    /**
+     * A post or page made of pictures (and maybe videos). [declared]: not a list from the site
+     * itself, only what the page says it shows, which can be fewer than a person sees there.
+     */
+    data class Post(val title: String?, val pieces: List<Piece>, val declared: Boolean = false) : LinkLook() {
+        /** The same pieces as something to pick from. */
+        fun choices(page: String) = Collection(title, null, pieces.mapIndexed { i, p -> Entry(i + 1, p.url, "${if (p.video) "Video" else "Picture"} ${i + 1}", null, page, p.picture) }, false, pieces.firstOrNull()?.picture, noun)
+        val noun: String get() = when { pieces.all { it.video } -> "videos"; pieces.none { it.video } -> "pictures"; else -> "pieces" }
+    }
     data class Collection(
         val title: String?,
         val site: String?,
@@ -25,6 +34,8 @@ sealed class LinkLook {
         /** The site has more than [entries] (the look stops at a cap). */
         val truncated: Boolean,
         val thumb: String? = null,
+        /** What the entries are: "videos", "tracks", "pictures". */
+        val noun: String = "videos",
     ) : LinkLook()
     /** Nothing was learned (no answer, an error, or a page yt-dlp doesn't know): download as usual. */
     data object Unknown : LinkLook()
@@ -33,9 +44,15 @@ sealed class LinkLook {
     data class Entry(val index: Int, val url: String, val title: String?, val durationSec: Double?, val referer: String? = null, val thumb: String? = null)
 }
 
+/** One picture or video of a [LinkLook.Post]: [url] is the file, [picture] something small to show. */
+data class Piece(val url: String, val picture: String?, val video: Boolean = false)
+
 object LinkLooks {
     /** The most entries a look lists; a channel with more shows the first ones and says so. */
     const val MAX_ENTRIES = 1000
+
+    /** Sites that only have sound, by yt-dlp's names; a flat listing doesn't say it any other way. */
+    private val SOUND_SITE = Regex("soundcloud|bandcamp|mixcloud|audiomack|podcast|audius|youtubemusic", RegexOption.IGNORE_CASE)
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -49,7 +66,9 @@ object LinkLooks {
         val site = root.str("extractor_key") ?: root.str("ie_key")
         val type = root.str("_type") ?: "video"
         if (type != "playlist" && type != "multi_video") {
-            return LinkLook.Single(root.str("title"), root.num("duration"), site, thumb(root))
+            val formats = (root["formats"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            val sound = if (formats.isEmpty()) root.str("vcodec") == "none" else formats.all { it.str("vcodec") == "none" && it.str("acodec") != "none" }
+            return LinkLook.Single(root.str("title"), root.num("duration"), site, thumb(root), sound, root.str("live_status") == "is_live" || (root["is_live"] as? JsonPrimitive)?.contentOrNull == "true")
         }
         val flat = mutableListOf<JsonObject>()
         (root["entries"] as? JsonArray).orEmpty().forEach { e ->
@@ -71,7 +90,7 @@ object LinkLooks {
         // With --playlist-end yt-dlp leaves playlist_count empty: a full page means there may be more.
         val total = root.num("playlist_count")?.toInt()
         val truncated = if (total != null) total > entries.size else flat.size >= cap
-        return LinkLook.Collection(root.str("title")?.let(::unescapeHtml), site, entries, truncated, thumb(root) ?: entries.firstOrNull()?.thumb)
+        return LinkLook.Collection(root.str("title")?.let(::unescapeHtml), site, entries, truncated, thumb(root) ?: entries.firstOrNull()?.thumb, if (site != null && SOUND_SITE.containsMatchIn(site)) "tracks" else "videos")
     }
 
     /** The best picture up to about 1280 px wide: sharp on a phone, without fetching a poster. */

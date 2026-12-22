@@ -16,7 +16,8 @@ class PagePeek(
 ) {
     private val http = http.guarded(guard)
 
-    data class Peek(val title: String?, val image: String?, val site: String?)
+    /** [images]: every picture the page declares, first one first. */
+    data class Peek(val title: String?, val image: String?, val site: String?, val images: List<String> = emptyList())
 
     /** Null when the link isn't a page, or doesn't answer in time. Never throws. */
     fun peek(url: String): Peek? = runCatching {
@@ -29,13 +30,13 @@ class PagePeek(
             }
             parse(r.request.url.toString(), html)
                 // A public page doesn't get to point the phone at something on its own network.
-                .let { p -> if (p.image != null && guard.inward(p.image, url)) p.copy(image = null) else p }
+                .let { p -> p.copy(image = p.image?.takeUnless { guard.inward(it, url) }, images = p.images.filterNot { guard.inward(it, url) }) }
                 .takeIf { it.title != null || it.image != null }
         }
     }.getOrNull()
 
     companion object {
-        private const val MAX_PAGE = 900_000L
+        private const val MAX_PAGE = 2_000_000L // unpacked; some pages keep their picture at the very end
         private val META = Regex("""<meta\b[^>]*>""", RegexOption.IGNORE_CASE)
         private val TITLE = Regex("""<title[^>]*>([^<]{1,300})</title>""", RegexOption.IGNORE_CASE)
         private val ATTR = Regex("""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
@@ -48,20 +49,22 @@ class PagePeek(
 
         fun parse(pageUrl: String, html: String): Peek {
             val meta = HashMap<String, String>()
+            val all = LinkedHashSet<String>()
             META.findAll(html).forEach { m ->
                 val a = ATTR.findAll(m.value).associate { it.groupValues[1].lowercase() to it.groupValues[2].ifEmpty { it.groupValues[3] } }
                 val key = (a["property"] ?: a["name"] ?: a["itemprop"])?.lowercase() ?: return@forEach
                 val value = a["content"]?.trim().orEmpty()
                 if (value.isNotEmpty()) meta.putIfAbsent(key, LinkLooks.unescapeHtml(value))
+                if (key == "og:image" && value.isNotEmpty()) all += LinkLooks.unescapeHtml(value)
             }
+            // Some sites (Vimeo) escape the address twice.
+            fun address(s: String) = pageUrl.toHttpUrlOrNull()?.resolve(LinkLooks.unescapeHtml(s))?.toString()?.takeIf { it.startsWith("http") }
             val image = listOf("og:image:secure_url", "og:image", "og:image:url", "twitter:image", "twitter:image:src")
                 .firstNotNullOfOrNull { meta[it] }
-                // Some sites (Vimeo) escape the address twice.
-                ?.let { pageUrl.toHttpUrlOrNull()?.resolve(LinkLooks.unescapeHtml(it))?.toString() }
-                ?.takeIf { it.startsWith("http") }
+                ?.let(::address)
             val title = (meta["og:title"] ?: meta["twitter:title"] ?: TITLE.find(html)?.groupValues?.get(1)?.let(LinkLooks::unescapeHtml))
                 ?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() && !justTheSite(it, pageUrl) }
-            return Peek(title, image, meta["og:site_name"])
+            return Peek(title, image, meta["og:site_name"], all.mapNotNull(::address).distinct().ifEmpty { listOfNotNull(image) }.take(60))
         }
     }
 }
