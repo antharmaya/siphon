@@ -50,7 +50,7 @@ export function renderHubPage(): Response {
 	<div id="more"></div>
 </main>
 <dialog id="view" aria-label="Viewer">
-	<div id="stage" class="stage"></div>
+	<div id="stage" class="stage" tabindex="-1" autofocus></div>
 	<button id="prev" class="turn" tabindex="-1" aria-label="The one before"><i>${icon("left")}</i></button>
 	<button id="next" class="turn n" tabindex="-1" aria-label="The next one"><i>${icon("right")}</i></button>
 	<div id="held" class="pill top" role="status" hidden></div>

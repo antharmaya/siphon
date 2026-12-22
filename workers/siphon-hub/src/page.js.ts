@@ -165,14 +165,14 @@ function fill(i) {
   const from = [host(it.sourceUrl) && "From " + host(it.sourceUrl), size(it.size)].filter(Boolean).join(", ");
   view.querySelectorAll(".name").forEach((e) => { e.textContent = name(it); }); view.querySelectorAll(".whence").forEach((e) => { e.textContent = from; });
   stage.innerHTML = k === "picture" ? '<img alt="' + esc(name(it)) + '" src="' + u + '" draggable="false">' : k === "video" ? '<video playsinline src="' + u + '"></video>' : k === "sound" ? '<div class="disc"><i></i><i></i><i></i><i></i></div><audio src="' + u + '"></audio>' : it.mime === "application/pdf" ? '<iframe class="sheet" title="' + esc(name(it)) + '" src="' + u + '"></iframe>' : '<div class="big">' + icon("file") + esc(ext(it.name)) + "</div>";
-  $("#save").href = u + "?download=1"; $("#facts").innerHTML = "<p>" + esc(it.name) + "</p><p>Here since " + esc(day(time(it.createdAt)).toLowerCase()) + "</p>" + (/^https?:/.test(it.sourceUrl || "") ? '<a href="' + esc(it.sourceUrl) + '" target="_blank" rel="noopener noreferrer">Open where it came from</a>' : "");
+  $("#save").href = u + "?download=1"; $("#facts").innerHTML = "<p>" + esc(it.name) + "</p><p>Here since " + esc(day(time(it.createdAt)).replace(/^(Today|Yesterday)/, (w) => w.toLowerCase())) + "</p>" + (/^https?:/.test(it.sourceUrl || "") ? '<a href="' + esc(it.sourceUrl) + '" target="_blank" rel="noopener noreferrer">Open where it came from</a>' : "");
   $("#prev").hidden = i === 0; $("#next").hidden = i === items.length - 1;
   const plays = k === "video" || k === "sound"; $("#plays").hidden = !plays; $("#rate").hidden = !plays; $("#full").hidden = k !== "video";
   zoom = { s: 1, x: 0, y: 0 }; placed(); film.of = null;
   if (plays) {
     med = $("video,audio", stage); med.volume = loud; med.preservesPitch = true; med.defaultPlaybackRate = med.playbackRate = speed / 10;
     for (const e of ["play", "pause", "timeupdate", "durationchange", "volumechange", "ended"]) med.addEventListener(e, () => { paint(); if (e === "play") bars(true); if (e === "ended" || e === "pause") bars(true); });
-    med.addEventListener("error", () => { if (med) view.querySelectorAll(".whence").forEach((e) => { e.textContent = "This browser can't play this one. Save it, and it opens with your own player."; }); });
+    med.addEventListener("error", () => { if (!med || !view.open) return; $("#plays").hidden = $("#rate").hidden = $("#full").hidden = true; pace(false); view.classList.add("broken"); view.querySelectorAll(".whence").forEach((e) => { e.textContent = "This browser can't play this one. Save it, and it opens with your own player."; }); });
     med.play().catch(() => {}); paint();
   }
   bars(true);
