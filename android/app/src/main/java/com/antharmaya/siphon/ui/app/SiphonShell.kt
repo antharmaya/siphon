@@ -186,7 +186,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     HomeScreen(
                                         feed, moment, when (m) { is Machine.OutOfReach -> Night.Warn; is Machine.Ready -> Night.Good; Machine.Contacting -> Night.Live; Machine.None -> null },
                                         state.boxPaired, homeGrid, start, { o, z -> if (start != null) mark = o to z },
-                                        pasteLabel = if (copied) "Paste the link you copied" else "Paste a link",
+                                        pasteLabel = if (copied) "Paste copied link" else "Paste a link",
                                         onPaste = { usedCopy = copiedAt; copied = false; open(SiphonFormatters.extractUrlFromShareText(clip.getText()?.text).orEmpty()) },
                                         onLibrary = { go(Screen.Library) }, onConnections = { go(Screen.Connections) }, onYours = { go(Screen.Yours) }, onBrowser = { go(Screen.Browser("https://duckduckgo.com")) },
                                         onOpen = ::openItem, onHold = { held = it }, looking = faces.looking, onRefresh = { repo.connectBoxStream() },

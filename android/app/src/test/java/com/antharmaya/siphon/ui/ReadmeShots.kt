@@ -109,5 +109,5 @@ class ReadmeShots {
     @Test fun sending() = shoot("sending") { JobScreen(cliffs.copy(sendingTo = "Nextcloud", stage = "uploading"), false, { emptyList() }, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
 
     @Test fun licences() = shoot("licences") { com.antharmaya.siphon.ui.app.LicencesScreen {} }
-    @Test fun copied() = shoot("copied") { HomeScreen(HomeFeed.of(feed.drop(1)), null, Night.Good, false, rememberLazyGridState(), null, onPaste = {}, onLibrary = {}, onConnections = {}, onYours = {}, onOpen = {}, pasteLabel = "Paste the link you copied") {} }
+    @Test fun copied() = shoot("copied") { HomeScreen(HomeFeed.of(feed.drop(1)), null, Night.Good, false, rememberLazyGridState(), null, onPaste = {}, onLibrary = {}, onConnections = {}, onYours = {}, onOpen = {}, pasteLabel = "Paste copied link") {} }
 }
