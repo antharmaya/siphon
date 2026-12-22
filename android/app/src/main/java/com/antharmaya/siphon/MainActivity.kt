@@ -35,6 +35,11 @@ class MainActivity : ComponentActivity() {
         if (repo.state.value.jobs.isNotEmpty()) askForNotifications()
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as SiphonApp).repository.carryOn()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

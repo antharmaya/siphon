@@ -172,11 +172,11 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                             Box(Modifier.aspectRatio(if (here) aspect else 16f / 9, matchHeightConstraintsFirst = full && aspect < 1.9f).heightIn(max = 620.dp).travels(if (here) "pic:${i.uri}" else null).clip(rounded(if (full) 0.dp else (away * 40).dp))) {
                                 if (here && pager.settledPage == p) AndroidView({ TextureView(it).also(player::setVideoTextureView) }, Modifier.fillMaxSize(), onRelease = { player.clearVideoTextureView(it) })
                                 val a by animateFloatAsState(if (here && ready) 0f else 1f, label = "poster")
-                                if (a > 0f) Picture(i.picture, i.name, Modifier.fillMaxSize().graphicsLayer { alpha = a }, i.kind)
+                                if (a > 0f) Picture(i.pictures, i.name, Modifier.fillMaxSize().graphicsLayer { alpha = a }, i.kind)
                             }
                         }
                         else -> Box(Modifier.fillMaxWidth(.82f).aspectRatio(1f).travels(if (here) "pic:${i.uri}" else null).clip(rounded(40.dp))) {
-                            Picture(i.picture, i.name, Modifier.fillMaxSize(), i.kind)
+                            Picture(i.pictures, i.name, Modifier.fillMaxSize(), i.kind)
                             if (i.kind == LibraryItem.Kind.SOUND) Box(Modifier.align(Alignment.Center)) { StreamMark(if (playing) MarkState.CONTACTING else MarkState.REST, 116.dp) }
                             else { Shade(); Text(i.name.substringAfterLast('.', "").uppercase(), Modifier.align(Alignment.Center), Night.Ink, fontSize = 54.sp, fontWeight = FontWeight.Bold) }
                         }
@@ -247,7 +247,7 @@ private fun Zoom(i: LibraryItem, here: Boolean, onZoom: (Boolean) -> Unit, onTap
     var move by remember { mutableStateOf(Offset.Zero) }
     val scope = rememberCoroutineScope()
     fun hold(o: Offset, s: Float, w: Int, h: Int) = Offset(o.x.coerceIn(-w * (s - 1) / 2, w * (s - 1) / 2), o.y.coerceIn(-h * (s - 1) / 2, h * (s - 1) / 2))
-    Picture(i.uri, i.name, Modifier.fillMaxSize().travels(if (here) "pic:${i.uri}" else null)
+    Picture(i.pictures, i.name, Modifier.fillMaxSize().travels(if (here) "pic:${i.uri}" else null)
         .pointerInput(i.uri) {
             detectTapGestures(onTap = { onTap() }, onDoubleTap = { o ->
                 val to = if (z.value > 1.1f) 1f else 2.6f

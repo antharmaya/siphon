@@ -2,7 +2,10 @@ package com.antharmaya.siphon.ui.app
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.antharmaya.siphon.R
+import com.antharmaya.siphon.data.FaceState
 import com.antharmaya.siphon.data.LibraryItem
 import com.antharmaya.siphon.data.SiphonPrefs
 import com.antharmaya.siphon.data.SiphonUiState
@@ -70,12 +76,14 @@ import com.antharmaya.siphon.model.Selection
 import com.antharmaya.siphon.model.SettingHelp
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.SiphonPreset
+import com.antharmaya.siphon.model.Titles
 import com.antharmaya.siphon.ui.engine.MarkState
 import com.antharmaya.siphon.ui.engine.StreamMark
 import com.antharmaya.siphon.ui.theme.LocalLook
 import com.antharmaya.siphon.ui.theme.Night
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToInt
 
 /** What a link turned out to be, as the look screen shows it. */
@@ -112,7 +120,7 @@ fun LookScreen(
     var peek by remember { mutableStateOf<PagePeek.Peek?>(null) }
     var audio by rememberSaveable { mutableStateOf(prefs.defaultAudioOnly) }
     var preset by rememberSaveable { mutableStateOf(prefs.defaultPreset) }
-    var dest by rememberSaveable { mutableStateOf(if (state.boxConnected) prefs.defaultDestination else "device") }
+    var dest by rememberSaveable { mutableStateOf("device") }
     var review by rememberSaveable { mutableStateOf(false) }
     var sponsor by rememberSaveable { mutableStateOf(prefs.defaultSponsorBlock) }
     var section by rememberSaveable { mutableStateOf("") }
@@ -141,7 +149,7 @@ fun LookScreen(
 
     Box(Modifier.fillMaxSize().background(Night.Bg)) {
         if (url != null) Box(Modifier.fillMaxWidth().height(440.dp).travels("pic:job:$jobId")) {
-            Picture(facts.picture, jobId, Modifier.fillMaxSize(), if (audio && !file) LibraryItem.Kind.SOUND else facts.kind, label = facts.title?.takeIf { facts.kind == LibraryItem.Kind.FILE }?.let(::extension))
+            Picture(listOfNotNull(facts.picture), jobId, Modifier.fillMaxSize(), if (audio && !file) LibraryItem.Kind.SOUND else facts.kind, label = facts.title?.takeIf { facts.kind == LibraryItem.Kind.FILE }?.let(::extension), loading = facts.looking && facts.picture == null)
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .35f), .3f to Color.Transparent, .62f to Color.Black.copy(alpha = .55f), 1f to Night.Bg)))
         }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
@@ -182,7 +190,7 @@ fun LookScreen(
                 }
                 val ok = url != null
                 MainButton(
-                    when { many != null -> "Choose from ${many.entries.size}"; review && !file -> "See the qualities"; else -> "Get it" },
+                    when { many != null -> "Choose from ${many.entries.size}"; review && !file -> "See the qualities"; dest != "device" -> "Get it ${places(state).firstOrNull { it.id == dest }?.on.orEmpty()}"; else -> "Get it" },
                     { haptic.performHapticFeedback(HapticFeedbackType.Confirm); if (many != null) onChoose(options(), many) else onGet(options()) }, enabled = ok,
                 )
                 if (many != null) SmallLink("Get all ${many.entries.size}") { onGet(options().copy(playlist = true)) }
@@ -277,7 +285,7 @@ fun SmallLink(text: String, onClick: () -> Unit) = Tap(onClick, Modifier.fillMax
 
 /** Pick from a playlist by touching the pictures; the ones left out go grey. */
 @Composable
-fun ChooseScreen(look: LinkLook.Collection, onClose: () -> Unit, onGet: (GroupPick) -> Unit) {
+fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), where: String? = null, onWant: (List<String>) -> Unit = {}, onClose: () -> Unit, onGet: (GroupPick) -> Unit) {
     val all = look.entries
     var picked by remember(look) { mutableStateOf(if (all.size <= 12) Selection.all(all) else emptySet()) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -286,6 +294,15 @@ fun ChooseScreen(look: LinkLook.Collection, onClose: () -> Unit, onGet: (GroupPi
     val shown = Selection.filter(all, query)
     val chosen = all.filter { it.index in picked }
     val length = LinkLooks.formatDuration(chosen.sumOf { it.durationSec ?: 0.0 })
+    val names = remember(look) { Titles.short(all.map { it.title }).zip(all) { n, e -> e.index to n }.toMap() }
+    val grid = rememberLazyGridState()
+    // Fetch the pictures a listing came without: what's picked first, then what's on screen.
+    LaunchedEffect(look, picked) { onWant(all.filter { it.index in picked && it.thumb == null && it.referer == null }.take(60).map { it.url }) }
+    LaunchedEffect(look, shown) {
+        snapshotFlow { grid.layoutInfo.visibleItemsInfo.map { it.index } }.distinctUntilChanged().collect { seen ->
+            onWant(seen.mapNotNull(shown::getOrNull).filter { it.thumb == null && it.referer == null }.map { it.url })
+        }
+    }
     Box(Modifier.fillMaxSize().background(Night.Bg)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp), Arrangement.spacedBy(14.dp)) {
             Row(Modifier.padding(top = 12.dp).fillMaxWidth(), Arrangement.SpaceBetween) {
@@ -308,14 +325,17 @@ fun ChooseScreen(look: LinkLook.Collection, onClose: () -> Unit, onGet: (GroupPi
                     RangeSlider(r, { r = it; picked = Selection.range(all, emptySet(), it.start.roundToInt(), it.endInclusive.roundToInt()) }, valueRange = 1f..all.size.toFloat())
                 }
             }
-            LazyVerticalGrid(GridCells.Fixed(3), Modifier.weight(1f), contentPadding = PaddingValues(bottom = 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyVerticalGrid(GridCells.Fixed(3), Modifier.weight(1f), grid, contentPadding = PaddingValues(bottom = 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(shown, { it.index }) { e ->
                     val on = e.index in picked
                     Tap({ haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); picked = if (on) picked - e.index else picked + e.index }, Modifier.animateItem()) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(rounded(22.dp))) {
-                            Picture(e.thumb, e.url, Modifier.fillMaxSize().graphicsLayer { alpha = if (on) 1f else .5f }, fill = if (on) null else 0f)
+                        val dim by animateFloatAsState(if (on) 1f else .62f, label = "dim")
+                        val edge by animateDpAsState(if (on) 3.dp else 0.dp, label = "edge")
+                        val accent = LocalLook.current.accent.color
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(rounded(22.dp)).then(if (edge > 0.dp) Modifier.border(edge, accent, rounded(22.dp)) else Modifier)) {
+                            Picture(listOfNotNull(e.thumb ?: faces.of(e.url)?.image), e.url, Modifier.fillMaxSize().graphicsLayer { alpha = dim }, loading = e.url in faces.looking)
                             Shade(.85f)
-                            Text(e.title ?: "Video ${e.index}", Modifier.align(Alignment.BottomStart).padding(10.dp), if (on) Night.Ink else Night.Muted, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(names[e.index]?.ifBlank { null } ?: "Video ${e.index}", Modifier.align(Alignment.BottomStart).padding(10.dp), if (on) Night.Ink else Color(0xFFC9D2DF), fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             androidx.compose.animation.AnimatedVisibility(on, Modifier.align(Alignment.TopEnd).padding(8.dp), androidx.compose.animation.scaleIn(), androidx.compose.animation.scaleOut()) {
                                 Box(Modifier.size(26.dp).clip(CircleShape).background(LocalLook.current.accent.color), Alignment.Center) { Ic(R.drawable.ph_check_bold, "Picked", 15.dp, Color.Black) }
                             }
@@ -326,7 +346,7 @@ fun ChooseScreen(look: LinkLook.Collection, onClose: () -> Unit, onGet: (GroupPi
         }
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg, Night.Bg))).navigationBarsPadding().padding(20.dp, 36.dp, 20.dp, 18.dp)) {
             MainButton(
-                when { chosen.isEmpty() -> "Tap the ones you want"; length.isEmpty() -> "Get ${chosen.size}"; else -> "Get ${chosen.size}, $length" },
+                when { chosen.isEmpty() -> "Tap the ones you want"; where != null -> "Get ${chosen.size} $where"; length.isEmpty() -> "Get ${chosen.size}"; else -> "Get ${chosen.size}, $length" },
                 { haptic.performHapticFeedback(HapticFeedbackType.Confirm); onGet(GroupPick(look.title?.takeIf { it.isNotBlank() } ?: "Playlist", chosen)) }, enabled = chosen.isNotEmpty(),
             )
         }

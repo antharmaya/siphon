@@ -197,6 +197,13 @@ class SiphonPrefs(private val context: Context) {
         provenanceFile.appendText(json.encodeToString(entry) + "\n")
     }
 
+    /** File name → link, from everything this phone ever saved. */
+    @Synchronized
+    fun savedFrom(): Map<String, String> = runCatching {
+        provenanceFile.readLines().mapNotNull { l -> runCatching { json.decodeFromString<ProvenanceEntry>(l) }.getOrNull() }
+            .flatMap { e -> e.files.map { it.substringAfterLast('/') to e.url } }.toMap()
+    }.getOrDefault(emptyMap())
+
     fun readProvenanceTail(maxLines: Int = 50): List<String> {
         if (!provenanceFile.exists()) return emptyList()
         return provenanceFile.readLines().takeLast(maxLines).reversed()

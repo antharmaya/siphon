@@ -53,7 +53,7 @@ fun YoursScreen(look: Look, onLook: (Look) -> Unit, prefs: SiphonPrefs, ytDlp: S
         Big("Make it yours")
         Gap(18.dp)
         Box(Modifier.fillMaxWidth().height(156.dp).clip(rounded(32.dp))) {
-            Picture(null, "preview", Modifier.fillMaxSize(), LibraryItem.Kind.VIDEO, .62f, moving = true)
+            Picture(emptyList(), "preview", Modifier.fillMaxSize(), LibraryItem.Kind.VIDEO, .62f, moving = true)
             Shade()
             Row(Modifier.align(Alignment.BottomStart).padding(18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 StreamMark(MarkState.ARRIVING, 46.dp, progress = .62f)

@@ -25,7 +25,9 @@ class HomeFeedTest {
         fun h(vararg j: UnifiedJob) = HomeFeed.of(j.toList(), today).headline
         assertEquals("Found something worth keeping?", h())
         assertEquals("One arriving", h(job("a", "active", "downloading")))
-        assertEquals("Two arriving, one needs you", h(job("a", "active"), job("b", "pending"), job("c", "error", error = "x")))
+        assertEquals("One arriving, one needs you", h(job("a", "active"), job("b", "pending"), job("c", "error", error = "x")))
+        assertEquals("One arriving, one waiting", h(job("a", "active"), job("b", "pending")))
+        assertEquals("Two waiting", h(job("a", "pending"), job("b", "pending")))
         assertEquals("Two need you", h(job("a", "error"), job("b", "held", "ready")))
         assertEquals("One paused", h(job("a", "paused")))
         assertEquals("Everything's here", h(job("a", "done")))
@@ -40,6 +42,24 @@ class HomeFeedTest {
         assertEquals("Needs you to sign in" to Tone.WARN, locked.text to locked.tone)
         assertEquals(MarkState.FAILED, JobWords.of(job("a", "error", error = "HTTP Error 404: Not Found")).mark)
         assertEquals("Sound saved", JobWords.of(job("a", "done", audio = true)).text)
+    }
+
+    @Test
+    fun anotherMachinesWorkSaysWhichMachine() {
+        fun hub(status: String, stage: String) = JobWords.of(job("a", status, stage, percent = 100.0).copy(origin = JobOrigin.BOX, subtitleSource = "Box · siphon-hub"))
+        assertEquals("Waiting for siphon-hub", hub("pending", "queued").text)
+        assertEquals("Storing it on siphon-hub" to MarkState.BACKING_UP, hub("active", "uploading").let { it.text to it.mark })
+        assertEquals("On siphon-hub", hub("done", "saved").text)
+    }
+
+    @Test
+    fun tilesSayWhatsDifferent() {
+        assertEquals(
+            listOf("FOLLOWING", "Second Date", "Episode 1", "Episode 2: Milk", "Keys"),
+            Titles.short(listOf("FOLLOWING", "Second Date.mp4", "The Non-Essentials- Episode 1", "The Non-Essentials - Episode 2: Milk", "The Non-Essentials - Keys")),
+        )
+        assertEquals("two sharing isn't a series", listOf("A film - one", "A film - two"), Titles.short(listOf("A film - one", "A film - two")))
+        assertEquals(listOf("", "x"), Titles.short(listOf(null, "x")))
     }
 
     @Test
@@ -81,6 +101,8 @@ class HomeFeedTest {
     fun peekReadsAPagesOwnPreview() {
         val p = PagePeek.parse("https://x.org/v/1", """<title>Site</title><meta property="og:title" content="A &amp; B"><meta content='/i.jpg' property='og:image'>""")
         assertEquals("A & B" to "https://x.org/i.jpg", p.title to p.image)
+        assertEquals("https://i.example/a?f=1&r=us", PagePeek.parse("https://x.org/", """<meta property="og:image" content="https://i.example/a?f=1&amp;amp;r=us">""").image)
+        assertEquals("a site's name is not a title", null, PagePeek.parse("https://www.instagram.com/nasa/", "<title>Instagram</title>").title)
         assertEquals("Only a title", PagePeek.parse("https://x.org", "<title> Only\n a title </title>").title)
     }
 

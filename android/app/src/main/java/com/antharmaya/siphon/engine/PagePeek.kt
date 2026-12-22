@@ -40,6 +40,12 @@ class PagePeek(
         private val TITLE = Regex("""<title[^>]*>([^<]{1,300})</title>""", RegexOption.IGNORE_CASE)
         private val ATTR = Regex("""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 
+        /** "Instagram" or "X" is the site's wall, not this link's title. */
+        private fun justTheSite(title: String, url: String): Boolean {
+            val host = url.toHttpUrlOrNull()?.host?.removePrefix("www.")?.removePrefix("m.") ?: return false
+            return title.equals(host, true) || title.equals(host.substringBeforeLast('.').substringAfterLast('.'), true)
+        }
+
         fun parse(pageUrl: String, html: String): Peek {
             val meta = HashMap<String, String>()
             META.findAll(html).forEach { m ->
@@ -50,10 +56,11 @@ class PagePeek(
             }
             val image = listOf("og:image:secure_url", "og:image", "og:image:url", "twitter:image", "twitter:image:src")
                 .firstNotNullOfOrNull { meta[it] }
-                ?.let { pageUrl.toHttpUrlOrNull()?.resolve(it)?.toString() }
+                // Some sites (Vimeo) escape the address twice.
+                ?.let { pageUrl.toHttpUrlOrNull()?.resolve(LinkLooks.unescapeHtml(it))?.toString() }
                 ?.takeIf { it.startsWith("http") }
             val title = (meta["og:title"] ?: meta["twitter:title"] ?: TITLE.find(html)?.groupValues?.get(1)?.let(LinkLooks::unescapeHtml))
-                ?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() }
+                ?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() && !justTheSite(it, pageUrl) }
             return Peek(title, image, meta["og:site_name"])
         }
     }

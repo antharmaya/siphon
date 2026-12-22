@@ -118,6 +118,8 @@ object Streams {
     fun phase(t: Float, a: Float, b: Float) = ((t - a) / (b - a)).coerceIn(0f, 1f)
     fun easeOut(x: Float) = 1 - (1 - x.coerceIn(0f, 1f)).pow(3)
     fun easeInOut(x: Float) = x.coerceIn(0f, 1f).let { if (it < .5f) 4 * it * it * it else 1 - (-2 * it + 2).pow(3) / 2 }
+    /** Quick to start, long to settle: how things arrive. */
+    fun glide(x: Float) = 1 - (1 - x.coerceIn(0f, 1f)).pow(4)
     private fun wrap(x: Float) = x - floor(x)
     private fun sine(x: Float) = sin(x * PI.toFloat())
 

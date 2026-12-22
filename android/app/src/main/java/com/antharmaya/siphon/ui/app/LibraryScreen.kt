@@ -51,7 +51,7 @@ import java.time.LocalDate
 
 /** Everything you kept, as pictures. Pinch, or the two buttons, to see more or fewer at once. */
 @Composable
-fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
+fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String> = emptySet(), onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
     var cols by rememberSaveable { mutableIntStateOf(prefs.libraryColumns) }
     var kind by rememberSaveable { mutableStateOf<LibraryItem.Kind?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -95,7 +95,7 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
                     val wide = d == 0 && i === list[0] && cols in 3..4 && list.size > cols
                     Tap({ onOpen(shown, i) }, Modifier.animateItem(), i.title) {
                         Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 2.03f else 1f).travels("pic:${i.uri}").clip(rounded(if (cols > 3) 12.dp else 20.dp))) {
-                            Picture(i.picture, i.name, Modifier.fillMaxSize(), i.kind, label = extension(i.name).takeIf { i.kind == LibraryItem.Kind.FILE })
+                            Picture(i.pictures, i.name, Modifier.fillMaxSize(), i.kind, label = extension(i.name).takeIf { i.kind == LibraryItem.Kind.FILE }, loading = i.url != null && i.url in looking)
                             val note = i.durationMs?.let { LinkLooks.formatDuration(it / 1000.0) } ?: ""
                             if (i.kind == LibraryItem.Kind.FILE || i.kind == LibraryItem.Kind.SOUND) {
                                 Shade(.9f)

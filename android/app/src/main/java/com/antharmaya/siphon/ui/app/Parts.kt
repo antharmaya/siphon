@@ -40,7 +40,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -78,7 +81,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import coil3.request.crossfade
 import coil3.video.videoFrameMillis
 import com.antharmaya.siphon.data.LibraryItem
 import com.antharmaya.siphon.model.Tone
@@ -209,11 +211,12 @@ private val GREY = ColorFilter.colorMatrix(ColorMatrix().apply {
 
 /**
  * A download's picture. With [fill] it is also its progress: grey above a moving surface, full
- * colour below, rising with real bytes. Without a picture of its own it draws the streams or sound.
+ * colour below, rising with real bytes. [models] are tried in order. While one is on its way
+ * ([loading], or still arriving) light runs along the drawn streams; without any, they stay.
  */
 @Composable
 fun Picture(
-    model: String?,
+    models: List<String>,
     seed: String,
     modifier: Modifier = Modifier,
     kind: LibraryItem.Kind = LibraryItem.Kind.VIDEO,
@@ -221,11 +224,12 @@ fun Picture(
     moving: Boolean = false,
     scale: ContentScale = ContentScale.Crop,
     label: String? = null,
+    loading: Boolean = false,
 ) = Box(modifier.clipToBounds().background(if (scale == ContentScale.Fit) Color.Transparent else Night.Panel)) {
-    if (fill == null || fill >= 1f) Art(model, seed, kind, null, scale, label) else {
+    if (fill == null || fill >= 1f) Art(models, seed, kind, null, scale, label, loading) else {
         val level by animateFloatAsState(fill.coerceIn(0f, 1f), tween(LocalLook.current.ms(700)), label = "fill")
         val t = rememberClock("wave", live = moving)
-        Art(model, seed, kind, GREY, scale, label)
+        Art(models, seed, kind, GREY, scale, label, loading)
         Box(Modifier.matchParentSize().drawWithContent {
             val top = size.height * (1 - level)
             val amp = if (level <= 0f) 0f else 4.dp.toPx()
@@ -237,26 +241,39 @@ fun Picture(
                 close()
             }
             clipPath(wave) { this@drawWithContent.drawContent() }
-        }) { Art(model, seed, kind, null, scale, label) }
+        }) { Art(models, seed, kind, null, scale, label, false) }
     }
 }
 
 @Composable
-private fun BoxScope.Art(model: String?, seed: String, kind: LibraryItem.Kind, filter: ColorFilter?, scale: ContentScale, label: String?) {
-    if (scale == ContentScale.Crop) Drawn(seed, kind, filter != null)
-    if (model == null && !label.isNullOrBlank()) BoxWithConstraints(Modifier.matchParentSize(), Alignment.Center) {
+private fun BoxScope.Art(models: List<String>, seed: String, kind: LibraryItem.Kind, filter: ColorFilter?, scale: ContentScale, label: String?, loading: Boolean) {
+    var n by remember(models) { mutableIntStateOf(0) }
+    var shown by remember(models) { mutableStateOf(false) }
+    val model = models.getOrNull(n)
+    if (scale == ContentScale.Crop && !shown) Drawn(seed, kind, filter != null, loading || model != null)
+    if (model == null && !loading && !label.isNullOrBlank()) BoxWithConstraints(Modifier.matchParentSize(), Alignment.Center) {
         Text(label, Modifier.offset(y = -maxHeight * .1f), if (filter != null) Night.Muted else Night.Ink, fontSize = (maxWidth.value / (label.length + 1.6f)).coerceAtMost(maxHeight.value * .36f).sp, fontWeight = FontWeight.Bold, maxLines = 1, letterSpacing = (-.02).em)
     }
-    if (model != null) AsyncImage(
-        ImageRequest.Builder(LocalContext.current).data(model).videoFrameMillis(2000).crossfade(LocalLook.current.ms(260)).build(),
-        contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = scale, colorFilter = filter,
-    )
+    if (model != null) {
+        val ms = LocalLook.current.ms(420)
+        // It lands: fades up and settles from a touch larger.
+        val a by animateFloatAsState(if (shown) 1f else 0f, tween(ms), label = "arrive")
+        val ctx = LocalContext.current
+        AsyncImage(
+            remember(model) { ImageRequest.Builder(ctx).data(model).videoFrameMillis(2000).build() },
+            contentDescription = null,
+            modifier = Modifier.matchParentSize().graphicsLayer { alpha = a; val z = if (scale == ContentScale.Crop) 1.07f - .07f * a else 1f; scaleX = z; scaleY = z },
+            contentScale = scale, colorFilter = filter, onSuccess = { shown = true }, onError = { shown = false; n++ },
+        )
+    }
 }
 
 /** What a thing without a picture looks like: a close-up of the streams, or bars for sound. */
 @Composable
-private fun BoxScope.Drawn(seed: String, kind: LibraryItem.Kind, grey: Boolean) = Canvas(Modifier.matchParentSize()) {
+private fun BoxScope.Drawn(seed: String, kind: LibraryItem.Kind, grey: Boolean, busy: Boolean) {
     val h = seed.hashCode()
+    val clock = if (busy) rememberClock("art", live = true) else null
+    Canvas(Modifier.matchParentSize()) {
     // Each thing gets its own order of the four colours, so a wall of them isn't one flat pattern.
     val turn = (h shr 9 and 3)
     val back = if (h shr 11 and 1 == 0) 1 else 3
@@ -276,12 +293,18 @@ private fun BoxScope.Drawn(seed: String, kind: LibraryItem.Kind, grey: Boolean) 
             rotate((h shr 6 and 3) * 90f, Offset(32 * s, 32 * s)) {
                 scale(s, s, Offset.Zero) {
                     Streams.tracks.forEachIndexed { i, tr ->
-                        drawPath(trace(tr.points, 0f, tr.length, 0), tint(i, .62f), style = Stroke(Streams.BAND.toFloat() - .5f))
+                        drawPath(trace(tr.points, 0f, tr.length, 0), tint(i, if (clock != null) .36f else .62f), style = Stroke(Streams.BAND.toFloat() - .5f))
+                        // Something is on its way: a light runs each stream, one behind the other.
+                        if (clock != null) {
+                            val at = ((clock.value * .62f + i * .11f + (h and 15) * .05f) % 1.25f) * tr.ring
+                            drawPath(trace(tr.points, (at - tr.ring * .3f).coerceAtLeast(0f), at, 0), tint(i, if (grey) 1.6f else .95f), style = Stroke(Streams.BAND.toFloat() - .5f, cap = StrokeCap.Round))
+                        }
                     }
                 }
             }
         }
     }
+}
 }
 
 /** Keeps words readable on any picture. */

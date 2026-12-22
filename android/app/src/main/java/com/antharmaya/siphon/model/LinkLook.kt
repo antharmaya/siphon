@@ -141,3 +141,20 @@ object Selection {
         return if (q.isEmpty()) entries else entries.filter { (it.title ?: "").contains(q, ignoreCase = true) }
     }
 }
+
+/** Titles as they're worth reading in a small tile. */
+object Titles {
+    private val BREAK = Regex("""\s*[-–—:|]\s+""")
+
+    /**
+     * Drops what several titles share at the front, so eleven tiles don't all say "The Non-Essentials - …".
+     * Only at a real break, only when at least three share it, and never down to nothing.
+     */
+    fun short(titles: List<String?>): List<String> {
+        val clean = titles.map { SiphonFormatters.cleanTitle(it.orEmpty()) }
+        fun fronts(t: String) = BREAK.findAll(t).map { t.substring(0, it.range.first).trim().lowercase() to it.range.last + 1 }.filter { it.first.length >= 4 }
+        val count = HashMap<String, Int>()
+        clean.forEach { t -> fronts(t).map { it.first }.distinct().forEach { count[it] = (count[it] ?: 0) + 1 } }
+        return clean.map { t -> fronts(t).filter { (count[it.first] ?: 0) >= 3 && t.length > it.second }.lastOrNull()?.let { t.substring(it.second).trim() } ?: t }
+    }
+}

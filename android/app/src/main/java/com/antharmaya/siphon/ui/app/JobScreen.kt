@@ -65,6 +65,8 @@ fun triedWords(steps: List<String>): String? {
 /** A step on the way from the link to the file. */
 data class Step(val text: String, val side: String, val at: At) { enum class At { DONE, NOW, NEXT } }
 
+private fun elsewhere(j: UnifiedJob) = j.origin == JobOrigin.BOX
+
 /** The steps a download really goes through, and which one it's on. */
 fun steps(j: UnifiedJob): List<Step> {
     val w = JobWords.of(j)
@@ -76,7 +78,7 @@ fun steps(j: UnifiedJob): List<Step> {
         else -> 0
     }
     val live = j.status == "active" || (j.status == "held" && j.stage == "inspecting")
-    val names = listOf("Find it" to "Found it", "Bring it here" to "Brought it here", (if (j.audioOnly) "Get the sound ready" else "Join picture and sound") to "Put it together", "Save it" to "Saved it")
+    val names = listOf("Find it" to "Found it", "Bring it here" to "Brought it here", (if (j.audioOnly) "Get the sound ready" else "Join picture and sound") to "Put it together", (if (elsewhere(j)) "Store it on ${j.subtitleSource.removePrefix("Box · ")}" else "Save it") to "Saved it")
     return names.mapIndexed { i, (doing, did) ->
         val at = if (i < n) Step.At.DONE else if (i == n && live) Step.At.NOW else Step.At.NEXT
         Step(if (at == Step.At.DONE) did else doing, if (at == Step.At.NOW && i == 1) j.progress?.speed?.substringBefore(" · ").orEmpty() else "", at)
@@ -105,7 +107,7 @@ fun JobScreen(
     if (log) { LogView(job, fetchLog) { log = false }; return }
     Box(Modifier.fillMaxSize().background(Night.Bg)) {
         Box(Modifier.fillMaxWidth().height(400.dp).travels(job.pictureKey())) {
-            Picture(job.pictureModel(), job.id, Modifier.fillMaxSize(), job.kind(), when { open -> w.progress ?: 0f; job.status == "error" -> 0f; else -> null }, w.tone == Tone.LIVE, label = job.pictureLabel())
+            Picture(job.pictures(), job.id, Modifier.fillMaxSize(), job.kind(), when { open -> w.progress ?: 0f; job.status == "error" -> 0f; else -> null }, w.tone == Tone.LIVE, label = job.pictureLabel())
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .4f), .28f to Color.Transparent, .6f to Color.Black.copy(alpha = .5f), 1f to Night.Bg)))
         }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
@@ -119,7 +121,7 @@ fun JobScreen(
                     Column(Modifier.weight(1f)) {
                         Big(job.displayTitle, 26.sp)
                         Gap(4.dp)
-                        Text(listOfNotNull(w.text, speed(job)?.takeIf { it.endsWith("left") }).joinToString(", "), color = w.tone.color, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text(listOfNotNull(w.text, speed(job)?.takeIf { it.endsWith("left") } ?: away(job)?.replaceFirstChar { it.lowercase() }?.takeIf { it.removePrefix("on ") !in w.text }).joinToString(", "), color = w.tone.color, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 when {

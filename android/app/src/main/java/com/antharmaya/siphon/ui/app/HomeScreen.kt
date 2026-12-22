@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.ui.app
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,9 +43,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,20 +51,24 @@ import com.antharmaya.siphon.R
 import com.antharmaya.siphon.data.LibraryItem
 import com.antharmaya.siphon.model.HomeFeed
 import com.antharmaya.siphon.model.HomeItem
+import com.antharmaya.siphon.model.JobOrigin
 import com.antharmaya.siphon.model.JobWords
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.Tone
 import com.antharmaya.siphon.model.UnifiedJob
 import com.antharmaya.siphon.ui.engine.MarkState
 import com.antharmaya.siphon.ui.engine.StreamMark
+import com.antharmaya.siphon.ui.theme.LocalFrozenTime
 import com.antharmaya.siphon.ui.theme.LocalLook
 import com.antharmaya.siphon.ui.theme.Night
 import kotlinx.coroutines.delay
 
-fun UnifiedJob.pictureModel(): String? = savedFiles.firstOrNull()?.let { f ->
-    val k = LibraryItem.kindOf(f.mimeType, f.name)
-    if (k == LibraryItem.Kind.VIDEO || k == LibraryItem.Kind.PHOTO) f.uri else null
-} ?: thumb
+/** A job's pictures, best first: a photo is itself; a video leads with the one its site chose. */
+fun UnifiedJob.pictures(): List<String> {
+    val f = savedFiles.firstOrNull()
+    val own = f?.uri?.takeIf { LibraryItem.kindOf(f.mimeType, f.name).let { it == LibraryItem.Kind.VIDEO || it == LibraryItem.Kind.PHOTO } }
+    return if (f != null && LibraryItem.kindOf(f.mimeType, f.name) == LibraryItem.Kind.PHOTO) listOfNotNull(own, thumb) else listOfNotNull(thumb, own)
+}
 
 fun UnifiedJob.kind(): LibraryItem.Kind = savedFiles.firstOrNull()?.let { LibraryItem.kindOf(it.mimeType, it.name) }
     ?: if (audioOnly) LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO
@@ -86,13 +89,14 @@ fun HomeScreen(
     connectionDot: Color?,
     canRefresh: Boolean,
     grid: LazyGridState,
-    showMark: Boolean,
-    onMarkPlaced: (Offset, Float) -> Unit,
+    /** 0..1 while the opening plays and Home rises under it; null once it is over. */
+    rising: Float?,
     onPaste: () -> Unit,
     onLibrary: () -> Unit,
     onConnections: () -> Unit,
     onYours: () -> Unit,
     onOpen: (HomeItem) -> Unit,
+    looking: Set<String> = emptySet(),
     onRefresh: () -> Unit,
 ) {
     var refreshing by remember { mutableStateOf(false) }
@@ -102,23 +106,23 @@ fun HomeScreen(
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    Box(Modifier.fillMaxSize().background(Night.Bg)) {
+    Box(Modifier.fillMaxSize().background(Night.Bg).graphicsLayer { rising?.let { alpha = (it * 1.6f).coerceAtMost(1f) } }) {
         val body = @Composable {
             LazyVerticalGrid(
-                GridCells.Fixed(2), Modifier.fillMaxSize(), grid,
+                GridCells.Fixed(2), Modifier.fillMaxSize().graphicsLayer { rising?.let { translationY = (1 - it) * 54.dp.toPx() } }, grid,
                 contentPadding = PaddingValues(20.dp, top + 12.dp, 20.dp, bottom + 124.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 val wide: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
-                item("top", wide) { Header(feed, moment, connectionDot, showMark, onMarkPlaced, onConnections, onYours) }
+                item("top", wide) { Header(feed, moment, connectionDot, rising == null, onConnections, onYours) }
                 if (feed.isEmpty) item("empty", wide) { Empty(onConnections) } else {
                     item("headline", wide) { Big(feed.headline, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)) }
-                    items(feed.moving, { it.key }, { GridItemSpan(maxLineSpan) }) { i -> Box(Modifier.animateItem()) { if (pictures) WideCard(i) { onOpen(i) } else ListRow(i) { onOpen(i) } } }
+                    items(feed.moving, { it.key }, { GridItemSpan(maxLineSpan) }) { i -> Box(Modifier.animateItem()) { if (pictures && i.live) WideCard(i, i.jobs.any { it.url in looking }) { onOpen(i) } else ListRow(i, i.jobs.any { it.url in looking }) { onOpen(i) } } }
                     items(feed.needs, { it.key }, { GridItemSpan(maxLineSpan) }) { i -> Box(Modifier.animateItem()) { NeedsCard(i) { onOpen(i) } } }
                     feed.days.forEach { (day, list) ->
                         item("day:$day", wide) { Section(day, Modifier.padding(top = 14.dp, bottom = 2.dp).animateItem()) }
-                        if (pictures) items(list, { it.key }) { i -> Box(Modifier.animateItem()) { SmallCard(i) { onOpen(i) } } }
-                        else items(list, { it.key }, { GridItemSpan(maxLineSpan) }) { i -> Box(Modifier.animateItem()) { ListRow(i) { onOpen(i) } } }
+                        if (pictures) items(list, { it.key }, { GridItemSpan(if (list.size == 1) maxLineSpan else 1) }) { i -> Box(Modifier.animateItem()) { SmallCard(i, list.size == 1, i.jobs.any { it.url in looking }) { onOpen(i) } } }
+                        else items(list, { it.key }, { GridItemSpan(maxLineSpan) }) { i -> Box(Modifier.animateItem()) { ListRow(i, i.jobs.any { it.url in looking }) { onOpen(i) } } }
                     }
                 }
             }
@@ -158,13 +162,18 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Header(feed: HomeFeed, moment: MarkState?, dot: Color?, showMark: Boolean, onPlaced: (Offset, Float) -> Unit, onConnections: () -> Unit, onYours: () -> Unit) =
+private fun Header(feed: HomeFeed, moment: MarkState?, dot: Color?, showMark: Boolean, onConnections: () -> Unit, onYours: () -> Unit) =
     Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(50.dp).onGloballyPositioned { c -> onPlaced(c.positionInRoot() + Offset(c.size.width / 2f, c.size.height / 2f), c.size.width.toFloat()) }) {
+        Box(Modifier.size(50.dp)) {
             if (showMark) {
                 val e = remember(feed) { feed.engine() }
                 val each = feed.moving.flatMap { it.jobs }.filter { it.status == "active" }.take(4).map { ((it.progress?.percent ?: 0.0) / 100).toFloat() }
-                StreamMark(moment ?: e.mark, 50.dp, progress = e.progress ?: 0f, perStream = each, label = "Siphon")
+                // It lands whole, then settles to what is really going on.
+                val goal = e.progress ?: 0f
+                val eased = remember { Animatable(1f) }
+                val ms = LocalLook.current.ms(700)
+                LaunchedEffect(goal) { eased.animateTo(goal, tween(ms)) }
+                StreamMark(moment ?: e.mark, 50.dp, progress = if (LocalFrozenTime.current != null) goal else eased.value, perStream = each, label = "Siphon")
             }
         }
         Box(Modifier.weight(1f))
@@ -187,29 +196,32 @@ private fun Empty(onConnections: () -> Unit) = Column(Modifier.fillMaxWidth().pa
 private fun words(i: HomeItem): JobWords = remember(i) { if (i is HomeItem.Many) i.words else JobWords.of(i.jobs[0]) }
 
 private fun title(i: HomeItem) = if (i is HomeItem.Many) i.title else i.jobs[0].displayTitle
-private fun lead(i: HomeItem): UnifiedJob = i.jobs.firstOrNull { it.status == "active" } ?: i.jobs.firstOrNull { it.pictureModel() != null } ?: i.jobs[0]
+private fun lead(i: HomeItem): UnifiedJob = i.jobs.firstOrNull { it.status == "active" } ?: i.jobs.firstOrNull { it.pictures().isNotEmpty() } ?: i.jobs[0]
 
 @Composable
-fun WideCard(i: HomeItem, onClick: () -> Unit) {
+fun WideCard(i: HomeItem, loading: Boolean = false, onClick: () -> Unit) {
     val w = words(i)
     val j = lead(i)
     val open = i.jobs.any { it.status in HomeItem.OPEN }
     Tap(onClick, Modifier.fillMaxWidth()) {
         if (i is HomeItem.Many) Stack(i.jobs, Modifier.matchParentSize())
         Box(Modifier.fillMaxWidth().padding(top = if (i is HomeItem.Many) 22.dp else 0.dp).height(214.dp).travels(j.pictureKey().takeIf { i is HomeItem.One }).clip(rounded(32.dp))) {
-            Picture(j.pictureModel(), j.id, Modifier.fillMaxSize(), j.kind(), if (open) w.progress ?: 0f else null, w.tone == Tone.LIVE, label = j.pictureLabel())
+            Picture(j.pictures(), j.id, Modifier.fillMaxSize(), j.kind(), if (open) w.progress ?: 0f else null, w.tone == Tone.LIVE, label = j.pictureLabel(), loading = loading)
             Shade()
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 22.dp, vertical = 20.dp)) {
                 Text(title(i), color = Night.Ink, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Gap(3.dp)
                 Row(Modifier.fillMaxWidth()) {
                     Text(w.text, Modifier.weight(1f), w.tone.color, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    speed(j)?.let { Text(it, color = Night.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+                    (speed(j) ?: away(j)?.takeIf { it.removePrefix("On ") !in w.text })?.let { Text(it, color = Night.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
                 }
             }
         }
     }
 }
+
+/** Which machine is doing it, when it isn't this phone. */
+fun away(j: UnifiedJob): String? = if (j.origin == JobOrigin.BOX) "On ${j.subtitleSource.removePrefix("Box · ")}" else null
 
 /** "1 min left" when it's known, else the speed. */
 fun speed(j: UnifiedJob): String? {
@@ -224,7 +236,7 @@ fun speed(j: UnifiedJob): String? {
 private fun Stack(jobs: List<UnifiedJob>, modifier: Modifier) = Box(modifier) {
     listOf(36.dp to .4f, 18.dp to .65f).forEachIndexed { n, (inset, a) ->
         val j = jobs.getOrNull(2 - n) ?: return@forEachIndexed
-        Picture(j.pictureModel(), j.id, Modifier.fillMaxWidth().padding(horizontal = inset).padding(top = (n * 11).dp).height(80.dp).graphicsLayer { alpha = a }.clip(rounded(26.dp)), j.kind())
+        Picture(j.pictures(), j.id, Modifier.fillMaxWidth().padding(horizontal = inset).padding(top = (n * 11).dp).height(80.dp).graphicsLayer { alpha = a }.clip(rounded(26.dp)), j.kind())
     }
 }
 
@@ -244,13 +256,13 @@ private fun NeedsCard(i: HomeItem, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SmallCard(i: HomeItem, onClick: () -> Unit) {
+private fun SmallCard(i: HomeItem, alone: Boolean, loading: Boolean, onClick: () -> Unit) {
     val w = words(i)
     val j = lead(i)
     Tap(onClick, Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(156.dp).travels(j.pictureKey().takeIf { i is HomeItem.One }).clip(rounded(26.dp))) {
-            Picture(j.pictureModel(), j.id, Modifier.fillMaxSize(), j.kind(), label = j.pictureLabel())
-            Shade(.8f)
+        Box(Modifier.fillMaxWidth().height(if (alone) 196.dp else 156.dp).travels(j.pictureKey().takeIf { i is HomeItem.One }).clip(rounded(26.dp))) {
+            Picture(j.pictures(), j.id, Modifier.fillMaxSize(), j.kind(), label = j.pictureLabel(), loading = loading)
+            Shade(if (alone) .62f else .8f)
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 15.dp, vertical = 13.dp)) {
                 Text(title(i), color = Night.Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(w.text, color = w.tone.color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -260,12 +272,12 @@ private fun SmallCard(i: HomeItem, onClick: () -> Unit) {
 }
 
 @Composable
-fun ListRow(i: HomeItem, onClick: () -> Unit) {
+fun ListRow(i: HomeItem, loading: Boolean = false, onClick: () -> Unit) {
     val w = words(i)
     val j = lead(i)
     Tap(onClick, Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 76.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-            Picture(j.pictureModel(), j.id, Modifier.size(96.dp, 66.dp).travels(j.pictureKey().takeIf { i is HomeItem.One }).clip(rounded(18.dp)), j.kind(), if (i.jobs.any { it.status in HomeItem.OPEN }) w.progress ?: 0f else null, w.tone == Tone.LIVE, label = j.pictureLabel())
+            Picture(j.pictures(), j.id, Modifier.size(96.dp, 66.dp).travels(j.pictureKey().takeIf { i is HomeItem.One }).clip(rounded(18.dp)), j.kind(), if (i.jobs.any { it.status in HomeItem.OPEN }) w.progress ?: 0f else null, w.tone == Tone.LIVE, label = j.pictureLabel(), loading = loading)
             Column(Modifier.weight(1f)) {
                 Text(title(i), color = Night.Ink, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(w.text, color = w.tone.color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)

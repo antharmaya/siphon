@@ -24,14 +24,23 @@ data class LibraryItem(
     val source: String? = null,
     val thumb: String? = null,
     val durationMs: Long? = null,
+    val url: String? = null,
+    val kept: Kept? = null,
 ) {
     enum class Kind { VIDEO, SOUND, PHOTO, FILE }
 
     val kind: Kind = kindOf(mimeType, name)
     val key: String get() = "lib:$uri"
 
-    /** What to draw: the file itself when it is a picture or a video, else the page's picture. */
-    val picture: String? get() = if (kind == Kind.PHOTO || kind == Kind.VIDEO) uri else thumb
+    /**
+     * What to draw, best first; the next one is used when one can't be read. A video leads with the
+     * picture its site chose, since a frame from the file is often dark or can't be decoded at all.
+     */
+    val pictures: List<String> get() = when (kind) {
+        Kind.PHOTO -> listOf(uri)
+        Kind.VIDEO -> listOfNotNull(kept?.picture, thumb, uri)
+        else -> listOfNotNull(kept?.picture, thumb)
+    }.distinct()
 
     val day: LocalDate get() = Instant.ofEpochMilli(savedAt).atZone(ZoneId.systemDefault()).toLocalDate()
 
@@ -55,19 +64,19 @@ data class LibraryItem(
  * another app disappears here too); the job list adds titles, sources and pictures.
  */
 object LibraryStore {
-    fun load(context: Context, jobs: List<LocalJobRecord>): List<LibraryItem> {
+    fun load(context: Context, jobs: List<LocalJobRecord>, kept: Map<String, Kept> = emptyMap()): List<LibraryItem> {
         val byUri = HashMap<String, LocalJobRecord>()
         jobs.forEach { j -> j.savedFiles.forEach { byUri[it.uri] = j } }
-        val found = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) index(context, byUri) else emptyList()
+        val found = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) index(context, byUri, kept) else emptyList()
         val have = found.mapTo(HashSet()) { it.uri }
         val rest = jobs.flatMap { j ->
             j.savedFiles.filter { it.uri.isNotBlank() && it.uri !in have && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && exists(it.uri) }
-                .map { f -> LibraryItem(f.uri, f.name, f.mimeType, f.sizeBytes, millis(j.finished), title(f.name, j), SiphonFormatters.host(j.url), j.thumb) }
+                .map { f -> LibraryItem(f.uri, f.name, f.mimeType, f.sizeBytes, millis(j.finished), title(f.name, j, kept[f.uri]), SiphonFormatters.host(j.url), j.thumb, url = j.url, kept = kept[f.uri]) }
         }
         return (found + rest).sortedByDescending { it.savedAt }
     }
 
-    private fun index(context: Context, byUri: Map<String, LocalJobRecord>): List<LibraryItem> {
+    private fun index(context: Context, byUri: Map<String, LocalJobRecord>, kept: Map<String, Kept>): List<LibraryItem> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptyList()
         val base = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val cols = arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.MIME_TYPE,
@@ -80,8 +89,8 @@ object LibraryStore {
                         val uri = ContentUris.withAppendedId(base, c.getLong(0)).toString()
                         val job = byUri[uri]
                         val name = c.getString(1) ?: continue
-                        add(LibraryItem(uri, name, c.getString(2).orEmpty(), c.getLong(3), c.getLong(4) * 1000, title(name, job),
-                            job?.url?.let(SiphonFormatters::host), job?.thumb, c.getLong(5).takeIf { it > 0 }))
+                        add(LibraryItem(uri, name, c.getString(2).orEmpty(), c.getLong(3), c.getLong(4) * 1000, title(name, job, kept[uri]),
+                            (job?.url ?: kept[uri]?.url)?.let(SiphonFormatters::host), job?.thumb, c.getLong(5).takeIf { it > 0 }, job?.url ?: kept[uri]?.url, kept[uri]))
                     }
                 }
             }
@@ -89,8 +98,8 @@ object LibraryStore {
     }
 
     /** One file from a post keeps its own name; a single download uses the job's title. */
-    private fun title(name: String, job: LocalJobRecord?): String =
-        SiphonFormatters.cleanTitle(job?.title?.takeIf { it.isNotBlank() && job.savedFiles.size == 1 } ?: name)
+    private fun title(name: String, job: LocalJobRecord?, kept: Kept?): String =
+        SiphonFormatters.cleanTitle(job?.title?.takeIf { it.isNotBlank() && job.savedFiles.size == 1 } ?: kept?.title?.takeIf { it.isNotBlank() } ?: name)
 
     private fun exists(uri: String) = Uri.parse(uri).let { it.scheme != "file" || File(it.path.orEmpty()).exists() }
 

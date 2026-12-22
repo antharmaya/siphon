@@ -1,6 +1,7 @@
 package com.antharmaya.siphon.ui
 
 import android.content.Intent
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -29,7 +30,13 @@ class WalkTest {
     @get:Rule val ui = createEmptyComposeRule()
 
     private fun pass(ms: Long = 1600) = ui.mainClock.advanceTimeBy(ms)
-    private fun SemanticsNodeInteraction.tap() { performClick(); pass() }
+    /** Lets the screen take the tap in before time moves on, as a phone does every frame. */
+    private fun SemanticsNodeInteraction.tap() {
+        performClick()
+        Snapshot.sendApplyNotifications()
+        ui.waitForIdle()
+        pass()
+    }
     private fun text(t: String) = ui.onNodeWithText(t, useUnmergedTree = true)
     private fun button(t: String) = ui.onNodeWithContentDescription(t, useUnmergedTree = true)
 
@@ -38,7 +45,7 @@ class WalkTest {
         SiphonPrefs(app).saveLocalJobs(jobs)
         app.onCreate()
         ui.mainClock.autoAdvance = false
-        (if (intent == null) ActivityScenario.launch(MainActivity::class.java) else ActivityScenario.launch<MainActivity>(intent)).use { pass(2600); body() }
+        (if (intent == null) ActivityScenario.launch(MainActivity::class.java) else ActivityScenario.launch<MainActivity>(intent)).use { pass(3000); body() }
     }
 
     private val jobs = listOf(

@@ -12,17 +12,19 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
         private val JOINING = Regex("""^\[(Merger|ExtractAudio|VideoRemuxer|VideoConvertor|Fixup\w*|EmbedSubtitle|EmbedThumbnail|Metadata|ModifyChapters)]""")
 
         fun of(j: UnifiedJob): JobWords {
+            val away = j.origin == JobOrigin.BOX
+            val name = j.subtitleSource.removePrefix("Box · ")
             val p = j.progress?.percent?.let { (it / 100).toFloat().coerceIn(0f, 1f) }
             return when (j.status) {
                 "active" -> when {
                     j.logs.lastOrNull()?.let(JOINING::containsMatchIn) == true ->
                         JobWords(if (j.audioOnly) "Getting the sound ready" else "Joining picture and sound", Tone.LIVE, MarkState.JOINING, 1f)
-                    j.stage == "uploading" -> JobWords("Moving to its place", Tone.LIVE, MarkState.BACKING_UP, p)
+                    j.stage == "uploading" -> JobWords(if (away) "Storing it on $name" else "Moving to its place", Tone.LIVE, MarkState.BACKING_UP, 1f)
                     j.stage == "downloading" || p != null ->
                         JobWords(if (p == null) "Arriving" else "Arriving, ${(p * 100).toInt()}%", Tone.LIVE, MarkState.ARRIVING, p ?: 0f)
                     else -> JobWords("Looking for it", Tone.LIVE, MarkState.LOOKING, 0f)
                 }
-                "pending" -> JobWords("Waiting its turn", Tone.QUIET, MarkState.WAITING, 0f)
+                "pending" -> if (away) JobWords("Waiting for $name", Tone.QUIET, MarkState.CONTACTING, 0f) else JobWords("Waiting its turn", Tone.QUIET, MarkState.WAITING, 0f)
                 "paused" -> JobWords("Paused", Tone.QUIET, MarkState.PAUSED, p ?: .3f)
                 "held" -> when (j.stage) {
                     "inspecting" -> JobWords("Looking at the choices", Tone.LIVE, MarkState.LOOKING, 0f)
@@ -35,7 +37,7 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
                     else -> JobWords("Didn't work", Tone.BAD, MarkState.FAILED)
                 }
                 "done" -> when {
-                    j.origin == JobOrigin.BOX && j.savedFiles.isEmpty() -> JobWords("On ${j.subtitleSource.removePrefix("Box · ")}", Tone.GOOD, MarkState.REST)
+                    j.origin == JobOrigin.BOX && j.savedFiles.isEmpty() -> JobWords("On $name", Tone.GOOD, MarkState.REST)
                     j.audioOnly -> JobWords("Sound saved", Tone.GOOD, MarkState.REST)
                     else -> JobWords("Saved", Tone.GOOD, MarkState.REST)
                 }
@@ -49,6 +51,9 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
 sealed class HomeItem {
     abstract val key: String
     abstract val jobs: List<UnifiedJob>
+
+    /** Something is really happening, not just in line. */
+    val live: Boolean get() = jobs.any { it.status == "active" || (it.status == "held" && it.stage == "inspecting") }
 
     data class One(val job: UnifiedJob) : HomeItem() {
         override val key get() = job.key
@@ -78,14 +83,17 @@ data class HomeFeed(val moving: List<HomeItem>, val needs: List<HomeItem>, val d
 
     /** The headline, always true to what's below it. */
     val headline: String get() {
-        val m = moving.count { i -> i.jobs.any { it.status == "active" || it.status == "pending" } || i.jobs.any { it.status == "held" } }
-        val paused = moving.size - m
+        val m = moving.count { it.live }
+        val waiting = moving.count { i -> !i.live && i.jobs.any { it.status == "pending" } }
+        val paused = moving.size - m - waiting
         val n = needs.size
         return when {
             isEmpty -> "Found something worth keeping?"
             m > 0 && n > 0 -> "${word(m)} arriving, ${word(n).lowercase()} ${if (n == 1) "needs" else "need"} you"
+            m > 0 && waiting > 0 -> "${word(m)} arriving, ${word(waiting).lowercase()} waiting"
             m > 0 -> "${word(m)} arriving"
             n > 0 -> "${word(n)} ${if (n == 1) "needs" else "need"} you"
+            waiting > 0 -> "${word(waiting)} waiting"
             paused > 0 -> "${word(paused)} paused"
             else -> "Everything's here"
         }
@@ -97,7 +105,7 @@ data class HomeFeed(val moving: List<HomeItem>, val needs: List<HomeItem>, val d
         return when {
             live.size > 1 -> JobWords("", Tone.LIVE, MarkState.SEVERAL)
             live.size == 1 -> live[0]
-            moving.any { i -> i.jobs.any { it.status == "pending" } } -> JobWords("", Tone.QUIET, MarkState.WAITING)
+            moving.any { i -> i.jobs.any { it.status == "pending" } } -> moving.flatMap { it.jobs }.first { it.status == "pending" }.let(JobWords::of)
             needs.isNotEmpty() -> needs.first().jobs.map(JobWords::of).firstOrNull { it.tone == Tone.WARN || it.tone == Tone.BAD } ?: JobWords("", Tone.QUIET, MarkState.REST)
             else -> JobWords("", Tone.QUIET, MarkState.REST)
         }

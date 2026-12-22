@@ -15,9 +15,11 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -26,7 +28,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,11 +39,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.antharmaya.siphon.data.LibraryItem
@@ -89,6 +93,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
     var look by remember { mutableStateOf(Look.from(repo.prefs)) }
     SiphonTheme(look) {
         val state by repo.state.collectAsState()
+        val faces by repo.faces.state.collectAsState()
         val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
         val feed = remember(state.jobs) { HomeFeed.of(state.jobs) }
         val homeGrid = rememberLazyGridState()
@@ -97,10 +102,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         val clip = LocalClipboardManager.current
         var library by remember { mutableStateOf<List<LibraryItem>?>(null) }
         var review by remember { mutableStateOf<String?>(null) }
-        var playing by remember { mutableStateOf(opening) }
-        var home by remember { mutableStateOf(!opening) }
-        var markAt by remember { mutableStateOf(Offset.Zero) }
-        var markSize by remember { mutableFloatStateOf(0f) }
+        var start by remember { mutableStateOf(if (opening) 0f else null) }
 
         fun go(s: Screen) { if (stack.last().key != s.key) stack.add(s) }
         fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
@@ -110,7 +112,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         LaunchedEffect(incoming) { if (incoming != null) { homeNow(); open(incoming.url, incoming.headers); consume() } }
         // The library follows the disk: read it again when a job's files change or a screen needs it.
         val saved = remember(state.jobs) { state.jobs.sumOf { it.savedFiles.size } }
-        LaunchedEffect(saved, stack.last() is Screen.Library) { library = repo.library() }
+        LaunchedEffect(saved, state.broughtHere, faces.kept, stack.last() is Screen.Library) { library = repo.library() }
         val moment = rememberMoment(state.jobs, feed, repo)
 
         fun openFiles(j: UnifiedJob) {
@@ -139,10 +141,10 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     val m = Machine.of(state)
                                     HomeScreen(
                                         feed, moment, when (m) { is Machine.OutOfReach -> Night.Warn; is Machine.Ready -> Night.Good; Machine.Contacting -> Night.Live; Machine.None -> null },
-                                        state.boxPaired, homeGrid, showMark = home, onMarkPlaced = { o, z -> markAt = o; markSize = z },
+                                        state.boxPaired, homeGrid, start,
                                         onPaste = { open(SiphonFormatters.extractUrlFromShareText(clip.getText()?.text).orEmpty()) },
                                         onLibrary = { go(Screen.Library) }, onConnections = { go(Screen.Connections) }, onYours = { go(Screen.Yours) },
-                                        onOpen = ::openItem, onRefresh = { repo.connectBoxStream() },
+                                        onOpen = ::openItem, looking = faces.looking, onRefresh = { repo.connectBoxStream() },
                                     )
                                 }
                                 is Screen.Link -> LookScreen(
@@ -150,7 +152,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     onGet = { o -> runCatching { repo.submitGrab(o) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") } },
                                     onChoose = { o, c -> go(Screen.Choose(c, o)) },
                                 )
-                                is Screen.Choose -> ChooseScreen(s.look, ::back) { pick ->
+                                is Screen.Choose -> ChooseScreen(s.look, faces, places(state).firstOrNull { it.id == s.options.destination && it.id != "device" }?.on, repo.faces::want, ::back) { pick ->
                                     runCatching { repo.submitGroup(s.options, pick) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") }
                                 }
                                 is Screen.Job -> {
@@ -176,7 +178,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         }
                                     }
                                 }
-                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
+                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
                                 Screen.Connections -> ConnectionsScreen(repo.prefs, state, ::back, { go(Screen.Browser("https://duckduckgo.com")) }, { go(Screen.Pair) }, { repo.connectBoxStream() }, { repo.disconnectBox() }, { c, r -> repo.updateBoxSettings(c, r) })
                                 Screen.Pair -> PairScreen(repo.prefs, ::back, { u, c -> repo.pairBox(u, c) }, { u, t -> repo.connectWithToken(u, t) }) { back(); repo.showBanner("Paired") }
                                 Screen.Yours -> YoursScreen(look, { look = it; it.save(repo.prefs) }, repo.prefs, state.ytDlpVersion, state.updatingYtDlp, repo::updateYtDlp, repo::clearFinishedLocal, ::back)
@@ -199,7 +201,13 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                 ReviewSheet(j, { review = null }) { p, a, f -> repo.startHeldJob(j, p, a, f); review = null }
             }
             Said(state.bannerMessage, repo::clearBanner, Modifier.align(Alignment.BottomCenter))
-            if (playing) OpeningOverlay(markAt, markSize, onReveal = {}, onDone = { home = true; playing = false })
+            if (start != null) {
+                val d = LocalDensity.current
+                val top = WindowInsets.statusBars.getTop(d)
+                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                // The header's mark: 50 dp, in a 52 dp row, 20 dp in and 12 dp under the status bar.
+                OpeningOverlay({ s -> with(d) { Offset(if (rtl) s.width - 45.dp.toPx() else 45.dp.toPx(), top + 38.dp.toPx()) } }, with(d) { 50.dp.toPx() }, { if (start != null) start = it }) { start = null }
+            }
         }
     }
 }

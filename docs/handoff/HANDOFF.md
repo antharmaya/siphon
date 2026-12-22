@@ -170,11 +170,19 @@ quality review sheet.
   same numbers. The website, extension and desktop app still carry the old mark.
 - **Pictures are progress.** `Picture(fill = ...)` is grey above a moving surface and full colour
   below, fed by real bytes. `PagePeek` reads a page's own title and picture in under a second.
+- **Every link has a face.** `data/Faces.kt` remembers titles and pictures per link, fetches what a
+  listing left out (Vimeo channels carry none), and keeps a copy beside each saved file. A machine's
+  job list has neither, so the app fills them in. `Picture` tries its sources in order and runs light
+  along the drawn streams while one is on its way.
+- **Say where it runs.** A new link always starts on "This phone"; anything else is named on the
+  button and the card ("Get it on siphon-hub", "Storing it on siphon-hub").
+- **The opening is one path** (`ui/engine/OpeningOverlay.kt`, `Journey`): in from the edges, the big mark,
+  out of the outlet, back along the top getting thinner, the header's mark. Nothing fades or swaps.
 - **Never contradict the live state.** Headlines come from `HomeFeed.headline` and `Machine.headline`.
 - **Look before shipping.** `ScreenshotTest` draws the real screens to
   `android/app/build/screens/` without a phone; `WalkTest` drives the real app through them.
-- Not checked on a phone yet: the video player, pull-down to close, pinch in the library, haptics,
-  the opening's smoothness.
+- Seen on the owner's phone (0.5.1): the opening, Home, choosing, the library. Not yet: the video player,
+  pull-down to close, pinch, haptics. The cloud relay ran three jobs from the phone on 2026-12-22.
 - Not built: subtitles in the player, picture-in-picture, casting to a TV, Drive from the phone.
 
 ## Next, in order
