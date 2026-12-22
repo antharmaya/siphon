@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+        if (Build.VERSION.SDK_INT >= 29) window.decorView.isForceDarkAllowed = false
         if (savedInstanceState == null) take(intent)
         val repo = (application as SiphonApp).repository
         // The opening plays on a fresh open only. A shared link goes straight to its download.

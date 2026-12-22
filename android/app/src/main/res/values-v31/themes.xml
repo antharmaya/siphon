@@ -1,6 +1,8 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- The system splash is plain black; the opening animation plays in the app right after it. -->
     <style name="Theme.Siphon" parent="android:Theme.Material.NoActionBar">
+        <!-- Already dark: phones that repaint apps for dark mode must leave the colours alone. -->
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
