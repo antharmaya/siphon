@@ -31,6 +31,12 @@ import com.antharmaya.siphon.engine.open.OpenPosts
 import com.antharmaya.siphon.engine.open.OpenWeb
 import com.antharmaya.siphon.engine.page.PageJoin
 import com.antharmaya.siphon.engine.page.PageRecording
+import com.antharmaya.siphon.engine.stream.NotOurs
+import com.antharmaya.siphon.engine.stream.Protected
+import com.antharmaya.siphon.engine.stream.Stream
+import com.antharmaya.siphon.engine.stream.StreamJoin
+import com.antharmaya.siphon.engine.stream.Streams
+import com.antharmaya.siphon.engine.stream.Want
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -73,6 +79,8 @@ class LocalDownloader(
         .build()
 
     private val segmented = SegmentedDownloader(httpClient, limit = { choices().limitKb * 1024L })
+    private val streams = Streams(httpClient, segmented, limit = { choices().limitKb * 1024L })
+    private val finishing: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val xResolver = XPostResolver(httpClient)
     private val embedFinder = EmbedFinder(httpClient, context.cacheDir)
     private val documentFinder = DocumentFinder(httpClient)
@@ -178,8 +186,8 @@ class LocalDownloader(
 
     fun ytDlpVersion(): String = runner.ytDlpVersion()
 
-    fun probeDirect(url: String, headers: Map<String, String>, asked: Asked = askedFor(url, headers)): DirectProbe? =
-        DirectProber.probe(httpClient, url, headers, asked)
+    fun probeDirect(url: String, headers: Map<String, String>, asked: Asked = askedFor(url, headers), onStream: () -> Unit = {}): DirectProbe? =
+        DirectProber.probe(httpClient, url, headers, asked, onStream)
 
     /** A link picked in the in-app browser was named by the page it was found on, which its Referer says. */
     private fun askedFor(url: String, headers: Map<String, String>): Asked =
@@ -199,8 +207,9 @@ class LocalDownloader(
             return if (one != null) LinkLook.Single(post.title, one.seconds, "Twitter", one.preview)
             else LinkLook.Post(post.title, post.media.map { Piece(it.url, it.preview, it.kind != "photo") })
         }
+        var stream = false
         val direct = try {
-            probeDirect(url, headers)
+            probeDirect(url, headers) { stream = true }
         } catch (e: LocalNetworkRefused) {
             return LinkLook.Unknown // yt-dlp would follow the same redirect; the job says why it's refused
         }
@@ -208,6 +217,9 @@ class LocalDownloader(
             return if (isTorrent(direct)) torrentAt(url, direct)?.let { m -> torrents.look(m) { lookId in leftLooks } } ?: LinkLook.Unknown
             else LinkLook.File(direct.filename, direct.mimeType, direct.contentLength)
         }
+        if (stream) try {
+            streams.open(url, headers, askedFor(url, headers), Want())?.let { return LinkLook.Single(Streams.name(url), it.seconds, null, live = it.live) }
+        } catch (e: Protected) { return LinkLook.Gone(e.message!!) } catch (_: LocalNetworkRefused) { return LinkLook.Unknown } catch (_: IOException) { }
         // A site that publishes its posts in an open format answers for itself, often before the engines have
         // started. It gets a head start; when it needs longer, its answer is still used below.
         val open = java.util.concurrent.FutureTask { if (YOUTUBE.containsMatchIn(url)) null else openWeb.read(url, cap) }.also { Thread(it, "$lookId-o").start() }
@@ -358,6 +370,47 @@ class LocalDownloader(
         return LocalDownloadResult(saved.name, listOf(saved), saved.sizeBytes ?: 0L, listOf(listOf("recorded", note)), JobChoice(source = "recorded", kind = if (Names.mime(name).startsWith("audio/")) "audio" else "video", note = note))
     }
 
+    /** A live download is told that this much of it is enough. */
+    fun finish(jobId: String) { finishing += jobId }
+
+    /** A link that is a stream's own list: its pieces brought here and put together. Null when it is for another engine. */
+    private fun downloadStream(job: LocalJobRecord, headers: Map<String, String>, tried: MutableList<List<String>>, onStage: (String) -> Unit, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult? {
+        val want = Streams.want(SiphonPreset.fromId(job.preset), job.selectedFormat, job.audioOnly, !job.section.isNullOrBlank() || job.playlist || choices().subtitles && !job.audioOnly) { PhoneFit.of(context) } ?: return null
+        val asked = askedFor(job.url, headers)
+        val dir = workDir(job.id)
+        try {
+            val stream = try { streams.open(job.url, headers, asked, want, dir) } catch (e: NotOurs) { throw e } catch (e: Protected) { throw e } catch (e: LocalNetworkRefused) { throw e } catch (e: IOException) { onLog("The link didn't answer as a stream: ${e.message}"); null } ?: return null
+            onLog(if (stream.live) "A live stream" else "A stream" + (stream.height?.let { ", ${it}p" } ?: ""))
+            onStage(if (stream.live) "live" else "downloading")
+            return saveStream(job, stream, want, dir, headers, asked, tried, onStage, onProgress, onLog, isCancelled)
+        } catch (e: NotOurs) {
+            onLog("${e.message}. Leaving it to yt-dlp")
+            tried += listOf("stream", e.message.orEmpty())
+            dir.deleteRecursively()
+            return null
+        } finally { finishing -= job.id }
+    }
+
+    private fun saveStream(job: LocalJobRecord, stream: Stream, want: Want, dir: File, headers: Map<String, String>, asked: Asked, tried: MutableList<List<String>>, onStage: (String) -> Unit, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
+        val had = streams.bring(stream, dir, headers, asked, isCancelled, { job.id in finishing }, onLog) { now ->
+            val left = if (now.percent != null && now.percent > 1 && now.perSecond > 0) now.bytes * (100 - now.percent) / now.percent / now.perSecond else null
+            onProgress(if (stream.live) JobProgress(speed = "${SiphonFormatters.formatDuration(now.seconds).ifEmpty { "0:00" }} so far", done = now.bytes) else JobProgress(percent = now.percent, speed = speedLabel(now.perSecond, 1), done = now.bytes, eta = left))
+        }
+        if (stream.live) onStage("downloading")
+        onLog("[Merger] Putting ${had.seconds.toInt()} seconds together")
+        val plan = StreamJoin.plan(dir, stream).let { if (want.soundOnly) StreamJoin.soundOf(it) else it }
+        plan.steps.filter { it.isNotEmpty() }.forEach { runner.ffmpeg(it, job.id) }
+        if (isCancelled()) throw InterruptedException("Paused or cancelled")
+        val title = SiphonFormatters.sanitizeFilename(job.title.orEmpty().ifBlank { Streams.name(job.url) }).take(120)
+        val name = ContainerNames.followBytes("$title${if (stream.seconds != null && had.missed >= 1) " (part)" else ""}.${plan.out.extension}", plan.out)
+        requireMedia(plan.out, name)
+        val saved = save(plan.out, name, null, asked.page)
+        dir.deleteRecursively()
+        val note = listOfNotNull("${had.seconds.toInt()} seconds", had.missed.toInt().takeIf { it > 0 }?.let { "$it missed" }, had.why?.replaceFirstChar { it.lowercase() }).joinToString(", ")
+        tried += listOf("stream", note)
+        return LocalDownloadResult(saved.name, listOf(saved), saved.sizeBytes ?: 0L, tried, JobChoice(source = "stream", kind = if (want.soundOnly) "audio" else "video", note = note))
+    }
+
     fun cancelLook(lookId: String) {
         leftLooks += lookId
         listOf(lookId, "$lookId-e", "$lookId-g").forEach(runner::cancel)
@@ -483,7 +536,8 @@ class LocalDownloader(
         if (engine != LocalEngineMode.YTDLP) {
             onStage("resolving")
             val t0 = System.currentTimeMillis()
-            val probe = probeDirect(job.url, headers)
+            var stream = Streams.left(workDir(job.id))
+            val probe = probeDirect(job.url, headers) { stream = true }
             val elapsed = String.format("%.1fs", (System.currentTimeMillis() - t0) / 1000.0)
             if (probe != null && (probe.isDirectDownload || engine == LocalEngineMode.DIRECT)) {
                 tried += listOf("direct", "${probe.mimeType} ($elapsed)")
@@ -507,6 +561,7 @@ class LocalDownloader(
                 )
             } else {
                 tried += listOf("direct", if (probe == null) "no response" else "web page (${probe.mimeType})")
+                if (stream && engine == LocalEngineMode.AUTO) downloadStream(job, headers, tried, onStage, onProgress, onLog, isCancelled)?.let { return it }
             }
         }
 

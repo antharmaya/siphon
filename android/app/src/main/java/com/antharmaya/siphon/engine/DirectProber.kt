@@ -20,10 +20,10 @@ object DirectProber {
     /**
      * One ranged GET of the first 1 KB (HEAD is refused by much signed storage, and only the bytes
      * show a login page sent as "application/pdf"). A page is a page; anything else is the file
-     * (see [FileKind]). Null for no answer, and for streams and feeds, which yt-dlp takes.
+     * (see [FileKind]). Null for no answer, for feeds, and for a stream's own list, which [onStream] hears of.
      * Throws [LocalNetworkRefused] when a redirect leads to a more local network than [asked].
      */
-    fun probe(httpClient: OkHttpClient, url: String, headers: Map<String, String>, asked: Asked = Asked(url)): DirectProbe? {
+    fun probe(httpClient: OkHttpClient, url: String, headers: Map<String, String>, asked: Asked = Asked(url), onStream: () -> Unit = {}): DirectProbe? {
         val resp = try {
             val reqBuilder = Request.Builder().url(url).asked(asked).header("Range", "bytes=0-1023")
             headers.forEach { (k, v) -> reqBuilder.header(k, v) }
@@ -36,7 +36,7 @@ object DirectProber {
         resp.use { r ->
             if (!r.isSuccessful) return null
             val ct = r.header("Content-Type")?.lowercase() ?: ""
-            if (ct.contains("mpegurl") || ct.contains("dash+xml")) return null
+            if (ct.contains("mpegurl") || ct.contains("dash+xml")) { onStream(); return null }
             val cd = r.header("Content-Disposition")
             val head = runCatching {
                 r.body.byteStream().use { input ->
@@ -50,7 +50,7 @@ object DirectProber {
                     buf.copyOf(n)
                 }
             }.getOrNull() ?: ByteArray(0)
-            if (!FileKind.isAttachment(cd) && FileKind.streamOrListing(head) != null) return null
+            if (!FileKind.isAttachment(cd)) FileKind.streamOrListing(head)?.let { if (it != "listing") onStream(); return null }
             val total = CONTENT_RANGE_TOTAL.find(r.header("Content-Range").orEmpty())?.groupValues?.get(1)?.toLongOrNull()
             val len = total ?: r.header("Content-Length")?.toLongOrNull()?.takeIf { r.code == 200 }
             val finalUrl = r.request.url.toString()

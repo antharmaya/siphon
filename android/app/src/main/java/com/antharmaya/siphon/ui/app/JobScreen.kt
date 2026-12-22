@@ -58,7 +58,7 @@ import com.antharmaya.siphon.ui.theme.Night
 
 /** "Siphon tried the page and its player." from the engine's own step names. */
 fun triedWords(steps: List<String>): String? {
-    val said = steps.map { when (it) { "direct" -> "the link itself"; "ytdlp" -> "the page"; "embed" -> "its player"; "document" -> "the file it points to"; "x" -> "the post"; "gallery", "page" -> "its pictures"; "sniff", "dom" -> "watching the page load"; else -> it } }.distinct()
+    val said = steps.map { when (it) { "direct" -> "the link itself"; "ytdlp" -> "the page"; "embed" -> "its player"; "document" -> "the file it points to"; "x" -> "the post"; "gallery", "page" -> "its pictures"; "stream" -> "the stream"; "sniff", "dom" -> "watching the page load"; else -> it } }.distinct()
     if (said.isEmpty()) return null
     return "Siphon tried " + (if (said.size == 1) said[0] else said.dropLast(1).joinToString(", ") + " and " + said.last()) + "."
 }
@@ -80,11 +80,11 @@ fun steps(j: UnifiedJob): List<Step> {
         j.status == "done" -> 9
         w.mark == MarkState.JOINING -> 2
         j.stage == "uploading" -> 3
-        j.stage == "downloading" || j.progress != null -> 1
+        j.stage == "downloading" || j.stage == "live" || j.progress != null -> 1
         else -> 0
     }
     val live = j.status == "active" || (j.status == "held" && j.stage == "inspecting")
-    val names = if (post) listOf("Find them" to "Found them", (if (j.pieces == 1) "Bring it here" else "Bring all ${j.pieces} here") to "Brought here", "Save them" to "Saved") else listOf("Find it" to "Found it", "Bring it here" to "Brought it here", (if (j.audioOnly) "Get the sound ready" else "Join picture and sound") to "Put it together", (if (elsewhere(j)) "Store it on ${j.subtitleSource.removePrefix("Box · ")}" else "Save it") to "Saved it")
+    val names = if (post) listOf("Find them" to "Found them", (if (j.pieces == 1) "Bring it here" else "Bring all ${j.pieces} here") to "Brought here", "Save them" to "Saved") else listOf("Find it" to "Found it", (if (j.stage == "live") "Save it as it plays" else "Bring it here") to "Brought it here", (if (j.audioOnly) "Get the sound ready" else "Join picture and sound") to "Put it together", (if (elsewhere(j)) "Store it on ${j.subtitleSource.removePrefix("Box · ")}" else "Save it") to "Saved it")
     return names.mapIndexed { i, (doing, did) ->
         val at = if (i < n) Step.At.DONE else if (i == n && live) Step.At.NOW else Step.At.NEXT
         Step(if (at == Step.At.DONE) did else doing, if (at == Step.At.NOW && i == 1) j.progress?.speed?.substringBefore(" · ").orEmpty() else "", at)
@@ -105,10 +105,12 @@ fun JobScreen(
     onSignIn: () -> Unit,
     onBring: () -> Unit,
     onOpenFiles: () -> Unit,
+    onFinish: () -> Unit = {},
 ) {
     val w = JobWords.of(job)
     var log by rememberSaveable { mutableStateOf(false) }
     var sure by remember { mutableStateOf(false) }
+    var enough by remember(job.id) { mutableStateOf(false) }
     val open = job.status in HomeItem.OPEN
     val side = sideways()
     if (log) { LogView(job, fetchLog) { log = false }; return }
@@ -130,7 +132,7 @@ fun JobScreen(
                     Column(Modifier.weight(1f)) {
                         Big(job.displayTitle, 26.sp)
                         Gap(4.dp)
-                        Text(listOfNotNull(w.text, speed(job)?.takeIf { it.endsWith("left") } ?: away(job)?.replaceFirstChar { it.lowercase() }?.takeIf { it.removePrefix("on ") !in w.text }).joinToString(", "), color = w.tone.color, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text(listOfNotNull(w.text, speed(job)?.takeIf { it.endsWith("left") || it.endsWith("so far") } ?: away(job)?.replaceFirstChar { it.lowercase() }?.takeIf { it.removePrefix("on ") !in w.text }).joinToString(", "), color = w.tone.color, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 when {
@@ -151,6 +153,7 @@ fun JobScreen(
                     job.status == "held" && job.stage == "ready" -> MainButton("Pick a quality", onReview, m)
                     job.status == "held" && job.stage == "failed" -> MainButton("Try again", onRetry, m, icon = R.drawable.ph_arrow_clockwise)
                     job.status == "paused" -> MainButton("Carry on", onResume, m, icon = R.drawable.ph_play)
+                    job.status == "active" && (job.stage == "live" || enough) -> MainButton(if (enough) "Saving what's here" else "Stop and save", { enough = true; onFinish() }, m, icon = R.drawable.ph_check_bold, enabled = !enough)
                     job.status == "active" || job.status == "pending" -> MainButton("Pause", onPause, m, icon = R.drawable.ph_pause, bg = Night.Ink, ink = Color.Black)
                     job.status == "done" && job.savedFiles.isNotEmpty() -> MainButton("Open", onOpenFiles, m)
                     job.status == "done" && job.boxFiles.isNotEmpty() -> MainButton(if (pulling) "Bringing it here" else "Bring it to this phone", onBring, m, icon = R.drawable.ph_download_simple, enabled = !pulling)
@@ -174,6 +177,8 @@ private fun Facts(job: UnifiedJob) = Column(verticalArrangement = Arrangement.sp
         ("From" to SiphonFormatters.host(job.url)).takeIf { !job.url.startsWith("file:") },
         SiphonFormatters.formatBytes(job.size).takeIf { it.isNotEmpty() }?.let { "Size" to it },
         "Where" to if (job.sendingTo != null) "${job.sendingTo}, and this phone" else if (job.savedFiles.isNotEmpty()) "Downloads, Siphon" else job.subtitleSource.removePrefix("Box · "),
+        // A live stream doesn't wait: what passed while the phone was away is said, not hidden.
+        job.tried.firstOrNull { it.first == "stream" }?.second?.let { Regex("""(\d+) missed""").find(it) }?.let { "Missed" to "${it.groupValues[1]} seconds of the stream" },
         maxOf(job.savedFiles.size, job.boxFiles.size).takeIf { it > 1 }?.let { "Files" to "$it" },
         job.remote.takeIf { it.isNotEmpty() }?.let { "Also in" to it.joinToString(", ") },
     ).forEach { (k, v) -> Row { Say(k, modifier = Modifier.width(92.dp)); Say(v, Night.Ink, weight = FontWeight.Medium) } }

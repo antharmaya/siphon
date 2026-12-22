@@ -21,6 +21,7 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
                     j.logs.lastOrNull()?.let(JOINING::containsMatchIn) == true ->
                         JobWords(if (j.audioOnly) "Getting the sound ready" else "Joining picture and sound", Tone.LIVE, MarkState.JOINING, 1f)
                     j.stage == "uploading" -> JobWords(if (away) "Storing it on $name" else "Moving to its place", Tone.LIVE, MarkState.BACKING_UP, 1f)
+                    j.stage == "live" -> JobWords("Saving it live", Tone.LIVE, MarkState.ARRIVING, 0f)
                     j.stage == "downloading" || p != null ->
                         JobWords(if (p == null) "Arriving" else "Arriving, ${(p * 100).toInt()}%", Tone.LIVE, MarkState.ARRIVING, p ?: 0f)
                     else -> JobWords("Looking for it", Tone.LIVE, MarkState.LOOKING, 0f)

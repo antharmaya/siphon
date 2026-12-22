@@ -37,6 +37,7 @@ class HomeFeedTest {
     fun wordsSayWhatIsHappening() {
         assertEquals("Arriving, 64%", JobWords.of(job("a", "active", "downloading", percent = 64.4)).text)
         assertEquals(MarkState.LOOKING, JobWords.of(job("a", "active", "resolving")).mark)
+        assertEquals("Saving it live", JobWords.of(job("a", "active", "live")).text)
         assertEquals(MarkState.JOINING, JobWords.of(job("a", "active", "downloading", percent = 100.0, logs = listOf("[Merger] Merging formats into x.mp4"))).mark)
         val locked = JobWords.of(job("a", "error", error = "ERROR: login required"))
         assertEquals("Needs you to sign in" to Tone.WARN, locked.text to locked.tone)
