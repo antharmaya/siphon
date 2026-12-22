@@ -425,10 +425,10 @@ class LocalDownloader(
         } finally {
             pool.shutdownNow()
         }
-        videos.filter { it.url !in files }.take(Album.BY_BROWSER).forEach { e ->
+        videos.filter { !files.containsKey(it.url) }.take(Album.BY_BROWSER).forEach { e ->
             eye.look(e.url, useInAppSignIn())?.let { s -> Album.mediaIn(s.url, s.html, local) }?.let { files[e.url] = it }
         }
-        return videos.filter { it.url in files }.mapIndexed { i, e ->
+        return videos.filter { files.containsKey(it.url) }.mapIndexed { i, e ->
             val f = files.getValue(e.url)
             LinkLook.Entry(i + 1, f, Album.fileName(e, f, i + 1), null, e.url, e.thumb)
         }
