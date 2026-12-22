@@ -11,7 +11,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -35,7 +34,7 @@ fun rememberCopiedLink(): CopiedLink {
     val clipboard = remember(context) { context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager }
     val focused = LocalWindowInfo.current.isWindowFocused
     var found by remember { mutableLongStateOf(0L) }
-    var taken by rememberSaveable { mutableStateOf(0L) }
+    var taken by rememberSaveable { mutableLongStateOf(0L) }
 
     // An app may only look at the clipboard while it has focus.
     DisposableEffect(clipboard, focused) {
