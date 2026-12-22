@@ -36,6 +36,9 @@ class ValidationResult:
     reasons: list[str] = field(default_factory=list)
     detected_kind: str = "unknown"
     mp4_boxes: list[str] = field(default_factory=list)
+    # Intent misses on a file that is still good media (e.g. compat asked, the site had no H.264):
+    # reported, never a reason to throw the file away.
+    warnings: list[str] = field(default_factory=list)
 
 
 def _iter_mp4_boxes(path: Path, max_boxes: int = 64) -> list[str]:
@@ -185,7 +188,8 @@ def sniff_container(path: Path) -> str | None:
 
 # Extensions that already describe each container correctly.
 _FITS = {
-    "mp4": {"mp4", "m4v", "mov"},
+    # Any ISO-BMFF file may be named .m4a/.m4b (podcasts and DASH audio carry isom/dash brands).
+    "mp4": {"mp4", "m4v", "mov", "m4a", "m4b"},
     "m4a": {"m4a", "m4b", "mp4"},
     "mkv": {"mkv"},
     "webm": {"webm", "mkv"},
@@ -233,6 +237,7 @@ def validate_output_against_intent(
         return ValidationResult(ok=False, reasons=["no output files produced"])
 
     reasons: list[str] = []
+    warnings: list[str] = []
     exts: set[str] = set()
     for path in files:
         res = inspect_media_bytes(path)
@@ -247,7 +252,8 @@ def validate_output_against_intent(
             reasons.append("expected image post, but no image files were saved")
 
     if probe_streams is not None:
-        streams = probe_streams.get("streams") or []
+        # Cover art embedded in audio files shows up as a still "video" stream: not video.
+        streams = [s for s in probe_streams.get("streams") or [] if not _is_cover_art(s)]
         has_video = any(s.get("codec_type") == "video" for s in streams)
         has_audio = any(s.get("codec_type") == "audio" for s in streams)
         vcodecs = {str(s.get("codec_name") or "").lower() for s in streams if s.get("codec_type") == "video"}
@@ -262,16 +268,22 @@ def validate_output_against_intent(
 
         if preset == "compat" and not audio_only:
             if "mp4" not in exts:
-                reasons.append("compat preset requested, but output container is not mp4")
+                warnings.append("compat preset requested, but output container is not mp4")
             if vcodecs and not (vcodecs & {"h264", "avc1"}):
-                reasons.append(f"compat preset requested H.264, got {sorted(vcodecs)}")
+                warnings.append(f"compat preset requested H.264, the site gave {sorted(vcodecs)}")
             if acodecs and not (acodecs & {"aac", "mp4a"}):
-                reasons.append(f"compat preset requested AAC, got {sorted(acodecs)}")
+                warnings.append(f"compat preset requested AAC, the site gave {sorted(acodecs)}")
 
         if min_duration is not None and dur < min_duration:
             reasons.append(f"duration {dur:.2f}s is shorter than expected {min_duration:.2f}s")
 
-    return ValidationResult(ok=not reasons, reasons=reasons)
+    return ValidationResult(ok=not reasons, reasons=reasons, warnings=warnings)
+
+
+def _is_cover_art(stream: dict[str, Any]) -> bool:
+    disp = stream.get("disposition") or {}
+    return stream.get("codec_type") == "video" and (
+        bool(disp.get("attached_pic")) or str(stream.get("codec_name") or "").lower() in {"mjpeg", "png", "bmp", "gif", "webp"})
 
 
 def validate_error_message(message: str | None) -> ValidationResult:
@@ -310,7 +322,7 @@ def probe_streams(path: Path, timeout: float = 30) -> dict[str, Any] | None:
         return None
     try:
         out = subprocess.run([exe, "-v", "error", "-show_entries",
-                              "stream=codec_type,codec_name:format=duration", "-of", "json", str(path)],
+                              "stream=codec_type,codec_name:stream_disposition=attached_pic:format=duration", "-of", "json", str(path)],
                              capture_output=True, text=True, timeout=timeout, check=True).stdout
         return json.loads(out)
     except (OSError, subprocess.SubprocessError, ValueError):

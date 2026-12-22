@@ -15,7 +15,8 @@ object ContainerNames {
 
     /** Extensions that already describe each container correctly. */
     private val FITS = mapOf(
-        "mp4" to setOf("mp4", "m4v", "mov"),
+        // Any ISO-BMFF file may be named .m4a/.m4b (podcasts and DASH audio carry isom/dash brands).
+        "mp4" to setOf("mp4", "m4v", "mov", "m4a", "m4b"),
         "m4a" to setOf("m4a", "m4b", "mp4"),
         "mkv" to setOf("mkv"),
         "webm" to setOf("webm", "mkv"),

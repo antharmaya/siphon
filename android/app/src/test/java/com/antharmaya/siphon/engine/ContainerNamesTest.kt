@@ -33,6 +33,7 @@ class ContainerNamesTest {
         assertEquals("clip.webm", ContainerNames.followBytes("clip.mp4", file(webm)))
         assertEquals("clip.ts", ContainerNames.followBytes("clip.mkv", file(ts)))
         assertEquals("song.mp4", ContainerNames.followBytes("song.mp4", file(m4a)))
+        assertEquals("podcast.m4a", ContainerNames.followBytes("podcast.m4a", file(mp4))) // isom-brand audio keeps .m4a
         assertEquals("clip.mkv", ContainerNames.followBytes("clip.mkv", file(webm)))
         assertEquals("page.html", ContainerNames.followBytes("page.html", file(mp4)))
         assertEquals("clip.mp4", ContainerNames.followBytes("clip.mp4", file(ByteArray(10))))

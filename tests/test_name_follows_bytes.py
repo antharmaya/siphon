@@ -37,6 +37,7 @@ def test_sniff_container(tmp_path, data, kind):
     ("clip.mp4", WEBM, "clip.webm"),
     ("clip.mkv", TS, "clip.ts"),
     ("song.mp4", M4A, "song.mp4"),      # mp4 is a fine name for M4A bytes
+    ("podcast.m4a", MP4, "podcast.m4a"),  # isom/dash-brand audio keeps .m4a (not renamed to video)
     ("clip.mkv", WEBM, "clip.mkv"),     # WebM is Matroska; .mkv is right too
     ("clip.mp4", MP4, "clip.mp4"),
     ("page.html", MP4, "page.html"),    # not a media name: leave it

@@ -370,6 +370,8 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
                 err.print(f"[red]✗ the download didn't pass the media checks:[/] {esc(why)}")
                 ok = False
                 continue
+            for w in check.warnings:
+                err.print(f"[yellow]![/] {esc(w)}")
         for f in files:
             err.print(f"[green]✓[/] {esc(str(f))}  [dim]{human_size(f.stat().st_size) if f.exists() else ''}[/]")
             if not f.exists():

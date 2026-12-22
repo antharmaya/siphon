@@ -114,7 +114,17 @@ def test_intent_validation_catches_semantic_mismatches(tmp_path: Path):
     assert not aud_res.ok
     assert len(aud_res.reasons) == 2
 
-    # Compat preset rejects VP9/Opus MKV
+    # Audio-only with embedded cover art (a still "video" stream) is still audio-only
+    art = validate_output_against_intent(
+        [good_mp4],
+        audio_only=True,
+        probe_streams={"streams": [{"codec_type": "audio", "codec_name": "aac"},
+                                   {"codec_type": "video", "codec_name": "mjpeg", "disposition": {"attached_pic": 1}}],
+                       "format": {"duration": "10"}},
+    )
+    assert art.ok, art.reasons
+
+    # Compat preset with a VP9/Opus MKV: good media, so kept, but the miss is reported
     mkv = tmp_path / "clip.mkv"
     mkv.write_bytes(b"\x1a\x45\xdf\xa3" + b"\x00" * 64)
     compat_res = validate_output_against_intent(
@@ -128,8 +138,8 @@ def test_intent_validation_catches_semantic_mismatches(tmp_path: Path):
             "format": {"duration": "5"},
         },
     )
-    assert not compat_res.ok
-    assert len(compat_res.reasons) == 3
+    assert compat_res.ok
+    assert len(compat_res.warnings) == 3
 
     # Empty output list never passes
     assert not validate_output_against_intent([]).ok
