@@ -79,10 +79,7 @@ class PageRecording(val dir: File, private val free: () -> Long = { dir.usableSp
         tracks.values.forEach { runCatching { it.out.close() } }
         val some = tracks.values.filter { it.size > 0 }
         some.forEach { t ->
-            File(dir, t.file.name.removeSuffix(RAW) + ABOUT).printWriter().use { w ->
-                w.println(t.media); w.println(t.mime); w.println(places[t.media]?.length ?: 0.0); w.println(t.whole ?: -1L)
-                t.marks.forEach { w.println("${it.at} ${it.shift}") }
-            }
+            about(File(dir, t.file.name.removeSuffix(RAW) + ABOUT), t.media, t.mime, places[t.media]?.length ?: 0.0, t.marks, t.whole)
         }
         if (some.isEmpty()) dir.deleteRecursively()
         return some.isNotEmpty()
@@ -98,6 +95,13 @@ class PageRecording(val dir: File, private val free: () -> Long = { dir.usableSp
     companion object {
         internal const val RAW = ".raw"
         internal const val ABOUT = ".about"
+
+        /** What [PageJoin] needs to know of a track, beside its bytes. */
+        internal fun about(file: File, media: String, mime: String, length: Double, marks: List<Mark>, whole: Long? = null) = file.printWriter().use { w ->
+            w.println(media); w.println(mime); w.println(length); w.println(whole ?: -1L)
+            marks.forEach { w.println("${it.at} ${it.shift}") }
+        }
+
         private const val TRACKS = 40
         private const val PIECE = 1 shl 20
         private const val MOST = 8L shl 30

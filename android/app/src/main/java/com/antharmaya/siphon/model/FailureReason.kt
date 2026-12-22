@@ -15,7 +15,7 @@ object FailureReason {
 
     // First match wins, so the more specific causes come first.
     private val RULES = listOf(
-        rule("""\bDRM\b|widevine|playready|fairplay""",
+        rule("""\bDRM\b|widevine|playready|fairplay|only plays in the site.s own""",
             LOCKED),
         rule("""more local network""",
             "This link leads into a private network, so Siphon didn't follow it."),
