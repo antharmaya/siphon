@@ -166,8 +166,8 @@ quality review sheet.
 - **The mark is the engine.** `ui/engine/Streams.kt` draws every state from one geometry (pure
   Kotlin); `StreamMark` shows it; `JobWords` maps a job to its words, colour and state. States play
   for a real event only: live ones loop while work runs, the rest play once and hold still. The logo
-  never spins, has no arrow and is not a letter. `assets/mark_shapes.py` makes the icons from the
-  same numbers. The website, extension and desktop app still carry the old mark.
+  never spins, has no arrow and is not a letter. `assets/make.py` draws every icon, state and lockup from the
+  same numbers, for the web page, hub, extension, desktop app and store. Change a logo there, nowhere else.
 - **Pictures are progress.** `Picture(fill = ...)` is grey above a moving surface and full colour
   below, fed by real bytes. `PagePeek` reads a page's own title and picture in under a second.
 - **Every link has a face.** `data/Faces.kt` remembers titles and pictures per link, fetches what a
