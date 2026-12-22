@@ -20,16 +20,13 @@ import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
-import java.util.zip.ZipInputStream
 
 /**
  * The picture engine: gallery-dl, run as its own program with the Python that yt-dlp already uses.
  * It knows the sites yt-dlp doesn't (posts, galleries, artists' pages) and gives every piece of a
  * post at full size. The version in the app is a starting point; [update] fetches newer ones.
  */
-class GalleryEngine(private val context: Context, private val http: OkHttpClient) {
+class GalleryEngine(private val context: Context, private val http: OkHttpClient, private val runner: Runner) {
     /** What a link holds, as far as this engine can tell. */
     sealed class Found {
         data class Pieces(val post: LinkLook.Post) : Found()
@@ -38,7 +35,6 @@ class GalleryEngine(private val context: Context, private val http: OkHttpClient
     }
 
     private val home = File(context.noBackupFilesDir, "picture-engine")
-    private val running = ConcurrentHashMap<String, Process>()
 
     /** The unpacked engine, newest first. Unpacks the one in the app on first use. */
     @Synchronized
@@ -48,7 +44,7 @@ class GalleryEngine(private val context: Context, private val http: OkHttpClient
         val have = home.listFiles()?.filter { File(it, READY).isFile }?.maxByOrNull { order(it.name) }
         if (have != null && order(have.name) >= order(own)) return have
         val dir = File(home, own).apply { deleteRecursively(); mkdirs() }
-        wheels.forEach { w -> context.assets.open("$ASSETS/$w").use { unpack(ZipInputStream(it), dir) } }
+        wheels.forEach { w -> Runner.unpack(context.assets.open("$ASSETS/$w"), dir, keep = true) }
         File(dir, READY).writeText(own)
         home.listFiles()?.filter { it != dir }?.forEach { it.deleteRecursively() }
         return dir
@@ -74,7 +70,7 @@ class GalleryEngine(private val context: Context, private val http: OkHttpClient
         now.copyRecursively(dir)
         File(dir, READY).delete()
         File(dir, "gallery_dl").deleteRecursively()
-        unpack(ZipInputStream(bytes.inputStream()), dir)
+        Runner.unpack(bytes.inputStream(), dir, keep = true)
         if (run(dir, listOf("--version"), "update-gallery", 40).code != 0) { dir.deleteRecursively(); return null }
         File(dir, READY).writeText(new)
         new
@@ -98,11 +94,11 @@ class GalleryEngine(private val context: Context, private val http: OkHttpClient
      * Downloads the pieces [format] singles out into [into]. Pieces already there are kept, so a paused
      * job carries on. [onPiece] hears how many are here so far.
      */
-    fun download(url: String, headers: Map<String, String>, format: String?, into: File, id: String, onPiece: (Int) -> Unit, onLog: (String) -> Unit) {
+    fun download(url: String, headers: Map<String, String>, format: String?, into: File, id: String, limitKb: Int, onPiece: (Int) -> Unit, onLog: (String) -> Unit) {
         var here = 0
         val picks = Picks.chosen(format)?.let { listOf("--range", it.joinToString(",")) }.orEmpty()
         val r = withCookies(url, headers) { c ->
-            run(site(), c + picks + listOf("-D", into.absolutePath, "--no-mtime", "-R", "3", url), id, null) { line ->
+            run(site(), c + picks + listOf("-D", into.absolutePath, "--no-mtime", "-R", "3") + (if (limitKb > 0) listOf("-r", "${limitKb}k") else emptyList()) + url, id, null) { line ->
                 if (line.startsWith("/") || line.startsWith("# /")) onPiece(++here)
                 if (line.isNotBlank()) onLog(line.replace(into.absolutePath + "/", ""))
             }
@@ -113,41 +109,10 @@ class GalleryEngine(private val context: Context, private val http: OkHttpClient
         }
     }
 
-    fun cancel(id: String) { running.remove(id)?.destroy() }
-
-    private class Ran(val code: Int, val out: String, val err: String, val stopped: Boolean)
-
-    private fun run(site: File, args: List<String>, id: String, seconds: Long?, onLine: ((String) -> Unit)? = null): Ran {
-        val bin = context.applicationInfo.nativeLibraryDir
-        val base = File(context.noBackupFilesDir, "youtubedl-android")
-        val usr = File(base, "packages/python/usr")
-        val p = ProcessBuilder(listOf("$bin/libpython.so", "-m", "gallery_dl", "--config-ignore", "--no-input", "-o", "downloader.ytdl.cmdline-args=--ffmpeg-location $bin/libffmpeg.so") + args).apply {
-            environment().apply {
-                put("LD_LIBRARY_PATH", "$usr/lib:${File(base, "packages/ffmpeg/usr/lib")}")
-                put("PYTHONHOME", usr.path)
-                // yt-dlp's own file can be imported from: the two engines share it for a post's videos.
-                put("PYTHONPATH", "$site:${File(base, "yt-dlp/yt-dlp")}")
-                put("SSL_CERT_FILE", "$usr/etc/tls/cert.pem")
-                put("HOME", home.path)
-                put("TMPDIR", context.cacheDir.path)
-                put("PYTHONUNBUFFERED", "1")
-            }
-        }.start()
-        running[id] = p
-        val err = StringBuilder()
-        val errors = Thread { runCatching { p.errorStream.bufferedReader().forEachLine { l -> if (err.length < 20_000) err.appendLine(l); onLine?.invoke(l) } } }.apply { start() }
-        val out = StringBuilder()
-        val lines = Thread { runCatching { p.inputStream.bufferedReader().forEachLine { l -> if (onLine != null) onLine(l) else out.appendLine(l) } } }.apply { start() }
-        try {
-            if (seconds == null) p.waitFor() else if (!p.waitFor(seconds, TimeUnit.SECONDS)) p.destroy()
-        } catch (e: InterruptedException) {
-            p.destroy()
-            throw e
-        } finally {
-            lines.join(2_000); errors.join(2_000)
-        }
-        val stopped = running.remove(id) == null
-        return Ran(runCatching { p.exitValue() }.getOrDefault(1), out.toString(), err.toString(), stopped)
+    private fun run(site: File, args: List<String>, id: String, seconds: Long?, onLine: ((String) -> Unit)? = null): Runner.Ran {
+        // yt-dlp sits on the same path: the two engines share it for a post's videos.
+        val ytDlp = runner.ready()
+        return runner.run(listOf("-m", "gallery_dl", "--config-ignore", "--no-input") + args, listOf(site, ytDlp), id, seconds, onLine)
     }
 
     /** Hands over a sign-in as the cookie file gallery-dl reads, for as long as the call takes. */
@@ -159,15 +124,6 @@ class GalleryEngine(private val context: Context, private val http: OkHttpClient
             block(listOf("--cookies", f.path))
         } finally {
             f.delete()
-        }
-    }
-
-    private fun unpack(zip: ZipInputStream, into: File) {
-        val root = into.canonicalPath + File.separator
-        generateSequence { zip.nextEntry }.forEach { e ->
-            val f = File(into, e.name)
-            if (!f.canonicalPath.startsWith(root)) throw IOException("Bad path in ${e.name}")
-            if (e.isDirectory) f.mkdirs() else { f.parentFile?.mkdirs(); f.outputStream().use { zip.copyTo(it) } }
         }
     }
 

@@ -40,6 +40,8 @@ class SegmentedDownloader(
     private val initial: Int = 1,
     private val windowMs: Long = 1_500L,
     private val tickMs: Long = 250L,
+    /** The most bytes a second for one download, all its connections together. 0: no limit. */
+    private val limit: () -> Long = { 0 },
     private val backoff: (attempt: Int) -> Long = { a -> minOf(30_000L, 500L shl minOf(a, 6)) },
 ) {
     data class Probe(
@@ -76,16 +78,33 @@ class SegmentedDownloader(
         val clean = cleanHeaders(headers)
         part.parentFile?.mkdirs()
         val probe = probe(url, clean, asked)
+        val pace = Pace(limit)
         val useMulti = probe.ranges && probe.size != null && probe.size > minSplit && maxConnections > 1
         if (useMulti) {
             try {
-                return multi(probe, part, clean, asked, isCancelled, onProgress)
+                return multi(probe, part, clean, asked, pace, isCancelled, onProgress)
             } catch (_: RangeUnsupported) {
                 stateFile(part).delete()
                 part.delete()
             }
         }
-        return single(probe, part, clean, asked, isCancelled, onProgress)
+        return single(probe, part, clean, asked, pace, isCancelled, onProgress)
+    }
+
+    /** Holds a download to its speed limit: after each read, whoever is ahead of the clock waits a moment. */
+    private class Pace(private val limit: () -> Long) {
+        private var free = System.nanoTime()
+
+        fun took(bytes: Int) {
+            val most = limit()
+            if (most <= 0) return
+            val wait = synchronized(this) {
+                val now = System.nanoTime()
+                free = maxOf(free, now - 200_000_000L) + bytes * 1_000_000_000L / most
+                free - now
+            }
+            if (wait > 0) Thread.sleep(minOf(wait / 1_000_000, 2_000L))
+        }
     }
 
     // ------------------------------------------------------------------ probing
@@ -117,6 +136,7 @@ class SegmentedDownloader(
         part: File,
         headers: Map<String, String>,
         asked: Asked,
+        pace: Pace,
         isCancelled: () -> Boolean,
         onProgress: (Progress) -> Unit,
     ): Outcome {
@@ -139,7 +159,7 @@ class SegmentedDownloader(
                     while (!stopFlag.get()) {
                         val seg = plan.claim() ?: break
                         try {
-                            fetchSegment(probe.url, headers, asked, seg, plan, channel, calls) { stopFlag.get() }
+                            fetchSegment(probe.url, headers, asked, pace, seg, plan, channel, calls) { stopFlag.get() }
                         } finally {
                             plan.release(seg)
                         }
@@ -225,6 +245,7 @@ class SegmentedDownloader(
         url: String,
         headers: Map<String, String>,
         asked: Asked,
+        pace: Pace,
         seg: SegmentPlan.Segment,
         plan: SegmentPlan,
         channel: FileChannel,
@@ -253,6 +274,7 @@ class SegmentedDownloader(
                             // End may have been stolen mid-stream; write only what is still ours.
                             if (!plan.write(seg, buf, n, channel)) break
                             attempt = 0
+                            pace.took(n)
                         }
                     }
                 }
@@ -279,6 +301,7 @@ class SegmentedDownloader(
         part: File,
         headers: Map<String, String>,
         asked: Asked,
+        pace: Pace,
         isCancelled: () -> Boolean,
         onProgress: (Progress) -> Unit,
     ): Outcome {
@@ -307,6 +330,7 @@ class SegmentedDownloader(
                                 if (n < 0) break
                                 out.write(buf, 0, n)
                                 have += n
+                                pace.took(n)
                                 val now = System.nanoTime()
                                 if (now - lastTick >= tickMs * 1_000_000L) {
                                     val bps = ((have - lastBytes) * 1e9 / (now - lastTick)).toLong()

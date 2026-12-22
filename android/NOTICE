@@ -23,5 +23,8 @@ gallery-dl (https://github.com/mikf/gallery-dl), GNU General Public License vers
 Shipped unchanged, as published on PyPI, and run as a separate program. Its source is in the same package.
 requests (Apache-2.0), urllib3 (MIT), idna (BSD-3-Clause), certifi (MPL-2.0), charset-normalizer (MIT): what it stands on.
 
-yt-dlp (The Unlicense), youtubedl-android (GNU General Public License version 3) with Python, FFmpeg
-(GNU General Public License version 3 as built) and QuickJS (MIT).
+yt-dlp (The Unlicense), Python (PSF License Agreement, python.org's Android build), OpenSSL (Apache-2.0), SQLite (public domain),
+QuickJS-ng (MIT), certifi's certificate list (MPL-2.0).
+
+FFmpeg (https://ffmpeg.org), GNU Lesser General Public License version 3, built from the released source by native/build.sh
+without its GPL parts, and shipped as separate shared libraries (libav*.so, libsw*.so) that can be replaced.

@@ -39,6 +39,8 @@ class WalkTest {
         ui.waitForIdle()
         pass()
     }
+    /** For what takes real time (an engine starting), let both clocks run. */
+    private fun waitFor(t: String) { repeat(200) { if (ui.onAllNodesWithText(t, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) return; Thread.sleep(100); Snapshot.sendApplyNotifications(); pass(120) } }
     private fun text(t: String) = ui.onNodeWithText(t, useUnmergedTree = true)
     private fun button(t: String) = ui.onNodeWithContentDescription(t, useUnmergedTree = true)
 
@@ -79,9 +81,16 @@ class WalkTest {
         ui.onNode(androidx.compose.ui.test.hasText("Photos") and androidx.compose.ui.test.isSelected()).assertExists("a swipe moves to the next kind")
         button("Smaller pictures").tap()
         button("Back").tap()
-        button("Make it yours").tap()
-        text("Quiet list").performScrollTo().tap()
-        text("Still").performScrollTo().tap()
+        button("Settings").tap()
+        text("List").tap()
+        text("Downloads").tap()
+        text("4").tap()
+        text("4 downloads side by side").assertIsDisplayed()
+        text("Files").tap()
+        text("By kind").tap()
+        text("Videos").assertIsDisplayed()
+        text("Engines").tap()
+        text("Update the engines").assertIsDisplayed()
         button("Back").tap()
         text("Found something worth keeping?").assertIsDisplayed()
         text("Paste a link").tap()
@@ -118,6 +127,7 @@ class WalkTest {
         val share = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Look at this http://127.0.0.1:9/film")
         launch(intent = share) {
             text("Get it").assertIsDisplayed()
+            waitFor("More")
             text("More").tap()
             text("Just the sound").tap()
             text("Skip sponsors").performScrollTo().assertIsDisplayed()

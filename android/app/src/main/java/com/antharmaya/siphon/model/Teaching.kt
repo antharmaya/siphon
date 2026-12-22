@@ -58,7 +58,8 @@ object SettingHelp {
     const val NEEDS_PAIRING = "Pair a machine above to use this."
 
     fun preset(p: SiphonPreset): String = when (p) {
-        SiphonPreset.BEST -> "The best video and sound the site has."
+        SiphonPreset.FIT -> "The sharpest this screen can show and this phone can play."
+        SiphonPreset.BEST -> "The most the site has, in big files that some phones can't play."
         SiphonPreset.COMPAT -> "An MP4 that plays on any phone, TV or editor."
         SiphonPreset.SMALL -> "Up to 720p, to save space and data."
         SiphonPreset.ARCHIVE -> "The best quality plus subtitles, cover image and details."

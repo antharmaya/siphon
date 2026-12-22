@@ -92,7 +92,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onShare: (LibraryItem) -> Unit, onOpenWith: (LibraryItem) -> Unit, onDelete: (LibraryItem) -> Unit) {
+fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onShare: (LibraryItem) -> Unit, onOpenWith: (LibraryItem) -> Unit, onDelete: (LibraryItem) -> Unit, onFit: ((LibraryItem) -> Unit)? = null) {
     if (items.isEmpty()) { LaunchedEffect(Unit) { onBack() }; return }
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -124,7 +124,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; view.keepScreenOn = isPlaying }
             override fun onRenderedFirstFrame() { ready = true }
             override fun onVideoSizeChanged(v: VideoSize) { if (v.width > 0 && v.height > 0) aspect = v.width * v.pixelWidthHeightRatio / v.height }
-            override fun onPlayerError(error: PlaybackException) { broken = "This phone can't play this file itself." }
+            override fun onPlayerError(error: PlaybackException) { broken = "This one is more than this phone can play." }
         }
         player.addListener(l)
         onDispose { view.keepScreenOn = false; player.removeListener(l); player.release() }
@@ -206,7 +206,10 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                 }
                 if (broken == null && (item.kind == LibraryItem.Kind.VIDEO || item.kind == LibraryItem.Kind.SOUND)) Controls(playing, at, length, speed, toggle,
                     { player.seekTo(it); at = it }, { speed = when (speed) { 1f -> 1.25f; 1.25f -> 1.5f; 1.5f -> 2f; 2f -> .75f; else -> 1f }; player.setPlaybackSpeed(speed) })
-                if (broken != null || item.kind == LibraryItem.Kind.FILE) MainButton("Open with another app", { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
+                val fit = onFit?.takeIf { broken != null && item.kind == LibraryItem.Kind.VIDEO && item.url != null }
+                if (fit != null) MainButton("Get one that fits", { fit(item) }, icon = R.drawable.ph_download_simple)
+                if (fit != null) QuietButton("Open with another app", { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
+                else if (broken != null || item.kind == LibraryItem.Kind.FILE) MainButton("Open with another app", { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
                 if (!full) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Act(R.drawable.ph_share_fat, "Share", Modifier.weight(1f)) { onShare(item) }
                     Act(R.drawable.ph_info, "Details", Modifier.weight(1f)) { details = !details }

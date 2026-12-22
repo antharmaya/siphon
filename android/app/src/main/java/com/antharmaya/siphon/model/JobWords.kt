@@ -24,7 +24,7 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
                         JobWords(if (p == null) "Arriving" else "Arriving, ${(p * 100).toInt()}%", Tone.LIVE, MarkState.ARRIVING, p ?: 0f)
                     else -> JobWords("Looking for it", Tone.LIVE, MarkState.LOOKING, 0f)
                 }
-                "pending" -> if (away) JobWords("Waiting for $name", Tone.QUIET, MarkState.CONTACTING, 0f) else JobWords("Waiting its turn", Tone.QUIET, MarkState.WAITING, 0f)
+                "pending" -> if (j.stage == "wifi") JobWords("Waiting for Wi-Fi", Tone.QUIET, MarkState.WAITING, p ?: 0f) else if (away) JobWords("Waiting for $name", Tone.QUIET, MarkState.CONTACTING, 0f) else JobWords("Waiting its turn", Tone.QUIET, MarkState.WAITING, 0f)
                 "paused" -> JobWords(if (p != null && p > 0f) "Paused at ${(p * 100).toInt()}%" else "Paused", Tone.QUIET, MarkState.PAUSED, p ?: .3f)
                 "held" -> when (j.stage) {
                     "inspecting" -> JobWords("Looking at the choices", Tone.LIVE, MarkState.LOOKING, 0f)

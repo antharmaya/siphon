@@ -216,7 +216,7 @@ fun LookScreen(
                         if (clip) SegBar(listOf(false to "Video", true to "Just the sound"), audio, { audio = it })
                         Column {
                             if (clip && !audio) {
-                                Line(R.drawable.ph_sliders_horizontal, "${name(preset)} quality", SettingHelp.preset(preset), panel == "quality") { panel = if (panel == "quality") "" else "quality" }
+                                Line(R.drawable.ph_sliders_horizontal, name(preset), SettingHelp.preset(preset), panel == "quality") { panel = if (panel == "quality") "" else "quality" }
                                 Panel(panel == "quality") { Choice(SiphonPreset.entries.map { it to name(it) }, preset) { preset = it; panel = "" } }
                             }
                             val places = places(state)
@@ -297,7 +297,7 @@ private fun Middle(facts: LinkFacts, pieces: List<Piece>, slides: PagerState, jo
     }
 }
 
-private fun name(p: SiphonPreset) = when (p) { SiphonPreset.BEST -> "Best"; SiphonPreset.COMPAT -> "Plays anywhere"; SiphonPreset.SMALL -> "Small"; SiphonPreset.ARCHIVE -> "Everything" }
+private fun name(p: SiphonPreset) = when (p) { SiphonPreset.FIT -> "Fits this phone"; SiphonPreset.BEST -> "Best there is"; SiphonPreset.COMPAT -> "Plays anywhere"; SiphonPreset.SMALL -> "Small"; SiphonPreset.ARCHIVE -> "Everything" }
 
 private fun moreLine(review: Boolean, sponsor: Boolean, section: String, engine: LocalEngineMode): String =
     listOfNotNull("exact quality".takeIf { review }, "skips sponsors".takeIf { sponsor }, section.trim().takeIf { it.isNotEmpty() }?.let { "only $it" }, engine.id.takeIf { engine != LocalEngineMode.AUTO })

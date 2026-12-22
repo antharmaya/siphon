@@ -43,7 +43,6 @@ import com.antharmaya.siphon.ui.app.LibraryScreen
 import com.antharmaya.siphon.ui.app.LookScreen
 import com.antharmaya.siphon.ui.app.PairScreen
 import com.antharmaya.siphon.ui.app.ViewerScreen
-import com.antharmaya.siphon.ui.app.YoursScreen
 import com.antharmaya.siphon.ui.engine.Journey
 import com.antharmaya.siphon.ui.engine.MarkState
 import com.antharmaya.siphon.ui.engine.StreamMark
@@ -116,7 +115,7 @@ class ScreenshotTest {
 
     @Test fun home() = shoot("home") { home(listOf(arriving, locked) + saved) }
     @Test fun homeGroup() = shoot("home-group") { home(group + job("p", "Paused one", "paused", progress = JobProgress(40.0)) + job("x", "Gone", "error", error = "HTTP Error 404: Not Found") + saved) }
-    @Test fun homeList() = shoot("home-list", look = Look(pictures = false)) { home(listOf(arriving, locked) + saved) }
+    @Test fun homeList() = shoot("home-list", look = Look(home = com.antharmaya.siphon.ui.theme.HomeStyle.LIST)) { home(listOf(arriving, locked) + saved) }
     @Test fun homeEmpty() = shoot("home-empty") { home(emptyList()) }
     @Test fun jobArriving() = shoot("job") { job(arriving) }
     @Test fun jobNeeds() = shoot("job-needs", 2.4f) { job(locked) }
@@ -160,7 +159,18 @@ class ScreenshotTest {
         .mapIndexed { i, (n, m) -> LibraryItem("content://x/$i", n, m, 1_000_000, System.currentTimeMillis() - i * 14_000_000L, n.substringBefore('.'), "vimeo.com", null, if (m.startsWith("video") || m.startsWith("audio")) 100_000L * (i + 1) else null) }
 
     @Test fun library() = shoot("library") { LibraryScreen(items, prefs, rememberLazyGridState(), {}, {}) { _, _ -> } }
-    @Test fun yours() = shoot("yours") { YoursScreen(Look(), {}, prefs, "2026.12.18", false, {}, {}, {}) }
+    private fun settings(name: String, part: com.antharmaya.siphon.ui.app.SettingsPart, look: Look = Look(), c: com.antharmaya.siphon.model.Choices = com.antharmaya.siphon.model.Choices()) = shoot(name, look = look, photos = true) {
+        prefs.choices = c
+        com.antharmaya.siphon.ui.app.SettingsScreen(look, {}, prefs, listOf(arriving.copy(thumb = photo(0)), saved[0].copy(thumb = photo(1)), saved[3].copy(thumb = photo(2))), "yt-dlp 2026.12.12", false, {}, {}, {}, {}, {}, part)
+    }
+    @Test fun settings() {
+        settings("set-look", com.antharmaya.siphon.ui.app.SettingsPart.LOOK)
+        settings("set-look2", com.antharmaya.siphon.ui.app.SettingsPart.LOOK, Look(com.antharmaya.siphon.ui.theme.Accent.PEACH, com.antharmaya.siphon.ui.theme.HomeStyle.GRID, com.antharmaya.siphon.ui.theme.Corners.SOFT, hand = com.antharmaya.siphon.ui.theme.Hand.LEFT, beside = com.antharmaya.siphon.ui.theme.Beside.BROWSER))
+        settings("set-downloads", com.antharmaya.siphon.ui.app.SettingsPart.DOWNLOADS, c = com.antharmaya.siphon.model.Choices(atOnce = 4, limitKb = 2048, wifiOnly = true))
+        settings("set-files", com.antharmaya.siphon.ui.app.SettingsPart.FILES, c = com.antharmaya.siphon.model.Choices(folders = com.antharmaya.siphon.model.Choices.Folders.KIND, names = com.antharmaya.siphon.model.Choices.Names.MAKER))
+        settings("set-engines", com.antharmaya.siphon.ui.app.SettingsPart.ENGINES)
+    }
+    @Test fun homeGrid() = shoot("home-grid", look = Look(home = com.antharmaya.siphon.ui.theme.HomeStyle.GRID), photos = true) { home((listOf(arriving, locked) + saved).withPictures()) }
 
     private fun List<UnifiedJob>.withPictures() = mapIndexed { i, j -> j.copy(thumb = photo(i)) }
     @Test fun homePhotos() = shoot("home-photos", photos = true) { home((listOf(arriving, locked) + saved).withPictures()) }

@@ -31,8 +31,8 @@ android {
         applicationId = "com.antharmaya.siphon"
         minSdk = 26
         targetSdk = 36
-        versionCode = 506
-        versionName = "0.5.6"
+        versionCode = 507
+        versionName = "0.5.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -42,8 +42,9 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = true
+            // Python for Android comes for 64-bit phones only; every phone sold in years is one.
+            include("arm64-v8a")
+            isUniversalApk = false
         }
     }
 
@@ -100,9 +101,6 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            keepDebugSymbols += "**/*.zip.so"
-            // 32-bit x86 phones are gone; keep its libraries out of the universal APK.
-            excludes += "lib/x86/**"
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -146,7 +144,27 @@ val fetchPictureEngine = tasks.register<FetchPictureEngine>("fetchPictureEngine"
         ),
     )
 }
-androidComponents.onVariants { v -> v.sources.assets?.addGeneratedSourceDirectory(fetchPictureEngine, FetchPictureEngine::out) }
+
+/** The engines native/build.sh made: programs and libraries for the phone, and what they read. */
+abstract class PlaceEngines : DefaultTask() {
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val built: DirectoryProperty
+    @get:OutputDirectory abstract val libs: DirectoryProperty
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+
+    @TaskAction fun place() {
+        val from = built.get().asFile
+        check(from.resolve("arm64-v8a/libsiphonpy.so").isFile) { "No engines yet: run android/native/build.sh first" }
+        from.resolve("arm64-v8a").copyRecursively(libs.get().dir("arm64-v8a").asFile, overwrite = true)
+        val to = assets.get().dir("engines").asFile.apply { mkdirs() }
+        listOf("python.zip", "yt-dlp", "certificates.pem").forEach { from.resolve(it).copyTo(to.resolve(it), overwrite = true) }
+    }
+}
+val placeEngines = tasks.register<PlaceEngines>("placeEngines") { built.set(layout.projectDirectory.dir("../native/out")) }
+androidComponents.onVariants { v ->
+    v.sources.assets?.addGeneratedSourceDirectory(fetchPictureEngine, FetchPictureEngine::out)
+    v.sources.assets?.addGeneratedSourceDirectory(placeEngines, PlaceEngines::assets)
+    v.sources.jniLibs?.addGeneratedSourceDirectory(placeEngines, PlaceEngines::libs)
+}
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
@@ -172,8 +190,6 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-video:3.7.0")
     implementation("androidx.media3:media3-exoplayer:1.11.2")
 
-    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
-    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1")

@@ -1,5 +1,6 @@
 package com.antharmaya.siphon.data
 
+import com.antharmaya.siphon.model.Choices
 import android.content.Context
 import androidx.core.content.edit
 import com.antharmaya.siphon.model.LocalEngineMode
@@ -39,8 +40,9 @@ class SiphonPrefs(private val context: Context) {
         set(value) = prefs.edit { putString("last_box_event_id", value) }
 
     var defaultPreset: SiphonPreset
-        get() = SiphonPreset.fromId(prefs.getString("default_preset", "best"))
-        set(value) = prefs.edit { putString("default_preset", value.id) }
+        // "Best" was the only default until 0.5.7; it could bring films a phone can't play. It's kept once chosen again.
+        get() = prefs.getString("quality", null)?.let(SiphonPreset::fromId) ?: prefs.getString("default_preset", null)?.takeIf { it != "best" }?.let(SiphonPreset::fromId) ?: SiphonPreset.FIT
+        set(value) = prefs.edit { putString("quality", value.id) }
 
     var defaultDestination: String
         get() = prefs.getString("default_destination", "device") ?: "device"
@@ -86,6 +88,25 @@ class SiphonPrefs(private val context: Context) {
     var lookMotion: String
         get() = prefs.getString("look_motion", "full") ?: "full"
         set(value) = prefs.edit { putString("look_motion", value) }
+    var choices: Choices
+        get() = Choices(
+            prefs.getInt("at_once", 3).coerceIn(1, Choices.MOST_AT_ONCE), prefs.getInt("limit_kb", 0).coerceAtLeast(0), prefs.getBoolean("wifi_only", false),
+            Choices.Folders.entries.firstOrNull { it.id == prefs.getString("folders", null) } ?: Choices.Folders.ONE,
+            Choices.Names.entries.firstOrNull { it.id == prefs.getString("names", null) } ?: Choices.Names.TITLE, prefs.getBoolean("subtitles", false),
+        )
+        set(v) = prefs.edit {
+            putInt("at_once", v.atOnce); putInt("limit_kb", v.limitKb); putBoolean("wifi_only", v.wifiOnly)
+            putString("folders", v.folders.id); putString("names", v.names.id); putBoolean("subtitles", v.subtitles)
+        }
+
+    var lookHand: String
+        get() = prefs.getString("look_hand", "right") ?: "right"
+        set(value) = prefs.edit { putString("look_hand", value) }
+
+    var lookBeside: String
+        get() = prefs.getString("look_beside", "library") ?: "library"
+        set(value) = prefs.edit { putString("look_beside", value) }
+
     var libraryColumns: Int
         get() = prefs.getInt("library_columns", 3)
         set(value) = prefs.edit { putInt("library_columns", value.coerceIn(2, 5)) }

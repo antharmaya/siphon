@@ -63,6 +63,9 @@ import com.antharmaya.siphon.model.UnifiedJob
 import com.antharmaya.siphon.ui.engine.MarkState
 import com.antharmaya.siphon.ui.engine.StreamMark
 import com.antharmaya.siphon.ui.theme.LocalFrozenTime
+import com.antharmaya.siphon.ui.theme.Beside
+import com.antharmaya.siphon.ui.theme.Hand
+import com.antharmaya.siphon.ui.theme.HomeStyle
 import com.antharmaya.siphon.ui.theme.LocalLook
 import com.antharmaya.siphon.ui.theme.Night
 import kotlinx.coroutines.delay
@@ -103,14 +106,19 @@ fun HomeScreen(
     onYours: () -> Unit,
     onOpen: (HomeItem) -> Unit,
     looking: Set<String> = emptySet(),
+    onBrowser: () -> Unit = {},
+    /** False inside the preview in Settings: no room is kept for the phone's own bars. */
+    bars: Boolean = true,
     onRefresh: () -> Unit,
 ) {
     var refreshing by remember { mutableStateOf(false) }
     val pull = rememberPullToRefreshState()
-    val pictures = LocalLook.current.pictures
+    val look = LocalLook.current
+    val pictures = look.pictures
+    val tight = look.home == HomeStyle.GRID
     LaunchedEffect(refreshing) { if (refreshing) { onRefresh(); delay(1300); refreshing = false } }
-    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val top = if (bars) WindowInsets.statusBars.asPaddingValues().calculateTopPadding() else 0.dp
+    val bottom = if (bars) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
 
     Box(Modifier.fillMaxSize().background(Night.Bg).graphicsLayer { rising?.let { alpha = (it * 1.6f).coerceAtMost(1f) } }) {
         val body = @Composable {
@@ -119,19 +127,19 @@ fun HomeScreen(
             val side = sideways()
             val half = if (side) 2 else 0 // sideways, what takes a whole row upright takes half of one
             LazyVerticalGrid(
-                GridCells.Fixed(if (side) 4 else 2), Modifier.fillMaxSize(), grid,
+                GridCells.Fixed((if (side) 4 else 2) + if (tight) 1 else 0), Modifier.fillMaxSize(), grid,
                 contentPadding = PaddingValues(20.dp, top + 12.dp, 20.dp, bottom + 124.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 val wide: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
-                item("top", wide) { Header(feed, moment, connectionDot, rising == null, onMark, onConnections, onYours) }
+                item("top", wide) { Header(onLibrary.takeIf { look.beside == Beside.BROWSER }, feed, moment, connectionDot, rising == null, onMark, onConnections, onYours) }
                 if (feed.isEmpty) item("empty", wide) { Box(lift) { Empty(onConnections) } } else {
                     item("headline", wide) { Big(feed.headline, modifier = lift.padding(top = 2.dp, bottom = 6.dp)) }
-                    items(feed.moving, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { if (pictures && i.live) WideCard(i, i.jobs.any { it.url in looking }) { onOpen(i) } else ListRow(i, i.jobs.any { it.url in looking }) { onOpen(i) } } }
+                    items(feed.moving, { it.key }, { GridItemSpan(if (tight) 1 else maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { if (tight) SmallCard(i, false, i.jobs.any { it.url in looking }) { onOpen(i) } else if (pictures && i.live) WideCard(i, i.jobs.any { it.url in looking }) { onOpen(i) } else ListRow(i, i.jobs.any { it.url in looking }) { onOpen(i) } } }
                     items(feed.needs, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { NeedsCard(i) { onOpen(i) } } }
                     feed.days.forEach { (day, list) ->
                         item("day:$day", wide) { Section(day, Modifier.animateItem().then(lift).padding(top = 14.dp, bottom = 2.dp)) }
-                        if (pictures) items(list, { it.key }, { GridItemSpan(if (list.size == 1) maxLineSpan - half else 1) }) { i -> Box(Modifier.animateItem().then(lift)) { SmallCard(i, list.size == 1, i.jobs.any { it.url in looking }) { onOpen(i) } } }
+                        if (pictures) items(list, { it.key }, { GridItemSpan(if (list.size == 1 && !tight) maxLineSpan - half else 1) }) { i -> Box(Modifier.animateItem().then(lift)) { SmallCard(i, list.size == 1 && !tight, i.jobs.any { it.url in looking }) { onOpen(i) } } }
                         else items(list, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { ListRow(i, i.jobs.any { it.url in looking }) { onOpen(i) } } }
                     }
                 }
@@ -157,22 +165,24 @@ fun HomeScreen(
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg.copy(alpha = .92f), Night.Bg)))
-                .navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 44.dp, bottom = 18.dp),
+                .then(if (bars) Modifier.navigationBarsPadding() else Modifier).padding(start = 20.dp, end = 20.dp, top = 44.dp, bottom = 18.dp),
             Alignment.Center,
         ) { Row(Modifier.widthIn(max = 520.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            val beside = @Composable { if (look.beside == Beside.LIBRARY) RoundButton(R.drawable.ph_images_square, "Library", onLibrary, size = 64.dp, bg = Night.PanelHigh) else RoundButton(R.drawable.ph_globe_simple, "Browser", onBrowser, size = 64.dp, bg = Night.PanelHigh) }
+            if (look.hand == Hand.LEFT) beside()
             Tap(onPaste, Modifier.weight(1f), "Paste a link") {
                 Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(32.dp)).background(LocalLook.current.accent.color).padding(start = 24.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Paste a link", Modifier.weight(1f), Color(0xFF0B0F05), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF0B0F05)), Alignment.Center) { Ic(R.drawable.ph_clipboard_text, null, 24.dp, LocalLook.current.accent.color) }
                 }
             }
-            RoundButton(R.drawable.ph_images_square, "Library", onLibrary, size = 64.dp, bg = Night.PanelHigh)
+            if (look.hand == Hand.RIGHT) beside()
         } }
     }
 }
 
 @Composable
-private fun Header(feed: HomeFeed, moment: MarkState?, dot: Color?, showMark: Boolean, onMark: (Offset, Float) -> Unit, onConnections: () -> Unit, onYours: () -> Unit) =
+private fun Header(library: (() -> Unit)?, feed: HomeFeed, moment: MarkState?, dot: Color?, showMark: Boolean, onMark: (Offset, Float) -> Unit, onConnections: () -> Unit, onYours: () -> Unit) =
     Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Box(Modifier.size(50.dp).onGloballyPositioned { c -> onMark(c.positionInRoot() + Offset(c.size.width / 2f, c.size.height / 2f), c.size.width.toFloat()) }) {
             if (showMark) {
@@ -187,8 +197,9 @@ private fun Header(feed: HomeFeed, moment: MarkState?, dot: Color?, showMark: Bo
             }
         }
         Box(Modifier.weight(1f))
-        RoundButton(R.drawable.ph_paint_brush, "Make it yours", onYours)
+        if (library != null) RoundButton(R.drawable.ph_images_square, "Library", library)
         RoundButton(R.drawable.ph_plugs_connected, "Connections", onConnections, dot = dot)
+        RoundButton(R.drawable.ph_gear_six, "Settings", onYours)
     }
 
 @Composable
@@ -271,11 +282,13 @@ private fun SmallCard(i: HomeItem, alone: Boolean, loading: Boolean, onClick: ()
     val j = lead(i)
     Tap(onClick, Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(if (alone) 196.dp else 156.dp).travels(j.pictureKey().takeIf { i is HomeItem.One }).clip(rounded(26.dp))) {
-            Picture(j.pictures(), j.id, Modifier.fillMaxSize(), j.kind(), label = j.pictureLabel(), loading = loading)
+            Picture(j.pictures(), j.id, Modifier.fillMaxSize(), j.kind(), if (i.jobs.any { it.status in HomeItem.OPEN }) w.progress ?: 0f else null, w.tone == Tone.LIVE, label = j.pictureLabel(), loading = loading)
             Shade(if (alone) .62f else .8f)
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 15.dp, vertical = 13.dp)) {
                 Text(title(i), color = Night.Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(w.text, color = w.tone.color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                // A narrow card has room for the number, not the sentence.
+                val short = if (LocalLook.current.home == HomeStyle.GRID) j.progress?.percent?.takeIf { j.status in HomeItem.OPEN }?.let { "${it.toInt()}%" } else null
+                Text(short ?: w.text, color = w.tone.color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     }

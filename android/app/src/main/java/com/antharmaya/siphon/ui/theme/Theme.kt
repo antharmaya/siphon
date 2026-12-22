@@ -42,16 +42,29 @@ enum class Accent(val id: String, val label: String, val color: Color) {
 enum class Corners(val id: String, val label: String, val scale: Float) { ROUND("round", "Round", 1f), SOFT("soft", "Soft", .5f), SQUARE("square", "Square", .12f) }
 enum class Motion(val id: String, val label: String) { FULL("full", "Full"), CALM("calm", "Calm"), STILL("still", "Still") }
 
-/** What the person chose on "Make it yours". */
+/** Home as big pictures, a tighter grid, or quiet rows. */
+enum class HomeStyle(val id: String, val label: String) { BIG("pictures", "Big"), GRID("grid", "Grid"), LIST("list", "List") }
+/** Which hand holds the phone: the button used most sits under that thumb. */
+enum class Hand(val id: String, val label: String) { LEFT("left", "Left"), RIGHT("right", "Right") }
+/** What sits beside "Paste a link". */
+enum class Beside(val id: String, val label: String) { LIBRARY("library", "Library"), BROWSER("browser", "Browser") }
+
+/** What the person chose under Settings, Look. */
 @Immutable
-data class Look(val accent: Accent = Accent.LIME, val pictures: Boolean = true, val corners: Corners = Corners.ROUND, val motion: Motion = Motion.FULL) {
+data class Look(
+    val accent: Accent = Accent.LIME, val home: HomeStyle = HomeStyle.BIG, val corners: Corners = Corners.ROUND, val motion: Motion = Motion.FULL,
+    val hand: Hand = Hand.RIGHT, val beside: Beside = Beside.LIBRARY,
+) {
+    val pictures: Boolean get() = home != HomeStyle.LIST
     fun round(dp: Dp): Dp = dp * corners.scale
     /** Durations: calm is quicker and plainer, still is instant. */
     fun ms(full: Int): Int = when (motion) { Motion.FULL -> full; Motion.CALM -> (full * .6f).toInt(); Motion.STILL -> 0 }
 
     fun save(p: SiphonPrefs) {
         p.lookAccent = accent.id
-        p.lookHome = if (pictures) "pictures" else "list"
+        p.lookHome = home.id
+        p.lookHand = hand.id
+        p.lookBeside = beside.id
         p.lookCorners = corners.id
         p.lookMotion = motion.id
     }
@@ -59,9 +72,11 @@ data class Look(val accent: Accent = Accent.LIME, val pictures: Boolean = true, 
     companion object {
         fun from(p: SiphonPrefs) = Look(
             Accent.entries.firstOrNull { it.id == p.lookAccent } ?: Accent.LIME,
-            p.lookHome != "list",
+            HomeStyle.entries.firstOrNull { it.id == p.lookHome } ?: HomeStyle.BIG,
             Corners.entries.firstOrNull { it.id == p.lookCorners } ?: Corners.ROUND,
             Motion.entries.firstOrNull { it.id == p.lookMotion } ?: Motion.FULL,
+            Hand.entries.firstOrNull { it.id == p.lookHand } ?: Hand.RIGHT,
+            Beside.entries.firstOrNull { it.id == p.lookBeside } ?: Beside.LIBRARY,
         )
     }
 }

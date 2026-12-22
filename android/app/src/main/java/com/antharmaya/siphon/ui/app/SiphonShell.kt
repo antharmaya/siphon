@@ -140,7 +140,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         feed, moment, when (m) { is Machine.OutOfReach -> Night.Warn; is Machine.Ready -> Night.Good; Machine.Contacting -> Night.Live; Machine.None -> null },
                                         state.boxPaired, homeGrid, start, { o, z -> if (start != null) mark = o to z },
                                         onPaste = { open(SiphonFormatters.extractUrlFromShareText(clip.getText()?.text).orEmpty()) },
-                                        onLibrary = { go(Screen.Library) }, onConnections = { go(Screen.Connections) }, onYours = { go(Screen.Yours) },
+                                        onLibrary = { go(Screen.Library) }, onConnections = { go(Screen.Connections) }, onYours = { go(Screen.Yours) }, onBrowser = { go(Screen.Browser("https://duckduckgo.com")) },
                                         onOpen = ::openItem, looking = faces.looking, onRefresh = { repo.connectBoxStream() },
                                     )
                                 }
@@ -171,16 +171,19 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                 }
                                 is Screen.Viewer -> {
                                     val items = library.orEmpty().let { all -> s.uris.mapNotNull { u -> all.firstOrNull { it.uri == u } } }
-                                    ViewerScreen(items, items.indexOfFirst { it.uri == s.start }.coerceAtLeast(0), ::back, { repo.shareSavedFile(it.uri, it.mimeType) }, { repo.openSavedFile(it.uri, it.mimeType) }) { i ->
+                                    ViewerScreen(items, items.indexOfFirst { it.uri == s.start }.coerceAtLeast(0), ::back, { repo.shareSavedFile(it.uri, it.mimeType) }, { repo.openSavedFile(it.uri, it.mimeType) }, { i ->
                                         scope.launch {
                                             if (repo.deleteSaved(i)) { library = repo.library(); repo.showBanner("Deleted ${i.title}") } else repo.showBanner("Android won't let Siphon delete that one. Use your Files app")
                                         }
+                                    }) { i ->
+                                        i.url?.let { u -> repo.submitGrab(GrabOptions(u, preset = com.antharmaya.siphon.model.SiphonPreset.FIT, title = i.title, thumb = i.pictures.firstOrNull()), rememberChoices = false); homeNow(); repo.showBanner("Getting one that fits") }
                                     }
                                 }
                                 Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
                                 Screen.Connections -> ConnectionsScreen(repo.prefs, state, ::back, { go(Screen.Browser("https://duckduckgo.com")) }, { go(Screen.Pair) }, { repo.connectBoxStream() }, { repo.disconnectBox() }, { c, r -> repo.updateBoxSettings(c, r) })
                                 Screen.Pair -> PairScreen(repo.prefs, ::back, { u, c -> repo.pairBox(u, c) }, { u, t -> repo.connectWithToken(u, t) }) { back(); repo.showBanner("Paired") }
-                                Screen.Yours -> YoursScreen(look, { look = it; it.save(repo.prefs) }, repo.prefs, state.ytDlpVersion, state.updatingYtDlp, repo::updateYtDlp, repo::clearFinishedLocal, ::back)
+                                Screen.Yours -> SettingsScreen(look, { look = it; it.save(repo.prefs) }, repo.prefs, state.jobs, state.ytDlpVersion.takeIf { it.isNotBlank() }?.let { "yt-dlp $it" }.orEmpty(), state.updatingYtDlp,
+                                    repo::updateYtDlp, repo::clearFinishedLocal, { android.webkit.CookieManager.getInstance().removeAllCookies(null) }, { repo.networkChanged(); repo.carryOn() }, ::back)
                                 is Screen.Browser -> SnifferSheet(
                                     initialUrl = s.url,
                                     onDismiss = {

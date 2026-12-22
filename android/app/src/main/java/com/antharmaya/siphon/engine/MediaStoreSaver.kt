@@ -38,17 +38,21 @@ object MediaStoreSaver {
         sourceFile: File,
         desiredName: String = sourceFile.name,
         mimeType: String? = null,
+        /** Inside Downloads/Siphon; empty for Siphon's own folder. */
+        folder: String = "",
     ): SavedFileRef {
+        val place = if (folder.isBlank()) "Siphon" else "Siphon/$folder"
         val cleanName = SiphonFormatters.sanitizeFilename(desiredName).ifBlank { "siphon_${System.currentTimeMillis()}" }
         val resolvedMime = mimeType ?: guessMimeType(cleanName)
         val size = sourceFile.length()
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) move(context, sourceFile, cleanName, resolvedMime, place)?.let { return it }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = context.contentResolver
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, cleanName)
                 put(MediaStore.Downloads.MIME_TYPE, resolvedMime)
-                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Siphon")
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$place")
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             val uri: Uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
@@ -67,7 +71,7 @@ object MediaStoreSaver {
                 return SavedFileRef(
                     name = cleanName,
                     uri = uri.toString(),
-                    path = "${Environment.DIRECTORY_DOWNLOADS}/Siphon/$cleanName",
+                    path = "${Environment.DIRECTORY_DOWNLOADS}/$place/$cleanName",
                     mimeType = resolvedMime,
                     sizeBytes = size,
                 )
@@ -79,7 +83,7 @@ object MediaStoreSaver {
             @Suppress("DEPRECATION")
             val downloadsDir = File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "Siphon",
+                place,
             )
             downloadsDir.mkdirs()
             val target = uniqueFile(downloadsDir, cleanName)
@@ -94,6 +98,24 @@ object MediaStoreSaver {
             )
         }
     }
+
+    /**
+     * Android 11 and later let an app put its own files straight into Downloads. A move is instant when both
+     * sides are on the same storage; when it isn't possible, null, and the copy below does it.
+     */
+    private fun move(context: Context, from: File, name: String, mime: String, place: String): SavedFileRef? = runCatching {
+        @Suppress("DEPRECATION")
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), place).apply { mkdirs() }
+        val size = from.length()
+        val target = uniqueFile(dir, name)
+        if (!from.renameTo(target)) return null
+        val found = java.util.concurrent.SynchronousQueue<Uri>()
+        MediaScannerConnection.scanFile(context, arrayOf(target.path), arrayOf(mime)) { _, uri -> if (uri != null) found.offer(uri, 5, java.util.concurrent.TimeUnit.SECONDS) }
+        val seen = found.poll(8, java.util.concurrent.TimeUnit.SECONDS)
+        if (seen == null) { target.renameTo(from); return null }
+        val uri = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, android.content.ContentUris.parseId(seen))
+        SavedFileRef(target.name, uri.toString(), "${Environment.DIRECTORY_DOWNLOADS}/$place/${target.name}", mime, size)
+    }.getOrNull()
 
     private fun uniqueFile(dir: File, name: String): File {
         var candidate = File(dir, name)

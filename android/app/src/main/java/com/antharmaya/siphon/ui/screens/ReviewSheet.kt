@@ -51,7 +51,7 @@ fun Qualities(job: UnifiedJob, onStartChoice: (preset: SiphonPreset, audioOnly: 
         Big(job.displayTitle, 24.sp, maxLines = 2)
         listOfNotNull(SiphonFormatters.host(job.url), LinkLooks.formatDuration(item?.details?.duration).takeIf { it.isNotBlank() }).joinToString(", ").let { Gap(4.dp); Say(it) }
         Gap(16.dp)
-        MainButton("Best quality", { onStartChoice(SiphonPreset.BEST, false, null) })
+        MainButton("Fits this phone", { onStartChoice(SiphonPreset.FIT, false, null) })
         Gap(10.dp)
         QuietButton("Just the sound", { onStartChoice(SiphonPreset.BEST, true, null) })
         if (formats.isNotEmpty()) {

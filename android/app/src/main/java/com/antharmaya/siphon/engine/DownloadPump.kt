@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.engine
 
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.Dispatchers
 import com.antharmaya.siphon.data.SiphonRepository
 import com.antharmaya.siphon.model.JobProgress
 import com.antharmaya.siphon.model.LocalJobRecord
@@ -26,6 +28,20 @@ object DownloadPump {
 
     private enum class Stop { USER, SYSTEM }
 
+    private class Showing(val title: String, val text: String, val percent: Int?)
+    private val showing = LinkedHashMap<String, Showing>()
+
+    /** One notification for everything that's running: the download itself when alone, else all of them together. */
+    private fun show(host: Host, id: String, now: Showing?) {
+        val all = synchronized(showing) { if (now == null) showing.remove(id) else showing[id] = now; showing.toMap() }
+        val one = all.entries.singleOrNull()
+        if (one != null) host.progress(one.key, one.value.title, one.value.text, one.value.percent)
+        else if (all.isNotEmpty()) {
+            val percent = all.values.sumOf { it.percent ?: 0 } / all.size
+            host.progress(null, "${all.size} arriving", "$percent%: " + all.values.joinToString(", ") { it.title }, percent)
+        }
+    }
+
     private val lock = Any()
     private var running = false
     private var job: Job? = null
@@ -38,17 +54,19 @@ object DownloadPump {
         val me = scope.launch(start = CoroutineStart.LAZY) {
             val self = coroutineContext[Job]
             try {
-                while (true) {
-                    var next = repo.claimNextPendingLocalJob()
-                    if (next == null) {
-                        // Stay "running" for a moment so a job added just now joins this loop.
-                        delay(400)
-                        next = synchronized(lock) {
-                            repo.claimNextPendingLocalJob().also { if (it == null) running = false }
+                supervisorScope {
+                    val busy = mutableListOf<Job>()
+                    while (true) {
+                        busy.removeAll { !it.isActive }
+                        var next = if (busy.size < repo.prefs.choices.atOnce) repo.claimNextPendingLocalJob() else null
+                        if (next == null && busy.isEmpty()) {
+                            // Stay "running" for a moment so a job added just now joins this loop.
+                            delay(400)
+                            next = synchronized(lock) { repo.claimNextPendingLocalJob().also { if (it == null) running = false } }
+                            if (next == null) break
                         }
-                        if (next == null) break
+                        if (next == null) delay(300) else busy += launch(Dispatchers.IO) { runJob(repo, next, host) }
                     }
-                    runJob(repo, next, host)
                 }
             } finally {
                 synchronized(lock) { if (job === self) running = false }
@@ -95,24 +113,24 @@ object DownloadPump {
         val stop = AtomicReference<Stop?>(null)
         stops[job.id] = stop
         val label = job.title?.takeIf { it.isNotBlank() } ?: job.url.substringAfter("://").take(42)
-        host.progress(job.id, label, "Finding it", null)
+        show(host, job.id, Showing(label, "Finding it", null))
         try {
             val result = repo.localDownloader.executeJob(
                 job = job,
                 onStage = { st ->
                     repo.updateLocalStage(job.id, st)
-                    host.progress(job.id, label, if (st == "downloading") "Arriving" else "Finding it", null)
+                    show(host, job.id, Showing(label, if (st == "downloading") "Arriving" else "Finding it", null))
                 },
                 onProgress = { p: JobProgress ->
                     repo.updateLocalProgress(job.id, p)
                     val detail = listOfNotNull("Arriving", p.percent?.let { "${it.toInt()}%" }, p.speed?.substringBefore(" · ")?.takeIf { it.isNotBlank() }).joinToString(", ")
-                    host.progress(job.id, label, detail, p.percent?.toInt())
+                    show(host, job.id, Showing(label, detail, p.percent?.toInt()))
                 },
                 onLog = { line -> repo.appendLocalLog(job.id, line) },
                 isCancelled = { stop.get() != null },
             )
             repo.completeLocalJob(job.id, result)
-            host.done(result.title ?: label, true, null)
+            host.done(job.title?.takeIf { it.isNotBlank() } ?: result.title ?: label, true, null)
         } catch (t: Throwable) {
             when {
                 stop.get() == Stop.SYSTEM -> {
@@ -130,6 +148,7 @@ object DownloadPump {
             if (t is kotlinx.coroutines.CancellationException) throw t
         } finally {
             stops.remove(job.id)
+            show(host, job.id, null)
         }
     }
 }

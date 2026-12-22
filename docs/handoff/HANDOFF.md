@@ -176,6 +176,13 @@ quality review sheet.
   along the drawn streams while one is on its way.
 - **Say where it runs.** A new link always starts on "This phone"; anything else is named on the
   button and the card ("Get it on siphon-hub", "Storing it on siphon-hub").
+- **0.5.7: our own engines, no youtubedl-android.** `android/native/build.sh` makes them (python.org's Android Python, FFmpeg as
+  LGPL, QuickJS, yt-dlp, a small starter) into `native/out`, which Gradle's `placeEngines` puts in the app; run it once before
+  building. `Runner` unpacks, starts, stops and updates them. arm64 only. gallery-dl is the one GPL part left, in test builds.
+  Downloads run side by side (`Choices.atOnce`). `PhoneFit` is the default quality: nothing finer than the screen, nothing the chip
+  can't decode (a 4K AV1 film came down for a 1080p phone that couldn't play it). A look tries the site's embed player before it says
+  a sign-in is needed, and reads YouTube without its puzzle. Settings (`SettingsScreen`) shows each choice live. Known: joining and
+  copying a big file into Downloads still takes a minute or two on Android 10; 11+ moves it.
 - **0.5.6: the phone has the picture engine too.** `GalleryEngine` runs gallery-dl as its own program with yt-dlp's Python;
   Gradle fetches the pinned wheels (`fetchPictureEngine`), `update()` brings newer ones from PyPI, hash-checked. A look asks both
   engines at once and pictures win. Pieces of one post are one job (`Picks`: `gallery:1,3`). `LinkLook.Locked` offers the sign-in.

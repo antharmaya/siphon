@@ -67,7 +67,7 @@ data class SiphonUiState(
 class SiphonRepository(private val context: Context) {
     val prefs = SiphonPrefs(context)
     val boxClient = BoxClient(context, prefs)
-    val localDownloader = LocalDownloader(context) { prefs.useInAppSignIn }
+    val localDownloader = LocalDownloader(context, { prefs.useInAppSignIn }) { prefs.choices }
     private val pagePeek = PagePeek()
     /** Titles and pictures for links and saved files, wherever the download runs. */
     val faces: Faces by lazy { Faces(context, scope, pagePeek::peek) }
@@ -102,6 +102,10 @@ class SiphonRepository(private val context: Context) {
     )
     val state: StateFlow<SiphonUiState> = _state.asStateFlow()
 
+    private val net = context.getSystemService(android.net.ConnectivityManager::class.java)
+
+    private var waited = false
+
     init {
         synchronized(localJobsLock) {
             localJobs.addAll(
@@ -112,6 +116,7 @@ class SiphonRepository(private val context: Context) {
             )
         }
         publishJobs()
+        watchNetwork()
         // Unfinished files belong to jobs still in the list; anything else is left over.
         val unfinished = synchronized(localJobsLock) { localJobs.filter { it.status != "done" }.map { it.id }.toSet() }
         scope.launch { localDownloader.keepOnly(unfinished) }
@@ -157,6 +162,7 @@ class SiphonRepository(private val context: Context) {
 
     /** Starts anything still in line. Called when the app comes into view, when Android allows it. */
     fun carryOn() {
+        if (waitsForWifi()) return
         if (synchronized(localJobsLock) { localJobs.any { it.status == "pending" } }) DownloadService.kick(context)
     }
 
@@ -189,7 +195,7 @@ class SiphonRepository(private val context: Context) {
                     boxClient.createJob(
                         CreateJobRequest(
                             url = options.url,
-                            preset = options.preset.id,
+                            preset = SiphonPreset.away(options.preset).id,
                             audio = options.audioOnly,
                             format = options.formatSelector,
                             section = options.section?.takeIf { it.isNotBlank() },
@@ -308,7 +314,7 @@ class SiphonRepository(private val context: Context) {
                         boxClient.createJob(
                             CreateJobRequest(
                                 url = e.url,
-                                preset = options.preset.id,
+                                preset = SiphonPreset.away(options.preset).id,
                                 audio = options.audioOnly,
                                 sponsorblock = options.sponsorBlock,
                                 playlist = false,
@@ -388,7 +394,7 @@ class SiphonRepository(private val context: Context) {
         if (job.origin == JobOrigin.BOX) {
             scope.launch {
                 runCatching {
-                    boxClient.startJob(job.id, StartJobRequest(preset = preset.id, audio = audioOnly, format = formatId))
+                    boxClient.startJob(job.id, StartJobRequest(preset = SiphonPreset.away(preset).id, audio = audioOnly, format = formatId))
                 }.onFailure { e -> showBanner(e.message ?: "Could not start Box job") }
             }
             return
@@ -665,8 +671,30 @@ class SiphonRepository(private val context: Context) {
         }
     }
 
+    /** "Only on Wi-Fi" is on and this connection counts what it carries. */
+    fun waitsForWifi(): Boolean = prefs.choices.wifiOnly && net?.isActiveNetworkMetered == true
+
+    /** Back on Wi-Fi, the line moves again; off it, what runs goes back in line and keeps what it has. */
+    private fun watchNetwork() {
+        runCatching {
+            net?.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network: android.net.Network, now: android.net.NetworkCapabilities) = networkChanged()
+            })
+        }
+    }
+
+    fun networkChanged() {
+        if (!prefs.choices.wifiOnly && !waited) return
+        val wait = waitsForWifi()
+        if (wait == waited) return
+        waited = wait
+        if (wait) com.antharmaya.siphon.engine.DownloadPump.stopForSystem(this) else carryOn()
+        publishJobs()
+    }
+
     @Synchronized
     fun claimNextPendingLocalJob(): LocalJobRecord? {
+        if (waitsForWifi()) return null
         val next = synchronized(localJobsLock) {
             val idx = localJobs.indexOfLast { it.status == "pending" }
             if (idx < 0) null
@@ -830,7 +858,7 @@ class SiphonRepository(private val context: Context) {
         id = j.id,
         url = j.url,
         status = j.status,
-        stage = j.stage,
+        stage = if (j.status == "pending" && waitsForWifi()) "wifi" else j.stage,
         title = j.title ?: faces.state.value.of(j.url)?.title,
         subtitleSource = "On device",
         preset = j.preset,

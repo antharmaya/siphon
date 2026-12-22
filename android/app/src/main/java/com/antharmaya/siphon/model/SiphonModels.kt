@@ -8,12 +8,16 @@ enum class SiphonPreset(
     val label: String,
     val subtitle: String,
 ) {
+    FIT("fit", "Fits this phone", "The best this screen can show and this chip can play"),
     BEST("best", "Best", "Highest video + audio quality"),
     COMPAT("compat", "Compat", "H.264 / AAC MP4 for every player"),
     SMALL("small", "Small", "Up to 720p, compact size"),
     ARCHIVE("archive", "Archive", "Best + metadata, subs & thumbnail");
 
     companion object {
+        /** What to ask of another machine: it has no idea of this phone's screen. */
+        fun away(p: SiphonPreset) = if (p == FIT) BEST else p
+
         fun fromId(id: String?): SiphonPreset =
             entries.firstOrNull { it.id == id } ?: BEST
     }
@@ -245,7 +249,7 @@ data class UnifiedJob(
 data class GrabOptions(
     val url: String,
     val destination: String = "device", // "device", "box", or "cloud:<name>"
-    val preset: SiphonPreset = SiphonPreset.BEST,
+    val preset: SiphonPreset = SiphonPreset.FIT,
     val audioOnly: Boolean = false,
     val reviewFirst: Boolean = false,
     val sponsorBlock: Boolean = false,
