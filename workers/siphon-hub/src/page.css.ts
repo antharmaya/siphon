@@ -76,7 +76,7 @@ dialog::backdrop{background:rgba(0,0,0,.72)}
 #view.near .stage{cursor:grab}
 #view .stage>*{view-transition-name:face}
 #view .stage img,#view .stage video{width:100%;height:100%;object-fit:contain}
-#view .stage audio{display:none}
+#view .stage audio,#view.sound .stage video{display:none}
 .sheet{width:100vw;height:calc(100dvh - 190px);border:0;background:#fff;margin-top:-96px}
 .big{display:grid;justify-items:center;gap:18px;font-size:54px;font-weight:700;text-transform:uppercase;margin-bottom:180px}
 .big svg{width:96px;height:96px}

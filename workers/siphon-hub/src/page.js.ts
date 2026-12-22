@@ -8,7 +8,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => "&#" + 
 const size = (b) => !b ? "" : b < 1048576 ? Math.max(1, Math.round(b / 1024)) + " KB" : b < 1073741824 ? (b / 1048576).toFixed(b < 1e7 ? 1 : 0) + " MB" : (b / 1073741824).toFixed(1) + " GB";
 const host = (u) => { try { return new URL(u).hostname.replace(/^(www|m)\./, ""); } catch { return ""; } };
 const time = (s) => new Date(/Z|[+]\d\d:/.test(s) ? s : s + "Z");
-const kindOf = (it) => { const m = it.mime || ""; return m.startsWith("image/") && !m.includes("svg") ? "picture" : m.startsWith("video/") ? "video" : m.startsWith("audio/") ? "sound" : "file"; };
+// The label a file came with isn't always right, so its name counts too: a song that was only called "a file" is still a song.
+const kindOf = (it) => { const m = it.mime || "", n = it.name || ""; return m.startsWith("image/") && !m.includes("svg") ? "picture" : m.startsWith("audio/") || /\.(mp3|m4a|m4b|aac|opus|ogg|oga|flac|wav|weba|mka)$/i.test(n) ? "sound" : m.startsWith("video/") || /\.(mp4|m4v|mov|webm|mkv)$/i.test(n) ? "video" : "file"; };
 const ext = (n) => { const m = /\.([a-z0-9]{1,5})$/i.exec(n || ""); return m ? m[1] : "file"; };
 const name = (it) => (it.title || it.name || "").replace(/\s*\[[\w-]{6,}\](?=\.\w+$|$)/, "").replace(/\.(mp4|mkv|webm|mov|m4v|m4a|mp3|opus|ogg|flac|jpe?g|png|webp|gif)$/i, "");
 const file = (it) => "/api/vault/items/" + encodeURIComponent(it.id) + "/file";
@@ -158,13 +159,14 @@ function bars(on) {
   view.classList.toggle("bare", !on); clearTimeout(idle);
   if (on && med && !med.paused && view.classList.contains("video") && !pacing() && !$("#del").classList.contains("ask") && $("#facts").hidden) idle = setTimeout(() => bars(false), LEAVE);
 }
+const DISC = '<div class="disc"><i></i><i></i><i></i><i></i></div>';
 function fill(i) {
   seen = i; const it = items[i], k = kindOf(it), u = file(it);
   if (med) { med.pause(); med.removeAttribute("src"); med.load(); med = null; }
   view.className = k; pace(false); $("#facts").hidden = true; keep();
   const from = [host(it.sourceUrl) && "From " + host(it.sourceUrl), size(it.size)].filter(Boolean).join(", ");
   view.querySelectorAll(".name").forEach((e) => { e.textContent = name(it); }); view.querySelectorAll(".whence").forEach((e) => { e.textContent = from; });
-  stage.innerHTML = k === "picture" ? '<img alt="' + esc(name(it)) + '" src="' + u + '" draggable="false">' : k === "video" ? '<video playsinline src="' + u + '"></video>' : k === "sound" ? '<div class="disc"><i></i><i></i><i></i><i></i></div><audio src="' + u + '"></audio>' : it.mime === "application/pdf" ? '<iframe class="sheet" title="' + esc(name(it)) + '" src="' + u + '"></iframe>' : '<div class="big">' + icon("file") + esc(ext(it.name)) + "</div>";
+  stage.innerHTML = k === "picture" ? '<img alt="' + esc(name(it)) + '" src="' + u + '" draggable="false">' : k === "video" ? '<video playsinline src="' + u + '"></video>' : k === "sound" ? DISC + '<audio src="' + u + '"></audio>' : it.mime === "application/pdf" ? '<iframe class="sheet" title="' + esc(name(it)) + '" src="' + u + '"></iframe>' : '<div class="big">' + icon("file") + esc(ext(it.name)) + "</div>";
   $("#save").href = u + "?download=1"; $("#facts").innerHTML = "<p>" + esc(it.name) + "</p><p>Here since " + esc(day(time(it.createdAt)).replace(/^(Today|Yesterday)/, (w) => w.toLowerCase())) + "</p>" + (/^https?:/.test(it.sourceUrl || "") ? '<a href="' + esc(it.sourceUrl) + '" target="_blank" rel="noopener noreferrer">Open where it came from</a>' : "");
   $("#prev").hidden = i === 0; $("#next").hidden = i === items.length - 1;
   const plays = k === "video" || k === "sound"; $("#plays").hidden = !plays; $("#rate").hidden = !plays; $("#full").hidden = k !== "video";
@@ -172,6 +174,8 @@ function fill(i) {
   if (plays) {
     med = $("video,audio", stage); med.volume = loud; med.preservesPitch = true; med.defaultPlaybackRate = med.playbackRate = speed / 10;
     for (const e of ["play", "pause", "timeupdate", "durationchange", "volumechange", "ended"]) med.addEventListener(e, () => { paint(); if (e === "play") bars(true); if (e === "ended" || e === "pause") bars(true); });
+    // A "video" without a picture is a song.
+    med.addEventListener("loadedmetadata", () => { if (med && k === "video" && !med.videoWidth) { view.classList.replace("video", "sound"); $("#full").hidden = true; stage.insertAdjacentHTML("afterbegin", DISC); bars(true); } });
     med.addEventListener("error", () => { if (!med || !view.open) return; $("#plays").hidden = $("#rate").hidden = $("#full").hidden = true; pace(false); view.classList.add("broken"); view.querySelectorAll(".whence").forEach((e) => { e.textContent = "This browser can't play this one. Save it, and it opens with your own player."; }); });
     med.play().catch(() => {}); paint();
   }
