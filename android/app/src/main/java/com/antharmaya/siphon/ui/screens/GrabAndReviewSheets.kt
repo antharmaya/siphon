@@ -34,6 +34,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.antharmaya.siphon.data.SiphonPrefs
 import com.antharmaya.siphon.data.SiphonUiState
+import com.antharmaya.siphon.model.FailureReason
 import com.antharmaya.siphon.model.FormatOption
 import com.antharmaya.siphon.model.GrabOptions
 import com.antharmaya.siphon.model.JobOrigin
@@ -488,6 +490,35 @@ fun JobDetailSheet(
             } else if (job.origin == JobOrigin.BOX && job.boxFiles.isNotEmpty()) {
                 Button(onClick = onPullBoxFile, modifier = Modifier.fillMaxWidth()) {
                     Text("Save ${job.boxFiles.size} file(s) to Downloads/Siphon")
+                }
+            }
+
+            if (job.status == "error" || (job.status == "held" && job.stage == "failed")) {
+                Text("What went wrong", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text(
+                    FailureReason.plain(job.error, job.tried),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = semantic.bad,
+                )
+                job.error?.takeIf { it.isNotBlank() }?.let { raw ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = semantic.drench,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(modifier = Modifier.padding(start = 10.dp), verticalAlignment = Alignment.Top) {
+                            Text(
+                                text = raw.take(2000),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                modifier = Modifier.weight(1f).padding(vertical = 10.dp),
+                            )
+                            IconButton(onClick = { clipboard.setText(AnnotatedString(raw)) }) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy error", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
                 }
             }
 
