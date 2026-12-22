@@ -153,6 +153,16 @@ def async_hop_guard(page: str):
     return hook
 
 
+def _answers(url: str) -> bool:
+    """The last word before a site is called out of reach: asking it, the ordinary way."""
+    p = urlsplit(url)
+    try:
+        with httpx.Client(timeout=6, follow_redirects=False) as c, c.stream("GET", f"{p.scheme}://{p.netloc}/", headers={"User-Agent": "Mozilla/5.0"}):
+            return True
+    except httpx.HTTPError:
+        return False
+
+
 def check(url: str) -> Reach:
     parts = urlsplit(url)
     host = parts.hostname or ""
@@ -160,9 +170,13 @@ def check(url: str) -> Reach:
         return Reach(host, True)  # LAN/loopback: public DoH can't speak for it, and ISPs don't block it
     port = parts.port or (443 if parts.scheme == "https" else 80)
     sys_ips = system_resolve(host, port)
-    if sys_ips and tcp_ok(sys_ips[0], port):
-        working = sys_ips[0]
+    # Any address that answers will do: many networks hand out IPv6 addresses and then don't carry them.
+    order = sorted(sys_ips, key=lambda ip: ":" in ip)
+    working = next((ip for ip in order[:2] + [ip for ip in order if ":" in ip][:1] if tcp_ok(ip, port)), None)
+    if working:
         reach = Reach(host, True, system_ips=tuple(sys_ips))
+    elif _answers(url):
+        return Reach(host, True, system_ips=tuple(sys_ips))  # whatever the addresses looked like, the site is there
     else:
         doh_ips = doh_resolve(host)
         good = next((ip for ip in doh_ips[:3] if tcp_ok(ip, port)), None)
