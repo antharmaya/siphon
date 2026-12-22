@@ -93,7 +93,7 @@ SCRIPT_EXTS = {"php", "php5", "phtml", "asp", "aspx", "ashx", "jsp", "jspx", "cg
 _DISP_PARAM = re.compile(r"""(?:^|;)\s*([\w*-]+)\s*=\s*("(?:[^"\\]|\\.)*"|[^;]*)""")
 
 
-_XML_ROOT = re.compile(rb"^(?:\xef\xbb\xbf)?(?:\s+|<\?.*?\?>|<!--.*?-->|<!DOCTYPE[^>]*>)*<([\w:.-]+)", re.S | re.I)
+_XML_ROOT = re.compile(rb"^(?:\xef\xbb\xbf)?(?:\s+|<\?.*?\?>|<!--.*?-->|<!DOCTYPE[^>]*>)*+<([\w:.-]+)", re.S | re.I)
 _LISTING_ROOTS = {"rss", "smil", "playlist", "smoothstreamingmedia"}  # the documents yt-dlp reads as lists or streams
 
 

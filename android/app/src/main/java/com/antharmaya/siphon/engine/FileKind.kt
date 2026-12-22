@@ -37,7 +37,7 @@ object FileKind {
 
     /** A server-side script's address names the script, not what it sends: download.php can answer with a PDF. */
     private val SCRIPT_EXTS = setOf("php", "php5", "phtml", "asp", "aspx", "ashx", "jsp", "jspx", "cgi", "cfm", "do", "action")
-    private val XML_ROOT = Regex("""^(?:\s+|<\?.*?\?>|<!--.*?-->|<!DOCTYPE[^>]*>)*<([\w:.-]+)""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+    private val XML_ROOT = Regex("""^(?:\s+|<\?.*?\?>|<!--.*?-->|<!DOCTYPE[^>]*>)*+<([\w:.-]+)""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
     /** The documents yt-dlp reads as lists or streams. */
     private val LISTING_ROOTS = setOf("rss", "smil", "playlist", "smoothstreamingmedia")
 
