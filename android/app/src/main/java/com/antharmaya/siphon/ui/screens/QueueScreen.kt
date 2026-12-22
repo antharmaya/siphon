@@ -1,6 +1,7 @@
 package com.antharmaya.siphon.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,11 +18,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
@@ -37,9 +40,9 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -56,27 +59,41 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.antharmaya.siphon.data.SiphonUiState
+import com.antharmaya.siphon.model.DockState
 import com.antharmaya.siphon.model.FailureReason
 import com.antharmaya.siphon.model.JobOrigin
 import com.antharmaya.siphon.model.QueueGroups
+import com.antharmaya.siphon.model.QueueNews
 import com.antharmaya.siphon.model.QueueRow
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.UnifiedJob
 import com.antharmaya.siphon.ui.components.CircularJobRing
-import com.antharmaya.siphon.ui.components.SiphonLogoMark
+import com.antharmaya.siphon.ui.components.DownloadDock
+import com.antharmaya.siphon.ui.components.MarkState
+import com.antharmaya.siphon.ui.components.SiphonMark
 import com.antharmaya.siphon.ui.components.StatusChip
+import com.antharmaya.siphon.ui.rememberCopiedLink
 import com.antharmaya.siphon.ui.theme.LocalSiphonColors
+import kotlinx.coroutines.delay
+
+/** How long something that just finished stays in the bar. */
+private const val NEWS_MILLIS = 2600L
 
 enum class QueueFilter(val label: String) {
     ALL("All"),
@@ -106,6 +123,34 @@ fun QueueScreen(
     val collapsed = remember { mutableStateListOf<String>() }
     val snackbarHostState = remember { SnackbarHostState() }
     val semantic = LocalSiphonColors.current
+    val listState = rememberLazyListState()
+    val haptics = LocalHapticFeedback.current
+    val copied = rememberCopiedLink()
+
+    // What just finished shows in the bar for a moment, and saved files count up until they're seen.
+    var news by remember { mutableStateOf<QueueNews?>(null) }
+    var savedUnseen by rememberSaveable { mutableIntStateOf(0) }
+    val known = remember { HashMap<String, String>() }
+    LaunchedEffect(state.jobs) {
+        QueueNews.between(known, state.jobs)?.let {
+            news = it
+            if (it is QueueNews.Saved && filter != QueueFilter.DONE) savedUnseen += it.files
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        known.clear()
+        state.jobs.associateTo(known) { it.key to it.status }
+    }
+    LaunchedEffect(news) {
+        if (news == null) return@LaunchedEffect
+        delay(NEWS_MILLIS)
+        news = null
+    }
+    val dock = remember(state.jobs, copied.waiting, news) { DockState.of(state.jobs, copied.waiting, news) }
+    fun show(which: QueueFilter) {
+        filter = which
+        if (which == QueueFilter.DONE) savedUnseen = 0
+    }
+    LaunchedEffect(filter) { listState.scrollToItem(0) }
 
     LaunchedEffect(state.bannerMessage) {
         val msg = state.bannerMessage ?: return@LaunchedEffect
@@ -130,15 +175,11 @@ fun QueueScreen(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SiphonLogoMark(size = 28.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "siphon",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 21.sp,
-                        )
-                    }
+                    Text(
+                        text = "siphon",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 21.sp,
+                    )
                 },
                 actions = {
                     Surface(
@@ -174,14 +215,22 @@ fun QueueScreen(
                 },
             )
         },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onOpenAdd,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = "New download")
-            }
+        bottomBar = {
+            DownloadDock(
+                state = dock,
+                savedUnseen = savedUnseen,
+                onMain = {
+                    when (dock) {
+                        is DockState.Idle -> if (!dock.linkCopied || !copied.take()) onOpenAdd()
+                        is DockState.Looking, is DockState.Arriving -> show(QueueFilter.ACTIVE)
+                        is DockState.NeedsYou -> if (dock.others == 0) onOpenReview(dock.job) else show(QueueFilter.REVIEW)
+                        is DockState.Saved -> show(QueueFilter.DONE)
+                        is DockState.Failed -> onOpenDetail(dock.job)
+                    }
+                },
+                onAdd = { if (!copied.waiting || !copied.take()) onOpenAdd() },
+                onSaved = { show(QueueFilter.DONE) },
+            )
         },
     ) { padding ->
         Column(
@@ -205,7 +254,7 @@ fun QueueScreen(
                     }
                     FilterChip(
                         selected = filter == f,
-                        onClick = { filter = f },
+                        onClick = { show(f) },
                         label = {
                             Text(if (count > 0) "${f.label} ($count)" else f.label)
                         },
@@ -217,14 +266,14 @@ fun QueueScreen(
                 EmptyQueueState(
                     modifier = Modifier.weight(1f),
                     hasAnyJobs = state.jobs.isNotEmpty(),
-                    onOpenAdd = onOpenAdd,
                     onOpenSniffer = onOpenSniffer,
                     onOpenSettings = onOpenSettings,
                 )
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(QueueGroups.rows(filteredJobs, collapsed.toSet()), key = { it.key }) { row ->
@@ -270,50 +319,55 @@ fun QueueScreen(
 private fun EmptyQueueState(
     modifier: Modifier,
     hasAnyJobs: Boolean,
-    onOpenAdd: () -> Unit,
     onOpenSniffer: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    Box(
+    val semantic = LocalSiphonColors.current
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(28.dp),
-        contentAlignment = Alignment.Center,
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 28.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            SiphonLogoMark(size = 56.dp)
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = if (hasAnyJobs) "Nothing in this filter" else "One sink for any download",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Share any link from X, YouTube or a browser, paste a URL, sniff embedded players, or pair your Siphon Box.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = onOpenAdd) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add URL")
-                }
-                OutlinedButton(onClick = onOpenSniffer) {
-                    Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Sniff web")
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            TextButton(onClick = onOpenSettings) {
-                Text("Pair a Siphon Box (PC / server)")
-            }
+        if (hasAnyJobs) {
+            Text("Nothing here right now", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            return@Column
         }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(196.dp).background(semantic.markHolder, CircleShape),
+        ) {
+            SiphonMark(MarkState.Ready, size = if (semantic.markHolder == Color.Transparent) 196.dp else 148.dp)
+        }
+        Spacer(Modifier.height(28.dp))
+        Text(
+            text = "Found something worth keeping?",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Share it here from any app, or copy its link and paste it below.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(20.dp))
+        QuietButton("Find it on a web page", onOpenSniffer)
+        QuietButton("Pair a computer or server", onOpenSettings)
     }
 }
+
+/** A second-choice action: blue words, so lime stays with the one main button. */
+@Composable
+private fun QuietButton(text: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, colors = quietColors(), contentPadding = PaddingValues(0.dp)) {
+        Text(text, fontSize = 15.sp)
+    }
+}
+
+@Composable
+private fun quietColors() = ButtonDefaults.textButtonColors(contentColor = LocalSiphonColors.current.accent)
 
 @Composable
 private fun JobCard(
@@ -374,11 +428,13 @@ private fun JobCard(
                 val pct = job.progress?.percent?.toFloat()
                 if (pct != null && job.stage == "downloading") {
                     LinearProgressIndicator(
+                        color = semantic.ok,
+                        trackColor = semantic.pillBg,
                         progress = { (pct / 100f).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = semantic.ok, trackColor = semantic.pillBg)
                 }
                 val stats = buildProgressLine(job)
                 if (stats.isNotBlank()) {
@@ -424,6 +480,7 @@ private fun JobCard(
                         } else if (job.stage == "failed") {
                             OutlinedButton(
                                 onClick = onRetry,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = semantic.accent),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                 modifier = Modifier.height(34.dp),
                             ) {
@@ -432,18 +489,19 @@ private fun JobCard(
                                 Text("Re-inspect", fontSize = 12.sp)
                             }
                         }
-                        "active", "pending" -> TextButton(onClick = onPause) {
+                        "active", "pending" -> TextButton(onClick = onPause, colors = quietColors()) {
                             Icon(Icons.Rounded.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Pause")
                         }
-                        "paused" -> TextButton(onClick = onResume) {
+                        "paused" -> TextButton(onClick = onResume, colors = quietColors()) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Resume")
                         }
                         "error" -> OutlinedButton(
                             onClick = onRetry,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = semantic.accent),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                             modifier = Modifier.height(34.dp),
                         ) {
@@ -465,6 +523,7 @@ private fun JobCard(
                             } else if (job.origin == JobOrigin.BOX && job.boxFiles.isNotEmpty()) {
                                 OutlinedButton(
                                     onClick = onPullBoxFile,
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = semantic.accent),
                                     enabled = !isPulling,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                     modifier = Modifier.height(34.dp),
@@ -496,13 +555,16 @@ private fun JobStateLeadingIcon(job: UnifiedJob) {
     Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
         when (job.status) {
             "active", "pending" -> {
-                val indet = job.status == "pending" || job.stage != "downloading" || job.progress?.percent == null
-                CircularJobRing(
-                    percent = job.progress?.percent?.toFloat(),
-                    indeterminate = indet,
-                    color = semantic.accent,
-                )
-                SiphonLogoMark(size = 18.dp)
+                // The same mark as in the bar, for this one file. Waiting in line, it stays still.
+                val percent = job.progress?.percent?.toFloat()
+                val mark = when {
+                    job.status == "pending" -> MarkState.Paused(0f)
+                    percent == null || job.stage != "downloading" -> MarkState.Looking
+                    else -> MarkState.Arriving(percent / 100f)
+                }
+                Box(Modifier.size(38.dp).background(semantic.markHolder, CircleShape), contentAlignment = Alignment.Center) {
+                    SiphonMark(mark, size = if (semantic.markHolder == Color.Transparent) 38.dp else 29.dp)
+                }
             }
             "held" -> {
                 CircularJobRing(
@@ -595,14 +657,14 @@ private fun GroupHeader(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (group.running > 0) TextButton(onClick = onPauseAll) { Text("Pause all") }
-                if (group.paused > 0) TextButton(onClick = onResumeAll) { Text("Resume all") }
-                if (group.failed > 0) TextButton(onClick = onRetryFailed) { Text("Retry ${group.failed} failed") }
+                if (group.running > 0) TextButton(onClick = onPauseAll, colors = quietColors()) { Text("Pause all") }
+                if (group.paused > 0) TextButton(onClick = onResumeAll, colors = quietColors()) { Text("Resume all") }
+                if (group.failed > 0) TextButton(onClick = onRetryFailed, colors = quietColors()) { Text("Retry ${group.failed} failed") }
                 if (confirmRemove) {
                     TextButton(onClick = onRemoveAll) { Text("Remove ${group.jobs.size}?", color = semantic.bad) }
-                    TextButton(onClick = { confirmRemove = false }) { Text("Keep") }
+                    TextButton(onClick = { confirmRemove = false }, colors = quietColors()) { Text("Keep") }
                 } else {
-                    TextButton(onClick = { confirmRemove = true }) { Text("Remove all") }
+                    TextButton(onClick = { confirmRemove = true }, colors = quietColors()) { Text("Remove all") }
                 }
             }
         }

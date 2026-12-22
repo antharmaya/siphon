@@ -8,78 +8,111 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
+/**
+ * Lagoon: lime, green, blue and indigo on black. Lime is for the one main button, green for progress
+ * and saved, blue for links and choices, amber for "needs you" and nothing else. Indigo is only ever
+ * inside the mark: on black it is too dark to read.
+ */
 data class SiphonSemanticColors(
     val accent: Color,
     val ok: Color,
+    val onOk: Color,
     val bad: Color,
+    val badFill: Color,
     val warn: Color,
+    val warnFill: Color,
     val subtleBorder: Color,
     val pillBg: Color,
     val drench: Color,
+    /** The one main button on a screen. */
+    val main: Color,
+    val onMain: Color,
+    /** What the mark sits on. Its colors are too pale for a light page, so there it gets a dark disc. */
+    val markHolder: Color,
+    val markSize: Dp,
 )
 
+private val Lime = Color(0xFFDCF763)
+private val Ink = Color(0xFF05070C)
+
 private val DarkSemantic = SiphonSemanticColors(
-    accent = Color(0xFF6DA5F8),
-    ok = Color(0xFF81C995),
-    bad = Color(0xFFF08A7E),
+    accent = Color(0xFF4DB5F0),
+    ok = Color(0xFF35DBA6),
+    onOk = Ink,
+    bad = Color(0xFFFF8270),
+    badFill = Color(0xFF341614),
     warn = Color(0xFFF6C667),
-    subtleBorder = Color(0xFF22314A),
-    pillBg = Color(0xFF152238),
-    drench = Color(0xFF0A1220),
+    warnFill = Color(0xFF2B2412),
+    subtleBorder = Color(0xFF1C2638),
+    pillBg = Color(0xFF131D2F),
+    drench = Color(0xFF0A0F18),
+    main = Lime,
+    onMain = Ink,
+    markHolder = Color.Transparent,
+    markSize = 54.dp,
 )
 
 private val LightSemantic = SiphonSemanticColors(
-    accent = Color(0xFF1256B2),
-    ok = Color(0xFF1F6F43),
+    accent = Color(0xFF0B63A5),
+    ok = Color(0xFF0B7A57),
+    onOk = Color.White,
     bad = Color(0xFFA2362C),
-    warn = Color(0xFF9E6B08),
+    badFill = Color(0xFFFBE7E5),
+    warn = Color(0xFF7D5200),
+    warnFill = Color(0xFFFFEFC9),
     subtleBorder = Color(0xFFE0DDD6),
     pillBg = Color(0xFFECE9E2),
     drench = Color(0xFF0C172A),
+    main = Ink,
+    onMain = Lime,
+    markHolder = Ink,
+    markSize = 42.dp,
 )
 
 val LocalSiphonColors = staticCompositionLocalOf { DarkSemantic }
 
 private val DarkScheme = darkColorScheme(
-    primary = Color(0xFF6DA5F8),
-    onPrimary = Color(0xFF081426),
-    primaryContainer = Color(0xFF172E52),
-    onPrimaryContainer = Color(0xFFD5E6FF),
-    secondary = Color(0xFF8AB8FA),
-    onSecondary = Color(0xFF081426),
-    secondaryContainer = Color(0xFF1B3358),
-    onSecondaryContainer = Color(0xFFD8E7FF),
-    tertiary = Color(0xFF81C995),
-    onTertiary = Color(0xFF072112),
-    background = Color(0xFF0B1220),
+    primary = Lime,
+    onPrimary = Ink,
+    primaryContainer = Color(0xFF2A3312),
+    onPrimaryContainer = Color(0xFFEEFBB4),
+    secondary = Color(0xFF4DB5F0),
+    onSecondary = Ink,
+    secondaryContainer = Color(0xFF123A57),
+    onSecondaryContainer = Color(0xFFD3ECFC),
+    tertiary = Color(0xFF35DBA6),
+    onTertiary = Ink,
+    background = Color.Black,
     onBackground = Color(0xFFEEECE9),
-    surface = Color(0xFF101A2B),
+    surface = Color(0xFF0D131E),
     onSurface = Color(0xFFEEECE9),
-    surfaceVariant = Color(0xFF162338),
+    surfaceVariant = Color(0xFF131D2F),
     onSurfaceVariant = Color(0xFF9EADC2),
-    surfaceContainerLowest = Color(0xFF09101C),
-    surfaceContainerLow = Color(0xFF101A2B),
-    surfaceContainer = Color(0xFF132034),
-    surfaceContainerHigh = Color(0xFF172740),
-    surfaceContainerHighest = Color(0xFF1C2F4C),
-    outline = Color(0xFF2B3E5E),
-    outlineVariant = Color(0xFF1E2D45),
-    error = Color(0xFFF08A7E),
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF0D131E),
+    surfaceContainer = Color(0xFF111928),
+    surfaceContainerHigh = Color(0xFF172235),
+    surfaceContainerHighest = Color(0xFF1D2A40),
+    outline = Color(0xFF2B3A54),
+    outlineVariant = Color(0xFF1C2638),
+    error = Color(0xFFFF8270),
     errorContainer = Color(0xFF3E1F1D),
     onErrorContainer = Color(0xFFFFD8D3),
 )
 
 private val LightScheme = lightColorScheme(
-    primary = Color(0xFF1256B2),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCE9FF),
-    onPrimaryContainer = Color(0xFF0A2756),
-    secondary = Color(0xFF2B6CC4),
+    primary = Ink,
+    onPrimary = Lime,
+    primaryContainer = Color(0xFFE6F5A0),
+    onPrimaryContainer = Color(0xFF1B2206),
+    secondary = Color(0xFF0B63A5),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFDCE9FF),
-    onSecondaryContainer = Color(0xFF0E3268),
-    tertiary = Color(0xFF1F6F43),
+    secondaryContainer = Color(0xFFD6EBFA),
+    onSecondaryContainer = Color(0xFF08395F),
+    tertiary = Color(0xFF0B7A57),
     onTertiary = Color.White,
     background = Color(0xFFF9F7F4),
     onBackground = Color(0xFF241C17),
