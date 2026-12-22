@@ -1,9 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" role="img" aria-label="failed"><title>failed</title><style>
-  .conduit { stroke: #6da5f8; }
-  .tip { stroke: #eeece9; }
-  .word { fill: #eeece9; }
-  .ok { stroke: #81c995; }
-  .bad { stroke: #f08a7e; }
-  .rip { stroke: #81c995; }
-  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
-</style><circle class="bad" cx="32" cy="32" r="19.2" fill="none" stroke-width="5.6" opacity="0.34"/><path class="bad" d="M 24.5 24.5 L 39.5 39.5 M 39.5 24.5 L 24.5 39.5" fill="none" stroke-width="5.6" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" role="img" aria-label="Didn't work"><title>Didn't work</title><style>svg>g{transform-origin:32px 32px;animation:pop .36s cubic-bezier(.2,1.3,.4,1)}@keyframes pop{from{transform:scale(.7);opacity:0}}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style><g><circle cx="32" cy="32" r="25" fill="#FF8A70"/><path d="M24.5 24.5l15 15M39.5 24.5l-15 15" fill="none" stroke="#0B0F14" stroke-width="5.4" stroke-linecap="round"/></g></svg>

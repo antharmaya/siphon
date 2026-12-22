@@ -104,6 +104,6 @@ def main(argv: list[str]) -> int:
         return 1
     err.print(f"[green]✓[/] the siphon engine is running at [bold]{eng.url}[/] and starts at login.", soft_wrap=True)
     err.print(f"  login used for downloads: {esc(who) if who else 'none (public pages only)'}", soft_wrap=True)
-    err.print("  sandboxed browser? In the siphon popup choose [bold]my siphon box[/], address "
+    err.print("  sandboxed browser? In the siphon popup choose [bold]My own Siphon[/], address "
               f"{eng.url}, token from [bold]siphon serve token[/].", soft_wrap=True)
     return 0

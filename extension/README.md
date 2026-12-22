@@ -38,10 +38,10 @@ This is the same mechanism Video DownloadHelper's "CoApp" used.
 **Firefox, Zen, LibreWolf.** Build the Firefox edition (`python3 scripts/build-extension.py
 --unpacked`), then in `about:debugging` → This Firefox → **Load Temporary Add-on**, pick
 `dist/extension-firefox/manifest.json`. `siphon setup browser` registers the host for them too.
-A Flatpak or Snap browser can't start the host: run `siphon serve` and use **my siphon box** with
+A Flatpak or Snap browser can't start the host: run `siphon serve` and use **My own Siphon** with
 `http://127.0.0.1:8765` (see below). `store/src/firefox_check.py` runs the whole flow in a real Firefox.
 
-The popup's top-right shows **host v…** when the bridge is reachable, or a red
+The popup's top-right shows **App …** when the bridge is reachable, or a red
 **host missing** with install instructions if not.
 
 ## Use
@@ -61,7 +61,7 @@ The popup's top-right shows **host v…** when the bridge is reachable, or a red
   extension tells the host which browser it is, and the host reads that browser's cookies.
 - **Toolbar popup.** Click the siphon icon for everything found on the page — each HLS/DASH
   manifest and progressive file the player fetched, newest and highest-quality first, each
-  with its own *Get*. Plus **Download this page** and a format preset (best / compatible /
+  with its own *Get*. Plus **Get this page** and a format preset (best / compatible /
   small / archive).
 
 Files go to `~/Downloads` (override with `SIPHON_DOWNLOAD_DIR`).
@@ -69,7 +69,7 @@ Files go to `~/Downloads` (override with `SIPHON_DOWNLOAD_DIR`).
 ## Send it to your siphon box instead
 
 If siphon runs on another machine (`siphon serve`, see the main README), open the popup, choose
-**Send downloads to → my siphon box**, and paste the box's URL (e.g. your Tailscale
+**My own Siphon**, and paste the box's URL (e.g. your Tailscale
 `https://box.tailnet.ts.net`) and its token (`siphon serve token` on the box). Press **Test**.
 From then on videos go to the box, with live progress on the same button. Images still save
 on this computer instantly. The native host isn't needed for box mode.

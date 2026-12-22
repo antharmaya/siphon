@@ -6,33 +6,33 @@ not in this form. Firefox shows it in the install prompt.
 ## Name
 
 ```
-siphon: video download button
+Siphon: video download button
 ```
 
 ## Summary (max 250 characters)
 
 ```
-A download button on web videos and X photos. Plain files save through Firefox itself; streams go to the free, open-source siphon app on your computer, or to your own siphon server. No account, no analytics.
+A download button on web videos and X photos. Plain files save through Firefox itself; streams go to the free, open-source Siphon app on your computer, or to your own siphon server. No account, no analytics.
 ```
 
 ## Description
 
 ```
-siphon puts a download button on the video you're watching.
+Siphon puts a download button on the video you're watching.
 
 Hover a video on any page with a standard HTML5 player and a Download button sits in its corner. Click it and the button shows the progress, then "Saved". One more click copies the saved file's path.
 
 WHAT IT DOES
 • A button on web videos. Plain video files (MP4, WebM and similar) save straight through Firefox's own downloader.
 • On X, a button on photos: save this photo at full resolution, or every photo in the post.
-• A toolbar list of the media streams the page loaded (HLS and DASH playlists and plain files), each with its own Get button, plus "Download this page".
+• A toolbar list of the media streams the page loaded (HLS and DASH playlists and plain files), each with its own Get button, plus "Get this page".
 • Format presets: best quality, compatible (H.264/MP4), small (720p or less), archive (with metadata).
 
 STREAMS USE THE FREE SIPHON APP
-Browsers can't join HLS/DASH streams or save blob: video by themselves. For those, the extension hands the page to siphon, a free, open-source (MIT) app you install on your computer: github.com/antharmaya/siphon. After installing it, run "siphon setup browser" once. Without the app, plain video files and X photos still download.
+Browsers can't join HLS/DASH streams or save blob: video by themselves. For those, the extension hands the page to Siphon, a free, open-source (MIT) app you install on your computer: github.com/antharmaya/siphon. After installing it, run "siphon setup browser" once. Without the app, plain video files and X photos still download.
 
 FLATPAK OR SNAP FIREFOX, ZEN AND OTHERS
-A sandboxed browser can't start an app on your computer. Run "siphon serve" instead and choose "my siphon box" in the popup, with the address http://127.0.0.1:8765 and the token from "siphon serve token".
+A sandboxed browser can't start an app on your computer. Run "siphon serve" instead and choose "My own Siphon" in the popup, with the address http://127.0.0.1:8765 and the token from "siphon serve token".
 
 OR SEND IT TO YOUR OWN SERVER
 Run "siphon serve" on a home machine or a small server, paste its address and token into the popup, and videos download there instead, with live progress on the same button.

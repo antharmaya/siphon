@@ -29,7 +29,7 @@ quit the browser.
 
 In the browser's local extension storage, on your device only:
 
-- where downloads go: "this computer" or "my siphon box"
+- where downloads go: "this computer" or "My own Siphon"
 - your siphon box's URL and access token, if you enter them
 
 Remove the extension and they're gone.
@@ -41,11 +41,11 @@ Nothing leaves your device until you click a download. Then, depending on what y
 1. **Photos, and plain video files when box mode is off,** are saved by your browser's own
    downloader, straight from the site, the same as right-click → Save. If the site refuses that
    download, siphon retries it through 2 or 3 below.
-2. **Streams** (HLS, DASH, `blob:` video, or "Download this page") go to the **siphon app on your
+2. **Streams** (HLS, DASH, `blob:` video, or "Get this page") go to the **siphon app on your
    computer** through the browser's native messaging. The extension sends the page URL, the
    stream URL if you picked one, the quality preset, and the name of your browser. That message
    stays on your machine.
-3. **If you turned on "send to my siphon box"**, video downloads go to **the server you entered**,
+3. **If you turned on "send to My own Siphon"**, video downloads go to **the server you entered**,
    with your token, instead of the app. The extension sends the page or stream URL and the
    preset. It then checks that server for progress about once a second until the job finishes. Use
    an `https://` address (for example your Tailscale `*.ts.net` URL) so the token is encrypted in

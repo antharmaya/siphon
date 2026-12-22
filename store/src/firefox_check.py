@@ -165,7 +165,7 @@ async def main() -> int:
     site_port, bidi_port, mar_port = free_port(), free_port(), free_port()
     base = f"http://127.0.0.1:{site_port}/"
     ext_uuid = str(uuid.uuid4())
-    env = {**os.environ, "HOME": str(home), "SIPHON_STATE": str(work / "state"), "SIPHON_DOWNLOAD_DIR": str(dl),
+    env = {**os.environ, "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1", "HOME": str(home), "SIPHON_STATE": str(work / "state"), "SIPHON_DOWNLOAD_DIR": str(dl),
            "SIPHON_HOST_LOG": str(work / "host.log"), "MOZ_HEADLESS": "1"}
     env.pop("XDG_CONFIG_HOME", None)
 
@@ -244,7 +244,7 @@ async def main() -> int:
         await b.js(page, "(document.querySelector('.siphon-dl-btn').click(), 1)")
         ok = await b.wait(page, "document.querySelector('.siphon-dl-btn').classList.contains('siphon-done')", 30)
         saved = sorted(p.name for p in dl.iterdir())
-        label = await b.js(page, "document.querySelector('.siphon-dl-label').textContent")
+        label = await b.js(page, "document.querySelector('.siphon-dl-btn').getAttribute('aria-label') || ''")
         verdict("a click saves the file through Firefox's downloader", ok and "study-in-blue.webm" in saved, f"{saved} label={label!r}")
 
         res = await b.js(ext, f"""new Promise((res) => {{

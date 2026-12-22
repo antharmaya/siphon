@@ -51,7 +51,7 @@ STORE_ICON = ROOT / "store" / "icon-128.png"
 
 # What ships. Anything not listed here (README, .ext-key.txt, .ext-id.txt, __pycache__, editor
 # droppings) never reaches a zip, so a stray dev file can't leak into a release.
-RUNTIME_FILES = ["manifest.json", "background.js", "policy.js", "content.js", "content.css",
+RUNTIME_FILES = ["manifest.json", "background.js", "policy.js", "mark.js", "content.js", "content.css",
                  "popup.html", "popup.js"]
 RUNTIME_GLOBS = ["icons/*.png", "states/*.svg"]
 HOST_FILES = ["host/install.sh", "host/uninstall.sh", "host/siphon_host.py"]
@@ -72,32 +72,32 @@ STORE_BLOCKED_MESSAGE = "siphon doesn't download from YouTube in this edition."
 STORE_DROP_PERMISSIONS = ["scripting", "tabs"]
 
 # The store package has no host/ folder, so point at the GitHub install instead of host/install.sh.
-STORE_HOST_HELP = ("the siphon app isn't installed on this computer: see github.com/antharmaya/siphon "
+STORE_HOST_HELP = ("the Siphon app isn't installed on this computer: see github.com/antharmaya/siphon "
                    "(The browser button), then reload this extension")
-POPUP_HOST_HINT_SRC = ("The siphon app isn't connected. In a terminal run:<br><code>siphon setup browser</code>"
+POPUP_HOST_HINT_SRC = ("The Siphon app isn't connected. In a terminal run:<br><code>siphon setup browser</code>"
                        '<br>then reload this extension.')
-POPUP_HOST_HINT_STORE = ('The siphon app isn\'t installed on this computer, so streams can\'t be saved yet '
+POPUP_HOST_HINT_STORE = ('The Siphon app isn\'t installed on this computer, so streams can\'t be saved yet '
                          '(plain files and images still can). Install it from <b>github.com/antharmaya/siphon</b> '
-                         '(see “The browser button”), then reload this extension. Or send downloads to your siphon box below.')
+                         '(see “The browser button”), then reload this extension. Or send downloads to your own Siphon below.')
 
 # Firefox: the same command, plus the one case it can't fix. A Flatpak or Snap browser is sandboxed
 # and can't start a program on the computer, so the extension reaches siphon over localhost instead.
-FIREFOX_HOST_HELP = ("the siphon app isn't connected: run `siphon setup browser`, then reload this extension. "
-                     "Flatpak or Snap browser? Use \"my siphon box\" with `siphon serve` on this computer")
-POPUP_HOST_HINT_FIREFOX = ("The siphon app isn't connected, so streams can't be saved yet (plain files and images still can). "
+FIREFOX_HOST_HELP = ("the Siphon app isn't connected: run `siphon setup browser`, then reload this extension. "
+                     "Flatpak or Snap browser? Use \"My own Siphon\" with `siphon serve` on this computer")
+POPUP_HOST_HINT_FIREFOX = ("The Siphon app isn't connected, so streams can't be saved yet (plain files and images still can). "
                            'In a terminal run:<br><code>siphon setup browser</code><br>then reload this extension.<br>'
                            '<b>Flatpak or Snap browser?</b> It can\'t start apps on your computer. Run <code>siphon serve</code> '
-                           'and choose “my siphon box” below.')
+                           'and choose “My own Siphon” below.')
 FIREFOX_ID = "siphon@antharmaya.com"  # also in src/siphon/browser.py and extension/host/install.sh
 FIREFOX_MIN = "140.0"                 # the built-in data-consent prompt ships in 140
 # What leaves the browser (to the local siphon app, or to the server the user names): page and stream
 # URLs, media links read from the page, and the user's own box token. Matches the Chrome listing.
 FIREFOX_DATA = ["authenticationInfo", "browsingActivity", "websiteContent"]
 
-STORE_NAME = "siphon: video download button"
+STORE_NAME = "Siphon: video download button"
 STORE_DESCRIPTION = ("A download button on web videos and X photos. Streams go to the free siphon app on your "
                      "computer, or to your own siphon server.")
-FIREFOX_NAME = "siphon: video download button"
+FIREFOX_NAME = "Siphon: video download button"
 FIREFOX_DESCRIPTION = STORE_DESCRIPTION
 
 EPOCH = int(os.environ.get("SOURCE_DATE_EPOCH", "1767225600"))  # 2026-01-01T00:00:00Z
@@ -238,7 +238,7 @@ def build(edition: str, version: str, src_manifest: dict, unpacked: bool) -> Pat
             if rel.endswith(".js"):
                 js_syntax(d / rel)
     else:
-        for rel in ("background.js", "content.js", "popup.js", "policy.js"):
+        for rel in ("background.js", "mark.js", "content.js", "popup.js", "policy.js"):
             p = DIST / f".check-{edition}-{rel}"
             p.write_bytes(content(rel))
             try:

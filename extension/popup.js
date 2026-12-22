@@ -8,7 +8,7 @@ let pageUrl = "";
 function tag(kind) {
   const el = document.createElement("span");
   el.className = "tag " + kind;
-  el.textContent = kind;
+  el.textContent = kind === "file" ? "file" : "stream";
   return el;
 }
 
@@ -24,7 +24,7 @@ function render(items) {
   const list = $("list");
   list.innerHTML = "";
   if (!items.length) {
-    list.innerHTML = '<li class="empty">No separate streams detected yet.<br>Use “Download this page”.</li>';
+    list.innerHTML = '<li class="empty">Nothing has played here yet.<br>Play it, or get the whole page.</li>';
     return;
   }
   // HLS master playlists first, then by size.
@@ -39,7 +39,9 @@ function render(items) {
     meta.className = "meta";
     const u = document.createElement("div");
     u.className = "u";
-    u.textContent = (humanSize(it.size) ? humanSize(it.size) + " · " : "") + prettyUrl(it.url);
+    // A stream's own size is only its playlist's, so it says nothing about the video.
+    const size = it.kind === "file" ? humanSize(it.size) : "";
+    u.textContent = prettyUrl(it.url) + (size ? ", " + size : "");
     u.title = it.url;
     meta.appendChild(u);
     li.appendChild(meta);
@@ -71,10 +73,10 @@ function fileName(url) {
 function download(req) {
   req.preset = $("preset").value;
   const jobId = "p" + Date.now() + "-" + popupJob++;
-  setStatus("starting…");
+  setStatus("Starting…");
   chrome.runtime.sendMessage({ type: "download", tabId, jobId, ...req }, (res) => {
     if (chrome.runtime.lastError || !res?.started) {
-      setStatus("could not start: " + (chrome.runtime.lastError?.message || "native host?"));
+      setStatus("It didn't start: " + (chrome.runtime.lastError?.message || "is the Siphon app installed?"));
     }
   });
 }
@@ -86,7 +88,7 @@ function setSaved(file) {
   s.classList.add("saved");
   s.innerHTML = "";
   const txt = document.createElement("span");
-  txt.textContent = "✓ saved: " + (file || "");
+  txt.textContent = "Saved: " + (file || "");
   txt.title = file || "";
   const copy = document.createElement("button");
   copy.className = "copy-btn";
@@ -101,10 +103,10 @@ function setSaved(file) {
 
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg.type !== "progress") return;
-  if (msg.event === "resolving") setStatus(msg.message || "finding the stream…");
-  else if (msg.event === "progress" && msg.percent != null) setStatus("downloading " + Math.round(msg.percent) + "%" + (msg.speed ? " · " + msg.speed : ""));
+  if (msg.event === "resolving") setStatus(msg.message || "Looking…");
+  else if (msg.event === "progress" && msg.percent != null) setStatus("Arriving, " + Math.round(msg.percent) + "%" + (msg.speed ? ", " + msg.speed : ""));
   else if (msg.event === "done") setSaved(msg.files && msg.files.length > 1 ? `${msg.files.length} files · ${msg.file}` : msg.file);
-  else if (msg.event === "error") setStatus("✗ " + (msg.message || "failed"));
+  else if (msg.event === "error") setStatus(msg.message || "It didn't work");
 });
 
 async function init() {
@@ -115,8 +117,8 @@ async function init() {
 
   chrome.runtime.sendMessage({ type: "ping" }, (res) => {
     const host = $("host");
-    if (res?.ok) { host.textContent = "host v" + (res.version || "?"); host.className = "host ok"; }
-    else { host.textContent = "host missing"; host.className = "host bad"; $("install").style.display = "block"; }
+    if (res?.ok) { host.textContent = "App " + (res.version || "connected"); host.className = "host ok"; }
+    else { host.textContent = "App not connected"; host.className = "host bad"; $("install").style.display = "block"; }
   });
 
   chrome.runtime.sendMessage({ type: "list", tabId }, (res) => render(res?.items || []));
@@ -154,10 +156,10 @@ async function initTarget() {
   }
   $("boxTest").addEventListener("click", () => {
     const res = $("boxResult");
-    res.textContent = "checking…"; res.className = "result";
+    res.textContent = "Checking…"; res.className = "result";
     chrome.runtime.sendMessage({ type: "boxTest", boxUrl: $("boxUrl").value.trim(), boxToken: $("boxToken").value.trim() }, (r) => {
-      if (r?.ok) { res.textContent = `✓ ${r.host} · siphon ${r.version}`; res.className = "result ok"; }
-      else { res.textContent = "✗ " + (r?.error || "no answer"); res.className = "result bad"; }
+      if (r?.ok) { res.textContent = `Connected to ${r.host}, Siphon ${r.version}`; res.className = "result ok"; }
+      else { res.textContent = r?.error || "No answer"; res.className = "result bad"; }
     });
   });
 }

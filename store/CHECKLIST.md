@@ -110,7 +110,7 @@ No account or login is needed.
    by Chrome's downloader and the button shows "Saved · copy".
    (Verified with this exact build on 2026-10-12.)
 2. Click the toolbar icon: the popup lists the media the page loaded.
-3. HLS/DASH streams and "Download this page" need the free companion app (native messaging host
+3. HLS/DASH streams and "Get this page" need the free companion app (native messaging host
    com.antharmaya.siphon), installed from https://github.com/antharmaya/siphon. Without it the popup
    says the app isn't installed and points there. Plain files work without it.
 4. This edition does not run on YouTube: there is no button on youtube.com, and a download request
@@ -174,7 +174,7 @@ whose profile is under `~/.config/mozilla`: a real Firefox 157 did not read the 
 `~/.zen`, `~/.librewolf`, `~/.floorp`, `~/.waterfox` when they exist, keyed by the add-on ID.
 
 **Flatpak and Snap browsers can't start a native host** (no WebExtensions portal on a stock
-desktop). There the user runs `siphon serve` on the same computer and picks "my siphon box" with
+desktop). There the user runs `siphon serve` on the same computer and picks "My own Siphon" with
 `http://127.0.0.1:8765` and the token from `siphon serve token`. The popup and
 `siphon setup browser` both say so. Gap: that route doesn't carry the browser's logins yet.
 

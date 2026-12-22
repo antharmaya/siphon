@@ -82,7 +82,8 @@ async function remember(tabId, item) {
 function updateBadge(tabId) {
   const n = perTab.get(tabId)?.size || 0;
   chrome.action.setBadgeText({ tabId, text: n ? String(n) : "" }).catch(() => {});
-  chrome.action.setBadgeBackgroundColor({ tabId, color: "#1f6feb" }).catch(() => {});
+  chrome.action.setBadgeTextColor?.({ tabId, color: "#0b0f05" })?.catch(() => {});
+  chrome.action.setBadgeBackgroundColor({ tabId, color: "#dcf763" }).catch(() => {});
 }
 
 chrome.webRequest.onResponseStarted.addListener(
@@ -153,7 +154,7 @@ function browserDownload(req, tabId, jobId) {
   }
 }
 
-// siphon proper: your box when "send to my siphon box" is on, else the CLI through the native host.
+// siphon proper: your box when "send to My own Siphon" is on, else the CLI through the native host.
 function viaSiphon(req, tabId, jobId) {
   boxSettings().then((box) => (box ? boxDownload(req, tabId, jobId, box) : siphonDownload(req, tabId, jobId)));
 }
@@ -193,7 +194,7 @@ function siphonDownload(req, tabId, jobId) {
     // The host exits right after sending "done" — that disconnect is normal, not a failure.
     // Only a disconnect BEFORE any result means the host never ran (not installed / rejected).
     if (finished) return;
-    relay(tabId, jobId, { event: "error", message: (err?.message || "host disconnected") + " — " + (POLICY.hostHelp || "siphon app not connected? run: siphon setup browser, then reload the extension") });
+    relay(tabId, jobId, { event: "error", message: (err?.message || "host disconnected") + " — " + (POLICY.hostHelp || "the Siphon app isn't connected. Run: siphon setup browser, then reload the extension") });
   });
   detectBrowser().then((browser) => {
     port.postMessage({
@@ -206,7 +207,7 @@ function siphonDownload(req, tabId, jobId) {
   });
 }
 
-// ---- "send to my siphon box": the job runs on your `siphon serve`, progress comes back here ----
+// ---- "send to My own Siphon": the job runs on your `siphon serve`, progress comes back here ----
 async function boxSettings() {
   const s = await chrome.storage.local.get(["target", "boxUrl", "boxToken"]);
   return s.target === "box" && s.boxUrl && s.boxToken ? s : null;
@@ -235,14 +236,14 @@ async function boxDownload(req, tabId, jobId, box) {
   if (req.audioOnly) body.audio = true;
   // Only send what this box says it understands (an older box refuses unknown options).
   if (req.video && (await boxFeatures(base, auth)).includes("jobs.video")) body.video = true;
-  relay(tabId, jobId, { event: "resolving", message: "sending to your box…" });
+  relay(tabId, jobId, { event: "resolving", message: "sending to your Siphon…" });
   let job;
   try {
     const r = await fetch(base + "/api/jobs", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     job = await r.json();
     if (!r.ok) throw new Error(job.error || "HTTP " + r.status);
   } catch (e) {
-    relay(tabId, jobId, { event: "error", message: "box: " + e.message });
+    relay(tabId, jobId, { event: "error", message: "Your Siphon didn't take it: " + e.message });
     return;
   }
   const end = Date.now() + 2 * 3600 * 1000;
@@ -253,17 +254,17 @@ async function boxDownload(req, tabId, jobId, box) {
       const r = await fetch(base + "/api/jobs", { headers: auth });
       j = (await r.json()).find((x) => x.id === job.id);
     } catch { continue; } // a dropped poll on a flaky network is not a failed download
-    if (!j) { relay(tabId, jobId, { event: "error", message: "the job disappeared from the box" }); return; }
+    if (!j) { relay(tabId, jobId, { event: "error", message: "the download is gone from your Siphon" }); return; }
     // Relaying each tick also keeps this service worker awake (extension API calls reset its idle timer).
     if (j.status === "done") {
       const files = [...(j.remote || []), ...(j.files || [])];
-      relay(tabId, jobId, { event: "done", file: files[0] ? "on your box: " + files[0] : "on your box", files });
+      relay(tabId, jobId, { event: "done", file: files[0] ? "on your Siphon: " + files[0] : "on your Siphon", files });
       return;
     }
-    if (j.status === "error") { relay(tabId, jobId, { event: "error", message: j.error || "failed on the box" }); return; }
+    if (j.status === "error") { relay(tabId, jobId, { event: "error", message: j.error || "it failed on your Siphon" }); return; }
     const pct = j.progress && j.progress.percent;
     if ((j.stage === "downloading" || j.stage === "uploading") && pct != null) relay(tabId, jobId, { event: "progress", percent: pct });
-    else relay(tabId, jobId, { event: "resolving", message: j.status === "pending" ? "queued on your box…" : "finding…" });
+    else relay(tabId, jobId, { event: "resolving", message: j.status === "pending" ? "waiting on your Siphon…" : "finding…" });
   }
 }
 

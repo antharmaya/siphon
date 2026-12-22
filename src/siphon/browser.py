@@ -8,7 +8,7 @@ JSON manifest in their config dir, and only for the extension IDs that manifest 
 and Firefox use different dirs and a different key for the IDs, so each family gets its own file.
 
 A Flatpak or Snap browser is sandboxed and can't start a host at all. For those, `siphon serve` on
-this computer plus "my siphon box" in the extension does the same job over localhost. siphon writes that manifest, plus a launcher that runs the host with siphon's own Python
+this computer plus "My own Siphon" in the extension does the same job over localhost. siphon writes that manifest, plus a launcher that runs the host with siphon's own Python
 and points it at this siphon, so it keeps working whatever PATH the browser was started with.
 
 The host code ships inside the wheel as siphon/browserhost.py (copied from
@@ -179,10 +179,10 @@ def main(argv: list[str]) -> int:
     for f in done:
         err.print(f"  [green]✓[/] {esc(str(f))}", soft_wrap=True)
     if done:
-        err.print("Reload the siphon extension (or restart the browser). Its popup should now show [bold]host v…[/] in green.")
+        err.print("Reload the siphon extension (or restart the browser). Its popup should now show [bold]App …[/] in green.")
     if boxed:
         err.print(f"[yellow]![/] {esc(', '.join(boxed))}: sandboxed, so the browser can't start the siphon app. "
-                  "There, run [bold]siphon serve[/] on this computer and choose [bold]my siphon box[/] in the extension "
+                  "There, run [bold]siphon serve[/] on this computer and choose [bold]My own Siphon[/] in the extension "
                   "(address http://127.0.0.1:8765, token from: siphon serve token).", soft_wrap=True)
     if not done and not boxed:
         err.print("[red]✗[/] no Chrome, Brave, Edge, Vivaldi, Chromium, Firefox, Zen or LibreWolf profile found on this "

@@ -19,9 +19,6 @@
   let anchorSeq = 0;
 
   const ICON_PATHS = {
-    idle: "M11.625 15.513q-.175-.063-.325-.213l-3.6-3.6q-.3-.3-.288-.7t.288-.7q.3-.3.713-.312t.712.287L11 12.15V5q0-.425.288-.712T12 4t.713.288T13 5v7.15l1.875-1.875q.3-.3.713-.288t.712.313q.275.3.288.7t-.288.7l-3.6 3.6q-.15.15-.325.213t-.375.062t-.375-.062M6 20q-.825 0-1.412-.587T4 18v-2q0-.425.288-.712T5 15t.713.288T6 16v2h12v-2q0-.425.288-.712T19 15t.713.288T20 16v2q0 .825-.587 1.413T18 20z",
-    resolving: "M9.5 16q-2.725 0-4.612-1.888T3 9.5t1.888-4.612T9.5 3t4.613 1.888T16 9.5q0 1.1-.35 2.075T14.7 13.3l5.6 5.6q.275.275.275.7t-.275.7t-.7.275t-.7-.275l-5.6-5.6q-.75.6-1.725.95T9.5 16m0-2q1.875 0 3.188-1.312T14 9.5t-1.312-3.187T9.5 5T6.313 6.313T5 9.5t1.313 3.188T9.5 14",
-    downloading: "M11 16.175V5q0-.425.288-.712T12 4t.713.288T13 5v11.175l4.9-4.9q.3-.3.7-.288t.7.313q.275.3.287.7t-.287.7l-6.6 6.6q-.15.15-.325.213t-.375.062t-.375-.062t-.325-.213l-6.6-6.6q-.275-.275-.275-.687T4.7 11.3q.3-.3.713-.3t.712.3z",
     done: "m9.55 15.15l8.475-8.475q.3-.3.7-.3t.7.3t.3.713t-.3.712l-9.175 9.2q-.3.3-.7.3t-.7-.3L4.55 13q-.3-.3-.288-.712t.313-.713t.713-.3t.712.3z",
     copy: "M9 18q-.825 0-1.412-.587T7 16V4q0-.825.588-1.412T9 2h9q.825 0 1.413.588T20 4v12q0 .825-.587 1.413T18 18zm-4 4q-.825 0-1.412-.587T3 20V7q0-.425.288-.712T4 6t.713.288T5 7v13h10q.425 0 .713.288T16 21t-.288.713T15 22z",
     error: "M12.713 16.713Q13 16.425 13 16t-.288-.712T12 15t-.712.288T11 16t.288.713T12 17t.713-.288m0-4Q13 12.425 13 12V8q0-.425-.288-.712T12 7t-.712.288T11 8v4q0 .425.288.713T12 13t.713-.288M12 22q-2.075 0-3.9-.788t-3.175-2.137T2.788 15.9T2 12t.788-3.9t2.137-3.175T8.1 2.788T12 2t3.9.788t3.175 2.137T21.213 8.1T22 12t-.788 3.9t-2.137 3.175t-3.175 2.138T12 22m0-2q3.35 0 5.675-2.325T20 12t-2.325-5.675T12 4T6.325 6.325T4 12t2.325 5.675T12 20m0-8",
@@ -35,6 +32,21 @@
     path.setAttribute("fill", "currentColor");
     path.setAttribute("d", d);
     svg.appendChild(path);
+    return svg;
+  }
+
+  /** Siphon's own mark, four streams; the ring around it shows what is happening. */
+  function markSvg() {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 64 64");
+    svg.setAttribute("class", "siphon-svg siphon-svg-primary");
+    for (const [colour, d] of SIPHON_MARK) {
+      const path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("fill", colour);
+      path.setAttribute("fill-rule", "evenodd");
+      path.setAttribute("d", d);
+      svg.appendChild(path);
+    }
     return svg;
   }
 
@@ -613,16 +625,19 @@
     }
 
     if (btn.dataset.state !== name) {
+      const before = btn.dataset.state;
       btn.dataset.state = name;
       const icon = btn._icon;
-      if (icon) {
+      // The mark stays put from idle through downloading; only the ring moves.
+      const same = !!before && !ICON_PATHS[before] && !ICON_PATHS[name];
+      if (icon && !same) {
         if (name === "done") {
           icon.replaceChildren(
             makeSvg(ICON_PATHS.done, "siphon-svg-primary"),
             makeSvg(ICON_PATHS.copy, "siphon-svg-hover")
           );
         } else {
-          icon.replaceChildren(makeSvg(ICON_PATHS[name] || ICON_PATHS.idle, "siphon-svg-primary"));
+          icon.replaceChildren(ICON_PATHS[name] ? makeSvg(ICON_PATHS[name], "siphon-svg-primary") : markSvg());
         }
       }
     }

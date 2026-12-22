@@ -73,7 +73,7 @@ def make_media(dst: Path) -> None:
     if not webm.exists():
         # Rendered small and scaled up: the blur is the slow part and it hides the scaling.
         subprocess.run([*ff, "-f", "lavfi", "-i",
-                        "gradients=s=640x360:r=30:d=8:c0=0x0c172a:c1=0x1256b2:c2=0x6da5f8:c3=0x241c17:"
+                        "gradients=s=640x360:r=30:d=8:c0=0x05070c:c1=0x4338e8:c2=0x1a9fe8:c3=0x35dba6:"
                         "c4=0xf9f7f4:nb_colors=5:speed=0.012:type=spiral:seed=7",
                         "-vf", "gblur=sigma=9,scale=1280:720,noise=alls=6:allf=t,format=yuv420p",
                         "-c:v", "libvpx-vp9", "-b:v", "1.5M", "-row-mt", "1", "-deadline", "realtime",
@@ -305,8 +305,8 @@ async def store_run(ext, work, ports, box_token):
         ok = await cdp.wait(page, "document.querySelector('.siphon-dl-btn').classList.contains('siphon-done')", 20)
         saved = sorted(p.name for p in dl.iterdir())
         check("button click saves the file via chrome.downloads", ok and "study-in-blue.webm" in saved, str(saved))
-        label = await cdp.eval(page, "document.querySelector('.siphon-dl-label').textContent")
-        check("button shows the saved state", label.startswith("Saved"), label)
+        label = await cdp.eval(page, "document.querySelector('.siphon-dl-btn').getAttribute('aria-label') || ''")
+        check("button shows the saved state", "saved" in label.lower() or "copy" in label.lower(), label)
         await cdp.mouse(page, 4, 4)
         await asyncio.sleep(0.3)
         await cdp.shot(page, CAPS / "page-saved.png")
@@ -318,7 +318,7 @@ async def store_run(ext, work, ports, box_token):
             const [t] = await chrome.tabs.query({{url: '*://{SITE_HOST}/*'}});
             relay(t.id, {json.dumps(job)}, {{event: 'progress', percent: 42}});
         }})()""")
-        await cdp.wait(page, "document.querySelector('.siphon-dl-label').textContent === '42%'", 5)
+        await cdp.wait(page, "(document.querySelector('.siphon-dl-btn').getAttribute('aria-label') || '').includes('42')", 5)
         await asyncio.sleep(1.1)  # a frame into the swallow animation
         await cdp.shot(page, CAPS / "page-progress.png")
 
@@ -362,9 +362,9 @@ async def github_run(ext, work, ports, box_token):
         await cdp.wait(page, "document.readyState === 'complete'")
         await asyncio.sleep(1.5)
         pop, info = await open_popup(cdp, ext_id, sw)
-        await cdp.wait(pop, "document.getElementById('host').textContent.startsWith('host v')", 10)
+        await cdp.wait(pop, "document.getElementById('host').textContent.startsWith('App ')", 10)
         host = await cdp.eval(pop, "document.getElementById('host').textContent")
-        check("github build reaches the installed native host", host.startswith("host v"), host)
+        check("github build reaches the installed native host", host.startswith("App "), host)
         h = await cdp.eval(pop, "Math.ceil(document.body.getBoundingClientRect().height)")
         await cdp.shot(pop, CAPS / "popup-streams.png", {"x": 0, "y": 0, "width": 340, "height": h})
 
@@ -376,7 +376,7 @@ async def github_run(ext, work, ports, box_token):
             }}
             document.getElementById('boxTest').click();
         }})()""")
-        ok = await cdp.wait(pop, "document.getElementById('boxResult').textContent.startsWith('✓')", 15)
+        ok = await cdp.wait(pop, "document.getElementById('boxResult').textContent.startsWith('Connected')", 15)
         res = await cdp.eval(pop, "document.getElementById('boxResult').textContent")
         check("box test round trip", ok, res)
         h = await cdp.eval(pop, "Math.ceil(document.body.getBoundingClientRect().height)")
