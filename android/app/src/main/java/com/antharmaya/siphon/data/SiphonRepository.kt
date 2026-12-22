@@ -226,6 +226,7 @@ class SiphonRepository(private val context: Context) {
             thumb = options.thumb,
             pieces = options.pieces,
             author = options.author,
+            links = options.links,
             status = if (options.reviewFirst) "held" else "pending",
             stage = if (options.reviewFirst) "inspecting" else "queued",
             preset = options.preset.id,
@@ -299,6 +300,12 @@ class SiphonRepository(private val context: Context) {
         val bytes = context.contentResolver.openInputStream(uri)?.use { s -> s.readBytes().also { if (it.size > 20_000_000) throw IllegalArgumentException("That's too large to be a torrent file") } } ?: throw IllegalArgumentException("That file didn't open")
         localDownloader.torrents.keep(bytes)
     }
+
+    /** What a page holds, read as it stands in the browser, after its own scripts have filled it in. */
+    suspend fun offer(url: String, html: String, title: String?): LinkLook? = withContext(Dispatchers.IO) { localDownloader.offer(url, html, title, null) }
+
+    /** Ads and trackers, kept out of the in-app browser. */
+    val blocker by lazy { com.antharmaya.siphon.engine.Blocker(java.io.File(context.filesDir, "lists"), okhttp3.OkHttpClient()).also { b -> scope.launch(Dispatchers.IO) { runCatching { b.ready() } } } }
 
     fun cancelLook(lookId: String) = localDownloader.cancelLook(lookId)
 

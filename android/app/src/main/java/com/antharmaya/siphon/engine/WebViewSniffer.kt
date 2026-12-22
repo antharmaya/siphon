@@ -5,55 +5,27 @@ import android.webkit.WebResourceRequest
 import com.antharmaya.siphon.model.SniffedMedia
 
 object WebViewSniffer {
-    private val AD_HOSTS = setOf(
-        "doubleclick.net",
-        "googlesyndication.com",
-        "googleadservices.com",
-        "google-analytics.com",
-        "googletagmanager.com",
-        "facebook.net",
-        "adnxs.com",
-        "scorecardresearch.com",
-        "outbrain.com",
-        "taboola.com",
-    )
-
     private val MEDIA_EXTENSIONS = listOf(
         ".mp4", ".m4v", ".webm", ".mkv", ".mov", ".m3u8", ".mpd",
         ".mp3", ".m4a", ".aac", ".opus", ".ogg", ".flac",
     )
 
-    const val MSE_HOOK_JS = """
+    /** Notices a page building a video in memory, and one asking for copy protection. It tells the app only that. */
+    const val HOOK_JS = """
         (function() {
           if (window.__siphonHooked) return;
-          window.__siphonHooked = true;
-          const origCreate = URL.createObjectURL;
-          URL.createObjectURL = function(obj) {
-            const url = origCreate.apply(this, arguments);
-            try {
-              if (obj && (obj instanceof MediaSource || (obj.type && obj.type.startsWith('video')))) {
-                window.SiphonBridge && window.SiphonBridge.onBlobDetected(url, document.title || '');
-              }
-            } catch (_) {}
-            return url;
-          };
+          Object.defineProperty(window, '__siphonHooked', { value: true });
+          const tell = (what) => { try { SiphonBridge[what](); } catch (_) {} };
           if (window.MediaSource && MediaSource.prototype.addSourceBuffer) {
-            const origAdd = MediaSource.prototype.addSourceBuffer;
-            MediaSource.prototype.addSourceBuffer = function(mime) {
-              try {
-                window.SiphonBridge && window.SiphonBridge.onMediaSourceMime(String(mime), location.href, document.title || '');
-              } catch (_) {}
-              return origAdd.apply(this, arguments);
-            };
+            const add = MediaSource.prototype.addSourceBuffer;
+            MediaSource.prototype.addSourceBuffer = function() { tell('playing'); return add.apply(this, arguments); };
+          }
+          if (window.HTMLMediaElement && HTMLMediaElement.prototype.setMediaKeys) {
+            const keys = HTMLMediaElement.prototype.setMediaKeys;
+            HTMLMediaElement.prototype.setMediaKeys = function(k) { if (k) tell('locked'); return keys.apply(this, arguments); };
           }
         })();
     """
-
-    fun isBlockedAdHost(host: String?): Boolean {
-        if (host.isNullOrBlank()) return false
-        val lower = host.lowercase()
-        return AD_HOSTS.any { lower == it || lower.endsWith(".$it") }
-    }
 
     fun classifyRequest(
         req: WebResourceRequest,

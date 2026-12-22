@@ -58,7 +58,6 @@ import com.antharmaya.siphon.ui.engine.MarkState
 import com.antharmaya.siphon.ui.engine.OpeningOverlay
 import com.antharmaya.siphon.ui.screens.CapturePick
 import com.antharmaya.siphon.ui.screens.ReviewSheet
-import com.antharmaya.siphon.ui.screens.SnifferSheet
 import com.antharmaya.siphon.ui.theme.LocalLook
 import com.antharmaya.siphon.ui.theme.Look
 import com.antharmaya.siphon.ui.theme.Motion
@@ -69,7 +68,7 @@ import kotlinx.coroutines.launch
 
 sealed class Screen(val key: String) {
     data object Home : Screen("home")
-    data class Link(val url: String, val headers: Map<String, String>, val id: String) : Screen("link:$id")
+    data class Link(val url: String, val headers: Map<String, String>, val id: String, val known: LinkLook? = null) : Screen("link:$id")
     data class Choose(val look: LinkLook.Collection, val options: GrabOptions) : Screen("choose:${options.id}")
     data class Job(val jobKey: String) : Screen("job:$jobKey")
     data class Group(val id: String) : Screen("group:$id")
@@ -104,6 +103,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
 
         var sending by remember { mutableStateOf<Triple<List<com.antharmaya.siphon.model.SavedFileRef>, String?, String?>?>(null) }
         var waiting by remember { mutableStateOf<((com.antharmaya.siphon.send.OwnPlace) -> Unit)?>(null) }
+        val browsed = remember { android.os.Bundle() } // where the browser was, while another screen is in front
         var held by remember { mutableStateOf<HomeItem?>(null) }
         var opened by remember { mutableStateOf<((String) -> Unit)?>(null) }
         val openFile = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
@@ -112,8 +112,10 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
 
         fun go(s: Screen) { if (stack.last().key != s.key) stack.add(s) }
         fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+        LaunchedEffect(stack.none { it is Screen.Browser }) { if (stack.none { it is Screen.Browser }) { delay(600); browsed.clear() } }
         fun homeNow() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
         fun open(url: String, headers: Map<String, String> = emptyMap()) = go(Screen.Link(url, headers, repo.newJobId()))
+        fun found(url: String, look: LinkLook) = go(Screen.Link(url, mapOf("Referer" to url), repo.newJobId(), look))
 
         LaunchedEffect(incoming) {
             if (incoming == null) return@LaunchedEffect
@@ -179,6 +181,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     onGet = { o -> runCatching { repo.submitGrab(o) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") } },
                                     onChoose = { o, c -> go(Screen.Choose(c, o)) }, onSignIn = { go(Screen.Browser(it, signIn = true)) },
                                     onAll = { o, c -> runCatching { repo.submitGroup(o, com.antharmaya.siphon.model.GroupPick(c.title ?: "Files", c.entries)) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") } },
+                                    known = s.known,
                                     onOpenFile = { then -> opened = then; openFile.launch(arrayOf("application/x-bittorrent", "application/octet-stream")) },
                                 )
                                 is Screen.Choose -> ChooseScreen(s.look, faces, places(state).firstOrNull { it.id == s.options.destination && it.id != "device" }?.on, repo.faces::want, { val id = "rest-${System.nanoTime() % 1_000_000_000}"; var done = false; try { repo.look(s.options.url, s.options.headers, id, com.antharmaya.siphon.model.LinkLooks.MAX_ENTRIES).also { done = true }.let { if (it is LinkLook.Post) it.choices(s.options.url) else it } } finally { if (!done) repo.cancelLook(id) } }, ::back) { pick ->
@@ -228,7 +231,8 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                 Screen.Pair -> PairScreen(repo.prefs, ::back, { u, c -> repo.pairBox(u, c) }, { u, t -> repo.connectWithToken(u, t) }) { back(); repo.showBanner("Paired") }
                                 Screen.Yours -> SettingsScreen(look, { look = it; it.save(repo.prefs) }, repo.prefs, state.jobs, state.ytDlpVersion.takeIf { it.isNotBlank() }?.let { "yt-dlp $it" }.orEmpty(), state.updatingYtDlp,
                                     repo::updateYtDlp, repo::clearFinishedLocal, { android.webkit.CookieManager.getInstance().removeAllCookies(null) }, { repo.networkChanged(); repo.carryOn() }, ::back)
-                                is Screen.Browser -> SnifferSheet(
+                                is Screen.Browser -> BrowserScreen(
+                                    kept = browsed,
                                     initialUrl = s.url,
                                     onDismiss = {
                                         back()
@@ -236,7 +240,9 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         if (s.signIn) repo.prefs.useInAppSignIn = true
                                         s.signInFor?.let { k -> state.jobs.firstOrNull { it.key == k }?.let(repo::retryJob) }
                                     },
-                                    onPickMedia = { m -> back(); open(m.url, m.headers) },
+                                    onPickMedia = { m -> open(m.url, m.headers) },
+                                    blocker = repo.blocker, prefs = repo.prefs, onSay = repo::showBanner,
+                                    onPage = { u, html, t -> val l = repo.offer(u, html, t); if (l != null) found(u, l); l != null },
                                     onGrab = { picks -> repo.showBanner(grab(repo, picks)) },
                                     signIn = s.signIn,
                                 )

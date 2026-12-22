@@ -164,10 +164,12 @@ fun LookScreen(
     onAll: (GrabOptions, LinkLook.Collection) -> Unit = { _, _ -> },
     /** Asks for a torrent file from the phone and gives the link that stands for it. */
     onOpenFile: ((String) -> Unit) -> Unit = {},
+    /** Already found by the browser: shown as it is, with no second look. */
+    known: LinkLook? = null,
 ) {
     var typed by rememberSaveable { mutableStateOf(initialUrl) }
     val url = SiphonFormatters.extractUrlFromShareText(typed)
-    var look by remember { mutableStateOf<LinkLook?>(null) }
+    var look by remember { mutableStateOf(known) }
     var peek by remember { mutableStateOf<PagePeek.Peek?>(null) }
     var audio by rememberSaveable { mutableStateOf(prefs.defaultAudioOnly) }
     var preset by rememberSaveable { mutableStateOf(prefs.defaultPreset) }
@@ -182,6 +184,7 @@ fun LookScreen(
 
     LaunchedEffect(url) { peek = null; if (url != null) { if (typed != initialUrl) delay(400); peek = onPeek(url) } }
     LaunchedEffect(url) {
+        if (known != null && typed == initialUrl) { look = known; return@LaunchedEffect }
         look = null
         if (url == null) return@LaunchedEffect
         if (typed != initialUrl) delay(450)
@@ -211,7 +214,7 @@ fun LookScreen(
     fun options() = GrabOptions(
         url = many?.link ?: option?.url ?: url.orEmpty(), destination = if (here && !onPhone(dest)) "device" else dest, preset = preset, audioOnly = audio && (clip || look == LinkLook.Unknown), reviewFirst = review && plays, sponsorBlock = sponsor && plays,
         section = section.trim().takeIf { it.isNotBlank() && plays }, headers = headers, engineMode = engine, id = jobId, title = (option?.look as? LinkLook.File)?.name ?: facts.title, thumb = facts.picture,
-        formatSelector = if (torrent) Picks.TORRENT else post?.engine?.takeIf { onPhone(dest) }, pieces = post?.pieces?.size?.takeIf { !post.truncated }, author = post?.author,
+        formatSelector = if (torrent) Picks.TORRENT else post?.engine?.takeIf { onPhone(dest) }, pieces = post?.pieces?.size?.takeIf { !post.truncated }, author = post?.author, links = post?.takeIf { it.declared }?.pieces?.map { it.url }.orEmpty(),
     )
 
     val slides = rememberPagerState { pieces.size.coerceAtLeast(1) }

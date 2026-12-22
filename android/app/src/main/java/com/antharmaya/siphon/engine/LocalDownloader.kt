@@ -265,16 +265,17 @@ class LocalDownloader(
     }
 
     /** The pictures a page shows and the files it links to, best copies first; nothing that points into the phone's own network. */
-    private fun contents(url: String): PageContents.Found? {
-        val html = web.text(url) ?: return null
-        val found = PageContents.read(url, html, pagePeek.peek(url)?.images.orEmpty())
+    private fun contents(url: String, html: String? = null): PageContents.Found? {
+        val page = html ?: web.text(url) ?: return null
+        val found = PageContents.read(url, page, if (html != null) emptyList() else pagePeek.peek(url)?.images.orEmpty())
         return PageContents.Found(found.pictures.filterNot { guard.inward(it, url) }, found.files.filterNot { guard.inward(it.first, url) })
     }
 
-    /** Everything worth taking from a page: its video, its pictures, its files. One kind is shown as itself. */
-    private fun offerPage(url: String, video: LinkLook.Single?): LinkLook? {
-        val held = contents(url) ?: return null
-        val title = video?.title ?: pagePeek.peek(url)?.title
+    private fun offerPage(url: String, video: LinkLook.Single?): LinkLook? = offer(url, null, video?.title ?: pagePeek.peek(url)?.title, video)
+
+    /** Everything worth taking from a page: its video, its pictures, its files. One kind is shown as itself. [html]: the page as it stands in the browser. */
+    fun offer(url: String, html: String?, title: String?, video: LinkLook.Single?): LinkLook? {
+        val held = contents(url, html) ?: return null
         val options = buildList {
             if (video != null) add(Option(Option.Kind.VIDEO, "The video", LinkLooks.formatDuration(video.durationSec).ifEmpty { "Picture and sound" }, url, video))
             if (held.pictures.isNotEmpty()) add(Option(Option.Kind.PICTURES, if (held.pictures.size == 1) "Its picture" else "Its pictures", if (held.pictures.size == 1) "The one this page shows" else "All ${held.pictures.size}, at their largest", url, LinkLook.Post(title, held.pictures.map { Piece(it, it) }, declared = true)))
@@ -321,17 +322,20 @@ class LocalDownloader(
 
     /** Saves the pictures a page declares: only when the person was shown them and said yes. */
     private fun downloadPagePictures(job: LocalJobRecord, headers: Map<String, String>, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
-        val page = pagePeek.peek(job.url)
-        val images = Picks.of(job.selectedFormat, contents(job.url)?.pictures.orEmpty()).ifEmpty { throw IOException("The page doesn't show a picture any more") }
+        val images = Picks.of(job.selectedFormat, job.links.ifEmpty { contents(job.url)?.pictures.orEmpty() }).ifEmpty { throw IOException("The page doesn't show a picture any more") }
         val asked = Asked(job.url)
         val h = headers + ("Referer" to job.url)
-        val files = images.mapIndexed { i, link ->
+        var why: IOException? = null
+        val files = images.mapIndexedNotNull { i, link ->
             if (isCancelled()) throw InterruptedException("Paused or cancelled")
-            val probe = probeDirect(link, h, asked)?.takeIf { it.mimeType.startsWith("image/") } ?: throw IOException("Picture ${i + 1} of ${images.size} didn't answer with a picture")
-            onLog("Picture ${i + 1}/${images.size}: ${probe.filename}")
-            downloadDirectResumable("${job.id}-$i", probe, h, asked, { p -> onProgress(p.copy(percent = (i * 100.0 + (p.percent ?: 0.0)) / images.size, eta = null)) }, isCancelled)
+            try {
+                val probe = probeDirect(link, h, asked)?.takeIf { it.mimeType.startsWith("image/") } ?: throw IOException("Picture ${i + 1} of ${images.size} didn't answer with a picture")
+                onLog("Picture ${i + 1}/${images.size}: ${probe.filename}")
+                downloadDirectResumable("${job.id}-$i", probe, h, asked, { p -> onProgress(p.copy(percent = (i * 100.0 + (p.percent ?: 0.0)) / images.size, eta = null)) }, isCancelled)
+            } catch (e: IOException) { onLog("Left out: ${e.message}"); why = why ?: e; null }
         }
-        return LocalDownloadResult(page?.title ?: files[0].name, files, files.sumOf { it.sizeBytes ?: 0L }, listOf(listOf("page", "${files.size} picture(s)")), JobChoice(source = "page", kind = "image", note = "${files.size} file(s)"))
+        if (files.isEmpty()) throw why ?: IOException("None of the pictures came")
+        return LocalDownloadResult(job.title ?: files[0].name, files, files.sumOf { it.sizeBytes ?: 0L }, listOf(listOf("page", "${files.size} of ${images.size} picture(s)")), JobChoice(source = "page", kind = "image", note = "${files.size} file(s)"))
     }
 
     fun cancelLook(lookId: String) {

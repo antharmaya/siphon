@@ -209,6 +209,8 @@ data class LocalJobRecord(
     val sendTo: String? = null,
     /** Set when this isn't a download but a send: the files, already on this phone. */
     val sending: List<SavedFileRef> = emptyList(),
+    /** For a page's pictures: the ones that were shown (see [GrabOptions.links]). */
+    val links: List<String> = emptyList(),
 )
 
 data class UnifiedJob(
@@ -272,6 +274,8 @@ data class GrabOptions(
     val thumb: String? = null,
     val pieces: Int? = null,
     val author: String? = null,
+    /** The very pictures that were shown, when a page was read as the person saw it. */
+    val links: List<String> = emptyList(),
 )
 
 data class SniffedMedia(
