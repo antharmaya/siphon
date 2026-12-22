@@ -1,0 +1,55 @@
+name: Weekly real links
+
+# Once a week, Siphon downloads short clips from the public base test set (eval/public-corpus.toml) and reports
+# pass or a named reason per kind of site. Sites change without notice; this is how a change shows up before
+# someone pastes a link and it fails. Results are in the run's summary and its report file. A failing link
+# doesn't turn the run red: a site being down isn't a fault in Siphon. Run it by hand from the Actions tab too.
+
+on:
+  schedule:
+    - cron: '30 3 * * 1'  # Mondays 03:30 UTC (09:00 in India)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-links
+  cancel-in-progress: false
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      # the runner image ships Google Chrome, for pages only a browser can read
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Run the public links
+        run: |
+          mkdir -p eval/reports
+          day=$(date -u +%F)
+          set +e
+          uv run python scripts/eval_corpus.py --jobs 2 --report "eval/reports/$day.json" > summary.txt 2> progress.txt
+          set -e
+          {
+            echo "## Real links, $day"
+            echo
+            echo '```'
+            cat summary.txt
+            echo '```'
+            echo
+            echo "siphon $(uv run python -c 'import siphon; print(siphon.__version__)'), yt-dlp $(uv run python -c 'import yt_dlp; print(yt_dlp.version.__version__)')"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-links-${{ github.run_id }}
+          path: |
+            eval/reports/
+            summary.txt
+            progress.txt
+          retention-days: 90
+      # The runner itself broke (no report at all): that one is ours.
+      - run: test -n "$(ls eval/reports/*.json 2>/dev/null)"
