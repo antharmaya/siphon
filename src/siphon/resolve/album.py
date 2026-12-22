@@ -36,7 +36,8 @@ _FURNITURE = re.compile(r"(^|[^a-z])(logo|icon|avatar|badge|sprite|banner|ads?|s
 _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 _QUOTED = re.compile(r"https?:\\?/\\?/[^\s\"'<>]+?\.(?:mp4|m4v|webm|mkv|mov|avi|wmv|flv|mpe?g|3gp|ogv)(?:\?[^\s\"'<>]*)?(?=[\s\"'<>\\]|$)", re.I)
 _DATE = re.compile(r"\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}")
-UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+# Asked under Siphon's own name, as follow.py does: some sites refuse a program dressed as a browser.
+UA = "Siphon (+https://github.com/antharmaya/siphon)"
 
 
 @dataclass
