@@ -10,23 +10,6 @@ object WebViewSniffer {
         ".mp3", ".m4a", ".aac", ".opus", ".ogg", ".flac",
     )
 
-    /** Notices a page building a video in memory, and one asking for copy protection. It tells the app only that. */
-    const val HOOK_JS = """
-        (function() {
-          if (window.__siphonHooked) return;
-          Object.defineProperty(window, '__siphonHooked', { value: true });
-          const tell = (what) => { try { SiphonBridge[what](); } catch (_) {} };
-          if (window.MediaSource && MediaSource.prototype.addSourceBuffer) {
-            const add = MediaSource.prototype.addSourceBuffer;
-            MediaSource.prototype.addSourceBuffer = function() { tell('playing'); return add.apply(this, arguments); };
-          }
-          if (window.HTMLMediaElement && HTMLMediaElement.prototype.setMediaKeys) {
-            const keys = HTMLMediaElement.prototype.setMediaKeys;
-            HTMLMediaElement.prototype.setMediaKeys = function(k) { if (k) tell('locked'); return keys.apply(this, arguments); };
-          }
-        })();
-    """
-
     fun classifyRequest(
         req: WebResourceRequest,
         pageUrl: String?,

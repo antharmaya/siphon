@@ -129,7 +129,7 @@ private fun captureTitle(media: SniffedMedia): String =
 /** "720p, H.264, 24.0 MB, 3 qualities", or as much of it as is known. */
 private fun captureSummary(media: SniffedMedia, d: CaptureInspector.Details?): String {
     if (d == null) return "${CaptureInspector.formatOf(media)}, checking"
-    if (media.kind == "blob-hint") return "Plays inside the page"
+    if (media.kind == "blob-hint") return "Saved while it plays"
     val best = d.choices.firstOrNull()
     val parts = mutableListOf<String>()
     best?.label?.takeIf { it != "Original" }?.let { parts += it }

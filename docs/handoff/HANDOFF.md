@@ -176,11 +176,12 @@ quality review sheet.
   along the drawn streams while one is on its way.
 - **Say where it runs.** A new link always starts on "This phone"; anything else is named on the
   button and the card ("Get it on siphon-hub", "Storing it on siphon-hub").
-- **0.6.1: the browser.** `BrowserScreen` reads the page as it stands after its scripts have run (`PageContents` on the live
+- **0.6.1 and 0.6.2: the browser.** `BrowserScreen` reads the page as it stands after its scripts have run (`PageContents` on the live
   DOM), so script-made galleries give their pictures; `GrabOptions.links` keeps exactly what was shown. `Blocker` keeps whole hosts from
   EasyList and EasyPrivacy, fetched by the phone. Windows open only on a tap and never to an ad; a page can't start other apps.
-  `HOOK_JS` runs from the first moment in every frame and tells the app two things only: a video is being built in memory, copy
-  protection was asked for. The address always comes from the browser, never from the page. Not seen on a real phone yet.
+  `assets/page/listen.js` runs from the first moment in every frame; `engine/page/` (Duet, #16) saves a video that a page builds in
+  memory while it plays, see `docs/engine/page-video.md`, and stops at copy protection. The address always comes from the browser,
+  never from the page. Not seen on a real phone yet.
   Settings, Engines has the licences in full. YouTube links are read in full while the person decides (`Ahead`).
 - **0.6.0: the phone sends, too.** `send/`: `DavCarrier` (Nextcloud, NAS; large files in chunks that survive a lost
   connection), `S3Carrier` (R2, S3, B2, MinIO; signed on the phone, large files in parts), `FolderCarrier` (card, USB). A send is

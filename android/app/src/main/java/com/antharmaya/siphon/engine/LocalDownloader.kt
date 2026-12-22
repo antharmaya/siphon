@@ -29,6 +29,8 @@ import com.antharmaya.siphon.engine.open.OpenFetch
 import com.antharmaya.siphon.engine.open.OpenPost
 import com.antharmaya.siphon.engine.open.OpenPosts
 import com.antharmaya.siphon.engine.open.OpenWeb
+import com.antharmaya.siphon.engine.page.PageJoin
+import com.antharmaya.siphon.engine.page.PageRecording
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -338,6 +340,24 @@ class LocalDownloader(
         return LocalDownloadResult(job.title ?: files[0].name, files, files.sumOf { it.sizeBytes ?: 0L }, listOf(listOf("page", "${files.size} of ${images.size} picture(s)")), JobChoice(source = "page", kind = "image", note = "${files.size} file(s)"))
     }
 
+    /** Where the in-app browser writes what a page plays; it becomes the job [id] when it ends. */
+    fun recording(id: String) = PageRecording(workDir(id))
+
+    /** What the in-app browser wrote down, made into one file. A video with seconds missing says so in its name. */
+    private fun saveRecorded(job: LocalJobRecord, onLog: (String) -> Unit): LocalDownloadResult {
+        val dir = workDir(job.id)
+        val plan = PageJoin.plan(dir)
+        if (plan.args.isNotEmpty()) { onLog("Putting ${plan.seconds.toInt()} seconds together"); runner.ffmpeg(plan.args, job.id) }
+        val title = SiphonFormatters.sanitizeFilename(job.title.orEmpty()).ifBlank { SiphonFormatters.host(job.url) }.take(120)
+        val part = plan.length > 0 && !plan.complete
+        val name = ContainerNames.followBytes("$title${if (part) " (part)" else ""}.${plan.ending}", plan.out)
+        requireMedia(plan.out, name)
+        val saved = save(plan.out, name, null, job.url)
+        dir.deleteRecursively()
+        val note = if (part) "${plan.seconds.toInt()} of ${plan.length.toInt()} seconds" else "${plan.seconds.toInt()} seconds"
+        return LocalDownloadResult(saved.name, listOf(saved), saved.sizeBytes ?: 0L, listOf(listOf("recorded", note)), JobChoice(source = "recorded", kind = if (Names.mime(name).startsWith("audio/")) "audio" else "video", note = note))
+    }
+
     fun cancelLook(lookId: String) {
         leftLooks += lookId
         listOf(lookId, "$lookId-e", "$lookId-g").forEach(runner::cancel)
@@ -417,6 +437,7 @@ class LocalDownloader(
         val headers = withSignIn(job.url, job.headers)
 
         when (Picks.kind(job.selectedFormat)) {
+            Picks.RECORDED -> { onStage("downloading"); return saveRecorded(job, onLog) }
             Picks.PAGE -> { onStage("downloading"); return downloadPagePictures(job, headers, onProgress, onLog, isCancelled) }
             Picks.OPEN -> {
                 val post = openWeb.read(job.url, if (job.pieces == null) OPEN_ALL else maxOf(OpenPosts.CAP, Picks.chosen(job.selectedFormat)?.max() ?: 0, job.pieces)) ?: throw IOException("The post doesn't answer any more")
