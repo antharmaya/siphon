@@ -14,12 +14,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -149,9 +151,37 @@ fun Modifier.press(source: MutableInteractionSource): Modifier = composed {
 }
 
 @Composable
-fun Tap(onClick: () -> Unit, modifier: Modifier = Modifier, label: String? = null, enabled: Boolean = true, content: @Composable BoxScope.() -> Unit) {
+fun Tap(onClick: () -> Unit, modifier: Modifier = Modifier, label: String? = null, enabled: Boolean = true, onHold: (() -> Unit)? = null, holdLabel: String? = null, content: @Composable BoxScope.() -> Unit) {
     val src = remember { MutableInteractionSource() }
-    Box(modifier.press(src).clickable(src, null, enabled, label, Role.Button, onClick), content = content)
+    Box(modifier.press(src).then(if (onHold == null) Modifier.clickable(src, null, enabled, label, Role.Button, onClick) else Modifier.combinedClickable(src, null, enabled, label, Role.Button, holdLabel, onHold, onClick = onClick)), content = content)
+}
+
+/** One thing that can be done, as a line in a sheet or a button in a bar. */
+class Deed(@param:DrawableRes val icon: Int, val name: String, val tint: Color = Night.Ink, val act: () -> Unit)
+
+/** What can be done with one thing, held down: its picture and name, then the deeds. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun DeedSheet(title: String, line: String, deeds: List<Deed>, onDismiss: () -> Unit, picture: @Composable () -> Unit) =
+    androidx.compose.material3.ModalBottomSheet(onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Night.Panel) { Deeds(title, line, deeds, onDismiss, picture) }
+
+@Composable
+fun Deeds(title: String, line: String, deeds: List<Deed>, onDismiss: () -> Unit, picture: @Composable () -> Unit) = Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 18.dp)) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(72.dp).clip(rounded(18.dp))) { picture() }
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Night.Ink, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Say(line, size = 15.sp, maxLines = 1)
+        }
+    }
+    deeds.forEach { d ->
+        Tap({ onDismiss(); d.act() }, Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+                Ic(d.icon, null, 25.dp, d.tint)
+                Text(d.name, color = d.tint, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
 }
 
 @Composable

@@ -949,6 +949,18 @@ class SiphonRepository(private val context: Context) {
         }
     }
 
+    /** Several files at once, for whichever app takes them. */
+    fun shareFiles(files: List<Pair<String, String>>) {
+        val real = files.filter { it.first.isNotBlank() }
+        if (real.size < 2) return real.forEach { (u, m) -> shareSavedFile(u, m) }
+        val types = real.map { it.second.ifBlank { "*/*" } }.distinct()
+        val type = types.singleOrNull() ?: types.map { it.substringBefore('/') }.distinct().singleOrNull()?.takeIf { it != "*" }?.let { "$it/*" } ?: "*/*"
+        runCatching {
+            val share = Intent(Intent.ACTION_SEND_MULTIPLE).setType(type).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(real.map { Uri.parse(it.first) })).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(Intent.createChooser(share, "Share ${real.size} files").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { showBanner("Too many to share at once. Try fewer") }
+    }
+
     private fun nowIso(): String =
         LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss"))
 }

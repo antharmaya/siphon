@@ -109,6 +109,7 @@ fun HomeScreen(
     onOpen: (HomeItem) -> Unit,
     looking: Set<String> = emptySet(),
     onBrowser: () -> Unit = {},
+    onHold: (HomeItem) -> Unit = {},
     /** False inside the preview in Settings: no room is kept for the phone's own bars. */
     bars: Boolean = true,
     onRefresh: () -> Unit,
@@ -137,12 +138,12 @@ fun HomeScreen(
                 item("top", wide) { Header(onLibrary.takeIf { look.beside == Beside.BROWSER }, feed, moment, { pull.distanceFraction }, refreshing, connectionDot, rising == null, onMark, onConnections, onYours) }
                 if (feed.isEmpty) item("empty", wide) { Box(lift) { Empty(onConnections) } } else {
                     item("headline", wide) { Big(feed.headline, modifier = lift.padding(top = 2.dp, bottom = 6.dp)) }
-                    items(feed.moving, { it.key }, { GridItemSpan(if (tight) 1 else maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { if (tight) SmallCard(i, false, i.jobs.any { it.url in looking }) { onOpen(i) } else if (pictures && i.live) WideCard(i, i.jobs.any { it.url in looking }) { onOpen(i) } else ListRow(i, i.jobs.any { it.url in looking }) { onOpen(i) } } }
-                    items(feed.needs, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { NeedsCard(i) { onOpen(i) } } }
+                    items(feed.moving, { it.key }, { GridItemSpan(if (tight) 1 else maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { if (tight) SmallCard(i, false, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } else if (pictures && i.live) WideCard(i, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } else ListRow(i, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } } }
+                    items(feed.needs, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { NeedsCard(i, { onHold(i) }) { onOpen(i) } } }
                     feed.days.forEach { (day, list) ->
                         item("day:$day", wide) { Section(day, Modifier.animateItem().then(lift).padding(top = 14.dp, bottom = 2.dp)) }
-                        if (pictures) items(list, { it.key }, { GridItemSpan(if (list.size == 1 && !tight) maxLineSpan - half else 1) }) { i -> Box(Modifier.animateItem().then(lift)) { SmallCard(i, list.size == 1 && !tight, i.jobs.any { it.url in looking }) { onOpen(i) } } }
-                        else items(list, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { ListRow(i, i.jobs.any { it.url in looking }) { onOpen(i) } } }
+                        if (pictures) items(list, { it.key }, { GridItemSpan(if (list.size == 1 && !tight) maxLineSpan - half else 1) }) { i -> Box(Modifier.animateItem().then(lift)) { SmallCard(i, list.size == 1 && !tight, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } } }
+                        else items(list, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { ListRow(i, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } } }
                     }
                 }
             }
@@ -212,6 +213,25 @@ private fun Empty(onConnections: () -> Unit) = Column(Modifier.fillMaxWidth().pa
     Box(Modifier.fillMaxWidth()) { SmallButton("Add a computer or server", onConnections, ink = Night.Ink) }
 }
 
+/** What can be done with one download, held down on Home. */
+fun deeds(i: HomeItem, open: () -> Unit, share: (List<UnifiedJob>) -> Unit, copy: (String) -> Unit, again: (UnifiedJob) -> Unit, pause: (UnifiedJob) -> Unit, resume: (UnifiedJob) -> Unit, retry: (UnifiedJob) -> Unit, remove: (List<UnifiedJob>) -> Unit): List<Deed> {
+    val live = i.jobs.filter { it.status == "active" || it.status == "pending" }
+    val paused = i.jobs.filter { it.status == "paused" }
+    val failed = i.jobs.filter { it.status == "error" }
+    val here = i.jobs.filter { it.savedFiles.isNotEmpty() }
+    val one = i.jobs.singleOrNull()
+    return listOfNotNull(
+        Deed(R.drawable.ph_arrow_square_out, "Open", act = open),
+        if (live.isNotEmpty()) Deed(R.drawable.ph_pause, if (live.size == 1) "Pause" else "Pause all ${live.size}") { live.sortedBy { it.status != "pending" }.forEach(pause) } else null,
+        if (paused.isNotEmpty()) Deed(R.drawable.ph_play, if (paused.size == 1) "Carry on" else "Carry on with ${paused.size}") { paused.forEach(resume) } else null,
+        if (failed.isNotEmpty()) Deed(R.drawable.ph_arrow_clockwise, if (failed.size == 1) "Try again" else "Try ${failed.size} again") { failed.forEach(retry) } else null,
+        if (here.isNotEmpty()) Deed(R.drawable.ph_share_fat, "Share") { share(here) } else null,
+        one?.let { j -> Deed(R.drawable.ph_copy, "Copy its link") { copy(j.url) } },
+        one?.takeIf { it.status == "done" }?.let { j -> Deed(R.drawable.ph_arrow_counter_clockwise, "Get it another way") { again(j) } },
+        Deed(R.drawable.ph_x, if (i.jobs.any { it.status in HomeItem.OPEN }) "Stop and remove" else "Remove from this list", Night.Bad) { remove(i.jobs) },
+    )
+}
+
 @Composable
 private fun words(i: HomeItem): JobWords = remember(i) { if (i is HomeItem.Many) i.words else JobWords.of(i.jobs[0]) }
 
@@ -219,11 +239,11 @@ private fun title(i: HomeItem) = if (i is HomeItem.Many) i.title else i.jobs[0].
 private fun lead(i: HomeItem): UnifiedJob = i.jobs.firstOrNull { it.status == "active" } ?: i.jobs.firstOrNull { it.pictures().isNotEmpty() } ?: i.jobs[0]
 
 @Composable
-fun WideCard(i: HomeItem, loading: Boolean = false, onClick: () -> Unit) {
+fun WideCard(i: HomeItem, loading: Boolean = false, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     val w = words(i)
     val j = lead(i)
     val open = i.jobs.any { it.status in HomeItem.OPEN }
-    Tap(onClick, Modifier.fillMaxWidth()) {
+    Tap(onClick, Modifier.fillMaxWidth(), onHold = onHold, holdLabel = "What you can do with it") {
         if (i is HomeItem.Many) Stack(i.jobs, Modifier.matchParentSize())
         Box(Modifier.fillMaxWidth().padding(top = if (i is HomeItem.Many) 22.dp else 0.dp).height(214.dp).travels(j.pictureKey().takeIf { i is HomeItem.One }).clip(rounded(32.dp))) {
             Picture(j.pictures(), j.id, Modifier.fillMaxSize(), j.kind(), if (open) w.progress ?: 0f else null, w.tone == Tone.LIVE, label = j.pictureLabel(), loading = loading)
@@ -261,9 +281,9 @@ private fun Stack(jobs: List<UnifiedJob>, modifier: Modifier) = Box(modifier) {
 }
 
 @Composable
-private fun NeedsCard(i: HomeItem, onClick: () -> Unit) {
+private fun NeedsCard(i: HomeItem, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     val w = words(i)
-    Tap(onClick, Modifier.fillMaxWidth()) {
+    Tap(onClick, Modifier.fillMaxWidth(), onHold = onHold, holdLabel = "What you can do with it") {
         Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).clip(rounded(28.dp)).background(if (w.tone == Tone.BAD) Color(0xFF210F0B) else Night.WarnPanel).padding(start = 16.dp, end = 18.dp, top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             StreamMark(w.mark, 50.dp)
             Column(Modifier.weight(1f)) {
@@ -276,10 +296,10 @@ private fun NeedsCard(i: HomeItem, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SmallCard(i: HomeItem, alone: Boolean, loading: Boolean, onClick: () -> Unit) {
+private fun SmallCard(i: HomeItem, alone: Boolean, loading: Boolean, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     val w = words(i)
     val j = lead(i)
-    Tap(onClick, Modifier.fillMaxWidth()) {
+    Tap(onClick, Modifier.fillMaxWidth(), onHold = onHold, holdLabel = "What you can do with it") {
         Box(Modifier.fillMaxWidth().height(if (alone) 196.dp else 156.dp).travels(j.pictureKey().takeIf { i is HomeItem.One }).clip(rounded(26.dp))) {
             Picture(j.pictures(), j.id, Modifier.fillMaxSize(), j.kind(), if (i.jobs.any { it.status in HomeItem.OPEN }) w.progress ?: 0f else null, w.tone == Tone.LIVE, label = j.pictureLabel(), loading = loading)
             Shade(if (alone) .62f else .8f)
@@ -294,10 +314,10 @@ private fun SmallCard(i: HomeItem, alone: Boolean, loading: Boolean, onClick: ()
 }
 
 @Composable
-fun ListRow(i: HomeItem, loading: Boolean = false, onClick: () -> Unit) {
+fun ListRow(i: HomeItem, loading: Boolean = false, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     val w = words(i)
     val j = lead(i)
-    Tap(onClick, Modifier.fillMaxWidth()) {
+    Tap(onClick, Modifier.fillMaxWidth(), onHold = onHold, holdLabel = "What you can do with it") {
         Row(Modifier.fillMaxWidth().heightIn(min = 76.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Picture(j.pictures(), j.id, Modifier.size(96.dp, 66.dp).travels(j.pictureKey().takeIf { i is HomeItem.One }).clip(rounded(18.dp)), j.kind(), if (i.jobs.any { it.status in HomeItem.OPEN }) w.progress ?: 0f else null, w.tone == Tone.LIVE, label = j.pictureLabel(), loading = loading)
             Column(Modifier.weight(1f)) {

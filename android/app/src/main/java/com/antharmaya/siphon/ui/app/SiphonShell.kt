@@ -101,6 +101,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         var start by remember { mutableStateOf(if (opening) 0f else null) }
         var mark by remember { mutableStateOf<Pair<Offset, Float>?>(null) }
 
+        var held by remember { mutableStateOf<HomeItem?>(null) }
         var opened by remember { mutableStateOf<((String) -> Unit)?>(null) }
         val openFile = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) scope.launch { runCatching { repo.openTorrent(uri) }.onSuccess { opened?.invoke(it) }.onFailure { repo.showBanner(it.message ?: "That file didn't open") } }
@@ -134,6 +135,13 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         }
 
         BackHandler(stack.size > 1) { back() }
+        held?.let { i ->
+            val lead = i.jobs[0]
+            DeedSheet(if (i is HomeItem.Many) i.title else lead.displayTitle, (if (i is HomeItem.Many) i.words else com.antharmaya.siphon.model.JobWords.of(lead)).text, deeds(
+                i, { openItem(i) }, { jobs -> repo.shareFiles(jobs.flatMap { it.savedFiles }.map { it.uri to it.mimeType }) }, { clip.setText(androidx.compose.ui.text.AnnotatedString(it)); repo.showBanner("Copied") },
+                { open(it.url) }, repo::pauseJob, repo::resumeJob, repo::retryJob, { it.forEach(repo::deleteJob) },
+            ), { held = null }) { Picture(lead.pictures(), lead.id, Modifier.fillMaxSize(), lead.kind(), label = lead.pictureLabel()) }
+        }
         Box(Modifier.fillMaxSize().background(Night.Bg)) {
             SharedTransitionLayout {
                 CompositionLocalProvider(LocalShared provides this) {
@@ -151,7 +159,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         state.boxPaired, homeGrid, start, { o, z -> if (start != null) mark = o to z },
                                         onPaste = { open(SiphonFormatters.extractUrlFromShareText(clip.getText()?.text).orEmpty()) },
                                         onLibrary = { go(Screen.Library) }, onConnections = { go(Screen.Connections) }, onYours = { go(Screen.Yours) }, onBrowser = { go(Screen.Browser("https://duckduckgo.com")) },
-                                        onOpen = ::openItem, looking = faces.looking, onRefresh = { repo.connectBoxStream() },
+                                        onOpen = ::openItem, onHold = { held = it }, looking = faces.looking, onRefresh = { repo.connectBoxStream() },
                                     )
                                 }
                                 is Screen.Link -> LookScreen(
@@ -191,7 +199,17 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         i.url?.let { u -> repo.submitGrab(GrabOptions(u, preset = com.antharmaya.siphon.model.SiphonPreset.FIT, title = i.title, thumb = i.pictures.firstOrNull()), rememberChoices = false); homeNow(); repo.showBanner("Getting one that fits") }
                                     }
                                 }
-                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
+                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = { d, list ->
+                                    when (d) {
+                                        LibraryDeed.SHARE -> repo.shareFiles(list.map { it.uri to it.mimeType })
+                                        LibraryDeed.COPY_LINK -> { clip.setText(androidx.compose.ui.text.AnnotatedString(list.mapNotNull { it.url }.distinct().joinToString("\n"))); repo.showBanner("Copied") }
+                                        LibraryDeed.DELETE -> scope.launch {
+                                            val gone = list.count { repo.deleteSaved(it) }
+                                            library = repo.library()
+                                            repo.showBanner(if (gone == list.size) "Deleted $gone" else "Deleted $gone. Android keeps the other ${list.size - gone}; use your Files app for those")
+                                        }
+                                    }
+                                }) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
                                 Screen.Connections -> ConnectionsScreen(repo.prefs, state, ::back, { go(Screen.Browser("https://duckduckgo.com")) }, { go(Screen.Pair) }, { repo.connectBoxStream() }, { repo.disconnectBox() }, { c, r -> repo.updateBoxSettings(c, r) })
                                 Screen.Pair -> PairScreen(repo.prefs, ::back, { u, c -> repo.pairBox(u, c) }, { u, t -> repo.connectWithToken(u, t) }) { back(); repo.showBanner("Paired") }
                                 Screen.Yours -> SettingsScreen(look, { look = it; it.save(repo.prefs) }, repo.prefs, state.jobs, state.ytDlpVersion.takeIf { it.isNotBlank() }?.let { "yt-dlp $it" }.orEmpty(), state.updatingYtDlp,

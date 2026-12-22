@@ -76,11 +76,16 @@ class ReadmeShots {
     @Test fun looking() = shoot("looking", 1.15f) { look(LinkLook.Looking, "https://www.nasa.gov/webb") }
     @Test fun arriving() = shoot("arriving") { JobScreen(cliffs, false, { emptyList() }, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
 
-    @Test fun library() = shoot("library") {
-        val items = listOf("carina" to 215, "marble2" to 0, "saturn0" to 0, "launch0" to 94, "curiosity" to 0, "nebula2" to 0, "aurora1" to 61, "moon" to 0, "earthrise" to 0, "marble0" to 0, "nebula0" to 0, "launch2" to 128).mapIndexed { i, (n, s) ->
+    @Test fun library() = shoot("library") { shelf(emptySet()) }
+    @Test fun picking() = shoot("picking") { shelf(setOf(1, 2, 4).map { items[it].uri }.toSet()) }
+    @Test fun held() = shoot("held") { com.antharmaya.siphon.ui.app.Deeds("The Cosmic Cliffs, seen by Webb", "Arriving, 64%", com.antharmaya.siphon.ui.app.deeds(com.antharmaya.siphon.model.HomeItem.One(cliffs), {}, {}, {}, {}, {}, {}, {}, {}), {}) { com.antharmaya.siphon.ui.app.Picture(listOf(pic("carina")), "x", Modifier.fillMaxSize()) } }
+
+    private val items get() = listOf("carina" to 215, "marble2" to 0, "saturn0" to 0, "launch0" to 94, "curiosity" to 0, "nebula2" to 0, "aurora1" to 61, "moon" to 0, "earthrise" to 0, "marble0" to 0, "nebula0" to 0, "launch2" to 128).mapIndexed { i, (n, s) ->
             LibraryItem(pic(n) + "?$i", if (s > 0) "$n.mp4" else "$n.jpg", if (s > 0) "video/mp4" else "image/jpeg", 9_000_000, System.currentTimeMillis() - (if (i < 7) 0 else 86_400_000L), n, "nasa.gov", null, if (s > 0) s * 1000L else null, kept = Kept("https://nasa.gov", null, pic(n)))
         }
-        LibraryScreen(items, prefs, rememberLazyGridState(), {}, {}, arriving = listOf(job("x", "Saturn, up close", "saturn0", "active", 71.0), job("y", "Artemis on the pad", "launch0", "paused", 38.0), job("z", "Orion", "nebula2", "active", 22.0))) { _, _ -> }
+
+    @Composable private fun shelf(picked: Set<String>) {
+        LibraryScreen(items, prefs, rememberLazyGridState(), {}, {}, pickedAtFirst = picked, arriving = listOf(job("x", "Saturn, up close", "saturn0", "active", 71.0), job("y", "Artemis on the pad", "launch0", "paused", 38.0), job("z", "Orion", "nebula2", "active", 22.0))) { _, _ -> }
     }
 
     @Test fun settings() = shoot("settings") { SettingsScreen(Look(motion = Motion.STILL), {}, prefs, feed, "", false, {}, {}, {}, {}, {}, SettingsPart.LOOK) }
