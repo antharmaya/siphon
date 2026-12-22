@@ -28,6 +28,16 @@ class OutputCheckTest {
     }
 
     @Test
+    fun plainFiles_passOnTheirOwnBytes() {
+        assertTrue(OutputCheck.inspect(file("%PDF-1.7\n%%EOF\n".toByteArray(), "paper.pdf")).ok)
+        assertTrue(OutputCheck.inspect(file("junk\n%PDF-1.4\n".toByteArray(), "lead.pdf")).ok)
+        assertFalse(OutputCheck.inspect(file("not a pdf at all".toByteArray(), "fake.pdf")).ok)
+        assertTrue(OutputCheck.inspect(file(byteArrayOf(0x1f, 0x8b.toByte(), 8, 0), "tool-1.0.tar.gz")).ok)
+        assertTrue(OutputCheck.inspect(file("PK\u0003\u0004".toByteArray(), "app.apk")).ok)
+        assertTrue(OutputCheck.inspect(file("plain text".toByteArray(), "notes.txt")).ok)
+    }
+
+    @Test
     fun initSegmentOnly_fails() {
         val r = OutputCheck.inspect(file(ftyp + box("moov", ByteArray(700)), "x.mp4"))
         assertFalse(r.ok)

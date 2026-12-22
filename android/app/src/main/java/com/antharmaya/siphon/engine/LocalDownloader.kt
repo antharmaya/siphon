@@ -61,6 +61,7 @@ class LocalDownloader(
     private val segmented = SegmentedDownloader(httpClient)
     private val xResolver = XPostResolver(httpClient)
     private val embedFinder = EmbedFinder(httpClient, context.cacheDir)
+    private val documentFinder = DocumentFinder(httpClient)
 
     fun ensureInitialized(): Result<String> = synchronized(initLock) {
         if (initialized.get()) {
@@ -166,43 +167,7 @@ class LocalDownloader(
         YoutubeDL.getInstance().versionName(context) ?: ""
     }.getOrDefault("")
 
-    fun probeDirect(url: String, headers: Map<String, String>): DirectProbe? {
-        val reqBuilder = Request.Builder().url(url).head()
-        headers.forEach { (k, v) -> reqBuilder.header(k, v) }
-        val resp = runCatching { httpClient.newCall(reqBuilder.build()).execute() }.getOrNull()
-        resp?.use { r ->
-            if (r.isSuccessful) {
-                val ct = r.header("Content-Type")?.lowercase() ?: ""
-                val cd = r.header("Content-Disposition")
-                val len = r.header("Content-Length")?.toLongOrNull()
-                val ranges = r.header("Accept-Ranges")?.contains("bytes", ignoreCase = true) == true
-                val finalUrl = r.request.url.toString()
-                val name = SiphonFormatters.inferFilename(finalUrl, cd, ct)
-                val looksDirect = !ct.contains("text/html") &&
-                    !ct.contains("application/xhtml") &&
-                    (ct.startsWith("video/") ||
-                        ct.startsWith("audio/") ||
-                        ct.startsWith("image/") ||
-                        ct.contains("application/octet-stream") ||
-                        ct.contains("application/pdf") ||
-                        ct.contains("application/zip") ||
-                        ct.contains("application/x-") ||
-                        cd?.contains("attachment", ignoreCase = true) == true ||
-                        len != null && len > 256_000 && !ct.contains("text/"))
-                if (!ct.contains("mpegurl") && !ct.contains("dash+xml")) {
-                    return DirectProbe(
-                        isDirectDownload = looksDirect,
-                        filename = name,
-                        mimeType = ct.substringBefore(';').ifBlank { "application/octet-stream" },
-                        contentLength = len,
-                        acceptsRanges = ranges,
-                        finalUrl = finalUrl,
-                    )
-                }
-            }
-        }
-        return null
-    }
+    fun probeDirect(url: String, headers: Map<String, String>): DirectProbe? = DirectProber.probe(httpClient, url, headers)
 
     fun inspect(url: String, headers: Map<String, String>, onLog: (String) -> Unit): Pair<List<FoundItem>, String?> {
         val items = mutableListOf<FoundItem>()
@@ -391,7 +356,30 @@ class LocalDownloader(
                     tried += listOf("embed", ytdlpError(e2).take(110))
                 }
             }
-            throw IOException(why)
+            // Nothing plays: a paper's landing page or a repository record still declares its file.
+            if (isCancelled()) throw InterruptedException("Paused or cancelled")
+            val doc = runCatching { documentFinder.discover(job.url, ::probeDirect) }.getOrNull()
+            if (doc == null) {
+                tried += listOf("document", "no declared document")
+                throw IOException(why)
+            }
+            tried += listOf("document", doc.filename)
+            onLog("The page declares a document: ${doc.filename}")
+            onStage("downloading")
+            val saved = downloadDirectResumable(
+                jobId = job.id,
+                probe = doc,
+                headers = headers + ("Referer" to job.url),
+                onProgress = onProgress,
+                isCancelled = isCancelled,
+            )
+            return LocalDownloadResult(
+                title = saved.name,
+                files = listOf(saved),
+                size = saved.sizeBytes ?: 0L,
+                tried = tried,
+                chosen = JobChoice(source = "document", kind = "file", note = doc.mimeType),
+            )
         }
     }
 

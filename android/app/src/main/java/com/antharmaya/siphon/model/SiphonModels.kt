@@ -292,32 +292,16 @@ object SiphonFormatters {
     }
 
     fun inferFilename(url: String, contentDisposition: String?, mimeType: String?): String {
-        if (!contentDisposition.isNullOrBlank()) {
-            val utf8 = Regex("""filename\*=(?:UTF-8''|utf-8'')([^;\r\n]+)""").find(contentDisposition)?.groupValues?.getOrNull(1)
-            val plain = Regex("""filename="?([^";\r\n]+)"?""").find(contentDisposition)?.groupValues?.getOrNull(1)
-            val rawName = utf8 ?: plain
-            if (!rawName.isNullOrBlank()) {
-                return sanitizeFilename(java.net.URLDecoder.decode(rawName, "UTF-8"))
-            }
+        // The server's name first (RFC 6266/5987, see FileKind), then the address, then the type.
+        com.antharmaya.siphon.engine.FileKind.dispositionFilename(contentDisposition)?.let { name ->
+            val clean = sanitizeFilename(name)
+            if (clean.isNotBlank()) return clean
         }
         val cleanPath = url.substringBefore("?").substringBefore("#").substringAfterLast("/", "")
-        val decoded = runCatching { java.net.URLDecoder.decode(cleanPath, "UTF-8") }.getOrDefault(cleanPath)
+        val decoded = com.antharmaya.siphon.engine.FileKind.percentDecode(cleanPath)
         val sanitized = sanitizeFilename(decoded)
-        if (sanitized.isNotBlank() && sanitized.contains('.')) return sanitized
-        val ext = when {
-            mimeType == null -> "bin"
-            mimeType.contains("mp4") -> "mp4"
-            mimeType.contains("webm") -> "webm"
-            mimeType.contains("matroska") || mimeType.contains("mkv") -> "mkv"
-            mimeType.contains("mpeg") && mimeType.contains("audio") -> "mp3"
-            mimeType.contains("m4a") || mimeType.contains("mp4a") -> "m4a"
-            mimeType.contains("ogg") -> "ogg"
-            mimeType.contains("pdf") -> "pdf"
-            mimeType.contains("zip") -> "zip"
-            mimeType.contains("png") -> "png"
-            mimeType.contains("jpeg") || mimeType.contains("jpg") -> "jpg"
-            else -> "bin"
-        }
+        if (sanitized.isNotBlank() && sanitized.trim('.').contains('.')) return sanitized
+        val ext = com.antharmaya.siphon.engine.FileKind.extForMime(mimeType).ifEmpty { "bin" }
         val base = sanitized.ifBlank { "siphon_${System.currentTimeMillis()}" }
         return "$base.$ext"
     }

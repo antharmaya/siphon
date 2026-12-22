@@ -66,6 +66,10 @@ object OutputCheck {
                 head[2] == 0xDF.toByte() && head[3] == 0xA3.toByte()
             return if (ebml) Result(true) else Result(false, "not a valid Matroska/WebM file: $name")
         }
+        if (ext == "pdf") {
+            // The spec lets a PDF carry junk before its header; readers look in the first 1 KB.
+            return if (text.contains("%PDF-")) Result(true) else Result(false, "not a valid PDF: $name")
+        }
         val okImage = when (ext) {
             "png" -> text.startsWith("\u0089PNG\r\n\u001a\n")
             "jpg", "jpeg" -> head.size >= 3 && head[0] == 0xFF.toByte() && head[1] == 0xD8.toByte() && head[2] == 0xFF.toByte()

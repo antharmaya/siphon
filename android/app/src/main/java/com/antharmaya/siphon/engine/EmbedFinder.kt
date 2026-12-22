@@ -79,7 +79,7 @@ class EmbedFinder(private val http: OkHttpClient, private val cacheDir: File) {
     }
 
     companion object {
-        private const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
+        const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Chrome/140.0.0.0 Mobile Safari/537.36"
         private const val REGISTRY_URL = "https://oembed.com/providers.json"
         private const val REGISTRY_TTL_MS = 7L * 24 * 3600 * 1000

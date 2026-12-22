@@ -46,7 +46,9 @@ class TestHttpServer(
                 hits += hit
                 val reply = handler(hit)
                 reply.headers.forEach { (k, v) -> ex.responseHeaders.add(k, v) }
-                ex.responseHeaders.add("Content-Type", "application/json")
+                if (reply.headers.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
+                    ex.responseHeaders.add("Content-Type", "application/json")
+                }
                 val bytes = reply.body.toByteArray()
                 ex.sendResponseHeaders(reply.code, if (bytes.isEmpty()) -1 else bytes.size.toLong())
                 if (bytes.isNotEmpty()) ex.responseBody.use { it.write(bytes) } else ex.close()
