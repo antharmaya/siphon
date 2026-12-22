@@ -53,6 +53,7 @@ class Piece:
     name: str
     preview: str | None = None
     larger: list[str] = field(default_factory=list)  # guesses at a larger copy, tried before `url`
+    referer: str | None = None  # the page the file was found on, when that isn't the post's own
 
 
 @dataclass
@@ -517,7 +518,7 @@ def download(cand: Candidate, outdir: Path, proxy: str | None = None, everything
                 for n, address in enumerate([*p.larger, p.url]):
                     try:
                         SegmentedDownloader(connections=2, proxy=proxy, rate=rate).download(
-                            address, part, {"User-Agent": UA, "Referer": cand.url}, page=cand.url)
+                            address, part, {"User-Agent": UA, "Referer": p.referer or cand.url}, page=cand.url)
                         if n < len(p.larger) and not _is_picture(part):
                             raise RuntimeError("not a picture")
                         break

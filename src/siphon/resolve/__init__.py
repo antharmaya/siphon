@@ -99,7 +99,7 @@ def resolve(url: str, engine: Engine, ydl: YtdlpEngine, sopts: SniffOptions, pro
             res.candidates.append(site)
         _absorb(res, r, took())
         _document_if_empty(res, url, proxy, took)
-        if not res.candidates and pictures and pagepost.is_post(url) and (c := pagepost.probe(url, cookies=sopts.cookies, proxy=proxy)):
+        if not res.candidates and pictures and pagepost.is_post(url) and (c := pagepost.probe(url, cookies=sopts.cookies, proxy=proxy, log=log)):
             res.tried.append(("page", c.note + took()))
             res.candidates.append(c)
         return res

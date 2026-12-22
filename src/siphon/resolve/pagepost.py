@@ -13,10 +13,11 @@ import asyncio
 import json
 import re
 from html.parser import HTMLParser
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import unquote, urljoin, urlsplit
 
 from .. import netcheck
+from . import album
 from ..media import safe_filename
 from ..models import Candidate
 from .cdp import Browser, Session, find_chrome, setup_target, ua_override
@@ -314,7 +315,8 @@ async def look(url: str, *, cookies: list[dict] | None = None, proxy: str | None
         await b.close()
 
 
-def probe(url: str, *, cookies: list[dict] | None = None, proxy: str | None = None) -> Candidate | None:
+def probe(url: str, *, cookies: list[dict] | None = None, proxy: str | None = None,
+          log: Callable[[str], None] = lambda m: None) -> Candidate | None:
     """The post at this address, when the page shows pictures of its own."""
     from .openpost import Piece
 
@@ -326,7 +328,16 @@ def probe(url: str, *, cookies: list[dict] | None = None, proxy: str | None = No
         return None
     post = [s for s in slides(seen[0], seen[2]) if not netcheck.inward(s[0], url)]
     own = [s[0] for s in post] or [u for u in read(seen[0], seen[2])[0] if not netcheck.inward(u, url)]
-    if not own:
+    # An album: its video tiles show stills, and each opens a page with the real file.
+    tiles = [] if post else album.entries(seen[0], seen[2])
+    videos = [e for e in tiles if e.kind == "video"]
+    found: list[tuple[album.Entry, str]] = []
+    missed: list[album.Entry] = []
+    if videos:
+        stills = {_key(s) for e in videos for s in e.stills}
+        own = [u for u in own if _key(u) not in stills]
+        found, missed = album.follow(videos, seen[0], proxy=proxy, cookies=cookies, log=log)
+    if not own and not found:
         return None
     kinds = {s[0]: (s[1], s[2]) for s in post}
     pieces = []
@@ -335,7 +346,17 @@ def probe(url: str, *, cookies: list[dict] | None = None, proxy: str | None = No
         kind, still = kinds.get(u, ("image", None))
         name = name if _PICTURE.search(name) or kind == "video" and name.endswith(".mp4") else f"{name or i}.{'mp4' if kind == 'video' else 'jpg'}"
         pieces.append(Piece(u, kind, safe_filename(name), still, larger=[c for c in copies(u)[:-1] if not netcheck.inward(c, url)]))
+    for i, (e, file) in enumerate(found, 1):
+        if not netcheck.inward(file, url):
+            pieces.append(Piece(file, "video", safe_filename(album.file_name(e, file, i)), e.thumb, referer=e.url))
     films = sum(p.kind == "video" for p in pieces)
-    return Candidate(url=url, kind="gallery", source="open", page_url=url, title=seen[1] or None, score=150,
-                     note=f"{len(pieces)} picture(s)" if not films else f"{len(pieces)} piece(s), {films} video",
-                     info={"count": len(pieces), "videos": films, "unbounded": False, "via": "page", "author": None, "pieces": pieces})
+    note = f"{len(pieces)} picture(s)" if not films else f"{len(pieces)} piece(s), {films} video"
+    if missed:
+        note += f"; {len(missed)} video(s) whose file didn't turn up"
+    return Candidate(url=url, kind="gallery", source="open", page_url=url, title=seen[1] or None, score=150, note=note,
+                     info={"count": len(pieces), "videos": films, "unbounded": False, "via": "album" if videos else "page",
+                           "author": None, "pieces": pieces, "missed": [e.url for e in missed]})
+
+
+def _key(u: str) -> str:
+    return _CUT.sub("", u.split("?")[0]).split("://", 1)[-1].lower()

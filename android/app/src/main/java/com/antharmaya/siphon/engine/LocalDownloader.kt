@@ -2,6 +2,7 @@ package com.antharmaya.siphon.engine
 
 import android.content.Context
 import com.antharmaya.siphon.engine.sites.Address
+import com.antharmaya.siphon.engine.sites.Album
 import com.antharmaya.siphon.engine.sites.HttpWeb
 import com.antharmaya.siphon.engine.sites.Magnets
 import com.antharmaya.siphon.engine.sites.Mega
@@ -366,8 +367,8 @@ class LocalDownloader(
     }
 
     /** The pictures a page shows and the files it links to, best copies first; nothing that points into the phone's own network. */
-    private fun contents(url: String, html: String? = null, at: String = url): PageContents.Found? {
-        val page = html ?: web.text(url) ?: return null
+    private fun contents(url: String, html: String? = null, at: String = url, fetched: String? = null): PageContents.Found? {
+        val page = html ?: fetched ?: web.text(url) ?: return null
         val found = PageContents.read(at, page, if (html != null) emptyList() else pagePeek.peek(url)?.images.orEmpty())
         return PageContents.Found(found.pictures.filterNot { guard.inward(it, url) }, found.files.filterNot { guard.inward(it.first, url) }, found.others.filterNot { guard.inward(it, url) })
     }
@@ -376,8 +377,15 @@ class LocalDownloader(
 
     /** Everything worth taking from a page: its video, its pictures, its files. One kind is shown as itself. [html]: the page as it stands in the browser, and [at] where it stood. */
     fun offer(url: String, html: String?, title: String?, video: LinkLook.Single?, at: String = url): LinkLook? {
-        val held = contents(url, html, at) ?: return null
+        val text = html ?: web.text(url) ?: return null
+        val whole = contents(url, html, at, text) ?: return null
+        // An album: its video tiles show stills, and each opens a page with the real file.
+        val stills = mutableSetOf<String>()
+        val films = albumVideos(at, text, stills)
+        val held = PageContents.Found(whole.pictures.filterNot { still(it) in stills }, whole.files, whole.others.filterNot { still(it) in stills })
         val options = buildList {
+            if (films.isNotEmpty()) add(Option(Option.Kind.VIDEO, if (films.size == 1) "Its video" else "Its videos", if (films.size == 1) "The one this album holds" else "All ${films.size}, from this album", url,
+                LinkLook.Collection(title, SiphonFormatters.host(url), films, false, films.firstOrNull()?.thumb, "videos")))
             if (video != null) add(Option(Option.Kind.VIDEO, "The video", LinkLooks.formatDuration(video.durationSec).ifEmpty { "Picture and sound" }, url, video))
             if (held.pictures.isNotEmpty()) add(Option(Option.Kind.PICTURES, if (held.pictures.size == 1) "Its picture" else "Its pictures", if (held.pictures.size == 1) "The one this page shows" else "All ${held.pictures.size}, at their largest", url, LinkLook.Post(title, held.pictures.map { Piece(it, it) }, declared = true)))
             // A page with one picture of its own and many that lead on is often a gallery's front.
@@ -390,6 +398,39 @@ class LocalDownloader(
             options.isEmpty() -> null
             options.size == 1 && options[0].url == url -> options[0].look
             else -> LinkLook.Offer(title, video?.thumb ?: held.pictures.firstOrNull(), options)
+        }
+    }
+
+    private fun still(u: String) = u.substringBefore('?').substringAfter("://").lowercase()
+
+    /**
+     * An album's video tiles, each followed to the file its own page plays, in album order; one whose file
+     * doesn't turn up is left out. [stills] gets every picture the video tiles show, which aren't the album's pictures.
+     * Each page is read as it is sent; the first few that build their player with a program are opened in the browser.
+     */
+    private fun albumVideos(page: String, html: String, stills: MutableSet<String>): List<LinkLook.Entry> {
+        val videos = Album.entries(page, html).filter { it.kind == "video" }.take(Album.MOST_VIDEOS)
+        if (videos.isEmpty()) return emptyList()
+        videos.forEach { e -> e.stills.forEach { stills += still(it) } }
+        val local = { u: String -> guard.inward(u, page) }
+        val files = java.util.concurrent.ConcurrentHashMap<String, String>()
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(6)
+        try {
+            videos.map { e ->
+                pool.submit {
+                    val f = e.file ?: runCatching { web.text(e.url, headers = mapOf("Referer" to page)) }.getOrNull()?.let { Album.mediaIn(e.url, it, local) }
+                    if (f != null && !local(f)) files[e.url] = f
+                }
+            }.forEach { runCatching { it.get(20, TimeUnit.SECONDS) } }
+        } finally {
+            pool.shutdownNow()
+        }
+        videos.filter { it.url !in files }.take(Album.BY_BROWSER).forEach { e ->
+            eye.look(e.url, useInAppSignIn())?.let { s -> Album.mediaIn(s.url, s.html, local) }?.let { files[e.url] = it }
+        }
+        return videos.filter { it.url in files }.mapIndexed { i, e ->
+            val f = files.getValue(e.url)
+            LinkLook.Entry(i + 1, f, Album.fileName(e, f, i + 1), null, e.url, e.thumb)
         }
     }
 
