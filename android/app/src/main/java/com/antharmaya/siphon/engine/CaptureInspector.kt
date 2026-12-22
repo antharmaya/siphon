@@ -39,10 +39,15 @@ object CaptureInspector {
 
     data class DashRep(val height: Int?, val bandwidth: Long?, val mimeType: String?, val codecs: String?)
 
-    private val client = OkHttpClient.Builder()
+    /** Checked like every other: these addresses come from a page, and are read before anyone presses anything. */
+    internal val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .build()
+        .guarded()
+
+    /** What the page's player was given: named by the page, and the sign-in belongs to its own host. */
+    private fun askedFor(media: SniffedMedia) = Asked(media.headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value ?: media.url, media.url)
 
     private const val MAX_MANIFEST_BYTES = 2L * 1024 * 1024
 
@@ -64,7 +69,7 @@ object CaptureInspector {
     }
 
     private fun inspectHls(media: SniffedMedia, format: String, http: OkHttpClient): Details {
-        val text = fetchText(media.url, media.headers, http) ?: return Details(media, format, null, null, emptyList())
+        val text = fetchText(media.url, media.headers, http, askedFor(media)) ?: return Details(media, format, null, null, emptyList())
         if (!text.contains("#EXT-X-STREAM-INF")) {
             // Already a single media playlist: one quality, its length from the segments.
             val dur = hlsDuration(text)
@@ -72,7 +77,7 @@ object CaptureInspector {
         }
         val variants = parseHlsMaster(text, media.url).distinctBy { it.height to it.bandwidth }
         val firstMedia = variants.firstOrNull()?.uri
-        val dur = firstMedia?.let { fetchText(it, media.headers, http) }?.let(::hlsDuration)
+        val dur = firstMedia?.let { fetchText(it, media.headers, http, Asked(media.url)) }?.let(::hlsDuration)
         val choices = variants
             .sortedWith(compareByDescending<HlsVariant> { it.height ?: 0 }.thenByDescending { it.bandwidth ?: 0 })
             .map { v ->
@@ -89,7 +94,7 @@ object CaptureInspector {
     }
 
     private fun inspectDash(media: SniffedMedia, format: String, http: OkHttpClient): Details {
-        val text = fetchText(media.url, media.headers, http) ?: return Details(media, format, null, null, emptyList())
+        val text = fetchText(media.url, media.headers, http, askedFor(media)) ?: return Details(media, format, null, null, emptyList())
         val dur = dashDuration(text)
         val reps = parseDash(text)
         val video = reps.filter { (it.mimeType ?: "").startsWith("video") || it.height != null }
@@ -118,7 +123,7 @@ object CaptureInspector {
     }
 
     private fun headSize(media: SniffedMedia, http: OkHttpClient): Long? = runCatching {
-        val req = Request.Builder().url(media.url).head().apply { media.headers.forEach { (k, v) -> header(k, v) } }.build()
+        val req = Request.Builder().url(media.url).asked(askedFor(media)).head().apply { media.headers.forEach { (k, v) -> header(k, v) } }.build()
         http.newCall(req).execute().use { r ->
             if (r.isSuccessful) r.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 } else null
         }
@@ -126,7 +131,7 @@ object CaptureInspector {
 
     /** Many CDNs refuse HEAD or leave out the length; a one-byte range answers with the total. */
     private fun rangeSize(media: SniffedMedia, http: OkHttpClient): Long? = runCatching {
-        val req = Request.Builder().url(media.url).header("Range", "bytes=0-0")
+        val req = Request.Builder().url(media.url).asked(askedFor(media)).header("Range", "bytes=0-0")
             .apply { media.headers.forEach { (k, v) -> header(k, v) } }.build()
         http.newCall(req).execute().use { r ->
             if (r.code == 206) r.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() else null
@@ -137,8 +142,8 @@ object CaptureInspector {
     private fun withAudioChoice(choices: List<Choice>): List<Choice> =
         if (choices.any { it.height != null }) choices + Choice("Audio only", null, null, null, "M4A", AUDIO_SELECTOR, true) else choices
 
-    private fun fetchText(url: String, headers: Map<String, String>, http: OkHttpClient): String? {
-        val req = Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
+    private fun fetchText(url: String, headers: Map<String, String>, http: OkHttpClient, asked: Asked): String? {
+        val req = Request.Builder().url(url).asked(asked).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
         http.newCall(req).execute().use { r ->
             if (!r.isSuccessful) return null
             val body = r.body.source()
