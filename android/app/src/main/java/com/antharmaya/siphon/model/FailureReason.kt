@@ -13,6 +13,10 @@ object FailureReason {
     private val RULES = listOf(
         rule("""\bDRM\b|widevine|playready|fairplay""",
             "This video is DRM-protected, and Siphon doesn't break DRM."),
+        rule("""more local network""",
+            "This link leads into a private network, so Siphon didn't follow it."),
+        rule("""gallery-dl wrote no files""",
+            "The site gave no files this time. Retry in a bit."),
         rule("""isn't valid media:.*\bHTML\b|isn't valid media:.*\bpage\b""",
             "The site sent a web page instead of the file, often a sign-in or error page."),
         rule("""isn't valid media:.*\b(init|no media payload|mdat)\b""",

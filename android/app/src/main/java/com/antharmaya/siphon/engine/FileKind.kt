@@ -25,6 +25,7 @@ object FileKind {
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document" to "docx",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to "xlsx",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation" to "pptx",
+        "application/xml" to "xml", "text/xml" to "xml", "application/rss+xml" to "xml", "application/atom+xml" to "xml",
         "text/plain" to "txt", "text/csv" to "csv", "text/markdown" to "md",
         "image/jpeg" to "jpg", "image/png" to "png", "image/gif" to "gif", "image/webp" to "webp",
         "image/svg+xml" to "svg", "image/avif" to "avif", "image/heic" to "heic",
@@ -33,6 +34,32 @@ object FileKind {
         "video/mp4" to "mp4", "video/webm" to "webm", "video/x-matroska" to "mkv", "video/quicktime" to "mov",
         "video/ogg" to "ogv", "video/3gpp" to "3gp",
     )
+
+    /** A server-side script's address names the script, not what it sends: download.php can answer with a PDF. */
+    private val SCRIPT_EXTS = setOf("php", "php5", "phtml", "asp", "aspx", "ashx", "jsp", "jspx", "cgi", "cfm", "do", "action")
+    private val XML_ROOT = Regex("""^(?:\s+|<\?.*?\?>|<!--.*?-->|<!DOCTYPE[^>]*>)*<([\w:.-]+)""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+    /** The documents yt-dlp reads as lists or streams. */
+    private val LISTING_ROOTS = setOf("rss", "smil", "playlist", "smoothstreamingmedia")
+
+    /**
+     * "hls", "dash" or "listing" (a feed or playlist document) by a body's first bytes, else null.
+     * Servers send these as text/plain or application/xml, so the type can't be trusted.
+     */
+    fun streamOrListing(head: ByteArray): String? {
+        val text = String(head, Charsets.UTF_8).removePrefix("\uFEFF")
+        if (text.trimStart().startsWith("#EXTM3U")) return "hls"
+        val root = XML_ROOT.find(text)?.groupValues?.get(1)?.lowercase() ?: return null
+        return if (root == "mpd") "dash" else if (root in LISTING_ROOTS) "listing" else null
+    }
+
+    /** [name] taken from an address: a script's name gives way to the type's extension (download.php → download.pdf). */
+    fun withoutScriptExt(name: String, mime: String?): String {
+        val dot = name.lastIndexOf('.')
+        if (dot <= 0 || name.substring(dot + 1).lowercase() !in SCRIPT_EXTS) return name
+        if (mime.orEmpty().trim().lowercase().startsWith("text/")) return name
+        val ext = extForMime(mime)
+        return if (ext.isEmpty()) name else name.substring(0, dot) + "." + ext
+    }
 
     fun isPage(contentType: String?, head: ByteArray = ByteArray(0)): Boolean {
         val ct = contentType.orEmpty().substringBefore(';').trim().lowercase()

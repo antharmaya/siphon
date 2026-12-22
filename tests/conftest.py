@@ -104,6 +104,10 @@ FILES = {
                    {"Content-Disposition": "attachment; filename=\"report.pdf\"; filename*=UTF-8''r%C3%A9sum%C3%A9%20+%202026.pdf"}),
     "/files/app.apk": ("plain/app.apk", "application/vnd.android.package-archive", {}),
     "/files/notes.txt": ("plain/notes.txt", "text/plain; charset=utf-8", {}),
+    # A script's address answering with a PDF, a podcast feed, and an HLS playlist sent as text.
+    "/files/download.php": ("plain/paper.pdf", "application/pdf", {}),
+    "/files/podcast": ("plain/feed.xml", "application/rss+xml", {}),
+    "/files/live": ("plain/live.txt", "text/plain", {}),
     # A login page that claims to be a PDF.
     "/files/locked.pdf": ("plain/login.html", "application/pdf", {}),
 }
@@ -154,6 +158,8 @@ def site(tmp_path_factory):
     with zipfile.ZipFile(plain / "app.apk", "w") as zf:
         zf.writestr("AndroidManifest.xml", b"\x03\x00\x08\x00")
     (plain / "notes.txt").write_text("plain text, not media\n")
+    (plain / "feed.xml").write_text('<?xml version="1.0"?><rss version="2.0"><channel><title>Pod</title></channel></rss>')
+    (plain / "live.txt").write_text("#EXTM3U\n#EXTINF:2,\nseg0.ts\n")
     (plain / "login.html").write_text("<!DOCTYPE html><html><body>Please sign in</body></html>")
     enc = root / "hlsenc"
     enc.mkdir()
