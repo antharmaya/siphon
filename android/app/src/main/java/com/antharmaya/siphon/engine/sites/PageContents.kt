@@ -9,10 +9,21 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * previews: a card isn't what someone came for.
  */
 object PageContents {
-    class Found(val pictures: List<String>, val files: List<Pair<String, String>>)
+    /** [others]: pictures that open some other page, such as "more from this artist". On a page of nothing but those, they are its [pictures]. */
+    class Found(val pictures: List<String>, val files: List<Pair<String, String>>, val others: List<String> = emptyList())
+
+    /** What a post's own pictures look like, where the site shows others beside them that nothing else tells apart. */
+    private val OWN = listOf(
+        Triple(Regex("""(^|\.)behance\.net$"""), Regex("""^/gallery/"""), Regex("""/project_modules/""")),
+        Triple(Regex("""(^|\.)artstation\.com$"""), Regex("""^/artwork/"""), Regex("""/assets/images/images/.*/(medium|large|4k|8k)/""")),
+    )
+
+    private val POST = Regex("""/(p|post|posts|photo|photos|pin|artwork|art|gallery|shots|status|comments|album|a|image|view|illust|artworks)/[^/]+|/\d{5,}(/|$)""")
+    /** Whether an address is one post, by the way sites write them. */
+    fun isPost(url: String) = POST.containsMatchIn(url.toHttpUrlOrNull()?.encodedPath.orEmpty())
 
     private const val MOST = 300
-    private val TAG = Regex("""<(img|source|a|video|audio|base)\b([^>]*)>|</(a|picture|video|audio)\s*>""", RegexOption.IGNORE_CASE)
+    private val TAG = Regex("""<(img|source|a|video|audio|base|article)\b([^>]*)>|</(a|picture|video|audio|article)\s*>""", RegexOption.IGNORE_CASE)
     private val ATTR = Regex("""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""")
     private val QUIET = Regex("""<(script|style|noscript|template)\b[^>]*>.*?</\1\s*>|<!--.*?-->""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val WORDS = Regex("""<[^>]*>""")
@@ -28,6 +39,11 @@ object PageContents {
     private val TINY = Regex("""[?&](w|h|width|height)=1?\d?\d(&|$)""")
 
     private fun attrs(s: String) = ATTR.findAll(s).associate { m -> m.groupValues[1].lowercase() to LinkLooks.unescapeHtml(m.groupValues.drop(2).firstOrNull { it.isNotEmpty() }.orEmpty()) }
+
+    private val PIN = Regex("""^(?:[\w-]+\.)*pinterest\.[\w.]+/pin/""")
+    private val CARD = Regex("""<meta\b[^>]*\bog:image"[^>]*>""", RegexOption.IGNORE_CASE)
+    /** Papers every page of a site links to. */
+    private val LEGAL = Regex("""terms|privacy|polic(y|ies)|eula|cookie|imprint|impressum""", RegexOption.IGNORE_CASE)
 
     /** The largest of a srcset: by width, or by density. */
     internal fun largest(srcset: String): String? = srcset.split(Regex(""",\s+|,(?=https?:)""")).mapNotNull { c ->
@@ -46,30 +62,41 @@ object PageContents {
         fun at(s: String?): String? = s?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("data:") && !it.startsWith("blob:") }?.let { base.resolve(it) }?.toString()
         val pictures = LinkedHashMap<String, String>()
         val files = LinkedHashMap<String, String>()
+        val away = HashSet<String>()
+        val here = base.encodedPath.trimEnd('/')
         fun picture(u: String) { val k = same(u); val old = pictures[k]; if (old == null || path(old).contains(SMALLER) && !path(u).contains(SMALLER)) pictures[k] = u }
-        var link: String? = null // the address of the <a> we are inside of
+        var link: String? = null // the picture the <a> we are inside of opens
+        var leaves = false // that <a> goes to some other page
         var offered: String? = null // the best <source> of the <picture> we are inside of
         var medium = false
+        var article = 0 // which <article> we are in, counted from 1
+        var depth = 0
+        val within = HashMap<String, Int>()
         TAG.findAll(body).forEach { m ->
-            when (m.groupValues[3].lowercase()) { "a" -> { link = null; return@forEach }; "picture" -> { offered = null; return@forEach }; "video", "audio" -> { medium = false; return@forEach } }
+            when (m.groupValues[3].lowercase()) { "a" -> { link = null; leaves = false; return@forEach }; "picture" -> { offered = null; return@forEach }; "video", "audio" -> { medium = false; return@forEach }; "article" -> { depth = maxOf(0, depth - 1); return@forEach } }
             val a = attrs(m.groupValues[2])
             when (m.groupValues[1].lowercase()) {
+                "article" -> { if (depth == 0) article++; depth++ }
                 "base" -> a["href"]?.let { h -> base.resolve(h)?.let { base = it } }
                 "video", "audio" -> { medium = true; at(a["src"])?.let { files.putIfAbsent(it, last(it)) } }
                 "source" -> if (medium) at(a["src"])?.takeIf { !path(it).endsWith(".m3u8") }?.let { files.putIfAbsent(it, last(it)) } else (a["srcset"] ?: a["data-srcset"])?.let { s -> at(largest(s))?.takeIf { offered == null && !it.contains(".avif") }?.let { offered = it } }
                 "a" -> {
                     link = null
+                    leaves = false
                     val raw = a["href"].orEmpty().trim()
                     val end = m.range.last + 1
                     val words by lazy { LinkLooks.unescapeHtml(body.substring(end, minOf(body.length, end + 600)).substringBefore("</a", "").replace(WORDS, " ")).replace(Regex("\\s+"), " ").trim() }
                     if (raw.startsWith("magnet:?", true)) { files.putIfAbsent(raw, Magnets.name(raw) ?: words.ifEmpty { "Torrent" }); return@forEach }
                     val u = at(raw)?.takeIf { it.startsWith("http") } ?: return@forEach
                     val e = Names.ext(last(u))
-                    if (e in FILES) files.putIfAbsent(u.substringBefore('#'), java.net.URLDecoder.decode(last(u).replace("+", "%2B").replace(Regex("%(?![0-9a-fA-F]{2})"), "%25"), "UTF-8")) else if (Names.picture(last(u)) && !u.contains("/wiki/")) { link = u }
+                    if (e in FILES && e == "pdf" && LEGAL.containsMatchIn(last(u))) Unit else if (e in FILES) files.putIfAbsent(u.substringBefore('#'), java.net.URLDecoder.decode(last(u).replace("+", "%2B").replace(Regex("%(?![0-9a-fA-F]{2})"), "%25"), "UTF-8")) else if (Names.picture(last(u)) && !u.contains("/wiki/")) { link = u } else leaves = u.toHttpUrlOrNull()?.let { it.host != base.host || here.isEmpty() || !(it.encodedPath + "/").startsWith("$here/") } == true
                 }
                 "img" -> {
                     val small = listOf("width", "height").any { k -> a[k]?.removeSuffix("px")?.toIntOrNull()?.let { it in 0..149 } == true }
                     val shown = listOf(a["data-srcset"], a["srcset"]).firstNotNullOfOrNull { s -> s?.takeIf { it.isNotBlank() }?.let(::largest) } ?: a["data-original"] ?: a["data-full"] ?: a["data-src"] ?: a["data-lazy-src"] ?: a["src"]
+                    // The browser that showed the page wrote down how large each picture really is.
+                    val real = a["data-siphon"]?.split('x')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }
+                    if (link == null && real != null && (real.max() < 240 || real.min() < 100)) return@forEach
                     val u = link ?: offered?.takeIf { a["srcset"] == null } ?: at(shown) ?: return@forEach
                     val shape = Names.ext(last(u))
                     if (link == null && TINY.containsMatchIn(u)) return@forEach
@@ -77,13 +104,24 @@ object PageContents {
                     if ((small && link == null) || shape in setOf("svg", "ico") || !u.startsWith("http")) return@forEach
                     if (link == null && (FURNITURE.containsMatchIn(last(u)) || FURNITURE.containsMatchIn(a["class"].orEmpty() + " " + a["id"].orEmpty()))) return@forEach
                     picture(u)
+                    within.putIfAbsent(same(u), if (depth > 0) article else 0)
+                    if (leaves) away += same(u) else away -= same(u)
                 }
             }
         }
         // A picture named for previews counts when the page's own code shows the same file.
         declared.filter { d -> last(d).substringBeforeLast('.').let { it.length >= 8 && body.contains(it) } && !Regex("""opengraph|social-?preview|/og[/-]|og-image""", RegexOption.IGNORE_CASE).containsMatchIn(d) }
             .asReversed().forEach { d -> if (same(d) !in pictures) { val rest = LinkedHashMap(pictures); pictures.clear(); pictures[same(d)] = d; pictures.putAll(rest) } }
-        return Found(pictures.values.take(MOST), files.map { it.key to it.value }.take(MOST))
+        val held = files.map { it.key to it.value }.take(MOST)
+        val own = OWN.firstOrNull { it.first.containsMatchIn(base.host) && it.second.containsMatchIn(base.encodedPath) }?.let { o -> pictures.values.filter { o.third.containsMatchIn(it) } }.orEmpty()
+        if (own.isNotEmpty()) return Found(own.take(MOST), held, (pictures.values - own.toSet()).take(MOST))
+        // A pin stands among other pins with nothing to tell them apart; its card shows which one it is.
+        if (PIN.containsMatchIn(base.host + base.encodedPath)) CARD.find(html)?.let { attrs(it.value)["content"] }?.let { card -> pictures.values.filter { last(it) == last(card) } }?.takeIf { it.isNotEmpty() }?.let { pin -> return Found(pin, held, (pictures.values - pin.toSet()).take(MOST)) }
+        val (others, main) = pictures.entries.partition { it.key in away }
+        // Below a post come other posts, each an article of its own: the first with pictures is this one.
+        val first = main.mapNotNull { within[it.key]?.takeIf { n -> n > 0 } }.distinct().takeIf { it.size > 1 && isPost(pageUrl) }?.min()
+        if (first != null) return main.partition { within[it.key] == first }.let { (own, below) -> Found(own.map { it.value }.take(MOST), held, (below + others).map { it.value }.take(MOST)) }
+        return if (main.isEmpty()) Found(others.map { it.value }.take(MOST), held) else Found(main.map { it.value }.take(MOST), held, others.map { it.value }.take(MOST))
     }
 }
 

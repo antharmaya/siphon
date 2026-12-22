@@ -49,11 +49,14 @@ enum class Hand(val id: String, val label: String) { LEFT("left", "Left"), RIGHT
 /** What sits beside "Paste a link". */
 enum class Beside(val id: String, val label: String) { LIBRARY("library", "Library"), BROWSER("browser", "Browser") }
 
+/** How speed is set while something plays: a wheel under the thumb, or the film itself, squeezed. */
+enum class Pace(val id: String, val label: String) { WHEEL("wheel", "Wheel"), FILM("film", "Film") }
+
 /** What the person chose under Settings, Look. */
 @Immutable
 data class Look(
     val accent: Accent = Accent.LIME, val home: HomeStyle = HomeStyle.BIG, val corners: Corners = Corners.ROUND, val motion: Motion = Motion.FULL,
-    val hand: Hand = Hand.RIGHT, val beside: Beside = Beside.LIBRARY,
+    val hand: Hand = Hand.RIGHT, val beside: Beside = Beside.LIBRARY, val pace: Pace = Pace.WHEEL,
 ) {
     val pictures: Boolean get() = home != HomeStyle.LIST
     fun round(dp: Dp): Dp = dp * corners.scale
@@ -67,6 +70,7 @@ data class Look(
         p.lookBeside = beside.id
         p.lookCorners = corners.id
         p.lookMotion = motion.id
+        p.lookPace = pace.id
     }
 
     companion object {
@@ -77,6 +81,7 @@ data class Look(
             Motion.entries.firstOrNull { it.id == p.lookMotion } ?: Motion.FULL,
             Hand.entries.firstOrNull { it.id == p.lookHand } ?: Hand.RIGHT,
             Beside.entries.firstOrNull { it.id == p.lookBeside } ?: Beside.LIBRARY,
+            Pace.entries.firstOrNull { it.id == p.lookPace } ?: Pace.WHEEL,
         )
     }
 }

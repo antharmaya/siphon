@@ -11,14 +11,14 @@ object FailureReason {
 
     private const val SIGN_IN = "The site wants you signed in to get this one."
 
+    private const val LOCKED = "This one only plays in the site's own app or player."
+
     // First match wins, so the more specific causes come first.
     private val RULES = listOf(
         rule("""\bDRM\b|widevine|playready|fairplay""",
-            "This video is DRM-protected, and Siphon doesn't break DRM."),
+            LOCKED),
         rule("""more local network""",
             "This link leads into a private network, so Siphon didn't follow it."),
-        rule("""gallery-dl wrote no files""",
-            "The site gave no files this time. Retry in a bit."),
         rule("""isn't valid media:.*\bHTML\b|isn't valid media:.*\bpage\b""",
             "The site sent a web page instead of the file, often a sign-in or error page."),
         rule("""isn't valid media:.*\b(init|no media payload|mdat)\b""",
@@ -49,6 +49,9 @@ object FailureReason {
 
     /** The one failure the person can fix themselves: signing in to the site. */
     fun needsSignIn(error: String?): Boolean = !error.isNullOrBlank() && plain(error) == SIGN_IN
+
+    /** Trying again won't change it. */
+    fun isLocked(error: String?): Boolean = !error.isNullOrBlank() && plain(error) == LOCKED
 
     private val PREFIXES = listOf(
         Regex("""^(?:[a-z]+\.)+[A-Za-z]*(?:Exception|Error):\s*"""),

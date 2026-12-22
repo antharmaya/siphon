@@ -17,6 +17,14 @@ object YtDlpUpdatePolicy {
     const val FORCE_AFTER_MS: Long = 3 * INTERVAL_MS
     const val RETRY_AFTER_FAILURE_MS: Long = 60L * 60 * 1000
 
+    /** After a failure, a newer one is looked for unless that was done this recently. */
+    const val MEND_AFTER_MS: Long = 6L * 60 * 60 * 1000
+
+    private val CHANGED = Regex("""unable to extract|unsupported url|no video formats|requested format is not available|failed to (parse|extract|decrypt)|nsig|signature|http error 4(00|03|04|10)|please report this issue|confirm you.re not a bot|unexpected|KeyError|TypeError""", RegexOption.IGNORE_CASE)
+
+    /** Whether what yt-dlp said sounds like a site that has changed, which a newer yt-dlp may know. */
+    fun mayHelp(error: String): Boolean = CHANGED.containsMatchIn(error)
+
     fun shouldCheck(
         nowMs: Long,
         lastSuccessMs: Long,

@@ -1,0 +1,12 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="copied"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/get_copied"
+        android:shortcutLongLabel="@string/get_copied">
+        <intent
+            android:action="com.antharmaya.siphon.action.GET_COPIED"
+            android:targetPackage="com.antharmaya.siphon"
+            android:targetClass="com.antharmaya.siphon.GetActivity" />
+    </shortcut>
+</shortcuts>

@@ -46,7 +46,7 @@ sealed class LinkLook {
         val link: String? = null,
     ) : LinkLook()
     /** A place that holds several kinds of thing (a project, a page): each is offered, one is taken. */
-    data class Offer(val title: String?, val picture: String?, val options: List<Option>) : LinkLook()
+    data class Offer(val title: String?, val picture: String?, val options: List<Option>, /** Set for a song: who made it. Its options are copies of the song in open places. */ val song: String? = null, /** What to say under the title instead of where it is from. */ val line: String? = null) : LinkLook()
     /** The site itself says why there is nothing: the file was removed, a limit was reached. */
     data class Gone(val why: String) : LinkLook()
     /** The site wants a sign-in before it shows anything. */
@@ -60,7 +60,7 @@ sealed class LinkLook {
 
 /** One thing an [LinkLook.Offer] holds: what it is, in words, and what taking it means. [url] is what gets downloaded. */
 data class Option(val kind: Kind, val name: String, val line: String, val url: String, val look: LinkLook) {
-    enum class Kind { PROJECT, APP, FILES, FILE, PICTURES, VIDEO }
+    enum class Kind { PROJECT, APP, FILES, FILE, PICTURES, VIDEO, SONG }
 }
 
 /** One picture or video of a [LinkLook.Post]: [url] is the file, [picture] something small to show. */

@@ -208,7 +208,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     val j = state.jobs.firstOrNull { it.key == s.jobKey }
                                     if (j == null) LaunchedEffect(Unit) { if (stack.last() == s) back() } else JobScreen(
                                         j, j.id in state.pullingBoxIds, repo::fetchBoxLog, ::back, { repo.pauseJob(j) }, { repo.resumeJob(j) }, { repo.retryJob(j) }, { back(); repo.deleteJob(j) },
-                                        onReview = { review = j.key }, onSignIn = { go(Screen.Browser(j.url, j.key)) }, onBring = { repo.pullBoxJobToDevice(j) }, onOpenFiles = { openFiles(j) },
+                                        onReview = { review = j.key }, onSignIn = { go(Screen.Browser(j.url, j.key)) }, onBring = { repo.pullBoxJobToDevice(j) }, onOpenFiles = { openFiles(j) }, onBrowse = { go(Screen.Browser(it)) },
                                     )
                                 }
                                 is Screen.Group -> {
@@ -221,7 +221,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                 }
                                 is Screen.Viewer -> {
                                     val items = library.orEmpty().let { all -> s.uris.mapNotNull { u -> all.firstOrNull { it.uri == u } } }
-                                    ViewerScreen(items, items.indexOfFirst { it.uri == s.start }.coerceAtLeast(0), ::back, { repo.shareSavedFile(it.uri, it.mimeType) }, { repo.openSavedFile(it.uri, it.mimeType) }, { i ->
+                                    ViewerScreen(items, items.indexOfFirst { it.uri == s.start }.coerceAtLeast(0), ::back, onPace = { look = look.copy(pace = it); look.save(repo.prefs) }, onShare = { repo.shareSavedFile(it.uri, it.mimeType) }, onOpenWith = { repo.openSavedFile(it.uri, it.mimeType) }, onDelete = { i ->
                                         scope.launch {
                                             if (repo.deleteSaved(i)) { library = repo.library(); repo.showBanner("Deleted ${i.title}") } else repo.showBanner("Android won't let Siphon delete that one. Use your Files app")
                                         }

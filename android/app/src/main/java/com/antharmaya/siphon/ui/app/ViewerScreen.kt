@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
@@ -47,6 +48,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -104,6 +106,8 @@ import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.ui.engine.rememberStill
 import com.antharmaya.siphon.ui.theme.LocalLook
 import com.antharmaya.siphon.ui.theme.Night
+import com.antharmaya.siphon.ui.theme.Pace
+import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -118,7 +122,7 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onShare: (LibraryItem) -> Unit, onOpenWith: (LibraryItem) -> Unit, onDelete: (LibraryItem) -> Unit, onFit: ((LibraryItem) -> Unit)? = null) {
+fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onShare: (LibraryItem) -> Unit, onOpenWith: (LibraryItem) -> Unit, onDelete: (LibraryItem) -> Unit, onPace: (Pace) -> Unit = {}, onFit: ((LibraryItem) -> Unit)? = null) {
     if (items.isEmpty()) { LaunchedEffect(Unit) { onBack() }; return }
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -286,7 +290,11 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
             }
             Column((if (beside) Modifier.align(Alignment.BottomEnd).fillMaxWidth(.54f) else Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .8f))))).navigationBarsPadding().padding(20.dp, 24.dp, 20.dp, 16.dp), Arrangement.spacedBy(12.dp)) {
                 // The wheel takes the place of what the thumb was at, and gives it back.
-                if (pacing && plays) { SpeedWheel(speed, { speed = it }, Modifier.align(Alignment.CenterHorizontally)); return@Column }
+                if (pacing && plays) {
+                    if (LocalLook.current.pace == Pace.WHEEL) SpeedWheel(speed, { speed = it }, Modifier.align(Alignment.CenterHorizontally)) { onPace(Pace.FILM) }
+                    else SpeedFilm(speed, rememberFrames(item, length.longValue), item.name, item.kind == LibraryItem.Kind.SOUND, { speed = it }, Modifier.align(Alignment.CenterHorizontally)) { onPace(Pace.WHEEL) }
+                    return@Column
+                }
                 if (!full && item.kind != LibraryItem.Kind.PHOTO) Column { Big(item.title, 24.sp, maxLines = 2); Gap(4.dp); Say(broken ?: whence(item), if (broken != null) Night.Warn else Night.Muted) }
                 if (details) Column(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(Night.Panel).padding(16.dp), Arrangement.spacedBy(4.dp)) {
                     Say(item.name, Night.Ink, 15.sp); Say("In Downloads, in the Siphon folder", size = 15.sp)
@@ -367,6 +375,37 @@ private fun photoShape(ctx: Context, uri: String): Float = runCatching {
     val turned = runCatching { ctx.contentResolver.openInputStream(u)?.use { android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1) in 5..8 } }.getOrNull() == true
     if (o.outWidth <= 0 || o.outHeight <= 0) 0f else if (turned) o.outHeight.toFloat() / o.outWidth else o.outWidth.toFloat() / o.outHeight
 }.getOrDefault(0f)
+
+/** A few of a video's own frames, spread over its length, kept small in the app's cache. They come one by one. */
+@Composable
+private fun rememberFrames(i: LibraryItem, length: Long): List<String> {
+    val ctx = LocalContext.current
+    val known = length > 0
+    val frames by produceState(emptyList<String>(), i.uri, known) {
+        if (i.kind != LibraryItem.Kind.VIDEO || !known) return@produceState
+        withContext(Dispatchers.IO) {
+            val dir = File(ctx.cacheDir, "frames").apply { mkdirs() }
+            // Only the last few videos' are kept.
+            dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }.drop(FRAMES * 6).forEach { it.delete() }
+            val r = MediaMetadataRetriever()
+            runCatching {
+                r.setDataSource(ctx, Uri.parse(i.uri))
+                for (n in 0 until FRAMES) {
+                    val f = File(dir, "${i.uri.hashCode().toUInt()}-$n.jpg")
+                    if (!f.isFile) {
+                        val b = r.getFrameAtTime(length * 1000 * (2 * n + 1) / (2 * FRAMES), MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: continue
+                        val k = 260f / b.height
+                        val small = android.graphics.Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), 260, true)
+                        f.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }
+                    }
+                    value = value + Uri.fromFile(f).toString()
+                }
+            }
+            runCatching { r.release() }
+        }
+    }
+    return frames
+}
 
 private fun whence(i: LibraryItem) = listOfNotNull(i.source?.let { "From $it" }, SiphonFormatters.formatBytes(i.size).takeIf { it.isNotEmpty() }).joinToString(", ")
 

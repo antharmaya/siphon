@@ -23,6 +23,12 @@ class Ahead(private val dir: File, private val fresh: Long = TimeUnit.HOURS.toMi
         Thread(one.task, "ahead").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
     }
 
+    /** An answer that is already here, kept for the download it leads to. */
+    fun keep(url: String, headers: Map<String, String>, answer: String) {
+        val file = File(dir, "${url.hashCode().toUInt()}.json")
+        synchronized(all) { all[url] = One(headers, now(), FutureTask { dir.mkdirs(); file.apply { writeText(answer) } }.also { it.run() }); while (all.size > 4) all.remove(all.keys.first()) }
+    }
+
     private fun failed(o: One) = o.task.isDone && runCatching { o.task.get() }.isFailure
 
     /** What was read, waiting for it when it is under way. Null when there is nothing to use; it is used once. */

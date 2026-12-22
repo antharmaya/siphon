@@ -6,8 +6,13 @@ import com.antharmaya.siphon.engine.sites.HttpWeb
 import com.antharmaya.siphon.engine.sites.Magnets
 import com.antharmaya.siphon.engine.sites.Mega
 import com.antharmaya.siphon.engine.sites.Names
+import com.antharmaya.siphon.engine.sites.Largest
 import com.antharmaya.siphon.engine.sites.PageContents
+import com.antharmaya.siphon.engine.sites.Slides
+import com.antharmaya.siphon.engine.sites.Copy
 import com.antharmaya.siphon.engine.sites.Sites
+import com.antharmaya.siphon.engine.sites.Song
+import com.antharmaya.siphon.engine.sites.Songs
 import com.antharmaya.siphon.model.Option
 import com.antharmaya.siphon.model.Choices
 import com.antharmaya.siphon.model.FormatOption
@@ -53,6 +58,10 @@ class LocalDownloader(
     private val useInAppSignIn: () -> Boolean = { false },
     /** What Settings says right now: speed, folders, names. */
     private val choices: () -> Choices = { Choices() },
+    /** Whether a host only serves ads, on the page named second. */
+    private val blocks: (String, String?) -> Boolean = { _, _ -> false },
+    /** Fetches a newer yt-dlp when a site has moved on; true when there was one. */
+    private val renew: () -> Boolean = { false },
 ) {
     private val initialized = AtomicBoolean(false)
     private val initLock = Any()
@@ -86,7 +95,8 @@ class LocalDownloader(
     }
     private val leftLooks: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val runner = Runner(context, httpClient)
-    private val gallery = GalleryEngine(context, httpClient, runner)
+    private val eye = PageEye(context, guard, blocks)
+    private val follow = Follow(httpClient)
     private val openWeb = OpenWeb(httpClient)
 
     fun ensureInitialized(): Result<String> = synchronized(initLock) {
@@ -96,7 +106,7 @@ class LocalDownloader(
     }
 
     /**
-     * Brings both engines up to date. Waits up to [waitSeconds] for running jobs to let go of them; the
+     * Brings the video engine up to date. Waits up to [waitSeconds] for running jobs to let go of it; the
      * background check passes 0 so it simply skips when anything is downloading.
      */
     fun updateYtDlp(waitSeconds: Long = 3): Result<String> = runCatching {
@@ -104,8 +114,8 @@ class LocalDownloader(
         val lock = ytDlpLock.writeLock()
         if (!lock.tryLock(waitSeconds, TimeUnit.SECONDS)) throw IllegalStateException("A download is using the engines. Try again when it finishes.")
         try {
-            val new = listOfNotNull(runner.updateYtDlp()?.let { "yt-dlp $it" }, gallery.update()?.let { "gallery-dl $it" })
-            if (new.isEmpty()) "Already up to date (${runner.ytDlpVersion()})" else "Updated: ${new.joinToString(", ")}"
+            val new = runner.updateYtDlp()
+            if (new == null) "Already up to date (${runner.ytDlpVersion()})" else "Updated: yt-dlp $new"
         } finally {
             lock.unlock()
         }
@@ -170,7 +180,25 @@ class LocalDownloader(
      */
     private fun requireMedia(file: File, name: String) {
         val check = OutputCheck.inspect(file, name)
-        if (!check.ok) throw IOException("Not saved, the download isn't valid media: ${check.reason}")
+        if (!check.ok) throw NotWhole("Not saved, the download isn't valid media: ${check.reason}")
+    }
+
+    /** What arrived isn't the file itself: a page, or only a piece of it. Another way may still give the whole. */
+    private class NotWhole(message: String) : IOException(message)
+
+    /** A video that only plays on its own site, found where it is open. Null when there is no such copy. */
+    private fun elsewhere(job: LocalJobRecord, from: List<String>, headers: Map<String, String>, tried: MutableList<List<String>>, onStage: (String) -> Unit, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult? {
+        if (YOUTUBE.containsMatchIn(job.url)) return null
+        onStage("resolving")
+        val seen = from.firstNotNullOfOrNull { u -> lookForVideo(u, if (u == job.url) headers else headers + ("Referer" to job.url), job.id, 1) as? LinkLook.Single } ?: return null
+        val title = seen.title ?: return null
+        val seconds = seen.durationSec ?: return null
+        if (isCancelled()) throw InterruptedException("Paused or cancelled")
+        ytDlpLock.readLock().lock()
+        val out = try { runner.ytDlp(listOf("--flat-playlist", "--dump-single-json", "--no-warnings", "--", "ytsearch10:$title"), job.id).out } finally { ytDlpLock.readLock().unlock() }
+        val twin = Songs.same(title, seconds, Songs.copies(out)) ?: return null
+        onLog("This one only plays on its own site. The same video, from ${twin.by ?: "YouTube"}: ${twin.url}")
+        return runYtdlp(job, twin.url, emptyMap(), false, tried, onStage, onProgress, onLog, isCancelled)
     }
 
     private fun speedLabel(bps: Long, connections: Int): String =
@@ -191,8 +219,10 @@ class LocalDownloader(
      * entries (the first [cap]; a channel can take a minute to list in full). When yt-dlp knows of no video there, the page's own document or pictures. Never throws;
      * [LinkLook.Unknown] means "download as usual". [lookId] lets a newer look cancel this one.
      */
-    fun look(url: String, headers: Map<String, String>, lookId: String, cap: Int = LinkLooks.FIRST): LinkLook {
+    fun look(link: String, headers: Map<String, String>, lookId: String, cap: Int = LinkLooks.FIRST): LinkLook {
+        val url = follow.real(link)
         if (Magnets.isOne(url)) return torrents.look(url) { lookId in leftLooks }
+        if (Songs.knows(url)) runCatching { songLook(url, lookId) }.getOrNull()?.let { return it }
         runCatching { sites.look(url) }.onFailure { if (it is IOException && it.message != null) return LinkLook.Gone(it.message!!) }.getOrNull()?.let { return it }
         runCatching { xResolver.resolve(url) }.getOrNull()?.let { post ->
             val one = post.media.singleOrNull()?.takeIf { it.kind != "photo" }
@@ -213,36 +243,91 @@ class LocalDownloader(
         val open = java.util.concurrent.FutureTask { if (YOUTUBE.containsMatchIn(url)) null else openWeb.read(url, cap) }.also { Thread(it, "$lookId-o").start() }
         fun openPost(ms: Long) = runCatching { open.get(ms, TimeUnit.MILLISECONDS) }.getOrNull()
         openPost(HEAD_START_MS)?.takeIf { it.hasPictures }?.let { return it.look() }
+        // A post whose page tells all of it needs no engine: its pictures and videos, every slide.
+        val told = if (Slides.tellAll(url)) eye.look(url, useInAppSignIn()) { lookId in leftLooks } else null
+        told?.let { slides(it) }?.takeIf { it.isNotEmpty() }?.let { return LinkLook.Post(told.title, it, declared = true) }
         if (ensureInitialized().isFailure) return openPost(8_000)?.look() ?: LinkLook.Unknown
-        // Both engines look at once. A post's pictures win over yt-dlp's answer, which leaves them out.
+        // The page is opened out of sight while yt-dlp is asked. A post's pictures win over yt-dlp's answer, which leaves them out.
         val signed = withSignIn(url, headers)
-        val pictures = java.util.concurrent.FutureTask { gallery.probe(url, signed, "$lookId-g", cap) }.also { Thread(it).start() }
+        val enough = AtomicBoolean(false)
+        val page = java.util.concurrent.FutureTask { if (YOUTUBE.containsMatchIn(url)) null else told ?: eye.look(url, useInAppSignIn()) { enough.get() || lookId in leftLooks } }.also { Thread(it, "$lookId-p").start() }
         val quick = lookForVideo(url, signed, lookId, cap, quick = true)
         // The quick way reads what a video is without YouTube's puzzle; some answer only the full way.
         val video = if ((quick is LinkLook.Unknown || quick is LinkLook.Locked) && YOUTUBE.containsMatchIn(url)) lookForVideo(url, signed, lookId, cap) else quick
-        val found = runCatching { pictures.get(if (video is LinkLook.Single || video is LinkLook.Collection) 12 else 50, TimeUnit.SECONDS) }.getOrDefault(GalleryEngine.Found.Nothing)
-        runner.cancel("$lookId-g")
-        // What was read quickly is enough to show; the full answer is fetched while the person decides.
+        val generic = video is LinkLook.Single && video.site.equals("Generic", true)
+        val plain = (video is LinkLook.Single || video is LinkLook.Collection) && !generic && !MIXED.containsMatchIn(SiphonFormatters.host(url))
+        if (plain) enough.set(true) // a video site's video is the whole answer
+        val seen = if (plain) null else runCatching { page.get(45, TimeUnit.SECONDS) }.getOrNull()
+        val wall = seen != null && PagePeek.isWall(seen.title, seen.url, url)
+        val held = if (seen == null || wall) null else runCatching { offer(url, seen.html, seen.title ?: (video as? LinkLook.Single)?.title, (video as? LinkLook.Single)?.takeIf { generic }, seen.url) }.getOrNull()
+        // The quick answer is usually whole, and was kept for the download. When it isn't, the full one is fetched while the person decides.
         if (video is LinkLook.Single && !video.live && YOUTUBE.containsMatchIn(url)) ahead.start(url, signed)
         val post = openPost(0)
         if (post?.hasPictures == true) return post.look()
-        if (found is GalleryEngine.Found.Pieces && found.post.pieces.any { !it.video }) return found.post
+        // A reel's only picture is its own cover.
+        if (seen != null && ONE_VIDEO.containsMatchIn(seen.url) && (video is LinkLook.Single) && !generic) return video
+        if (held is LinkLook.Post && MIXED.containsMatchIn(SiphonFormatters.host(url)) && (video is LinkLook.Single || video is LinkLook.Collection)) return withVideo(url, held, video)
         // On a page no engine knows by name, the video may be only a part of what someone wants from it.
-        if (video is LinkLook.Single && video.site.equals("Generic", true)) return runCatching { offerPage(url, video) }.getOrNull() ?: video
+        if (generic) return held ?: runCatching { offerPage(url, video as LinkLook.Single) }.getOrNull() ?: video
         if (video !is LinkLook.Unknown && video !is LinkLook.Locked) return video
         if (post != null) return post.look()
-        if (found is GalleryEngine.Found.Pieces) return found.post
+        // Turned away from a video: its player comes before the pictures around it.
+        if (held != null && video !is LinkLook.Locked) return held
         // Turned away at the page: the site's own embed player often shows the same thing to anyone.
         // Only when that says no too is a sign-in really needed.
         val players = runCatching { embedFinder.discover(url, videosOnly = true) }.getOrDefault(emptyList()).filterNot { guard.inward(it, url) }
         players.take(2).forEach { p -> lookForVideo(p, signed + ("Referer" to url), "$lookId-e", cap).let { if (it is LinkLook.Single || it is LinkLook.Collection) return it } }
-        if (video is LinkLook.Locked || found is GalleryEngine.Found.Locked) return LinkLook.Locked
+        if (held != null) return held
+        if (video is LinkLook.Locked || wall) return LinkLook.Locked
         return if (players.isNotEmpty()) LinkLook.Unknown else runCatching { lookAtPage(url) }.getOrDefault(LinkLook.Unknown)
     }
 
+    /** All of a post its page tells about; nothing that points into the phone's own network. */
+    private fun slides(seen: PageEye.Seen): List<Piece> = Slides.read(seen.url, seen.html).filterNot { guard.inward(it.url, seen.url) }
+
+    /** The song a link names, and where else it is: the likeliest first. */
+    private fun songLook(url: String, id: String): LinkLook? {
+        val (song, copies) = findSong(url, id) ?: return null
+        val length = LinkLooks.formatDuration(song.seconds)
+        return LinkLook.Offer(song.title, song.cover, copies.take(5).map { c ->
+            Option(Option.Kind.SONG, c.title, listOfNotNull(c.by, LinkLooks.formatDuration(c.seconds).ifEmpty { null }).joinToString(", "), c.url, LinkLook.Single(song.title, c.seconds, "Youtube", song.cover ?: c.picture, sound = true))
+        }, song = song.artist, line = listOf(song.artist, length).filter { it.isNotEmpty() }.joinToString(", "))
+    }
+
+    private fun findSong(url: String, id: String): Pair<Song, List<Copy>>? {
+        val song = Songs.read(url, web) ?: return null
+        ensureInitialized().getOrThrow()
+        ytDlpLock.readLock().lock()
+        val out = try { runner.ytDlp(listOf("--flat-playlist", "--dump-single-json", "--no-warnings", "--", "ytsearch10:${song.artist} ${song.title}"), id).out } finally { ytDlpLock.readLock().unlock() }
+        return Songs.rank(song, Songs.copies(out)).ifEmpty { return null }.let { song to it }
+    }
+
+    /** Puts a song's name, artist and cover inside its file. The sound itself isn't touched. */
+    private fun dress(file: File, job: LocalJobRecord): File = runCatching {
+        val cover = job.thumb?.takeIf { it.startsWith("http") }?.let { u ->
+            httpClient.newCall(okhttp3.Request.Builder().url(u).asked(Asked(u)).build()).execute().use { r -> r.body.bytes().takeIf { r.isSuccessful && it.size > 100 && it[0] == 0xFF.toByte() && it[1] == 0xD8.toByte() } }
+        }?.let { b -> File(file.parentFile, "cover.jpg").apply { writeBytes(b) } }
+        val out = File(file.parentFile, "dressed.${file.extension}")
+        runner.ffmpeg(buildList {
+            addAll(listOf("-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", file.path))
+            if (cover != null) addAll(listOf("-i", cover.path, "-map", "0:a", "-map", "1:v", "-disposition:v:0", "attached_pic"))
+            addAll(listOf("-c", "copy", "-map_metadata", "-1", "-metadata", "title=${job.title.orEmpty()}", "-metadata", "artist=${job.author.orEmpty()}", out.path))
+        }, job.id)
+        cover?.delete()
+        if (OutputCheck.inspect(out).ok) { file.delete(); out } else { out.delete(); file }
+    }.getOrDefault(file)
+
+    /** All a YouTube download needs, in two or three seconds; null when the full way is needed after all. */
+    private fun readQuickly(url: String, headers: Map<String, String>, id: String): File? = runCatching {
+        ytDlpLock.readLock().lock()
+        val out = try { runner.ytDlp(headers.flatMap { (k, v) -> listOf("--add-header", "$k:$v") } + QUICK + listOf("--dump-single-json", "--no-warnings", "--no-playlist", "--", url), id).out } finally { ytDlpLock.readLock().unlock() }
+        if (!FoundFormats.whole(out)) return null
+        File(context.cacheDir, "read-$id.json").apply { writeText(out) }
+    }.getOrNull()
+
     private fun lookForVideo(url: String, headers: Map<String, String>, lookId: String, cap: Int, quick: Boolean = false): LinkLook {
         val args = buildList {
-            if (quick) addAll(listOf("--extractor-args", "youtube:player_client=android_vr;player_skip=js,configs"))
+            if (quick) addAll(QUICK)
             // A video address that also names its playlist (watch?v=…&list=…) is the video;
             // "Download entire playlist" still takes the whole list.
             addAll(listOf("--flat-playlist", "--dump-single-json", "--no-warnings", "--no-playlist", "--playlist-end", "$cap"))
@@ -251,7 +336,9 @@ class LocalDownloader(
         }
         ytDlpLock.readLock().lock()
         return try {
-            LinkLooks.parse(runner.ytDlp(args, lookId).out, cap)
+            val out = runner.ytDlp(args, lookId).out
+            if (quick && YOUTUBE.containsMatchIn(url) && FoundFormats.whole(out)) ahead.keep(url, headers, out)
+            LinkLooks.parse(out, cap)
         } catch (e: Exception) {
             if (FailureReason.needsSignIn(ytdlpError(e))) LinkLook.Locked else LinkLook.Unknown
         } finally {
@@ -267,20 +354,22 @@ class LocalDownloader(
     }
 
     /** The pictures a page shows and the files it links to, best copies first; nothing that points into the phone's own network. */
-    private fun contents(url: String, html: String? = null): PageContents.Found? {
+    private fun contents(url: String, html: String? = null, at: String = url): PageContents.Found? {
         val page = html ?: web.text(url) ?: return null
-        val found = PageContents.read(url, page, if (html != null) emptyList() else pagePeek.peek(url)?.images.orEmpty())
-        return PageContents.Found(found.pictures.filterNot { guard.inward(it, url) }, found.files.filterNot { guard.inward(it.first, url) })
+        val found = PageContents.read(at, page, if (html != null) emptyList() else pagePeek.peek(url)?.images.orEmpty())
+        return PageContents.Found(found.pictures.filterNot { guard.inward(it, url) }, found.files.filterNot { guard.inward(it.first, url) }, found.others.filterNot { guard.inward(it, url) })
     }
 
     private fun offerPage(url: String, video: LinkLook.Single?): LinkLook? = offer(url, null, video?.title ?: pagePeek.peek(url)?.title, video)
 
-    /** Everything worth taking from a page: its video, its pictures, its files. One kind is shown as itself. [html]: the page as it stands in the browser. */
-    fun offer(url: String, html: String?, title: String?, video: LinkLook.Single?): LinkLook? {
-        val held = contents(url, html) ?: return null
+    /** Everything worth taking from a page: its video, its pictures, its files. One kind is shown as itself. [html]: the page as it stands in the browser, and [at] where it stood. */
+    fun offer(url: String, html: String?, title: String?, video: LinkLook.Single?, at: String = url): LinkLook? {
+        val held = contents(url, html, at) ?: return null
         val options = buildList {
             if (video != null) add(Option(Option.Kind.VIDEO, "The video", LinkLooks.formatDuration(video.durationSec).ifEmpty { "Picture and sound" }, url, video))
             if (held.pictures.isNotEmpty()) add(Option(Option.Kind.PICTURES, if (held.pictures.size == 1) "Its picture" else "Its pictures", if (held.pictures.size == 1) "The one this page shows" else "All ${held.pictures.size}, at their largest", url, LinkLook.Post(title, held.pictures.map { Piece(it, it) }, declared = true)))
+            // A page with one picture of its own and many that lead on is often a gallery's front.
+            if (held.pictures.size in 1..2 && held.others.size >= 6) add(Option(Option.Kind.PICTURES, "The pictures around it", "All ${held.others.size}, as this page shows them", "$url#around", LinkLook.Post(title, held.others.map { Piece(it, it) }, declared = true)))
             if (held.files.isNotEmpty()) add(Option(Option.Kind.FILES, if (held.files.size == 1) "The file it links to" else "The files it links to", if (held.files.size == 1) held.files[0].second else "${held.files.size} files", if (held.files.size == 1) held.files[0].first else url,
                 held.files.singleOrNull()?.let { (u, n) -> if (Magnets.isOne(u)) null else LinkLook.File(n, Names.mime(n), null) }
                     ?: LinkLook.Collection(title, null, held.files.mapIndexed { i, (u, n) -> LinkLook.Entry(i + 1, u, n, null, url.takeIf { !Magnets.isOne(u) }) }, false, null, "files")))
@@ -324,14 +413,14 @@ class LocalDownloader(
 
     /** Saves the pictures a page declares: only when the person was shown them and said yes. */
     private fun downloadPagePictures(job: LocalJobRecord, headers: Map<String, String>, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
-        val images = Picks.of(job.selectedFormat, job.links.ifEmpty { contents(job.url)?.pictures.orEmpty() }).ifEmpty { throw IOException("The page doesn't show a picture any more") }
+        val images = Picks.of(job.selectedFormat, job.links.ifEmpty { picturesAt(job.url, isCancelled) }).ifEmpty { throw IOException("The page doesn't show a picture any more") }
         val asked = Asked(job.url)
         val h = headers + ("Referer" to job.url)
         var why: IOException? = null
         val files = images.mapIndexedNotNull { i, link ->
             if (isCancelled()) throw InterruptedException("Paused or cancelled")
             try {
-                val probe = probeDirect(link, h, asked)?.takeIf { it.mimeType.startsWith("image/") } ?: throw IOException("Picture ${i + 1} of ${images.size} didn't answer with a picture")
+                val probe = Largest.copies(link).filterNot { guard.inward(it, job.url) }.firstNotNullOfOrNull { c -> runCatching { probeDirect(c, h, asked) }.getOrNull()?.takeIf { it.isDirectDownload && (it.mimeType.startsWith("image/") || it.mimeType.startsWith("video/")) } } ?: throw IOException("Picture ${i + 1} of ${images.size} didn't answer with a picture")
                 onLog("Picture ${i + 1}/${images.size}: ${probe.filename}")
                 downloadDirectResumable("${job.id}-$i", probe, h, asked, { p -> onProgress(p.copy(percent = (i * 100.0 + (p.percent ?: 0.0)) / images.size, eta = null)) }, isCancelled)
             } catch (e: IOException) { onLog("Left out: ${e.message}"); why = why ?: e; null }
@@ -339,6 +428,16 @@ class LocalDownloader(
         if (files.isEmpty()) throw why ?: IOException("None of the pictures came")
         return LocalDownloadResult(job.title ?: files[0].name, files, files.sumOf { it.sizeBytes ?: 0L }, listOf(listOf("page", "${files.size} of ${images.size} picture(s)")), JobChoice(source = "page", kind = "image", note = "${files.size} file(s)"))
     }
+
+    /** The pictures of a page nobody has looked at yet: as it is sent, or else as it becomes in the browser. */
+    private fun picturesAt(url: String, isCancelled: () -> Boolean): List<String> =
+        eye.look(url, useInAppSignIn(), isCancelled)?.takeUnless { PagePeek.isWall(it.title, it.url, url) }?.let { s -> slides(s).map { it.url }.ifEmpty { contents(url, s.html, s.url)?.pictures } }?.takeIf { it.isNotEmpty() } ?: contents(url)?.pictures.orEmpty()
+
+    /** A post with pictures and a video in it: both are offered, since either may be what it was opened for. */
+    private fun withVideo(url: String, pictures: LinkLook.Post, video: LinkLook): LinkLook = LinkLook.Offer(pictures.title, pictures.pieces.firstOrNull()?.picture, listOf(
+        Option(Option.Kind.VIDEO, if (video is LinkLook.Collection) "The videos" else "The video", (video as? LinkLook.Single)?.let { LinkLooks.formatDuration(it.durationSec) }.orEmpty().ifEmpty { "Picture and sound" }, url, video),
+        Option(Option.Kind.PICTURES, if (pictures.pieces.size == 1) "Its picture" else "Its pictures", if (pictures.pieces.size == 1) "The one this page shows" else "All ${pictures.pieces.size}, at their largest", url, pictures),
+    ))
 
     /** Where the in-app browser writes what a page plays; it becomes the job [id] when it ends. */
     fun recording(id: String) = PageRecording(workDir(id))
@@ -437,6 +536,7 @@ class LocalDownloader(
         val headers = withSignIn(job.url, job.headers)
 
         when (Picks.kind(job.selectedFormat)) {
+            Picks.SONG -> { onStage("downloading"); return runYtdlp(job.copy(audioOnly = true), job.url, headers, false, tried, onStage, onProgress, onLog, isCancelled) }
             Picks.RECORDED -> { onStage("downloading"); return saveRecorded(job, onLog) }
             Picks.PAGE -> { onStage("downloading"); return downloadPagePictures(job, headers, onProgress, onLog, isCancelled) }
             Picks.OPEN -> {
@@ -444,7 +544,26 @@ class LocalDownloader(
                 onStage("downloading")
                 return downloadOpenPost(job, post, tried, onProgress, onLog, isCancelled)
             }
-            Picks.GALLERY -> { onStage("downloading"); return downloadGallery(job, headers, tried, onProgress, onLog, isCancelled) }
+            // From before Siphon had its own picture engine: that one numbered the pieces its own way, so all of them are taken.
+            Picks.GALLERY -> { onStage("downloading"); return downloadPagePictures(job.copy(selectedFormat = Picks.PAGE, links = emptyList()), headers, onProgress, onLog, isCancelled) }
+        }
+        // A song taken without looking first: its likeliest copy.
+        if (engine == LocalEngineMode.AUTO && Songs.knows(job.url)) {
+            onStage("resolving")
+            runCatching { findSong(job.url, job.id) }.getOrNull()?.let { (song, copies) ->
+                onLog("${song.name}: from ${copies[0].by ?: copies[0].url}")
+                return runYtdlp(job.copy(audioOnly = true, selectedFormat = Picks.SONG, title = song.title, author = song.artist, thumb = song.cover), copies[0].url, headers, false, tried, onStage, onProgress, onLog, isCancelled).copy(title = song.title)
+            }
+            if (isCancelled()) throw InterruptedException("Paused or cancelled")
+        }
+        // A share link stands for a post. A post whose page tells all of it is taken from there.
+        if (engine == LocalEngineMode.AUTO && Follow.isShort(job.url)) {
+            val there = follow.real(job.url)
+            if (there != job.url) { onLog("That link leads to $there"); return executeJob(job.copy(url = there), onStage, onProgress, onLog, isCancelled) }
+        }
+        if (engine == LocalEngineMode.AUTO && !job.audioOnly && job.selectedFormat.isNullOrBlank() && Slides.tellAll(job.url)) {
+            onStage("resolving")
+            fromPictures(job, headers, tried, onStage, onProgress, onLog, isCancelled)?.let { return it }
         }
         if (Magnets.isOne(job.url)) { onStage("downloading"); return downloadTorrent(job, job.url, onProgress, onLog, isCancelled) }
         if (engine == LocalEngineMode.AUTO) {
@@ -490,15 +609,20 @@ class LocalDownloader(
                 if (isTorrent(probe)) torrentAt(job.url, probe)?.let { m -> onStage("downloading"); return downloadTorrent(job, m, onProgress, onLog, isCancelled) }
                 onLog("Downloading direct: ${probe.filename}")
                 onStage("downloading")
-                val saved = downloadDirectResumable(
+                val saved = try { downloadDirectResumable(
                     jobId = job.id,
                     probe = probe,
                     headers = headers,
                     asked = askedFor(job.url, headers),
                     onProgress = onProgress,
                     isCancelled = isCancelled,
-                )
-                return LocalDownloadResult(
+                ) } catch (e: NotWhole) {
+                    // What the address gave isn't the file. There may be another way to it.
+                    if (engine == LocalEngineMode.DIRECT) throw e
+                    onLog("${e.message}. Trying another way")
+                    null
+                }
+                if (saved != null) return LocalDownloadResult(
                     title = saved.name,
                     files = listOf(saved),
                     size = saved.sizeBytes ?: 0L,
@@ -548,6 +672,11 @@ class LocalDownloader(
                     tried += listOf("embed", ytdlpError(e2).take(110))
                 }
             }
+            if (tried.any { t -> FailureReason.isLocked(t.last()) }) {
+                try { elsewhere(job, listOf(job.url) + players, headers, tried, onStage, onProgress, onLog, isCancelled)?.let { return it } } catch (e3: IOException) { onLog("That copy didn't work either: ${ytdlpError(e3)}") }
+                if (isCancelled()) throw InterruptedException("Paused or cancelled")
+                throw IOException(tried.first { t -> FailureReason.isLocked(t.last()) }.last())
+            }
             fromPictures(job, headers, tried, onStage, onProgress, onLog, isCancelled)?.let { return it }
             // Nothing plays: a paper's landing page or a repository record still declares its file.
             if (isCancelled()) throw InterruptedException("Paused or cancelled")
@@ -580,23 +709,18 @@ class LocalDownloader(
         }
     }
 
-    /** yt-dlp found nothing to play: the picture engine may know the post. Null when it doesn't either. */
+    /** yt-dlp found nothing to play: the page may hold pictures. Null when it doesn't either. */
     private fun fromPictures(job: LocalJobRecord, headers: Map<String, String>, tried: MutableList<List<String>>, onStage: (String) -> Unit, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult? {
         if (job.audioOnly) return null
         openWeb.read(job.url)?.let { onStage("downloading"); return downloadOpenPost(job, it, tried, onProgress, onLog, isCancelled) }
-        val post = (gallery.probe(job.url, headers, job.id, 1) as? GalleryEngine.Found.Pieces)?.post
+        val seen = eye.look(job.url, useInAppSignIn(), isCancelled)
         if (isCancelled()) throw InterruptedException("Paused or cancelled")
-        if (post == null) return null
+        if (seen == null || PagePeek.isWall(seen.title, seen.url, job.url)) return null
+        // A page's pictures are taken without asking only from a post: any other page shows pictures too.
+        val links = slides(seen).map { it.url }.ifEmpty { contents(job.url, seen.html, seen.url)?.pictures.orEmpty() }.takeIf { it.isNotEmpty() && (PageContents.isPost(seen.url) || job.selectedFormat != null) } ?: return null
         onStage("downloading")
-        return downloadGallery(job.copy(author = post.author, title = job.title ?: post.title), headers, tried, onProgress, onLog, isCancelled)
-    }
-
-    /** Every piece of a post, or the ones picked, through the picture engine; each checked before it's saved. */
-    private fun downloadGallery(job: LocalJobRecord, headers: Map<String, String>, tried: MutableList<List<String>>, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
-        val dir = workDir(job.id).apply { mkdirs() }
-        gallery.download(job.url, headers, job.selectedFormat, dir, job.id, choices().limitKb, { n -> onProgress(JobProgress(percent = job.pieces?.takeIf { it > 0 }?.let { (n * 100.0 / it).coerceAtMost(100.0) })) }, onLog)
-        if (isCancelled()) throw InterruptedException("Paused or cancelled")
-        return saveAll(job, dir, "gallery", tried, onLog)
+        tried += listOf("page", "${links.size} picture(s)")
+        return downloadPagePictures(job.copy(title = job.title ?: seen.title, selectedFormat = null, links = links), headers, onProgress, onLog, isCancelled)
     }
 
     /** Every piece of an open post, or the ones picked. */
@@ -709,33 +833,41 @@ class LocalDownloader(
             }
 
             // Read already, while the person was looking at it? Then it starts at once.
-            val known = if (target == job.url && !job.playlist && YOUTUBE.containsMatchIn(target)) ahead.take(target, headers, isCancelled) else null
+            val known = if (target == job.url && !job.playlist && YOUTUBE.containsMatchIn(target)) (ahead.take(target, headers, isCancelled) ?: readQuickly(target, headers, job.id)) else null
             onStage("downloading")
             val tStart = System.currentTimeMillis()
-            ytDlpLock.readLock().lock()
-            val parts = PartProgress()
+            var parts = PartProgress()
             args += listOf("--no-warnings", "--progress-template", "download:$PROGRESS")
             fun go(from: List<String>) = runner.ytDlp(args + from, job.id) { line ->
                 val p = progressOf(line)
                 if (p == null) { parts.hear(line); if (line.isNotBlank()) onLog(line) } else onProgress(p.copy(percent = p.percent?.let(parts::whole)))
             }
-            try {
-                if (known == null) go(listOf("--", target)) else try {
-                    onLog("Already read while you were looking")
+            fun all() { ytDlpLock.readLock().lock(); try {
+                if (known == null || !known.exists()) go(listOf("--", target)) else try {
+                    onLog("Already read")
                     go(listOf("--load-info-json", known.path))
                 } catch (e: IOException) {
                     if (isCancelled()) throw e
                     onLog("That answer is out of date (${ytdlpError(e)}). Reading it again")
                     go(listOf("--", target))
                 } finally { known.delete() }
-            } finally { ytDlpLock.readLock().unlock() }
+            } finally { ytDlpLock.readLock().unlock() } }
+            try { all() } catch (e: IOException) {
+                // Sites change, and yt-dlp is mended within a day or two. That is worth a look before giving up.
+                if (isCancelled() || !YtDlpUpdatePolicy.mayHelp(ytdlpError(e)) || !renew()) throw e
+                onLog("The site has changed, and there is a newer yt-dlp. Trying with that")
+                parts = PartProgress()
+                all()
+            }
             val elapsed = String.format("%.1fs", (System.currentTimeMillis() - tStart) / 1000.0)
             tried += listOf(if (viaEmbed) "embed" else "ytdlp", "ok ($elapsed)")
 
+            val song = Picks.kind(job.selectedFormat) == Picks.SONG
             val outputs = workDir.listFiles()
                 ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
                 ?.sortedByDescending { it.length() }
                 .orEmpty()
+                .let { all -> if (song && all.isNotEmpty()) listOf(dress(all[0], job)) else all }
 
             if (outputs.isEmpty()) {
                 throw IOException("yt-dlp finished with no output files")
@@ -743,7 +875,7 @@ class LocalDownloader(
 
             // The name follows the bytes (yt-dlp can name an MP4 section clip .mkv); then every file
             // is checked under that name before any is saved.
-            val named = outputs.map { it to ContainerNames.followBytes(it.name, it) }
+            val named = outputs.map { f -> f to ContainerNames.followBytes(if (song) Songs.fileName(Song(job.title.orEmpty(), job.author.orEmpty()).name) + "." + f.extension else f.name, f) }
             named.forEach { (f, name) -> requireMedia(f, name) }
             val savedRefs = named.map { (f, name) ->
                 save(f, name, null, job.url)
@@ -840,7 +972,7 @@ class LocalDownloader(
 
         /** Format id meaning "every photo and video of the X post". */
         const val X_ALL = Picks.X
-        private val PSEUDO_FORMATS = setOf("direct", Picks.X, Picks.PAGE, Picks.GALLERY, Picks.OPEN)
+        private val PSEUDO_FORMATS = setOf("direct", Picks.X, Picks.PAGE, Picks.GALLERY, Picks.OPEN, Picks.SONG)
 
         /** How long an open format gets to answer before the engines are started too. */
         private const val HEAD_START_MS = 900L
@@ -852,6 +984,14 @@ class LocalDownloader(
         private fun OpenPost.look() = LinkLook.Post(title, pieces.map { Piece(it.url, it.preview ?: it.url.takeIf { _ -> it.kind == "image" }, it.kind != "image") }, author = author, engine = Picks.OPEN, truncated = truncated)
 
         private val YOUTUBE = Regex("""^https?://(?:[\w-]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be)/""", RegexOption.IGNORE_CASE)
+        /**
+         * YouTube without its puzzle: three times as fast. Which of YouTube's players still answers that way changes
+         * every few months, so yt-dlp is left to choose: it does when it has no JavaScript to work with.
+         */
+        private val QUICK = listOf("--no-js-runtimes", "--extractor-args", "youtube:player_skip=js,configs")
+        private val ONE_VIDEO = Regex("""/(reels?|tv|videos?|watch|shorts|clips?)/""")
+        /** Sites whose posts hold pictures and videos together; yt-dlp only speaks of the videos. */
+        private val MIXED = Regex("""(^|\.)(instagram|threads|facebook|tumblr|reddit|vk|weibo|xiaohongshu|newgrounds)\.\w+$""")
 
         /** The site's extractor says the post has no video: an answer, not a refusal to work around. */
         private val NO_VIDEO = Regex(

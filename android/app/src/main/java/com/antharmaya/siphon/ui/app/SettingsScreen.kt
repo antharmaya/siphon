@@ -76,6 +76,7 @@ import com.antharmaya.siphon.ui.theme.LocalLook
 import com.antharmaya.siphon.ui.theme.Look
 import com.antharmaya.siphon.ui.theme.Motion
 import com.antharmaya.siphon.ui.theme.Night
+import com.antharmaya.siphon.ui.theme.Pace
 import java.time.LocalDate
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.semantics.Role
@@ -170,6 +171,9 @@ private fun LookPart(look: Look, onLook: (Look) -> Unit) = Column {
     SegBar(Beside.entries.map { it to it.label }, look.beside, { onLook(look.copy(beside = it)) })
     Label("Which side")
     SegBar(Hand.entries.map { it to it.label }, look.hand, { onLook(look.copy(hand = it)) })
+    Label("Playing speed")
+    SegBar(Pace.entries.map { it to it.label }, look.pace, { onLook(look.copy(pace = it)) })
+    Say(if (look.pace == Pace.WHEEL) "Roll a wheel under your thumb." else "Squeeze the film: closer frames play faster.", size = 14.5.sp, modifier = Modifier.padding(6.dp, 8.dp))
     Label("Corners")
     SegBar(Corners.entries.map { it to it.label }, look.corners, { onLook(look.copy(corners = it)) })
     Label("Movement")
@@ -209,6 +213,8 @@ private fun DownloadsPart(prefs: SiphonPrefs, c: Choices, set: (Choices) -> Unit
     SegBar(listOf(1024 to "1 MB", 2048 to "2 MB", 5120 to "5 MB", 0 to "Full"), c.limitKb, { set(c.copy(limitKb = it)) })
     Gap(12.dp)
     Toggle("Only on Wi-Fi", "Off Wi-Fi, downloads wait and keep what they have.", c.wifiOnly) { set(c.copy(wifiOnly = it)) }
+    var straight by remember { mutableStateOf(prefs.shareStraight) }
+    Toggle("Shared links start at once", "No sheet: share, and it's on its way. Off, a small sheet lets you choose first.", straight) { straight = it; prefs.shareStraight = it }
     Label("Quality", Quality.name(preset))
     Qualities(preset, rememberPhone()) { preset = it; prefs.defaultPreset = it }
     Gap(8.dp)

@@ -100,8 +100,21 @@ class ViewerTest {
         ui.waitForIdle()
         assertEquals("rolled left it goes faster, a tenth at a time", heard, (11..heard.last()).toList())
         org.junit.Assert.assertTrue("$heard", heard.last() in 13..15) // here no time passes on the phone's clock, so it counts as a flick
-        ui.onNodeWithText("Back to normal").performClick()
+        ui.onNodeWithText("Normal speed").performClick()
         ui.waitForIdle()
         assertEquals(10, heard.last())
+    }
+
+    @Test fun theFilmIsSqueezedOrPushed() {
+        val heard = mutableListOf<Int>()
+        ui.mainClock.autoAdvance = false // the film never stops running by itself
+        ui.setContent { SiphonTheme(Look()) { com.antharmaya.siphon.ui.app.SpeedFilm(10, emptyList(), "x", false, { heard += it }) } }
+        val film = ui.onNodeWithContentDescription("Speed")
+        film.performTouchInput { pinch(center - Offset(300f, 0f), center - Offset(200f, 0f), center + Offset(300f, 0f), center + Offset(200f, 0f)) }
+        ui.mainClock.advanceTimeBy(1500)
+        assertEquals("two thirds as wide, half as fast again", 15, heard.last())
+        film.performTouchInput { down(center); moveBy(Offset(-44.dp.toPx(), 0f)); up() }
+        ui.mainClock.advanceTimeBy(1500)
+        assertEquals("pushed left, slower", 13, heard.last())
     }
 }

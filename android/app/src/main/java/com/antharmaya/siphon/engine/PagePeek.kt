@@ -47,6 +47,16 @@ class PagePeek(
             return title.equals(host, true) || title.equals(host.substringBeforeLast('.').substringAfterLast('.'), true)
         }
 
+        private val CHECK = Regex("""^(just a moment|attention required|access denied|are you a robot|robot check|verify (you|that you)|prove your humanity|security check|one moment)|prove your humanity|(^|[-|:\u2022\u00b7\u2013]\s*)(log ?in|sign ?in|sign ?up)( (to|or|on|with)\b|\s*$|\s*[-|\u2022\u00b7\u2013])""", RegexOption.IGNORE_CASE)
+        private val DOOR = Regex("""/(accounts/)?(log-?in|sign-?in|signup|checkpoint|captcha)([/?]|$)""", RegexOption.IGNORE_CASE)
+
+        /** The site showed its door in place of the link: a sign-in, a check for robots, or just its own name. */
+        fun isWall(title: String?, at: String, asked: String): Boolean {
+            if (DOOR.containsMatchIn(at) && !DOOR.containsMatchIn(asked)) return true
+            val deep = (asked.toHttpUrlOrNull()?.encodedPath?.length ?: 0) > 1
+            return title != null && (CHECK.containsMatchIn(title.trim()) || deep && justTheSite(title.trim(), at))
+        }
+
         fun parse(pageUrl: String, html: String): Peek {
             val meta = HashMap<String, String>()
             val all = LinkedHashSet<String>()

@@ -134,7 +134,20 @@ class SiphonPrefs(private val context: Context) {
         set(value) = prefs.edit { putBoolean("send_to_box_on_failure", value) }
 
     /** Copy each finished on-device download to the hub's R2 vault. Off by default. */
+    var lookPace: String
+        get() = prefs.getString("look_pace", "wheel") ?: "wheel"
+        set(value) = prefs.edit { putString("look_pace", value) }
+
     /** Keep ads and trackers out of the in-app browser. */
+    /** A shared link is taken at once, with no sheet. */
+    var shareStraight: Boolean
+        get() = prefs.getBoolean("share_straight", false)
+        set(value) = prefs.edit { putBoolean("share_straight", value) }
+
+    var askedForNotices: Boolean
+        get() = prefs.getBoolean("asked_notices", false)
+        set(value) = prefs.edit { putBoolean("asked_notices", value) }
+
     var blockAds: Boolean
         get() = prefs.getBoolean("block_ads", true)
         set(value) = prefs.edit { putBoolean("block_ads", value) }

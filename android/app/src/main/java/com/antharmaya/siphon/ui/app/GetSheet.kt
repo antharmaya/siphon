@@ -1,0 +1,205 @@
+package com.antharmaya.siphon.ui.app
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.data.LibraryItem
+import com.antharmaya.siphon.engine.PagePeek
+import com.antharmaya.siphon.model.GrabOptions
+import com.antharmaya.siphon.model.LinkLook
+import com.antharmaya.siphon.model.Quick
+import com.antharmaya.siphon.model.SiphonFormatters
+import com.antharmaya.siphon.ui.engine.MarkState
+import com.antharmaya.siphon.ui.engine.StreamMark
+import com.antharmaya.siphon.ui.engine.rememberStill
+import com.antharmaya.siphon.ui.theme.LocalLook
+import com.antharmaya.siphon.ui.theme.Night
+import kotlin.math.roundToInt
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+
+/**
+ * Siphon over the app someone is in. A link is shared, this rises, one tap takes it, and the picture goes up into the
+ * status bar, where its notification carries on. The button works from the first moment: what the link holds is
+ * learned meanwhile, and a download needn't wait for that.
+ */
+@Composable
+fun GetSheet(
+    url: String,
+    base: GrabOptions,
+    onPeek: suspend (String) -> PagePeek.Peek?,
+    onLook: suspend (String, String) -> LinkLook,
+    onCancelLook: (String) -> Unit,
+    /** Starts what the button says. False when it couldn't. */
+    onGet: (Quick) -> Boolean,
+    onApp: (LinkLook?) -> Unit,
+    onGone: () -> Unit,
+    /** Set in Settings: a shared link is taken at once, and only its going up is seen. */
+    straight: Boolean = false,
+    /** For pictures in tests: what is known already. */
+    known: LinkLook? = null,
+) {
+    var peek by remember { mutableStateOf<PagePeek.Peek?>(null) }
+    var look by remember { mutableStateOf(known) }
+    var audio by rememberSaveable { mutableStateOf(base.audioOnly) }
+    LaunchedEffect(url) { if (known == null) peek = runCatching { onPeek(url) }.getOrNull() }
+    LaunchedEffect(url) {
+        if (known != null || straight) return@LaunchedEffect
+        val id = "look-${System.nanoTime() % 1_000_000_000}"
+        var done = false
+        look = LinkLook.Looking
+        try { look = onLook(url, id); done = true } finally { if (!done) onCancelLook(id) }
+    }
+    val facts = linkFacts(url, look, peek)
+    // Of several things a link offers, the sheet says which one the tap takes.
+    val line = (look as? LinkLook.Offer)?.takeIf { it.song == null }?.options?.firstOrNull()?.let { o -> listOfNotNull(o.name, o.line.takeIf { it.isNotBlank() }).joinToString("\n") } ?: facts.line
+    val quick = Quick.of(url, look, base.copy(title = facts.title, thumb = facts.picture), audio)
+
+    val still = rememberStill()
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val up = remember { Animatable(if (still) 1f else 0f) } // 0 below the edge, 1 in place
+    val away = remember { Animatable(0f) } // the picture on its way to the status bar
+    var going by remember { mutableStateOf(false) }
+    var pulled by remember { mutableFloatStateOf(0f) }
+    var tall by remember { mutableFloatStateOf(1200f) }
+    var face by remember { mutableStateOf<Rect?>(null) }
+    LaunchedEffect(Unit) { if (!straight) up.animateTo(1f, spring(.86f, 420f)) }
+
+    fun leave(then: () -> Unit) { if (!going) { going = true; scope.launch { if (!still) up.animateTo(0f, tween(210, easing = FastOutSlowInEasing)); then() } } }
+    fun get() {
+        if (going) return
+        if (quick.inApp) return leave { onApp(look) }
+        if (quick.options == null) return leave(onGone)
+        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+        if (!onGet(quick)) return
+        going = true
+        scope.launch {
+            if (!still) coroutineScope {
+                launch { up.animateTo(0f, tween(300, easing = FastOutSlowInEasing)) }
+                launch { away.animateTo(1f, tween(480, easing = LinearEasing)) }
+            }
+            onGone()
+        }
+    }
+    LaunchedEffect(straight) { if (straight) get() }
+    BackHandler { leave(onGone) }
+
+    Box(Modifier.fillMaxSize()) {
+        // The app underneath stays in sight; a touch outside gives it back.
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = up.value.coerceIn(0f, 1f) }.background(Color.Black.copy(alpha = .5f)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Leave it") { leave(onGone) })
+        Column(
+            Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).fillMaxWidth()
+                .onSizeChanged { tall = it.height.toFloat() }
+                .graphicsLayer { translationY = (1 - up.value) * tall + pulled }
+                .draggable(rememberDraggableState { pulled = (pulled + it).coerceAtLeast(0f) }, Orientation.Vertical, onDragStopped = { v ->
+                    if (pulled > tall * .3f || v > 1400) leave(onGone) else Animatable(pulled).animateTo(0f, spring(.86f, 420f)) { pulled = value }
+                })
+                .clip(rounded(32.dp).let { s -> androidx.compose.foundation.shape.RoundedCornerShape(topStart = s.topStart, topEnd = s.topEnd, bottomEnd = androidx.compose.foundation.shape.CornerSize(0.dp), bottomStart = androidx.compose.foundation.shape.CornerSize(0.dp)) })
+                .background(Night.Panel).clickable(remember { MutableInteractionSource() }, null) {}
+                .navigationBarsPadding().padding(20.dp, 22.dp, 20.dp, 16.dp)
+                .semantics { paneTitle = "Siphon" },
+            Arrangement.spacedBy(18.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                Box(Modifier.onGloballyPositioned { if (!going) face = it.boundsInRoot() }.graphicsLayer { alpha = if (away.value > 0f) 0f else 1f }) { Face(facts, 92.dp) }
+                Column(Modifier.weight(1f)) {
+                    Big(facts.title ?: SiphonFormatters.host(url), 20.sp, maxLines = 2)
+                    Gap(4.dp)
+                    Say(line, size = 15.sp, maxLines = 2, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
+            }
+            if (quick.clip) SegBar(listOf(false to "Video", true to "Just the sound"), audio, { audio = it })
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                MainButton(quick.button, ::get, Modifier.weight(1f))
+                if (quick.options != null) RoundButton(R.drawable.ph_sliders_horizontal, "More choices", { leave { onApp(look) } }, bg = Night.PanelHigh, size = 60.dp)
+            }
+        }
+        // The one thing that moves: the picture itself, up to where its notification is.
+        val from = face
+        if (away.value > 0f && from != null) {
+            val dp = LocalDensity.current
+            val t = away.value
+            Box(
+                Modifier.offset { IntOffset(from.left.roundToInt(), from.top.roundToInt()) }.graphicsLayer {
+                    val e = FastOutSlowInEasing.transform(t)
+                    val size = with(dp) { 92.dp.toPx() }
+                    // It leans out a little first, then goes straight up and grows small, as if drawn in.
+                    translationX = (with(dp) { 26.dp.toPx() } - size / 2 - from.left) * e
+                    translationY = (with(dp) { 14.dp.toPx() } - size / 2 - from.top) * t * t
+                    val s = 1f - .82f * e
+                    scaleX = s; scaleY = s
+                    alpha = ((1f - t) / .14f).coerceIn(0f, 1f)
+                }.clearAndSetSemantics {},
+            ) { Face(facts, 92.dp) }
+        }
+    }
+}
+
+/** What it is, small: Siphon's mark while it looks, then the picture or the kind of file. */
+@Composable
+private fun Face(facts: LinkFacts, size: Dp) = Box(Modifier.size(size).clip(rounded(24.dp)).background(Night.PanelHigh), Alignment.Center) {
+    val file = facts.title?.takeIf { facts.kind == LibraryItem.Kind.FILE && facts.picture == null && !facts.looking }?.let(::extension)
+    Crossfade(facts.picture ?: file ?: if (facts.looking) "" else facts.kind.name, animationSpec = tween(LocalLook.current.ms(260)), label = "face") { what ->
+        Box(Modifier.fillMaxSize(), Alignment.Center) {
+            when {
+                facts.picture != null && what == facts.picture -> Picture(listOf(what), what, Modifier.fillMaxSize(), facts.kind)
+                file != null && what == file -> Big(file.uppercase(), 24.sp, maxLines = 1)
+                what == "" -> StreamMark(MarkState.LOOKING, size * .56f)
+                else -> StreamMark(MarkState.REST, size * .56f)
+            }
+        }
+    }
+}

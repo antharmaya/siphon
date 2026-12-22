@@ -27,6 +27,9 @@ class Runner(private val context: Context, private val http: OkHttpClient) {
     private val python get() = File(home, "python-$PYTHON")
     private val certificates get() = File(home, "certificates.pem")
 
+    /** The part of the engine the desktop has too was put in place since the app started. */
+    private var shared = false
+
     /** Where the engines keep what is worth remembering between links. */
     val cache = File(context.cacheDir, "engines")
 
@@ -41,6 +44,7 @@ class Runner(private val context: Context, private val http: OkHttpClient) {
             File(context.noBackupFilesDir, "youtubedl-android").deleteRecursively()
         }
         if (!certificates.isFile) context.assets.open("$ASSETS/certificates.pem").use { i -> certificates.outputStream().use { i.copyTo(it) } }
+        if (!shared) { File(home, "own").apply { mkdirs() }.resolve("siphon_measure.py").let { f -> context.assets.open("$ASSETS/siphon_measure.py").use { i -> f.outputStream().use { i.copyTo(it) } } }; shared = true }
         return newest("yt-dlp") ?: installYtDlp(context.assets.open("$ASSETS/yt-dlp").use { it.readBytes() })
     }
 
@@ -85,7 +89,7 @@ class Runner(private val context: Context, private val http: OkHttpClient) {
     fun ytDlp(args: List<String>, id: String, onLine: ((String) -> Unit)? = null): Ran {
         val dir = ready()
         val own = listOf("-c", START, "--js-runtimes", "quickjs:$bin/libqjs.so", "--ffmpeg-location", tools().path, "--cache-dir", File(cache, "yt-dlp").path)
-        val r = run(own + args, listOf(dir), id, null, onLine)
+        val r = run(own + args, listOf(dir, File(home, "own")), id, null, onLine)
         if (r.stopped) throw InterruptedException("Stopped")
         if (r.code != 0) throw IOException(r.err.ifBlank { r.out.takeLast(2_000) }.ifBlank { "yt-dlp ended with ${r.code}" })
         return r
@@ -174,7 +178,7 @@ class Runner(private val context: Context, private val http: OkHttpClient) {
          * Told to stop, yt-dlp ends the FFmpeg it started too, instead of leaving it running. And YouTube's player is
          * taken apart once and kept: on a phone that is most of the wait, and one player serves for days.
          */
-        private const val START = "import signal,sys\ndef stop(*a): raise KeyboardInterrupt\nsignal.signal(signal.SIGTERM,stop)\nimport yt_dlp\ntry:\n from yt_dlp.extractor.youtube.jsc._builtin.ejs import EJSBaseJCP\n EJSBaseJCP._ENABLE_PREPROCESSED_PLAYER_CACHE=True\nexcept Exception: pass\nyt_dlp.main(sys.argv[1:])"
+        private const val START = "import signal,sys\ndef stop(*a): raise KeyboardInterrupt\nsignal.signal(signal.SIGTERM,stop)\nimport yt_dlp\ntry:\n from yt_dlp.extractor.youtube.jsc._builtin.ejs import EJSBaseJCP\n EJSBaseJCP._ENABLE_PREPROCESSED_PLAYER_CACHE=True\nexcept Exception: pass\ntry:\n import siphon_measure\n siphon_measure.install()\nexcept Exception: pass\nyt_dlp.main(sys.argv[1:])"
         private const val NIGHTLY = "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download"
         private val VERSION = Regex("""__version__\s*=\s*'([^']+)'""")
 

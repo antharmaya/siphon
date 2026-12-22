@@ -100,7 +100,7 @@ class Written(val bytes: Long, val place: PageRecording.Place?) {
 fun BrowserActions(found: Int, inMemory: Boolean, locked: Boolean, saving: Written?, signIn: Boolean, busy: Boolean, onDone: () -> Unit, onPage: () -> Unit, onSee: () -> Unit, onSave: () -> Unit, onStop: (keep: Boolean) -> Unit) =
     Column(Modifier.fillMaxWidth().padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
         if (saving != null) Say(saving.words, Night.Ink, 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
-        else if (locked && !signIn) Say("This video is copy-protected, so it can't be saved. The rest of the page can.", Night.Ink, 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
+        else if (locked && !signIn) Say("This video only plays in the site's own player. The rest of the page can be taken.", Night.Ink, 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
             when {
                 signIn -> MainButton("I'm signed in, try again", onDone)

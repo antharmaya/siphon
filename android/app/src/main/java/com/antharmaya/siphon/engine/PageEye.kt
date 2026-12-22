@@ -1,0 +1,184 @@
+package com.antharmaya.siphon.engine
+
+import android.annotation.SuppressLint
+import android.app.Presentation
+import android.content.Context
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.ImageReader
+import android.os.Handler
+import android.os.Looper
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.ProfileStore
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.ByteArrayInputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Opens a page in the phone's own browser, out of sight, and gives back what it became: most sites
+ * build their pictures with a program, so the page as it is sent holds none of them. This is how
+ * Siphon reads picture posts without knowing the site.
+ *
+ * The page sits in a window on a display that only exists in memory. Without one a page believes
+ * nobody is looking and doesn't load the pictures further down.
+ */
+class PageEye(private val context: Context, private val guard: NetGuard, private val blocks: (String, String?) -> Boolean) {
+    /** The page after it settled. [url] is where it ended up; [html] has each picture's real size in `data-siphon`. */
+    class Seen(val url: String, val title: String?, val html: String)
+
+    init { java.io.File(context.noBackupFilesDir, "picture-engine").let { if (it.exists()) Thread { it.deleteRecursively() }.start() } } // what the engine before this one left behind
+
+    private val main = Handler(Looper.getMainLooper())
+    private val one = Semaphore(1) // a page can be heavy; two at once are heavier than twice
+
+    /**
+     * Never throws; null when the page didn't open. [signedIn]: with what the person signed in to in
+     * Siphon's browser; without it the page meets a stranger. Not for the main thread.
+     */
+    fun look(url: String, signedIn: Boolean, isCancelled: () -> Boolean = { false }): Seen? {
+        if (!url.startsWith("http")) return null
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(LONGEST_S)
+        if (!one.tryAcquire(LONGEST_S, TimeUnit.SECONDS)) return null
+        val sight = AtomicReference<Sight?>()
+        return try {
+            onMain { sight.set(open(url, signedIn)) }
+            val s = sight.get() ?: return null
+            var last = ""
+            var still = 0
+            // A page can stand still for a while as an empty frame: without a picture yet, it gets longer.
+            while (System.nanoTime() < until && still < (if (last.isEmpty() || last.startsWith("ready 0")) 12 else 2)) {
+                Thread.sleep(450)
+                if (isCancelled()) return null
+                val now = ask(s, SIZE) ?: continue
+                if (!now.startsWith("ready")) continue
+                still = if (now == last) still + 1 else 0
+                last = now
+            }
+            // What waits further down is loaded on the way there.
+            for (i in 1..SCREENS) {
+                if (isCancelled()) return null
+                if (System.nanoTime() > until || ask(s, "(()=>{const e=document.scrollingElement;if(!e)return'end';const b=e.scrollTop;e.scrollTop=b+innerHeight*.9;return e.scrollTop>b?'on':'end'})()") != "on") break
+                Thread.sleep(220)
+            }
+            Thread.sleep(400)
+            val said = ask(s, TAKE) ?: return null
+            val (at, title, html) = Json.parseToJsonElement(said).jsonArray.map { it.jsonPrimitive.content }
+            Seen(at, title.trim().ifEmpty { null }, html)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt(); null
+        } catch (_: Exception) {
+            null
+        } finally {
+            sight.get()?.let { s -> main.post { s.close() } }
+            one.release()
+        }
+    }
+
+    private class Sight(val view: WebView, val window: Presentation?, val display: VirtualDisplay?, val reader: ImageReader?) {
+        fun close() {
+            runCatching { view.stopLoading(); (view.parent as? ViewGroup)?.removeView(view); view.destroy() }
+            runCatching { window?.dismiss() }
+            runCatching { display?.release() }
+            runCatching { reader?.close() }
+        }
+    }
+
+    private fun onMain(block: () -> Unit) {
+        val done = CountDownLatch(1)
+        var why: Throwable? = null
+        main.post { try { block() } catch (e: Throwable) { why = e } finally { done.countDown() } }
+        if (!done.await(8, TimeUnit.SECONDS)) throw IllegalStateException("The phone was too busy")
+        why?.let { throw IllegalStateException(it) }
+    }
+
+    /** What [code] says, or null when the page doesn't answer. */
+    private fun ask(s: Sight, code: String): String? {
+        val done = CountDownLatch(1)
+        var said: String? = null
+        main.post { runCatching { s.view.evaluateJavascript(code) { said = it; done.countDown() } }.onFailure { done.countDown() } }
+        if (!done.await(6, TimeUnit.SECONDS)) return null
+        return said?.let { runCatching { (Json.parseToJsonElement(it) as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.getOrNull() }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun open(url: String, signedIn: Boolean): Sight? {
+        val apart = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+        // On an older phone browser there is one jar for everything: a stranger can't be played with a sign-in in it.
+        if (!signedIn && !apart && !CookieManager.getInstance().getCookie(url).isNullOrBlank()) return null
+        var reader: ImageReader? = null
+        var display: VirtualDisplay? = null
+        var window: Presentation? = null
+        runCatching {
+            // Nothing reads the picture, and its last frames are simply dropped.
+            reader = ImageReader.newInstance(WIDE, TALL, PixelFormat.RGBA_8888, 2).apply { setOnImageAvailableListener({ r -> runCatching { r.acquireLatestImage()?.close() } }, main) }
+            display = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).createVirtualDisplay("Siphon page", WIDE, TALL, 320, reader!!.surface, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
+            window = Presentation(context, display!!.display).also { p -> p.window?.setType(WindowManager.LayoutParams.TYPE_PRIVATE_PRESENTATION); p.window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) }
+        }
+        val view = WebView(window?.context ?: context)
+        val sight = { Sight(view, window, display, reader) }
+        try {
+            if (!signedIn && apart) WebViewCompat.setProfile(view, ProfileStore.getInstance().getOrCreateProfile("stranger").name)
+            view.settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                mediaPlaybackRequiresUserGesture = true
+                allowFileAccess = false
+                allowContentAccess = false
+                userAgentString = userAgentString.replace("; wv)", ")").replace(Regex(" Version/[0-9.]+"), "")
+            }
+            val page = AtomicReference(url)
+            view.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = !request.url.toString().startsWith("http")
+                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { if (url != null) page.set(url) }
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail) = true // the page fell over; the app doesn't
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                    val host = request.url.host ?: return null
+                    val ad = !request.isForMainFrame && blocks(host, runCatching { android.net.Uri.parse(page.get()).host }.getOrNull())
+                    // A public page doesn't get to look around the network this phone is on.
+                    return if (ad || guard.inward(request.url.toString(), url)) WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) else null
+                }
+            }
+            val shown = window?.let { w -> runCatching { w.setContentView(view, ViewGroup.LayoutParams(WIDE, TALL)); w.show() }.isSuccess } == true
+            if (!shown) {
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.measure(android.view.View.MeasureSpec.makeMeasureSpec(WIDE, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(TALL, android.view.View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, WIDE, TALL)
+            }
+            view.loadUrl(url)
+            return sight()
+        } catch (e: Exception) {
+            sight().close()
+            throw e
+        }
+    }
+
+    private companion object {
+        const val WIDE = 824
+        const val TALL = 1830
+        const val SCREENS = 14
+        const val LONGEST_S = 22L
+        const val SIZE = "document.readyState==='loading'?'wait':'ready '+[...document.images].filter(i=>i.naturalWidth>=240&&i.naturalHeight>=100).length+' '+document.title.length+' '+Math.round(document.documentElement.outerHTML.length/2000)"
+        val TAKE = """
+            (()=>{
+              for (const i of document.images) { if (i.naturalWidth) i.setAttribute('data-siphon', i.naturalWidth + 'x' + i.naturalHeight); if (i.currentSrc && !i.getAttribute('src')) i.setAttribute('src', i.currentSrc) }
+              const m = document.querySelector('meta[property="og:title"],meta[name="twitter:title"]');
+              return JSON.stringify([location.href, (m && m.content) || document.title || '', document.documentElement.outerHTML.slice(0, 6000000)])
+            })()
+        """.trimIndent()
+    }
+}

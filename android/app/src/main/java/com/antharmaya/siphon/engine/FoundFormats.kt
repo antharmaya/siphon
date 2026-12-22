@@ -31,6 +31,12 @@ class FoundFormats(val title: String?, val site: String?, val seconds: Double?, 
             return FoundFormats(o.str("title"), o.str("extractor"), o.num("duration")?.takeIf { it > 0 }, formats)
         }
 
+        /** Whether `--dump-single-json` holds one finished video in all its qualities: those above the smallest come with picture and sound apart. */
+        fun whole(out: String): Boolean = runCatching {
+            val o = Json.parseToJsonElement(out.lineSequence().first { it.startsWith("{") }).jsonObject
+            o.str("is_live") != "true" && (o["formats"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.any { f -> f.str("acodec") == "none" && f.str("vcodec").let { it != null && it != "none" } }
+        }.getOrDefault(false)
+
         private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
         private fun JsonObject.num(k: String) = (this[k] as? JsonPrimitive)?.doubleOrNull
     }

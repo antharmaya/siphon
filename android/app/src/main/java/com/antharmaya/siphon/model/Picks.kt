@@ -1,11 +1,12 @@
 package com.antharmaya.siphon.model
 
 /**
- * Which pieces of a post a job is for, written as one format value: "gallery" is all of them,
- * "gallery:1,3" the first and third. [kind] says which engine listed them.
+ * Which pieces of a post a job is for, written as one format value: "page-pictures" is all of
+ * them, "page-pictures:1,3" the first and third. [kind] says how they were listed.
  */
 object Picks {
     const val X = "x-all"
+    /** Only in downloads from before 0.6.3. */
     const val GALLERY = "gallery"
     const val PAGE = "page-pictures"
     /** Files of one torrent: they arrive together, so they are one download. */
@@ -14,9 +15,11 @@ object Picks {
     const val OPEN = "open-post"
     /** What the in-app browser wrote down while a page played it (engine/page). */
     const val RECORDED = "recorded"
+    /** A song: just the sound, with its name, artist and cover put inside. */
+    const val SONG = "song"
 
     fun tag(kind: String, chosen: Collection<Int>? = null): String = if (chosen.isNullOrEmpty()) kind else kind + ":" + chosen.sorted().joinToString(",")
-    fun kind(format: String?): String? = format?.substringBefore(':')?.takeIf { it == X || it == GALLERY || it == PAGE || it == TORRENT || it == OPEN || it == RECORDED }
+    fun kind(format: String?): String? = format?.substringBefore(':')?.takeIf { it == X || it == GALLERY || it == PAGE || it == TORRENT || it == OPEN || it == RECORDED || it == SONG }
     fun chosen(format: String?): List<Int>? = format?.substringAfter(':', "")?.split(',')?.mapNotNull { it.toIntOrNull()?.takeIf { n -> n > 0 } }?.takeIf { it.isNotEmpty() }
 
     /** The chosen ones of [all], in their own order; all of them when nothing was singled out. */

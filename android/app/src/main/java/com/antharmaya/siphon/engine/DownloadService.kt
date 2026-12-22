@@ -40,8 +40,8 @@ class DownloadService : Service() {
                         override fun progress(jobId: String?, title: String, text: String, percent: Int?) =
                             DownloadNotifications.showProgress(this@DownloadService, jobId, title, text, percent)
 
-                        override fun done(title: String, ok: Boolean, error: String?) =
-                            DownloadNotifications.showDone(this@DownloadService, title, ok, error)
+                        override fun done(id: String, title: String, ok: Boolean, error: String?, files: List<com.antharmaya.siphon.model.SavedFileRef>) =
+                            DownloadNotifications.showDone(this@DownloadService, title, ok, error, id, files)
 
                         override fun finished() {
                             stopForeground(STOP_FOREGROUND_REMOVE)

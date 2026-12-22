@@ -19,10 +19,6 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 The place_*.xml drawables are original drawings made for Siphon. The services they stand for, and their names, belong
 to their owners.
 
-gallery-dl (https://github.com/mikf/gallery-dl), GNU General Public License version 2
-Shipped unchanged, as published on PyPI, and run as a separate program. Its source is in the same package.
-requests (Apache-2.0), urllib3 (MIT), idna (BSD-3-Clause), certifi (MPL-2.0), charset-normalizer (MIT): what it stands on.
-
 libtorrent (https://libtorrent.org), BSD-3-Clause, Copyright (c) 2003-2020 Arvid Norberg, through libtorrent4j
 (https://github.com/aldenml/libtorrent4j), MIT, Copyright (c) 2018-2025 Alden Torres, with Boost (BSL-1.0) and OpenSSL.
 

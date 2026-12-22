@@ -69,7 +69,7 @@ data class SiphonUiState(
 class SiphonRepository(private val context: Context) {
     val prefs = SiphonPrefs(context)
     val boxClient = BoxClient(context, prefs)
-    val localDownloader = LocalDownloader(context, { prefs.useInAppSignIn }) { prefs.choices }
+    val localDownloader = LocalDownloader(context, { prefs.useInAppSignIn }, { prefs.choices }, { host, page -> prefs.blockAds && blocker.rules.blocks(host, page) }, ::mendEngine)
     val sender = com.antharmaya.siphon.send.Sender(context) { prefs.ownPlaces }
     private val pagePeek = PagePeek()
     /** Titles and pictures for links and saved files, wherever the download runs. */
@@ -161,6 +161,22 @@ class SiphonRepository(private val context: Context) {
                 _state.update { it.copy(ytDlpVersion = ver) }
             }
         }
+    }
+
+    /** A download failed the way it does when a site has changed: is there a newer yt-dlp? Asked at most every few hours. */
+    private fun mendEngine(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - maxOf(prefs.ytDlpLastUpdateOkMs, prefs.ytDlpLastUpdateAttemptMs) < YtDlpUpdatePolicy.MEND_AFTER_MS) return false
+        prefs.ytDlpLastUpdateAttemptMs = now
+        val before = localDownloader.ytDlpVersion()
+        val res = localDownloader.updateYtDlp(waitSeconds = 0)
+        prefs.ytDlpLastUpdateFailed = res.isFailure
+        if (res.isFailure) return false
+        prefs.ytDlpLastUpdateOkMs = System.currentTimeMillis()
+        val ver = localDownloader.ytDlpVersion()
+        prefs.ytDlpVersion = ver
+        _state.update { it.copy(ytDlpVersion = ver) }
+        return ver != before
     }
 
     /** Starts anything still in line. Called when the app comes into view, when Android allows it. */

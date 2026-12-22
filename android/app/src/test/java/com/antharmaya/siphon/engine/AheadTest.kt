@@ -33,6 +33,25 @@ class AheadTest {
         assertEquals("{\"ok\":1}", a.take("v", emptyMap(), no)!!.readText())
     }
 
+    @Test fun anAnswerThatIsHereIsKeptAndNotReadAgain() {
+        val a = ahead()
+        a.keep("u", emptyMap(), "{\"formats\":[]}"); a.start("u", emptyMap())
+        assertEquals("{\"formats\":[]}", a.take("u", emptyMap(), no)!!.readText())
+        assertEquals(0, reads.get())
+    }
+
+    @Test fun aNewerEngineIsLookedForOnlyWhenTheSiteChanged() {
+        listOf("[youtube] abc: Unable to extract initial player response", "HTTP Error 403: Forbidden", "ERROR: No video formats found!", "Unsupported URL: https://a.example").forEach { org.junit.Assert.assertTrue(it, YtDlpUpdatePolicy.mayHelp(it)) }
+        listOf("Private video. Sign in if you've been granted access", "No space left on device", "Unable to resolve host", "This live event will begin in 2 hours").forEach { org.junit.Assert.assertFalse(it, YtDlpUpdatePolicy.mayHelp(it)) }
+    }
+
+    @Test fun aWholeAnswerHasPictureAndSoundApart() {
+        org.junit.Assert.assertTrue(FoundFormats.whole("""{"formats":[{"format_id":"18","vcodec":"avc1","acodec":"mp4a","height":360},{"format_id":"137","vcodec":"avc1","acodec":"none","height":1080}]}"""))
+        org.junit.Assert.assertFalse("only the small copy", FoundFormats.whole("""{"formats":[{"format_id":"18","vcodec":"avc1","acodec":"mp4a","height":360}]}"""))
+        org.junit.Assert.assertFalse("a broadcast changes as it runs", FoundFormats.whole("""{"is_live":true,"formats":[{"format_id":"137","vcodec":"avc1","acodec":"none"}]}"""))
+        org.junit.Assert.assertFalse(FoundFormats.whole("not json"))
+    }
+
     @Test fun oldFailedOrSomeoneElsesAnswersAreNotUsed() {
         val a = ahead { if (it == "bad") throw java.io.IOException("no") else "{\"ok\":1}" }
         a.start("old", emptyMap()); time = 2000

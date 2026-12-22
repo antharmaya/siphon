@@ -6,7 +6,10 @@ import com.antharmaya.siphon.engine.sites.Held
 import com.antharmaya.siphon.engine.sites.Magnets
 import com.antharmaya.siphon.engine.sites.Mega
 import com.antharmaya.siphon.engine.sites.PageContents
+import com.antharmaya.siphon.engine.sites.Copy
 import com.antharmaya.siphon.engine.sites.Sites
+import com.antharmaya.siphon.engine.sites.Song
+import com.antharmaya.siphon.engine.sites.Songs
 import com.antharmaya.siphon.engine.sites.Web
 import com.antharmaya.siphon.model.LinkLook
 import com.antharmaya.siphon.model.Option
@@ -107,5 +110,42 @@ class SitesTest {
         assertEquals("Big Film", Magnets.name(m))
         assertEquals(listOf(1, 3), Picks.chosen("torrent:1,3"))
         assertEquals(Picks.TORRENT, Picks.kind("torrent"))
+    }
+
+    private fun page(vararg m: Pair<String, String>) = m.joinToString("") { (k, v) -> "<meta property=\"$k\" content=\"$v\"/>" }
+
+    @Test fun aSongIsReadFromItsPage() {
+        val spotify = Songs.parse(page("og:type" to "music.song", "og:title" to "Don&#39;t Stop", "og:description" to "Ana · An Album · Song · 1987", "music:duration" to "214", "og:image" to "https://i/c.jpg"))
+        assertEquals(Song("Don't Stop", "Ana", 214.0, "https://i/c.jpg"), spotify)
+        assertEquals(Song("Never", "Rick", 214.0), Songs.parse(page("description" to "Listen. Duration: 3:34", "og:type" to "music.song", "og:title" to "Never by Rick on Apple\u00A0Music")))
+        assertEquals(Song("Billie Jean", "Michael Jackson"), Songs.parse(page("og:type" to "music.song", "og:title" to "Michael Jackson - Billie Jean")))
+        assertNull("a playlist isn't a song", Songs.parse(page("og:type" to "music.playlist", "og:title" to "Mix")))
+        assertTrue(Songs.knows("https://open.spotify.com/intl-de/track/2y8mkajKikV5S1PRCMQ5WL?si=x"))
+        assertEquals(false, Songs.knows("https://open.spotify.com/playlist/37i9"))
+    }
+
+    @Test fun theSongItselfComesBeforeOtherRecordings() {
+        fun c(id: String, title: String, by: String, s: Double, v: Boolean = false) = Copy("https://y/$id", title, by, s, v, null)
+        val found = listOf(c("live", "Michael Jackson - Billie Jean (Live) - 1983", "allanwv", 299.0), c("lyrics", "Billie Jean - Michael Jackson (Lyrics)", "Pizza Music", 295.0, true), c("own", "Michael Jackson - Billie Jean (Official Video)", "Michael Jackson", 296.0, true), c("long", "Michael Jackson - Billie Jean - Live Munich 1997", "LiveMJHD", 638.0), c("no", "Something else", "Nobody", 100.0))
+        val ranked = Songs.rank(Song("Billie Jean", "Michael Jackson", 294.0), found).map { it.url.substringAfterLast('/') }
+        assertEquals("own", ranked[0]); assertEquals("lyrics", ranked[1])
+        assertEquals("nothing like it is left out", false, "no" in ranked)
+        assertEquals("asked for the live one, the live one it is", "live", Songs.rank(Song("Billie Jean (Live)", "Michael Jackson", 299.0), found)[0].url.substringAfterLast('/'))
+    }
+
+    @Test fun ofEqualCopiesTheArtistsOwnComesFirst() {
+        fun c(by: String, title: String, s: Double) = Copy("https://y/$by", title, by, s, false, null)
+        val song = Song("KALYANI (with Shreya Ghoshal) - Remix", "ARJN, KDS, FIFTY4, Shreya Ghoshal", 269.0)
+        val found = listOf(c("Oryzaa Nation", "Kalyani Mashup (Slowed+Reverb) - (with Shreya Ghoshal) ARJN | KDS", 1104.0), c("SANJUK ENT-", "KALYANI (with Shreya Ghoshal) OFFICIAL MUSIC VIDEO | ARJN | KDS", 288.0), c("Paattu Kadai", "KALYANI SONG - Shreya Ghoshal Official Music Video | ARJN", 288.0), c("MONEY VERSE RECORDS and ARJN", "KALYANI (with Shreya Ghoshal) OFFICIAL MUSIC VIDEO | ARJN | KDS", 288.0))
+        assertEquals("MONEY VERSE RECORDS and ARJN", Songs.rank(song, found)[0].by)
+    }
+
+    @Test fun theSameVideoElsewhereHasTheSameNameAndLength() {
+        fun c(title: String, s: Double, v: Boolean = false) = Copy("https://y/${title.hashCode()}", title, "x", s, v, null)
+        val promo = "The New Vimeo Player (You Know, For Videos)"
+        assertEquals("a namesake of another length is another video", null, Songs.same(promo, 62.0, listOf(c(promo, 11.0), c("Getting To Know The New Vimeo Interface", 62.0))))
+        val mountain = "The Mountain TSO Photography"
+        assertEquals("The Mountain - Nuvole Bianche [TSO Photography]", Songs.same(mountain, 189.0, listOf(c("The Mountain", 189.0), c("The Mountain by Tso Photography / Hammock", 374.0), c("The Mountain - Nuvole Bianche [TSO Photography]", 189.0)))!!.title)
+        assertEquals("one word names too many things", null, Songs.same("Mountain", 60.0, listOf(c("Mountain", 60.0))))
     }
 }

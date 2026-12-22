@@ -120,5 +120,7 @@ class ReadmeShots {
     @Test fun squareHome() = square("square-home") { HomeScreen(HomeFeed.of(feed), null, Night.Good, false, rememberLazyGridState(), null, onPaste = {}, onLibrary = {}, onConnections = {}, onYours = {}, onOpen = {}) {} }
     @Test fun looking2() = shoot("viewer-photo") { com.antharmaya.siphon.ui.app.ViewerScreen(items.filter { it.name == "marble2.jpg" }, 0, {}, {}, {}, {}) }
 
-    @Test fun speed() = shoot("speed") { Box(Modifier.fillMaxSize().padding(20.dp)) { com.antharmaya.siphon.ui.app.SpeedWheel(13, {}) } }
+    @Test fun speed() = shoot("speed") { Box(Modifier.fillMaxSize().padding(20.dp)) { com.antharmaya.siphon.ui.app.SpeedWheel(13, {}, onSwap = {}) } }
+
+    @Test fun film() = shoot("film") { Box(Modifier.fillMaxSize().padding(top = 40.dp)) { com.antharmaya.siphon.ui.app.SpeedFilm(15, listOf("carina", "curiosity", "aurora1", "saturn0", "nebula2", "launch0").map(::pic), "x", false, {}, onSwap = {}) } }
 }

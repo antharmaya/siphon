@@ -19,7 +19,7 @@ object PageJoin {
         val picture get() = map?.video ?: mime.startsWith("video")
     }
 
-    class Locked : IOException("This video is copy-protected, so it can't be saved")
+    class Locked : IOException("This one only plays in the site's own player")
 
     fun plan(dir: File): Plan {
         dir.listFiles { f -> f.name.startsWith(MADE) }?.forEach { it.delete() }

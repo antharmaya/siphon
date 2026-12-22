@@ -297,7 +297,21 @@ object SiphonFormatters {
         if (raw.isNullOrBlank()) return null
         MAGNET.find(raw)?.let { return it.value }
         val match = URL_REGEX.find(raw.trim()) ?: return null
-        return match.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '"', '\'')
+        return withoutTracking(match.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '"', '\''))
+    }
+
+    private val TRACKING = Regex("""^(utm_\w+|fbclid|gclid|igsh|igshid|mibextid|ref_src|ref_url|share_id|_t|_r)$""")
+    private val SHARED_BY = Regex("""(^|\.)(youtube\.com|youtu\.be|spotify\.com)$""")
+
+    /** What apps add to a shared link to know who passed it on. The rest of the address stays letter for letter. */
+    fun withoutTracking(url: String): String {
+        val q = url.indexOf('?').takeIf { it > 0 } ?: return url
+        val end = url.indexOf('#', q).let { if (it < 0) url.length else it }
+        val host = host(url)
+        val parts = url.substring(q + 1, end).split('&')
+        val kept = parts.filterNot { p -> p.substringBefore('=').let { TRACKING.matches(it) || it == "si" && SHARED_BY.containsMatchIn(host) } }
+        if (kept.size == parts.size) return url
+        return url.substring(0, q) + (if (kept.isEmpty()) "" else "?" + kept.joinToString("&")) + url.substring(end)
     }
 
     private val ID_TAIL = Regex("""\s*\[[A-Za-z0-9_-]{6,}](?=(\.[A-Za-z0-9]{2,5})?$)""")

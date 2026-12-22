@@ -12,6 +12,7 @@ import com.antharmaya.siphon.R
 import android.os.Build
 import com.antharmaya.siphon.SiphonApp
 import com.antharmaya.siphon.model.FailureReason
+import com.antharmaya.siphon.model.SavedFileRef
 import com.antharmaya.siphon.ui.engine.Streams
 
 /** Progress and result notifications, shared by both download runners. */
@@ -19,6 +20,8 @@ object DownloadNotifications {
     const val PROGRESS_ID = 42
     const val ACTION_PAUSE = "com.antharmaya.siphon.action.PAUSE"
     const val EXTRA_JOB_ID = "job_id"
+    const val ACTION_AGAIN = "com.antharmaya.siphon.action.AGAIN"
+    const val EXTRA_NOTICE = "notice"
 
     fun progress(context: Context, jobId: String?, title: String, text: String, percent: Int?): Notification {
         val builder = NotificationCompat.Builder(context, SiphonApp.CHANNEL_PROGRESS)
@@ -61,17 +64,48 @@ object DownloadNotifications {
         manager(context).notify(PROGRESS_ID, progress(context, jobId, title, text, percent))
     }
 
-    fun showDone(context: Context, title: String, ok: Boolean, error: String?) {
-        val notif = NotificationCompat.Builder(context, SiphonApp.CHANNEL_COMPLETE)
+    /** How a download ended. A tap opens the file itself; sharing it or trying again is right there. */
+    fun showDone(context: Context, title: String, ok: Boolean, error: String?, id: String? = null, files: List<SavedFileRef> = emptyList()) {
+        val first = files.firstOrNull { it.uri.isNotBlank() }
+        val said = if (ok && files.size > 1) "${files.size} saved. Tap to open" else doneText(ok, error)
+        val builder = NotificationCompat.Builder(context, SiphonApp.CHANNEL_COMPLETE)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(doneText(ok, error))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(doneText(ok, error)))
+            .setContentText(said)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(said))
             .setColor(if (ok) MINT else CORAL)
             .setAutoCancel(true)
-            .setContentIntent(openApp(context, 1))
-            .build()
-        manager(context).notify((System.currentTimeMillis() % 100000).toInt() + 100, notif)
+            .setContentIntent(if (ok && files.size == 1 && first != null) openFile(context, first) else openApp(context, 1))
+        if (ok && first != null) {
+            picture(context, first)?.let { p ->
+                builder.setLargeIcon(p).setStyle(NotificationCompat.BigPictureStyle().bigPicture(p).bigLargeIcon(null as android.graphics.Bitmap?).setSummaryText(said))
+            }
+            builder.addAction(0, "Share", share(context, files.filter { it.uri.isNotBlank() }))
+        }
+        val at = id?.hashCode()?.and(0xFFFFFF)?.plus(100) ?: ((System.currentTimeMillis() % 100000).toInt() + 100)
+        if (!ok && id != null && !FailureReason.isLocked(error)) {
+            val again = Intent(context, PauseReceiver::class.java).setAction(ACTION_AGAIN).putExtra(EXTRA_JOB_ID, id).putExtra(EXTRA_NOTICE, at)
+            builder.addAction(0, "Try again", PendingIntent.getBroadcast(context, id.hashCode() + 1, again, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        }
+        manager(context).notify(at, builder.build())
+    }
+
+    private fun picture(context: Context, f: SavedFileRef): android.graphics.Bitmap? =
+        if (Build.VERSION.SDK_INT < 29 || !(f.mimeType.startsWith("image/") || f.mimeType.startsWith("video/"))) null
+        else runCatching { context.contentResolver.loadThumbnail(android.net.Uri.parse(f.uri), android.util.Size(900, 600), null) }.getOrNull()
+
+    private fun openFile(context: Context, f: SavedFileRef): PendingIntent {
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(f.uri), f.mimeType).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        return PendingIntent.getActivity(context, f.uri.hashCode(), Intent.createChooser(view, null).takeIf { f.mimeType == "*/*" } ?: view, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun share(context: Context, files: List<SavedFileRef>): PendingIntent {
+        val uris = files.map { android.net.Uri.parse(it.uri) }
+        val type = files.map { it.mimeType }.distinct().singleOrNull() ?: "*/*"
+        val send = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0]) else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+        send.setType(type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = android.content.ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+        return PendingIntent.getActivity(context, files[0].uri.hashCode() + 1, Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     fun doneText(ok: Boolean, error: String?) = if (ok) "Saved. Tap to open" else FailureReason.plain(error)
@@ -96,11 +130,14 @@ object DownloadNotifications {
     }
 }
 
-/** The notification's Pause button. Works whichever runner hosts the download. */
+/** The notification's Pause and Try again buttons. Works whichever runner hosts the download. */
 class PauseReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val jobId = intent.getStringExtra(DownloadNotifications.EXTRA_JOB_ID) ?: return
         val repo = (context.applicationContext as SiphonApp).repository
-        DownloadPump.pause(repo, jobId)
+        if (intent.action == DownloadNotifications.ACTION_AGAIN) {
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(intent.getIntExtra(DownloadNotifications.EXTRA_NOTICE, 0))
+            repo.state.value.jobs.firstOrNull { it.id == jobId }?.let(repo::retryJob)
+        } else DownloadPump.pause(repo, jobId)
     }
 }

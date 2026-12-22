@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Siphon</string>
-    <string name="share_grab_title">Download with Siphon</string>
+    <string name="share_grab_title">Get with Siphon</string>
+    <string name="get_copied">Get copied link</string>
 </resources>

@@ -22,7 +22,7 @@ object DownloadPump {
     /** What the runner shows while the pump works. */
     interface Host {
         fun progress(jobId: String?, title: String, text: String, percent: Int?)
-        fun done(title: String, ok: Boolean, error: String?)
+        fun done(id: String, title: String, ok: Boolean, error: String?, files: List<com.antharmaya.siphon.model.SavedFileRef>)
         fun finished()
     }
 
@@ -132,7 +132,7 @@ object DownloadPump {
                 { stop.get() != null },
             )
             repo.completeLocalJob(job.id, result)
-            host.done(job.title?.takeIf { it.isNotBlank() } ?: result.title ?: label, true, null)
+            host.done(job.id, job.title?.takeIf { it.isNotBlank() } ?: result.title ?: label, true, null, if (job.sending.isEmpty()) result.files else emptyList())
         } catch (t: Throwable) {
             when {
                 stop.get() == Stop.SYSTEM -> {
@@ -144,7 +144,7 @@ object DownloadPump {
                 else -> {
                     val msg = t.message ?: "Download failed"
                     repo.failLocalJob(job.id, msg)
-                    host.done(label, false, msg)
+                    host.done(job.id, label, false, msg, emptyList())
                 }
             }
             if (t is kotlinx.coroutines.CancellationException) throw t

@@ -105,6 +105,8 @@ fun JobScreen(
     onSignIn: () -> Unit,
     onBring: () -> Unit,
     onOpenFiles: () -> Unit,
+    /** Another way to it: this address, in Siphon's browser. */
+    onBrowse: (String) -> Unit = {},
 ) {
     val w = JobWords.of(job)
     var log by rememberSaveable { mutableStateOf(false) }
@@ -147,6 +149,7 @@ fun JobScreen(
             val main = @Composable { m: Modifier ->
                 when {
                     job.status == "error" && FailureReason.needsSignIn(job.error) && job.origin == JobOrigin.LOCAL -> MainButton("Sign in to ${SiphonFormatters.host(job.url)}", onSignIn, m, icon = R.drawable.ph_sign_in, bg = Night.Warn, ink = Color(0xFF2A1F05))
+                    job.status == "error" && FailureReason.isLocked(job.error) -> MainButton("Look for it elsewhere", { onBrowse("https://duckduckgo.com/?q=" + java.net.URLEncoder.encode(job.displayTitle, "UTF-8")) }, m, icon = R.drawable.ph_magnifying_glass)
                     job.status == "error" -> MainButton("Try again", onRetry, m, icon = R.drawable.ph_arrow_clockwise)
                     job.status == "held" && job.stage == "ready" -> MainButton("Pick a quality", onReview, m)
                     job.status == "held" && job.stage == "failed" -> MainButton("Try again", onRetry, m, icon = R.drawable.ph_arrow_clockwise)
@@ -156,6 +159,8 @@ fun JobScreen(
                     job.status == "done" && job.boxFiles.isNotEmpty() -> MainButton(if (pulling) "Bringing it here" else "Bring it to this phone", onBring, m, icon = R.drawable.ph_download_simple, enabled = !pulling)
                 }
             }
+            // Not the end of the road: the page itself may play it, and what plays can be kept.
+            val way = @Composable { if (job.status == "error" && job.origin == JobOrigin.LOCAL && job.sendingTo == null && job.url.startsWith("http") && !FailureReason.needsSignIn(job.error)) SmallLink("Open its page in Siphon's browser") { onBrowse(job.url) } }
             val drop = @Composable { m: Modifier ->
                 QuietButton(
                     if (!sure) (if (open) "Stop and remove" else "Remove from this list") else if (open) "Yes, stop it" else "Yes, remove it. Files stay",
@@ -163,7 +168,7 @@ fun JobScreen(
                 )
             }
             if (side) Row(column.padding(vertical = 12.dp), Arrangement.spacedBy(10.dp)) { main(Modifier.weight(1f)); drop(Modifier.weight(1f)) }
-            else Column(Modifier.padding(vertical = 14.dp), Arrangement.spacedBy(10.dp)) { main(Modifier); drop(Modifier) }
+            else Column(Modifier.padding(vertical = 14.dp), Arrangement.spacedBy(10.dp)) { main(Modifier); way(); drop(Modifier) }
         }
     }
 }

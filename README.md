@@ -44,6 +44,7 @@ On the phone:
 | | |
 |---|---|
 | **Video and sound** | More than a thousand sites, playlists and channels, live streams, just the sound, or only the part you name |
+| **Songs** | Paste a link from Spotify, Apple Music, Tidal or Deezer: Siphon finds the song where it is open, and puts its name, artist and cover inside |
 | **Pictures** | Every picture of a post at full size, from X, Bluesky, Mastodon and its cousins, Wikimedia Commons, and the digitised books of libraries and museums; and on a computer, whole galleries from hundreds of sites |
 | **Files and papers** | Any file behind a link, on several connections at once; the PDF behind a paper's page |
 | **Projects** | A GitHub, GitLab or Codeberg link: the whole project, its newest release, one folder, or the app built for your phone |
@@ -78,11 +79,10 @@ one file, a whole handful, or a copy of everything you save. It checks each one 
 Start on the phone and let your computer, a server at home or your own Cloudflare account do the heavy part; the
 files come back to you. You pair them with a code, and nobody sits in between. [Run your own](docs/self-host.md)
 
-## What it won't do
+## Yours alone
 
-- **Break locks.** Films under DRM, as on Netflix or Prime, are recognised and left alone.
-- **Watch you.** No account and no telemetry; nothing about you is sent anywhere.
-- **Decide for you.** What you keep is your choice and your responsibility: respect the people who made it, and the law where you live.
+No account, no ads, no telemetry. Nothing about you is sent anywhere, and your files stay where you put them. What you
+keep is your own choice.
 
 ## Look inside
 

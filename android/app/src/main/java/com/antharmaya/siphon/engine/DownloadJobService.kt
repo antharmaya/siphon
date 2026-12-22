@@ -41,8 +41,8 @@ class DownloadJobService : JobService() {
                 override fun progress(jobId: String?, title: String, text: String, percent: Int?) =
                     DownloadNotifications.showProgress(this@DownloadJobService, jobId, title, text, percent)
 
-                override fun done(title: String, ok: Boolean, error: String?) =
-                    DownloadNotifications.showDone(this@DownloadJobService, title, ok, error)
+                override fun done(id: String, title: String, ok: Boolean, error: String?, files: List<com.antharmaya.siphon.model.SavedFileRef>) =
+                    DownloadNotifications.showDone(this@DownloadJobService, title, ok, error, id, files)
 
                 override fun finished() = jobFinished(params, false)
             },

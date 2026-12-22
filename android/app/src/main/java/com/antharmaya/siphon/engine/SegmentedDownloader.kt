@@ -16,7 +16,7 @@ import java.util.Collections
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * IDM-style multi-connection downloader for progressive files. A Kotlin port of
+ * Multi-connection downloader for progressive files. A Kotlin port of
  * `src/siphon/download/segmented.py`; read that docstring for the reasoning.
  *
  * In short:

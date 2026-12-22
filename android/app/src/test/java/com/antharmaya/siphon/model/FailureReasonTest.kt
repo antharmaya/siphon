@@ -31,7 +31,7 @@ class FailureReasonTest {
             plain("java.net.UnknownHostException: Unable to resolve host \"x.com\": No address associated with hostname"))
         assertEquals("The site took too long to answer.", plain("java.net.SocketTimeoutException: timeout"))
         assertEquals("Your phone is out of storage.", plain("java.io.IOException: write failed: ENOSPC (No space left on device)"))
-        assertEquals("This video is DRM-protected, and Siphon doesn't break DRM.", plain("DRM-protected (widevine)"))
+        assertEquals("This one only plays in the site's own app or player.", plain("DRM-protected (widevine)"))
         assertEquals("This isn't available in your country.", plain("The uploader has not made this video available in your country"))
         assertEquals("Siphon couldn't find a video or file on that page.", plain("ERROR: Unsupported URL: https://example.com/"))
     }

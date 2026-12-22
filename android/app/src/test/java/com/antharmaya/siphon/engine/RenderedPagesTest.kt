@@ -13,7 +13,7 @@ class RenderedPagesTest {
             val (url, html) = f.readText().split('\n', limit = 2)
             val t0 = System.nanoTime()
             val c = PageContents.read(url, html)
-            println("LIVE rendered: $url ${c.pictures.size} pictures, ${c.files.size} files, ${(System.nanoTime() - t0) / 1_000_000} ms; ${c.pictures.take(2)}")
+            println("LIVE rendered: ${url.take(70)} wall=${PagePeek.isWall(PagePeek.parse(url, html).title, url, url)} own ${c.pictures.size}, others ${c.others.size}, files ${c.files.size}, ${(System.nanoTime() - t0) / 1_000_000} ms; ${c.pictures.take(2).map { com.antharmaya.siphon.engine.sites.Largest.copies(it).first().takeLast(80) }}")
         }
     }
 }

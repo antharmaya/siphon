@@ -120,7 +120,7 @@ fun linkFacts(url: String, look: LinkLook?, peek: PagePeek.Peek?): LinkFacts {
     return when (look) {
         is LinkLook.File -> LinkFacts(look.name, null, listOfNotNull(fileWord(look), look.size?.let(SiphonFormatters::formatBytes)).joinToString(", ") + ", from $host", LibraryItem.kindOf(look.mimeType, look.name), false)
         is LinkLook.Single -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, listOf(if (look.live) "Live now" else if (look.sound) "One track" else "One video", LinkLooks.formatDuration(look.durationSec)).filter { it.isNotEmpty() }.joinToString(", ") + ", from $host", if (look.sound) LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
-        is LinkLook.Offer -> LinkFacts(look.title ?: peek?.title, look.picture ?: peek?.image, "Take what you came for from $host", LibraryItem.Kind.PHOTO, false)
+        is LinkLook.Offer -> LinkFacts(look.title ?: peek?.title, look.picture ?: peek?.image, look.line ?: "Take what you came for from $host", LibraryItem.Kind.PHOTO, false)
         is LinkLook.Gone -> LinkFacts(peek?.title, peek?.image, look.why, LibraryItem.Kind.FILE, false)
         LinkLook.Locked -> LinkFacts(peek?.title, peek?.image, "$host wants you signed in to see this", LibraryItem.Kind.VIDEO, false)
         is LinkLook.Post -> LinkFacts(look.title ?: peek?.title, look.pieces.firstOrNull()?.picture ?: peek?.image, postLine(look) + ", from $host", LibraryItem.Kind.PHOTO, false)
@@ -214,16 +214,16 @@ fun LookScreen(
     val spots = places(state).filter { !here || onPhone(it.id) }
     val side = sideways()
     fun options() = GrabOptions(
-        url = many?.link ?: option?.url ?: url.orEmpty(), destination = if (here && !onPhone(dest)) "device" else dest, preset = preset, audioOnly = audio && (clip || look == LinkLook.Unknown), reviewFirst = review && plays, sponsorBlock = sponsor && plays,
+        url = many?.link ?: option?.url ?: url.orEmpty(), destination = if (here && !onPhone(dest)) "device" else dest, preset = preset, audioOnly = offer?.song != null || audio && (clip || look == LinkLook.Unknown), reviewFirst = review && plays, sponsorBlock = sponsor && plays,
         section = section.trim().takeIf { it.isNotBlank() && plays }, headers = headers, engineMode = engine, id = jobId, title = (option?.look as? LinkLook.File)?.name ?: facts.title, thumb = facts.picture,
-        formatSelector = if (torrent) Picks.TORRENT else post?.engine?.takeIf { onPhone(dest) }, pieces = post?.pieces?.size?.takeIf { !post.truncated }, author = post?.author, links = post?.takeIf { it.declared }?.pieces?.map { it.url }.orEmpty(),
+        formatSelector = if (offer?.song != null) Picks.SONG else if (torrent) Picks.TORRENT else post?.engine?.takeIf { onPhone(dest) }, pieces = post?.pieces?.size?.takeIf { !post.truncated }, author = offer?.song ?: post?.author, links = post?.takeIf { it.declared }?.pieces?.map { it.url }.orEmpty(),
     )
 
     val slides = rememberPagerState { pieces.size.coerceAtLeast(1) }
     Box(Modifier.fillMaxSize().background(Night.Bg)) {
         if (url != null) Box((if (side) Modifier.fillMaxWidth(.42f).fillMaxHeight() else Modifier.fillMaxWidth().height(450.dp)).clipToBounds()) {
             Middle(facts, pieces, slides, jobId, if (side) 152.dp else 196.dp, if (audio && clip) LibraryItem.Kind.SOUND else facts.kind, facts.badge(look, audio && clip), look == LinkLook.Locked, Modifier.fillMaxWidth().fillMaxHeight(if (side) 1f else .96f))
-            Box(Modifier.matchParentSize().background(if (side) Brush.horizontalGradient(.72f to Color.Transparent, 1f to Night.Bg) else Brush.verticalGradient(0f to Color.Black.copy(alpha = .5f), .2f to Color.Transparent, .7f to Color.Transparent, 1f to Night.Bg)))
+            Box(Modifier.matchParentSize().background(if (side) Brush.horizontalGradient(.72f to Color.Transparent, 1f to Night.Bg) else Brush.verticalGradient(0f to Color.Black.copy(alpha = .5f), .2f to Color.Transparent, .7f to Color.Transparent, .95f to Night.Bg)))
         }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
             Row(Modifier.padding(top = 12.dp).fillMaxWidth(if (side) .4f else 1f), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -243,6 +243,7 @@ fun LookScreen(
                             Gap(6.dp)
                             Say(facts.line, size = 17.sp, modifier = Modifier.grows().semantics { liveRegion = LiveRegionMode.Polite })
                         }
+                        if (offer?.song != null) Say("Found in open places. The likeliest one is chosen.", size = 15.sp)
                         if (offer != null) Offers(offer.options, taken) { taken = it; panel = "" }
                         if (clip) SegBar(listOf(false to "Video", true to "Just the sound"), audio, { audio = it })
                         Column {
@@ -254,7 +255,7 @@ fun LookScreen(
                             Line(place.icon, "Lands ${place.on}", place.line, panel == "place", spots.size > 1) { panel = if (panel == "place") "" else "place" }
                             Panel(panel == "place") { Tiles(spots, dest) { dest = it; panel = "" } }
                             if (torrent) Say("While it arrives you also share it: others in the torrent can see this phone's internet address. That stops once it's here.", size = 14.5.sp, modifier = Modifier.padding(top = 8.dp))
-                            if (plays) {
+                            if (plays && offer?.song == null) {
                                 Line(R.drawable.ph_gear_six, "More", moreLine(review, sponsor, section, engine), panel == "more") { panel = if (panel == "more") "" else "more" }
                                 Panel(panel == "more") {
                                     if (look == LinkLook.Unknown) Toggle("Just the sound", "Keep only the sound, if it turns out to be a video.", audio) { audio = it }
@@ -339,7 +340,7 @@ private fun Offers(options: List<Option>, taken: Int, onPick: (Int) -> Unit) = C
         val on = i == taken
         Tap({ onPick(i) }, Modifier.fillMaxWidth().semantics { selected = on; role = Role.RadioButton }) {
             Row(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(if (on) Night.PanelHigh else Night.Panel).then(if (on) Modifier.border(2.dp, accent, rounded(24.dp)) else Modifier).padding(16.dp, 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                Ic(when (o.kind) { Option.Kind.PROJECT -> R.drawable.ph_folder_simple; Option.Kind.APP -> R.drawable.ph_package; Option.Kind.FILES -> R.drawable.ph_files; Option.Kind.FILE -> R.drawable.ph_file; Option.Kind.PICTURES -> R.drawable.ph_images_square; Option.Kind.VIDEO -> R.drawable.ph_play }, null, 26.dp, if (on) accent else Night.Muted)
+                Ic(when (o.kind) { Option.Kind.PROJECT -> R.drawable.ph_folder_simple; Option.Kind.APP -> R.drawable.ph_package; Option.Kind.FILES -> R.drawable.ph_files; Option.Kind.FILE -> R.drawable.ph_file; Option.Kind.PICTURES -> R.drawable.ph_images_square; Option.Kind.VIDEO -> R.drawable.ph_play; Option.Kind.SONG -> R.drawable.ph_music_note }, null, 26.dp, if (on) accent else Night.Muted)
                 Column(Modifier.weight(1f)) {
                     Text(o.name, color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Say(o.line, size = 14.5.sp, maxLines = 2)
