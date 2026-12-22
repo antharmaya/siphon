@@ -1,0 +1,146 @@
+// The page listener in a make-believe browser: what a player does on one side, what the app hears on the other.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import vm from 'node:vm';
+
+const code = readFileSync(new URL('../../android/app/src/main/assets/page/listen.js', import.meta.url), 'utf8');
+
+function browser({ rate = 0, blob = false } = {}) {
+  const said = [];
+  const app = { turn: () => app.at, rate: (t) => (t === app.at ? app.now : 0), at: 3, now: rate };
+  for (const k of ['plays', 'locked', 'track', 'whole', 'bytes', 'place']) app[k] = (...a) => { said.push([k, ...a]); };
+  class SourceBuffer { timestampOffset = 0; got = []; full = false; appendBuffer(d) { if (this.full) throw new Error('QuotaExceededError'); this.got.push(d); } changeType() {} }
+  class MediaSource { addSourceBuffer() { return new SourceBuffer(); } }
+  class MediaKeySession { generateRequest() { return 'asked'; } load() { return 'loaded'; } }
+  class HTMLMediaElement { muted = false; playbackRate = 1; loop = true; paused = true; ended = false; currentTime = 0; duration = 60; currentSrc = ''; play() { this.paused = false; return Promise.resolve(); } pause() { this.paused = true; } }
+  let n = 0; let tick;
+  const page = [];
+  const w = {
+    SiphonBridge: app, SourceBuffer, MediaSource, MediaKeySession, HTMLMediaElement, Blob,
+    URL: { createObjectURL: () => `blob:x/${n++}` }, btoa, Uint8Array, ArrayBuffer, String, Math, Map, Set, WeakMap, Object, isFinite,
+    document: { querySelectorAll: () => page }, setInterval: (f) => { tick = f; }, Promise,
+  };
+  w.window = w;
+  vm.createContext(w);
+  vm.runInContext(code, w);
+  return { w, app, said, page, tick: () => tick(), heard: (k) => said.filter((s) => s[0] === k) };
+}
+const bytes = (list) => Buffer.concat(list.map((s) => Buffer.from(s[4], 'base64')));
+
+test('says a page plays from memory, and passes nothing on until asked', () => {
+  const b = browser();
+  const sb = new b.w.MediaSource().addSourceBuffer('video/mp4');
+  sb.appendBuffer(new Uint8Array([1, 2, 3]));
+  assert.equal(b.heard('plays').length, 1);
+  assert.equal(b.heard('bytes').length, 0);
+  assert.equal(sb.got.length, 1, 'the player still gets its bytes');
+});
+
+test('passes every byte on, in order, with its track and shift', () => {
+  const b = browser({ rate: 8 });
+  const m = new b.w.MediaSource();
+  const v = m.addSourceBuffer('video/mp4; codecs="avc1"');
+  const a = m.addSourceBuffer('audio/mp4');
+  const big = new Uint8Array(700_000).map((_, i) => i % 251);
+  v.appendBuffer(big.buffer);
+  a.timestampOffset = 12.5;
+  a.appendBuffer(new Uint8Array(new Uint8Array([9, 9, 1, 2, 3, 9]).buffer, 2, 3)); // a view into a larger buffer
+  const [tv, ta] = b.heard('track');
+  assert.equal(tv[3], 'video/mp4; codecs="avc1"');
+  assert.equal(tv[2], ta[2], 'picture and sound of one video share its name');
+  const mine = b.heard('bytes').filter((s) => s[1] === tv[1]);
+  assert.ok(mine.length > 1);
+  assert.deepEqual(mine.map((s) => s[3]), mine.map((_, i) => i === 0));
+  assert.ok(bytes(mine).equals(Buffer.from(big)));
+  const other = b.heard('bytes').filter((s) => s[1] === ta[1]);
+  assert.equal(other[0][2], 12.5);
+  assert.deepEqual([...bytes(other)], [1, 2, 3]);
+});
+
+test('a piece the player refuses is not counted', () => {
+  const b = browser({ rate: 8 });
+  const sb = new b.w.MediaSource().addSourceBuffer('video/mp4');
+  sb.full = true;
+  assert.throws(() => sb.appendBuffer(new Uint8Array([1])), /Quota/);
+  assert.equal(b.heard('bytes').length, 0);
+});
+
+test('a new kind of picture on the way is a track of its own', () => {
+  const b = browser({ rate: 8 });
+  const sb = new b.w.MediaSource().addSourceBuffer('video/mp4');
+  sb.appendBuffer(new Uint8Array([1]));
+  sb.changeType('video/webm');
+  sb.appendBuffer(new Uint8Array([2]));
+  assert.deepEqual(b.heard('track').map((t) => t[3]), ['video/mp4', 'video/webm']);
+});
+
+test('says when a page asks for a key, and lets it', () => {
+  const b = browser();
+  assert.equal(new b.w.MediaKeySession().generateRequest(), 'asked');
+  assert.equal(b.heard('locked').length, 1);
+});
+
+test('drives the video while saving, and gives it back after', () => {
+  const b = browser({ rate: 8 });
+  const m = new b.w.MediaSource();
+  const sb = m.addSourceBuffer('video/mp4');
+  sb.appendBuffer(new Uint8Array([1]));
+  const v = new b.w.HTMLMediaElement();
+  v.currentSrc = b.w.URL.createObjectURL(m);
+  v.currentTime = 30;
+  b.page.push(v);
+  b.tick();
+  assert.deepEqual([v.muted, v.playbackRate, v.loop, v.paused, v.currentTime], [true, 8, false, false, 0]);
+  v.currentTime = 59; v.ended = true; b.tick();
+  const [, name, at, length, ended] = b.heard('place').at(-1);
+  assert.deepEqual([name, at, length, ended], [b.heard('track')[0][2], 59, 60, true]);
+  b.app.now = 0; b.tick();
+  assert.deepEqual([v.muted, v.playbackRate, v.loop, v.paused], [false, 1, true, true]);
+});
+
+test('finds a video no search of the page can', () => {
+  const b = browser({ rate: 8 });
+  const m = new b.w.MediaSource();
+  const v = new b.w.HTMLMediaElement();
+  v.srcObject = m;
+  m.addSourceBuffer('video/mp4');
+  v.play();
+  b.tick();
+  assert.equal(b.heard('place').length, 1);
+});
+
+test('takes a whole file held in memory', async () => {
+  const b = browser({ rate: 8 });
+  const data = new Uint8Array(600_000).map((_, i) => i % 97);
+  b.w.URL.createObjectURL(new Blob([data], { type: 'video/mp4' }));
+  b.w.URL.createObjectURL(new Blob(['x'], { type: 'image/png' }));
+  await new Promise((r) => setTimeout(r, 50));
+  const [, id, type, size] = b.heard('whole')[0];
+  assert.deepEqual([type, size, b.heard('whole').length], ['video/mp4', 600_000, 1]);
+  assert.ok(bytes(b.heard('bytes').filter((s) => s[1] === id)).equals(Buffer.from(data)));
+});
+
+test('the page a save starts from is not heard, only the one loaded for it', () => {
+  const b = browser({ rate: 8 });
+  const sb = new b.w.MediaSource().addSourceBuffer('video/mp4');
+  b.app.at = 4;
+  sb.appendBuffer(new Uint8Array([1]));
+  assert.equal(b.heard('bytes').length, 0);
+});
+
+test('put in twice, it listens once', () => {
+  const b = browser();
+  vm.runInContext(code, b.w);
+  new b.w.MediaSource().addSourceBuffer('video/mp4');
+  assert.equal(b.heard('plays').length, 1);
+});
+
+test('without the app around it, it leaves the page alone', () => {
+  const w = { URL: { createObjectURL: () => 'x' } };
+  w.window = w;
+  const was = w.URL.createObjectURL;
+  vm.createContext(w);
+  vm.runInContext(code, w);
+  assert.equal(w.URL.createObjectURL, was);
+});
