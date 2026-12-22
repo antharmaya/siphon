@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -44,9 +43,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -123,7 +125,7 @@ fun HomeScreen(
     Box(Modifier.fillMaxSize().background(Night.Bg).graphicsLayer { rising?.let { alpha = (it * 1.6f).coerceAtMost(1f) } }) {
         val body = @Composable {
             // Everything below the header rises into place; the header stays, so the mark has a fixed spot to land on.
-            val lift = Modifier.graphicsLayer { rising?.let { translationY = (1 - it) * 54.dp.toPx() } }
+            val lift = Modifier.graphicsLayer { translationY = (rising?.let { (1 - it) * 54.dp.toPx() } ?: 0f) + 40.dp.toPx() * pull.distanceFraction.coerceIn(0f, 1.4f) }
             val side = sideways()
             val half = if (side) 2 else 0 // sideways, what takes a whole row upright takes half of one
             LazyVerticalGrid(
@@ -132,7 +134,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 val wide: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
-                item("top", wide) { Header(onLibrary.takeIf { look.beside == Beside.BROWSER }, feed, moment, connectionDot, rising == null, onMark, onConnections, onYours) }
+                item("top", wide) { Header(onLibrary.takeIf { look.beside == Beside.BROWSER }, feed, moment, { pull.distanceFraction }, refreshing, connectionDot, rising == null, onMark, onConnections, onYours) }
                 if (feed.isEmpty) item("empty", wide) { Box(lift) { Empty(onConnections) } } else {
                     item("headline", wide) { Big(feed.headline, modifier = lift.padding(top = 2.dp, bottom = 6.dp)) }
                     items(feed.moving, { it.key }, { GridItemSpan(if (tight) 1 else maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { if (tight) SmallCard(i, false, i.jobs.any { it.url in looking }) { onOpen(i) } else if (pictures && i.live) WideCard(i, i.jobs.any { it.url in looking }) { onOpen(i) } else ListRow(i, i.jobs.any { it.url in looking }) { onOpen(i) } } }
@@ -147,20 +149,8 @@ fun HomeScreen(
         }
         if (canRefresh) PullToRefreshBox(
             refreshing, { refreshing = true }, Modifier.fillMaxSize(), pull,
-            indicator = {
-                // The engine is the spinner: it fills as you pull, then goes looking.
-                val f = pull.distanceFraction
-                if (f > 0f || refreshing) StreamMark(
-                    if (refreshing) MarkState.CONTACTING else MarkState.ARRIVING, 52.dp,
-                    Modifier.align(Alignment.TopCenter).offset(y = top + 14.dp).graphicsLayer {
-                        translationY = 34.dp.toPx() * f.coerceAtMost(1.3f)
-                        val s = f.coerceIn(0f, 1f)
-                        scaleX = s; scaleY = s
-                    },
-                    progress = f.coerceIn(0f, 1f),
-                )
-            },
-        ) { Box(Modifier.graphicsLayer { translationY = 76.dp.toPx() * pull.distanceFraction.coerceIn(0f, 1.3f) }) { body() } } else body()
+            indicator = {}, // the header's own logo is the indicator
+        ) { body() } else body()
 
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -182,7 +172,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Header(library: (() -> Unit)?, feed: HomeFeed, moment: MarkState?, dot: Color?, showMark: Boolean, onMark: (Offset, Float) -> Unit, onConnections: () -> Unit, onYours: () -> Unit) =
+private fun Header(library: (() -> Unit)?, feed: HomeFeed, moment: MarkState?, pulled: () -> Float, refreshing: Boolean, dot: Color?, showMark: Boolean, onMark: (Offset, Float) -> Unit, onConnections: () -> Unit, onYours: () -> Unit) =
     Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Box(Modifier.size(50.dp).onGloballyPositioned { c -> onMark(c.positionInRoot() + Offset(c.size.width / 2f, c.size.height / 2f), c.size.width.toFloat()) }) {
             if (showMark) {
@@ -193,7 +183,16 @@ private fun Header(library: (() -> Unit)?, feed: HomeFeed, moment: MarkState?, d
                 val eased = remember { Animatable(1f) }
                 val ms = LocalLook.current.ms(700)
                 LaunchedEffect(goal) { eased.animateTo(goal, tween(ms)) }
-                StreamMark(moment ?: e.mark, 50.dp, progress = if (LocalFrozenTime.current != null) goal else eased.value, perStream = each, label = "Siphon")
+                // Pulling down draws the streams out of the logo; it looks while they are out, and they run home when it's done.
+                val f = pulled().coerceIn(0f, 1f)
+                val idle = moment == null && e.mark == MarkState.REST
+                val haptic = LocalHapticFeedback.current
+                LaunchedEffect(f >= 1f) { if (f >= 1f && !refreshing) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
+                StreamMark(
+                    if (refreshing && f > .9f) MarkState.CONTACTING else if (f > 0f && idle) MarkState.PULLED else moment ?: e.mark, 50.dp,
+                    Modifier.graphicsLayer { val g = 1 + .16f * pulled().coerceIn(0f, 1.2f); scaleX = g; scaleY = g; transformOrigin = TransformOrigin(0f, .5f) },
+                    progress = if (f > 0f && idle) f else if (LocalFrozenTime.current != null) goal else eased.value, perStream = each, label = "Siphon",
+                )
             }
         }
         Box(Modifier.weight(1f))
@@ -287,7 +286,7 @@ private fun SmallCard(i: HomeItem, alone: Boolean, loading: Boolean, onClick: ()
             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 15.dp, vertical = 13.dp)) {
                 Text(title(i), color = Night.Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 // A narrow card has room for the number, not the sentence.
-                val short = if (LocalLook.current.home == HomeStyle.GRID) j.progress?.percent?.takeIf { j.status in HomeItem.OPEN }?.let { "${it.toInt()}%" } else null
+                val short = if (LocalLook.current.home == HomeStyle.GRID) j.progress?.percent?.takeIf { j.status in HomeItem.OPEN }?.let { "${it.toInt()}%" } ?: w.text.substringBefore(",") else null
                 Text(short ?: w.text, color = w.tone.color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }

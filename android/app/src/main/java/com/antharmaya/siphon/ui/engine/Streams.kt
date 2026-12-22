@@ -147,6 +147,11 @@ object Streams {
             val k = max(0f, sin((t - (3 - i) * .13f) * 2 * PI.toFloat())).pow(2)
             listOf(Lit(0f, FULL, LAGOON[i], alpha = .12f + .88f * k))
         })
+        // Drawn out by the finger, the inner streams first; let go and they run home.
+        MarkState.PULLED -> Frame(bare() + each { i ->
+            val p = (progress.coerceIn(0f, 1f) * 1.24f - (3 - i) * .08f).coerceIn(0f, 1f)
+            listOf(Lit(0f, FULL - p * (FULL - .1f), LAGOON[i]))
+        })
         MarkState.ARRIVING -> (progress.coerceIn(0f, 1f) * 1.02f).let { p ->
             Frame(bare() + each { listOf(Lit(0f, p, LAGOON[it])) } + running(LAGOON, p, t))
         }
@@ -199,6 +204,7 @@ enum class MarkState(val live: Boolean, val seconds: Float = 0f) {
     REST(false),
     LOOKING(true),
     CONTACTING(true),
+    PULLED(false),
     ARRIVING(true),
     SEVERAL(true),
     JOINING(true),
