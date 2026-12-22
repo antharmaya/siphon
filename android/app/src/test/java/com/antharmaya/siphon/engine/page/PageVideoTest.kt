@@ -1,12 +1,12 @@
 package com.antharmaya.siphon.engine.page
 
+import com.antharmaya.siphon.engine.Films
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -22,51 +22,15 @@ import java.util.Random
 class PageVideoTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    private class Source(val head: ByteArray, val pieces: List<ByteArray>)
-
-    private fun bytes(name: String) = javaClass.getResourceAsStream("/page/$name")!!.readBytes()
-
-    /** A track cut where a player's server cuts it: the head, then one piece for each second or so. */
-    private fun source(name: String): Source {
-        val b = bytes(name)
-        val cuts = if (name.endsWith("webm")) b.places(byteArrayOf(0x1F, 0x43, 0xB6.toByte(), 0x75)) else b.places("moof".toByteArray()).map { it - 4 }
-        val end = if (name.endsWith("webm")) b.places(byteArrayOf(0x1C, 0x53, 0xBB.toByte(), 0x6B)).lastOrNull { it > cuts.last() } ?: b.size else b.places("mfra".toByteArray()).lastOrNull()?.minus(4) ?: b.size
-        return Source(b.copyOf(cuts[0]), cuts.mapIndexed { i, c -> b.copyOfRange(c, cuts.getOrElse(i + 1) { end }) })
-    }
-    private fun ByteArray.places(what: ByteArray) = (0..size - what.size).filter { i -> what.indices.all { this[i + it] == what[it] } }
+    private fun bytes(name: String) = Films.bytes(name)
+    private fun source(name: String) = Films.source(name)
 
     private fun recording(name: String = "r") = PageRecording(File(tmp.root, name)) { Long.MAX_VALUE }
     private fun PageRecording.append(id: String, b: ByteArray, shift: Double = 0.0, step: Int = 700) =
         (b.indices step step).forEach { i -> bytes(id, shift, i == 0, Base64.getEncoder().encodeToString(b.copyOfRange(i, minOf(b.size, i + step)))) }
-    private fun PageRecording.whole(id: String, media: String, mime: String, s: Source) { track(id, media, mime); append(id, s.head); s.pieces.forEach { append(id, it) } }
+    private fun PageRecording.whole(id: String, media: String, mime: String, s: Films.Source) { track(id, media, mime); append(id, s.head); s.pieces.forEach { append(id, it) } }
 
-    private fun run(vararg a: String): Pair<Int, String> {
-        val p = ProcessBuilder(*a).redirectErrorStream(true).start()
-        val out = p.inputStream.bufferedReader().readText()
-        return p.waitFor() to out.trim()
-    }
-    private val tools by lazy { runCatching { run("ffmpeg", "-version").first == 0 && run("ffprobe", "-version").first == 0 }.getOrDefault(false) }
-
-    private class Seen(val pictures: Int, val sound: Double, val start: Double, val length: Double, val said: String)
-
-    private fun join(plan: PageJoin.Plan): Seen {
-        assumeTrue("needs ffmpeg", tools)
-        if (plan.args.isNotEmpty()) run("ffmpeg", *plan.args.toTypedArray()).let { assertEquals(it.second, 0, it.first) }
-        val f = plan.out.path
-        fun ask(vararg a: String) = run("ffprobe", "-v", "error", *a, "-of", "csv=p=0", f).second
-        val pictures = ask("-count_frames", "-select_streams", "v", "-show_entries", "stream=nb_read_frames").trim(',').toIntOrNull() ?: 0
-        val times = ask("-select_streams", "a", "-show_entries", "packet=pts_time").lines().mapNotNull { it.trim(',').toDoubleOrNull() }
-        val first = ask("-select_streams", "v", "-show_entries", "packet=pts_time").lines().mapNotNull { it.trim(',').toDoubleOrNull() }.minOrNull() ?: 0.0
-        // Read all the way through. (Some of its raw outputs complain about an untouched Opus file too.)
-        val decoded = listOf("v" to "rawvideo", "a" to "wav").map { (kind, form) -> run("ffmpeg", "-v", "error", "-i", f, "-map", "0:$kind?", "-f", form, "-y", if (ask("-select_streams", kind, "-show_entries", "stream=index").isEmpty()) return@map "" else File(tmp.root, "decoded").path).second }.joinToString("")
-        return Seen(pictures, (times.maxOrNull() ?: 0.0) - (times.minOrNull() ?: 0.0), first - (times.minOrNull() ?: first), ask("-show_entries", "format=duration").toDoubleOrNull() ?: 0.0, decoded)
-    }
-    private fun Seen.isWhole(sound: Boolean = true) {
-        assertEquals("nothing broken in it", "", said)
-        assertEquals(80, pictures)
-        assertEquals(8.0, length, 0.3)
-        if (sound) { assertEquals(8.0, this.sound, 0.15); assertEquals("picture and sound together", 0.0, start, 0.25) }
-    }
+    private fun join(plan: PageJoin.Plan) = Films.look(listOf(plan.args), plan.out)
 
     @Test
     fun aVideoPlayedThroughIsWhole() {
@@ -264,7 +228,7 @@ class PageVideoTest {
         val s = source("hi.mp4")
         val head = String(s.head, Charsets.ISO_8859_1).replace("avc1", "encv").toByteArray(Charsets.ISO_8859_1)
         val q = recording("q")
-        q.whole("v", "m", "video/mp4", Source(head, s.pieces)); q.finish()
+        q.whole("v", "m", "video/mp4", Films.Source(head, s.pieces)); q.finish()
         assertThrows(PageJoin.Locked::class.java) { PageJoin.plan(q.dir) }
     }
 
