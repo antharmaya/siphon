@@ -78,6 +78,10 @@ class LocalDownloader(
     private val web = HttpWeb(httpClient)
     private val sites = Sites(web)
     val torrents = TorrentEngine(File(context.filesDir, "torrents"))
+    private val ahead = Ahead(File(context.cacheDir, "ahead").apply { deleteRecursively() }) { url, headers ->
+        ytDlpLock.readLock().lock()
+        try { runner.ytDlp(headers.flatMap { (k, v) -> listOf("--add-header", "$k:$v") } + listOf("--dump-single-json", "--no-warnings", "--no-playlist", "--", url), "ahead-${url.hashCode()}").out } finally { ytDlpLock.readLock().unlock() }
+    }
     private val leftLooks: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val runner = Runner(context, httpClient)
     private val gallery = GalleryEngine(context, httpClient, runner)
@@ -216,6 +220,8 @@ class LocalDownloader(
         val video = if ((quick is LinkLook.Unknown || quick is LinkLook.Locked) && YOUTUBE.containsMatchIn(url)) lookForVideo(url, signed, lookId, cap) else quick
         val found = runCatching { pictures.get(if (video is LinkLook.Single || video is LinkLook.Collection) 12 else 50, TimeUnit.SECONDS) }.getOrDefault(GalleryEngine.Found.Nothing)
         runner.cancel("$lookId-g")
+        // What was read quickly is enough to show; the full answer is fetched while the person decides.
+        if (video is LinkLook.Single && !video.live && YOUTUBE.containsMatchIn(url)) ahead.start(url, signed)
         val post = openPost(0)
         if (post?.hasPictures == true) return post.look()
         if (found is GalleryEngine.Found.Pieces && found.post.pieces.any { !it.video }) return found.post
@@ -493,7 +499,7 @@ class LocalDownloader(
         ensureInitialized().getOrThrow()
 
         return try {
-            runYtdlp(job, job.url, headers, false, tried, onStage, onProgress, onLog)
+            runYtdlp(job, job.url, headers, false, tried, onStage, onProgress, onLog, isCancelled)
         } catch (e: InterruptedException) {
             throw e
         } catch (e: Exception) {
@@ -510,7 +516,7 @@ class LocalDownloader(
                 if (isCancelled()) throw InterruptedException("Paused or cancelled")
                 onLog("Trying the embed player: $player")
                 try {
-                    return runYtdlp(job, player, headers + ("Referer" to job.url), true, tried, onStage, onProgress, onLog)
+                    return runYtdlp(job, player, headers + ("Referer" to job.url), true, tried, onStage, onProgress, onLog, isCancelled)
                 } catch (e2: InterruptedException) {
                     throw e2
                 } catch (e2: Exception) {
@@ -621,6 +627,7 @@ class LocalDownloader(
         onStage: (String) -> Unit,
         onProgress: (JobProgress) -> Unit,
         onLog: (String) -> Unit,
+        isCancelled: () -> Boolean,
     ): LocalDownloadResult {
         // What's already here stays: yt-dlp finds its unfinished files and carries on from them.
         val workDir = workDir(job.id).apply { mkdirs() }
@@ -675,16 +682,26 @@ class LocalDownloader(
                 args += listOf("--download-sections", "*${job.section.trim()}")
             }
 
+            // Read already, while the person was looking at it? Then it starts at once.
+            val known = if (target == job.url && !job.playlist && YOUTUBE.containsMatchIn(target)) ahead.take(target, headers, isCancelled) else null
             onStage("downloading")
             val tStart = System.currentTimeMillis()
             ytDlpLock.readLock().lock()
             val parts = PartProgress()
-            args += listOf("--no-warnings", "--progress-template", "download:$PROGRESS", "--", target)
+            args += listOf("--no-warnings", "--progress-template", "download:$PROGRESS")
+            fun go(from: List<String>) = runner.ytDlp(args + from, job.id) { line ->
+                val p = progressOf(line)
+                if (p == null) { parts.hear(line); if (line.isNotBlank()) onLog(line) } else onProgress(p.copy(percent = p.percent?.let(parts::whole)))
+            }
             try {
-                runner.ytDlp(args, job.id) { line ->
-                    val p = progressOf(line)
-                    if (p == null) { parts.hear(line); if (line.isNotBlank()) onLog(line) } else onProgress(p.copy(percent = p.percent?.let(parts::whole)))
-                }
+                if (known == null) go(listOf("--", target)) else try {
+                    onLog("Already read while you were looking")
+                    go(listOf("--load-info-json", known.path))
+                } catch (e: IOException) {
+                    if (isCancelled()) throw e
+                    onLog("That answer is out of date (${ytdlpError(e)}). Reading it again")
+                    go(listOf("--", target))
+                } finally { known.delete() }
             } finally { ytDlpLock.readLock().unlock() }
             val elapsed = String.format("%.1fs", (System.currentTimeMillis() - tStart) / 1000.0)
             tried += listOf(if (viaEmbed) "embed" else "ytdlp", "ok ($elapsed)")

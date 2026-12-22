@@ -158,8 +158,11 @@ class Runner(private val context: Context, private val http: OkHttpClient) {
         private const val ASSETS = "engines"
         const val READY = ".ready"
 
-        /** Told to stop, yt-dlp ends the FFmpeg it started too, instead of leaving it running. */
-        private const val START = "import signal,sys\ndef stop(*a): raise KeyboardInterrupt\nsignal.signal(signal.SIGTERM,stop)\nimport yt_dlp\nyt_dlp.main(sys.argv[1:])"
+        /**
+         * Told to stop, yt-dlp ends the FFmpeg it started too, instead of leaving it running. And YouTube's player is
+         * taken apart once and kept: on a phone that is most of the wait, and one player serves for days.
+         */
+        private const val START = "import signal,sys\ndef stop(*a): raise KeyboardInterrupt\nsignal.signal(signal.SIGTERM,stop)\nimport yt_dlp\ntry:\n from yt_dlp.extractor.youtube.jsc._builtin.ejs import EJSBaseJCP\n EJSBaseJCP._ENABLE_PREPROCESSED_PLAYER_CACHE=True\nexcept Exception: pass\nyt_dlp.main(sys.argv[1:])"
         private const val NIGHTLY = "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download"
         private val VERSION = Regex("""__version__\s*=\s*'([^']+)'""")
 
