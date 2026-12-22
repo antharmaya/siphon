@@ -1,6 +1,6 @@
-"""IDM-style multi-connection downloader for progressive files.
+"""Multi-connection downloader for progressive files.
 
-The trick that made IDM fast was never "open 8 connections". It was *dynamic
+Speed doesn't come from "open 8 connections". It comes from *dynamic
 segmentation*: start with N equal ranges, and whenever a connection finishes early,
 split the largest range still in flight in half and give the back half to the idle
 connection. A slow connection never becomes the long tail.
@@ -8,7 +8,7 @@ connection. A slow connection never becomes the long tail.
 Adaptive parallelism: more connections only help when each one is capped (a
 throttling CDN, a file host, a long fat pipe). On a link one connection already
 saturates, extra ones just add handshakes and contention — measured: 6.3s with 1
-connection vs 28s with 16 on a 40 Mbit line, and aria2c degrades the same way.
+connection vs 28s with 16 on a 40 Mbit line.
 So we start with 1 worker and add one at a time only while aggregate throughput
 keeps climbing (>=15%), the way TCP slow start probes for capacity — skipping one
 window after each spawn so a new connection's own ramp-up isn't mistaken for gain.

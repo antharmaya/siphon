@@ -179,7 +179,7 @@ def test_events_stream_starts_with_a_snapshot(box):
 
 
 def test_progress_json_stdout_is_only_events(site, tmp_path):
-    """The machine channel: every stdout line is a JSON event, even though yt-dlp, gallery-dl and
+    """The machine channel: every stdout line is a JSON event, even though yt-dlp and
     ffmpeg all print to stdout themselves (events.enable() moves fd 1 to stderr)."""
     import subprocess
 

@@ -104,7 +104,7 @@ def test_a_click_on_a_video_skips_the_image_post_check(tmp_path, monkeypatch):
     monkeypatch.setattr(host.sys, "stdout", type("S", (), {"buffer": io.BytesIO()})())
     host.run_download({"page": "https://x.com/a/status/1", "video": True})
     assert "--no-gallery" in seen.read_text().split()
-    host.run_download({"page": "https://x.com/a/status/1"})  # "Download all images" keeps gallery-dl
+    host.run_download({"page": "https://x.com/a/status/1"})  # "Download all images" keeps the pictures
     assert "--no-gallery" not in seen.read_text().split()
 
 def _load_build():

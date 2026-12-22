@@ -51,12 +51,7 @@ def capabilities(*, ask_browser: bool = False) -> list[Cap]:
 
     from .resolve.cdp import find_chrome, has_proprietary_codecs
 
-    try:
-        from gallery_dl import version as gdl
-        gdl_v = gdl.__version__
-    except Exception:
-        gdl_v = "?"
-    caps = [Cap("core", "core", True, f"siphon {__version__} · yt-dlp {yt_dlp.version.__version__} · gallery-dl {gdl_v}")]
+    caps = [Cap("core", "core", True, f"siphon {__version__} · yt-dlp {yt_dlp.version.__version__}")]
 
     ff = tools.ffmpeg()
     caps.append(Cap("ffmpeg", "merge audio+video", bool(ff),
@@ -73,7 +68,7 @@ def capabilities(*, ask_browser: bool = False) -> list[Cap]:
     good = has_proprietary_codecs(ch, ask=ask_browser)
     caps.append(Cap("chrome", "any-page sniff + blob capture", good,
                     (f"{ch} (H.264/AAC)" if good else f"{ch}: this browser can't play H.264/AAC, many players won't load")
-                    if ch else "no Chrome: only sites yt-dlp/gallery-dl know will work",
+                    if ch else "no Chrome: only sites yt-dlp knows will work, and no picture posts",
                     "" if good else "install Google Chrome (or point SIPHON_CHROME at it)"))
 
     try:

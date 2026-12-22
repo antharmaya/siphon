@@ -1,6 +1,6 @@
 """Persistent download queue with a concurrency cap.
 
-The one thing IDM/JDownloader have that a plain CLI doesn't: line up many downloads, run
+What a plain CLI doesn't have: line up many downloads, run
 a few at a time, survive a crash. Each job runs as its OWN `siphon` subprocess — perfect
 isolation (a stuck browser or a crash in one job never touches the others) and it reuses
 the entire download pipeline with no special-casing. State is a SQLite database shared by every

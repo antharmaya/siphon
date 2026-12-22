@@ -22,7 +22,7 @@ from typing import Callable, Literal
 from ..media import classify
 from ..models import Candidate
 from ..ytdlp import Unsupported, YtdlpEngine, dedicated_extractor
-from . import direct, document, embed, gallery, openpost
+from . import direct, document, embed, follow, openpost, pagepost
 from .sniff import SniffOptions, SniffResult, sniff
 
 Engine = Literal["auto", "direct", "ytdlp", "sniff"]
@@ -48,6 +48,9 @@ class Resolution:
 
 def resolve(url: str, engine: Engine, ydl: YtdlpEngine, sopts: SniffOptions, proxy: str | None = None,
             on_found: Callable[[Candidate], None] | None = None, log: Callable[[str], None] = lambda m: None) -> Resolution:
+    if engine == "auto" and (there := follow.real(url, proxy)) != url:
+        log(f"that link leads to {there}")
+        url = there
     res = Resolution(url)
     t = time.monotonic()
 
@@ -96,24 +99,15 @@ def resolve(url: str, engine: Engine, ydl: YtdlpEngine, sopts: SniffOptions, pro
             res.candidates.append(site)
         _absorb(res, r, took())
         _document_if_empty(res, url, proxy, took)
+        if not res.candidates and pictures and pagepost.is_post(url) and (c := pagepost.probe(url, cookies=sopts.cookies, proxy=proxy)):
+            res.tried.append(("page", c.note + took()))
+            res.candidates.append(c)
         return res
 
-    # Image posts (tweets, IG posts): gallery-dl gets every image AND any video. Prefer it over
-    # yt-dlp whenever the post actually has images, or when yt-dlp wouldn't handle the URL at all —
-    # so video-only posts on sites yt-dlp knows keep going through yt-dlp (better video).
-    # Passing `ded` checks only gallery-dl's modules for that site: none for YouTube or Vimeo, so
-    # no ~1s scan of all of gallery-dl to learn that it has nothing.
-    if engine == "auto" and not getattr(sopts, "no_gallery", False) and gallery.supported(url, ded):
-        gc = gallery.probe(url, cookies_browser=ydl.cfg.cookies_from_browser,
-                           cookies_file=ydl.cfg.cookies_file, proxy=proxy, site=ded)
-        if gc is not None:
-            info = gc.info or {}
-            has_images = info.get("videos", 0) < info.get("count", 0)
-            if has_images or ded is None:
-                res.tried.append(("gallery", gc.note + took()))
-                res.candidates.append(gc)
-                return res
-        res.tried.append(("gallery", ("no media" if gc is None else "video-only, deferring to yt-dlp") + took()))
+    if pictures and pagepost.tells_all(url) and (c := pagepost.probe(url, cookies=sopts.cookies, proxy=proxy)):
+        res.tried.append(("page", c.note + took()))
+        res.candidates.append(c)
+        return res
 
     if engine in ("auto", "ytdlp"):
         log("asking yt-dlp extractors…")
@@ -124,13 +118,28 @@ def resolve(url: str, engine: Engine, ydl: YtdlpEngine, sopts: SniffOptions, pro
             return res
         except Unsupported as e:
             res.tried.append(("ytdlp", f"no: {e}"[:110] + took()))
-            if engine == "ytdlp" or (ded and NO_VIDEO.search(str(e))):
+            if engine == "ytdlp":
+                return res
+            def pictures_there() -> bool:
+                if not (ded and pictures and pagepost.is_post(url)):
+                    return False
+                c = pagepost.probe(url, cookies=sopts.cookies, proxy=proxy)
+                res.tried.append(("page", (c.note if c else "no pictures of its own") + took()))
+                if c:
+                    res.candidates.append(c)
+                return c is not None
+
+            if ded and NO_VIDEO.search(str(e)):
+                pictures_there()
                 return res
             if ded:
                 c = _via_embed(url, ydl, proxy, log)
                 res.tried.append(("embed", (c.note if c else "no embed player answered") + took()))
                 if c:
                     res.candidates.append(c)
+                    return res
+                # Turned away, and no player either: a post may still show its pictures.
+                if pictures_there():
                     return res
 
     log("opening the page in Chrome and watching the network…" if not sopts.headed

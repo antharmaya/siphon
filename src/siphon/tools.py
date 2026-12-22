@@ -123,13 +123,14 @@ class Fetchable:
     extra: dict = field(default_factory=dict)
 
 
-_FF = "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/"
+# The LGPL build: siphon joins and checks files, and never needs the GPL encoders.
+_FF = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/"
 
 
 def _ffmpeg_src(key: str):
-    name = {"linux-x64": "ffmpeg-master-latest-linux64-gpl.tar.xz",
-            "linux-arm64": "ffmpeg-master-latest-linuxarm64-gpl.tar.xz",
-            "win-x64": "ffmpeg-master-latest-win64-gpl.zip"}.get(key)
+    name = {"linux-x64": "ffmpeg-master-latest-linux64-lgpl.tar.xz",
+            "linux-arm64": "ffmpeg-master-latest-linuxarm64-lgpl.tar.xz",
+            "win-x64": "ffmpeg-master-latest-win64-lgpl.zip"}.get(key)
     return (_FF + name, _FF + "checksums.sha256") if name else None
 
 

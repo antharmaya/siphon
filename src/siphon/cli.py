@@ -38,7 +38,7 @@ from . import __version__, events, netcheck, paths, validate
 from .download import DrmProtected, LocalNetworkRefused, download
 from .listing import ITEMS_RE, look
 from .models import Candidate, human_size
-from .resolve import resolve
+from .resolve import Resolution, resolve
 from .resolve.sniff import PROFILE_DIR, SniffOptions
 from .ytdlp import DEFAULT_TEMPLATE, YtdlpConfig, YtdlpEngine, browser_spec
 
@@ -374,10 +374,7 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
 
     drm_only = all(c.drm for c in res.candidates)
     if drm_only:
-        events.emit("error", message=f"DRM-protected ({res.candidates[0].drm}); siphon does not decrypt DRM")
-        err.print(f"[red]✗ DRM-protected ({esc(res.candidates[0].drm or '')}).[/] siphon does not decrypt DRM; "
-                  "the bytes on the wire are ciphertext without a licensed CDM.")
-        return False, []
+        return _elsewhere(url, res.candidates[0], args, ydl, outdir, log)
 
     targets = choose(res.candidates, args)
     ok = True
@@ -389,8 +386,10 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
             ok = False
             continue
         except Exception as e:
+            if "DRM" in str(e):
+                return _elsewhere(url, c, args, ydl, outdir, log)
             if c.kind == "site" and fallback:
-                log(f"extractor download failed ({str(e)[:120]}); retrying with the browser sniffer")
+                log(f"that way didn't work ({str(e)[:120]}); trying the page in the browser")
                 return act(url, fallback(), args, ydl, outdir, None)
             events.emit("error", message=f"{type(e).__name__}: {str(e)[:300]}")
             err.print(f"[red]✗ {type(e).__name__}:[/] {esc(str(e)[:300])}")
@@ -402,12 +401,19 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
             if not check.ok:
                 why = "; ".join(check.reasons)
                 moved = validate.quarantine(files, outdir)
-                log(f"output failed checks ({why}); moved {len(moved)} file(s) to {validate.REJECTED_DIR}/")
+                log(f"only a piece came ({why}); put aside in {validate.REJECTED_DIR}/ ({len(moved)} file(s))")
                 if c.kind == "site" and fallback:
-                    log("retrying with the browser sniffer")
+                    log("trying the page in the browser")
                     return act(url, fallback(), args, ydl, outdir, None)
-                events.emit("error", message=f"download failed the media checks: {why}")
-                err.print(f"[red]✗ the download didn't pass the media checks:[/] {esc(why)}")
+                # The page held more than one thing: the next likeliest may be the whole video.
+                rest = [x for x in res.candidates if x is not c and not x.drm]
+                if rest and len(targets) == 1 and getattr(args, "_tries", 0) < 3:
+                    args._tries = getattr(args, "_tries", 0) + 1
+                    log("trying the next one the page has")
+                    res.candidates = rest
+                    return act(url, res, args, ydl, outdir, fallback)
+                events.emit("error", message=f"Only a piece of it came. Playing it once with --browse usually gets the whole ({why})")
+                err.print("[red]✗[/] Only a piece of it came. [bold]--browse[/] and playing it once usually gets the whole.")
                 ok = False
                 continue
             for w in check.warnings:
@@ -427,6 +433,23 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
             if remote and not args.keep:
                 f.unlink(missing_ok=True)
     return ok, []
+
+
+def _elsewhere(url: str, c: Candidate, args, ydl: YtdlpEngine, outdir: Path, log) -> tuple[bool, list[dict]]:
+    """It only plays on its own site: the same video, found where it is open."""
+    from .resolve import elsewhere
+
+    log("this one only plays on its own site; looking for the same video elsewhere")
+    twin = elsewhere.find(c.title or (c.info or {}).get("title"), (c.info or {}).get("duration"))
+    if twin and "youtu" not in url:
+        log(f"the same video, from {twin.get('channel') or 'YouTube'}: {twin['url']}")
+        try:
+            return act(url, Resolution(url, candidates=[ydl.probe(twin["url"])]), args, ydl, outdir, None)
+        except Exception as e:  # noqa: BLE001
+            log(f"that didn't work either ({str(e)[:120]})")
+    events.emit("error", message="This one only plays on its own site, and no open copy turned up")
+    err.print("[red]✗[/] This one only plays on its own site, and no open copy turned up.")
+    return False, []
 
 
 def _expects_images(c: Candidate) -> bool:

@@ -241,60 +241,15 @@ def test_media_on_a_more_local_network_than_its_page_is_refused(tmp_path, monkey
         asyncio.run(seg.get("http://127.0.0.1:9/s1.ts", None))
 
 
-def test_gallery_supported_classification():
-    from siphon.resolve import gallery
-
-    assert gallery.available()
-    assert gallery.supported("https://x.com/NASA/status/123") == "tweet"
-    assert gallery.supported("https://www.instagram.com/p/abc/") in ("post", "image")
-    assert gallery.supported("https://www.youtube.com/watch?v=x") is None  # yt-dlp's job, not gallery's
-    assert gallery.supported("https://example.com/random/page") is None
-
-
-def test_gallery_bulk_subcategories_cover_timelines():
-    from siphon.resolve import gallery
-
-    # A profile/feed must be flagged so siphon doesn't silently fetch thousands of items.
-    assert gallery.supported("https://x.com/NASA") in gallery.BULK_SUBCATEGORIES
-    assert gallery.supported("https://x.com/NASA/media") in gallery.BULK_SUBCATEGORIES
-
-
-@pytest.mark.parametrize("url", [
-    "https://x.com/NASA/status/123", "https://www.instagram.com/p/abc/", "https://www.instagram.com/nasa/",
-    "https://www.reddit.com/r/pics/comments/abc/x/", "https://imgur.com/a/abcde", "https://bsky.app/profile/a.b/post/xyz",
-    "https://www.tiktok.com/@user/video/123", "https://www.flickr.com/photos/user/12345", "https://gofile.io/d/abc",
-    "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "https://vimeo.com/76979871",
-])
-def test_gallery_check_narrowed_to_the_site_gives_the_same_answer(url):
-    """resolve() narrows gallery-dl's check to modules named like yt-dlp's extractor (a full scan
-    imports all of gallery-dl: ~1s on every YouTube link). Same answer as the full check, or a
-    gallery-dl/yt-dlp update broke the naming assumption."""
-    from siphon.resolve import gallery
-    from siphon.ytdlp import dedicated_extractor
-
-    site = dedicated_extractor(url)
-    assert site is not None
-    assert gallery.supported(url, site) == gallery.supported(url)
-
-
-def test_gallery_check_on_a_video_site_never_loads_gallery_dl():
-    import subprocess
-    import sys
-
-    code = ("import sys; from siphon.resolve import gallery; "
-            "print(gallery.supported('https://www.youtube.com/watch?v=x', 'Youtube'), gallery.site_modules('Youtube'), "
-            "gallery.site_modules('TwitterBroadcast'), 'gallery_dl.extractor' in sys.modules)")
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
-    assert out.stdout.split() == ["None", "[]", "['twitter']", "False"], out.stderr[-500:]
-
-
 def test_resolve_goes_straight_to_ytdlp_on_known_video_sites(monkeypatch):
-    """No direct GET of a YouTube page (0.4-2.5s) and no gallery-dl scan; pasted media files and
+    """No direct GET of a YouTube page (0.4-2.5s) ; pasted media files and
     image posts keep their resolvers."""
     from siphon import resolve as R
     from siphon.models import Candidate
-    from siphon.resolve import direct, gallery
+    from siphon.resolve import direct, pagepost
     from siphon.resolve.sniff import SniffOptions
+
+    from siphon.ytdlp import Unsupported
 
     calls = []
 
@@ -302,11 +257,9 @@ def test_resolve_goes_straight_to_ytdlp_on_known_video_sites(monkeypatch):
         calls.append("direct")
         return Candidate(url=url, kind="file", source="direct", page_url=url) if url.endswith(".mp4") else None
 
-    def fake_gallery(url, *a, **kw):
-        calls.append("gallery")
-        n = 2 if "/status/" in url else 1
-        return Candidate(url=url, kind="gallery", source="gallery", page_url=url, note="post",
-                         info={"count": n, "videos": 1})  # a status: 1 image + 1 video; else video-only
+    def fake_page(url, **kw):
+        calls.append("page")
+        return Candidate(url=url, kind="gallery", source="open", page_url=url, note="post", info={"count": 2, "videos": 0, "via": "page"})
 
     class Ydl:
         class cfg:
@@ -314,12 +267,12 @@ def test_resolve_goes_straight_to_ytdlp_on_known_video_sites(monkeypatch):
 
         def probe(self, url):
             calls.append("ytdlp")
+            if "/status/" in url:
+                raise Unsupported("No video could be found in this tweet")
             return Candidate(url=url, kind="site", source="ytdlp", page_url=url, note="site")
 
     monkeypatch.setattr(direct, "probe", fake_direct)
-    monkeypatch.setattr(gallery, "probe", fake_gallery)
-    from gallery_dl import extractor
-    monkeypatch.setattr(extractor, "find", lambda url: calls.append("gallery-dl full scan"))
+    monkeypatch.setattr(pagepost, "probe", fake_page)
 
     def run(url):
         calls.clear()
@@ -327,9 +280,9 @@ def test_resolve_goes_straight_to_ytdlp_on_known_video_sites(monkeypatch):
         return list(calls), res.best.source
 
     assert run("https://www.youtube.com/watch?v=aqz-KE-bpKQ") == (["ytdlp"], "ytdlp")
-    assert run("https://x.com/NASA/status/123") == (["gallery"], "gallery")  # has images: gallery-dl
-    assert run("https://x.com/i/broadcasts/1abc") == (["ytdlp"], "ytdlp")  # no gallery-dl extractor
-    assert run("https://www.reddit.com/r/videos/comments/abc/x/") == (["gallery", "ytdlp"], "ytdlp")  # video-only
+    assert run("https://x.com/NASA/status/123") == (["ytdlp", "page"], "open")  # pictures only
+    assert run("https://x.com/i/broadcasts/1abc") == (["ytdlp"], "ytdlp")
+    assert run("https://www.reddit.com/r/videos/comments/abc/x/") == (["ytdlp"], "ytdlp")
     assert run("https://cdn.example.org/clip.mp4") == (["direct"], "direct")  # a media URL: one GET, done
 
 
@@ -337,7 +290,7 @@ def test_a_post_with_no_video_is_not_handed_to_the_browser(monkeypatch):
     """yt-dlp's X extractor says the tweet has no video: stop there. Sniffing it saved one of X's
     own interface animations as "(1) X.mp4" (2026-10-17)."""
     from siphon import resolve as R
-    from siphon.resolve import gallery
+    from siphon.resolve import pagepost
     from siphon.resolve.sniff import SniffOptions
     from siphon.ytdlp import Unsupported
 
@@ -357,7 +310,7 @@ def test_a_post_with_no_video_is_not_handed_to_the_browser(monkeypatch):
         sniffed.append(url)
         return R.SniffResult(page_url=url, title=None, candidates=[], drm=set(), segments_seen=0)
 
-    monkeypatch.setattr(gallery, "probe", lambda *a, **k: None)
+    monkeypatch.setattr(pagepost, "probe", lambda *a, **k: None)
     monkeypatch.setattr(R, "sniff", fake_sniff)
     monkeypatch.setattr(R.embed, "discover", lambda *a, **k: [])
     res = R.resolve("https://x.com/NASA/status/1", "auto", Ydl("[twitter] 1: No video could be found in this tweet"), SniffOptions())

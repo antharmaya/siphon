@@ -26,7 +26,7 @@ _last = 0.0
 
 
 def enable() -> None:
-    """Take a private copy of stdout for events, then point fd 1 at stderr: yt-dlp, gallery-dl
+    """Take a private copy of stdout for events, then point fd 1 at stderr: yt-dlp
     and child ffmpeg all print to stdout, and none of that may reach the JSON channel."""
     global _on, _out
     sys.stdout.flush()

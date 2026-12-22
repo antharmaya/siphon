@@ -1,6 +1,6 @@
 """Network sniffer + in-page recorder: load the page in a real browser and watch.
 
-This is what IDM's browser extension and Soul Browser do. It works on pages no
+It works on pages no
 extractor knows about, because every player — however obfuscated its JS — must
 eventually fetch a manifest or a file, or feed bytes to a <video> through a blob:.
 

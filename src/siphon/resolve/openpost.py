@@ -52,6 +52,7 @@ class Piece:
     kind: str  # image | video | audio
     name: str
     preview: str | None = None
+    larger: list[str] = field(default_factory=list)  # guesses at a larger copy, tried before `url`
 
 
 @dataclass
@@ -481,6 +482,12 @@ def probe(url: str, proxy: str | None = None, cap: int = CAP, timeout: float = 8
                            "author": post.author, "pieces": pieces})
 
 
+def _is_picture(f: Path) -> bool:
+    with f.open("rb") as h:
+        b = h.read(16)
+    return b.startswith((b"\xff\xd8", b"\x89PNG", b"GIF8", b"BM", b"II*\0", b"MM\0*")) or b[:4] == b"RIFF" or b[4:8] == b"ftyp"
+
+
 GONE = (401, 403, 404, 410)
 
 
@@ -507,8 +514,17 @@ def download(cand: Candidate, outdir: Path, proxy: str | None = None, everything
         if not done.is_file():
             part = work / f"{i}.part"
             try:
-                SegmentedDownloader(connections=2, proxy=proxy, rate=rate).download(
-                    p.url, part, {"User-Agent": UA, "Referer": cand.url}, page=cand.url)
+                for n, address in enumerate([*p.larger, p.url]):
+                    try:
+                        SegmentedDownloader(connections=2, proxy=proxy, rate=rate).download(
+                            address, part, {"User-Agent": UA, "Referer": cand.url}, page=cand.url)
+                        if n < len(p.larger) and not _is_picture(part):
+                            raise RuntimeError("not a picture")
+                        break
+                    except Exception:  # noqa: BLE001  a guess may be wrong; the address that was shown may not
+                        if n == len(p.larger):
+                            raise
+                        part.unlink(missing_ok=True)
                 part.rename(done)
             except Exception as e:  # noqa: BLE001  the rest of the post is still wanted
                 if isinstance(e, httpx.HTTPStatusError) and e.response.status_code in GONE:

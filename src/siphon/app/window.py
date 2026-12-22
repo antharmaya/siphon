@@ -65,7 +65,7 @@ class AddDialog(QDialog):
         form.addRow("", self.review)
         form.addRow("Category", self.category)
         form.addRow("Priority", self.priority)
-        # Start from the last choices (FDM and AB Download Manager users asked for this).
+        # Start from the last choices.
         st = QSettings("antharmaya", "siphon")
         if (i := self.preset.findData(st.value("add/preset", "best"))) >= 0:
             self.preset.setCurrentIndex(i)
@@ -100,7 +100,7 @@ class AddDialog(QDialog):
 
 
 class ReviewPanel(QWidget):
-    """A held job: what the link offers, and the choice to start it with (JDownloader's LinkGrabber, per job)."""
+    """A held job: what the link offers, and the choice to start it with."""
 
     def __init__(self, win: "MainWindow"):
         super().__init__()
@@ -364,7 +364,7 @@ class MainWindow(QMainWindow):
         self.conn_label = QLabel()
         self.speed_label = QLabel()
         self.statusBar().addWidget(self.conn_label)
-        # Global controls, where qBittorrent and Motrix users look for them: the status bar.
+        # Global controls, where people look for them: the status bar.
         self.limit = QComboBox()
         self.limit.setToolTip("Speed limit for all downloads (applies to downloads as they start)")
         for label, value in SPEED_LIMITS:

@@ -59,15 +59,10 @@ def download(c: Candidate, outdir: Path, ydl: YtdlpEngine, connections: int, pro
     outdir.mkdir(parents=True, exist_ok=True)
     stem = safe_filename(name or name_for(c))
 
-    if c.kind == "gallery" and c.source == "open":
+    if c.kind == "gallery":
         from ..resolve import openpost
         return openpost.download(c, outdir, proxy=proxy, everything=getattr(ydl.cfg, "gallery_all", False),
                                  rate=_rate(ydl), log=log)
-    if c.kind == "gallery":
-        from ..resolve import gallery
-        return gallery.download(c, outdir, cookies_browser=ydl.cfg.cookies_from_browser,
-                                cookies_file=ydl.cfg.cookies_file, proxy=proxy,
-                                gallery_all=getattr(ydl.cfg, "gallery_all", False), log=log)
     if c.kind == "site":
         return ydl.download_site(c)
     # Found by the sniffer => we know the page, so Chrome itself can make the requests if a

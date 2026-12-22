@@ -20,6 +20,7 @@ import yt_dlp
 from yt_dlp.networking.impersonate import ImpersonateTarget
 from yt_dlp.utils import DownloadError, smuggle_url
 
+from . import measure
 from . import events, tools
 from .media import safe_filename
 from .models import Candidate
@@ -122,6 +123,9 @@ def dedicated_extractor(url: str) -> str | None:
         load_all_plugins()  # yt-dlp plugin packages count as dedicated extractors too
         _DEDICATED = [c for c in gen_extractor_classes() if c.ie_key() != "Generic"]
     return next((c.ie_key() for c in _DEDICATED if c.suitable(url)), None)
+
+
+measure.install()
 
 
 class YtdlpEngine:

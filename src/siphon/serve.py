@@ -188,11 +188,6 @@ def _tool_versions() -> dict:
         out["yt-dlp"] = yt_dlp.version.__version__
     except Exception:  # noqa: BLE001
         pass
-    try:
-        import gallery_dl.version
-        out["gallery-dl"] = gallery_dl.version.__version__
-    except Exception:  # noqa: BLE001
-        pass
     return out
 
 
