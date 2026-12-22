@@ -2,6 +2,7 @@
 
   direct  ~0.1s  the URL is itself a media file/manifest (not asked of pages yt-dlp knows)
   ytdlp   ~1-5s  a dedicated extractor knows the site (best metadata, all formats)
+  songs   ~1s    a song's page on a service that plays it only in its own app: the same song, where it is open
   open    ~1s    a post on a site that speaks an open format (ActivityPub, AT Protocol, MediaWiki, IIIF)
   embed   ~1-3s  the site refused: try its official embed player with the page as Referer
   sniff   ~5-30s load it in Chrome and watch the network / record the blob: stream
@@ -22,7 +23,7 @@ from typing import Callable, Literal
 from ..media import classify
 from ..models import Candidate
 from ..ytdlp import Unsupported, YtdlpEngine, dedicated_extractor
-from . import direct, document, embed, follow, openpost, pagepost
+from . import direct, document, embed, follow, openpost, pagepost, songs
 from .sniff import SniffOptions, SniffResult, sniff
 
 Engine = Literal["auto", "direct", "ytdlp", "sniff"]
@@ -59,6 +60,13 @@ def resolve(url: str, engine: Engine, ydl: YtdlpEngine, sopts: SniffOptions, pro
         now = time.monotonic()
         d, t = now - t, now
         return f" ({d:.1f}s)"
+
+    if engine == "auto" and songs.knows(url):
+        c = songs.probe(url, proxy=proxy)
+        res.tried.append(("songs", (c.note if c else "the page names no song") + took()))
+        if c:
+            res.candidates.append(c)
+            return res
 
     # yt-dlp's extractor for this site, looked up once (~20ms on a known site). A page on a site
     # yt-dlp knows, whose URL doesn't look like a media file, isn't one: skip direct's GET of it

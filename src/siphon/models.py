@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
-Kind = Literal["file", "hls", "dash", "site", "capture", "gallery"]
+Kind = Literal["file", "hls", "dash", "site", "capture", "gallery", "song"]
 # file : one progressive URL (mp4/webm/mp3...) -> segmented downloader
 # hls  : .m3u8 manifest                         -> yt-dlp fragment downloader
 # dash : .mpd manifest                          -> yt-dlp fragment downloader
@@ -20,6 +20,8 @@ Kind = Literal["file", "hls", "dash", "site", "capture", "gallery"]
 #          `tracks` holds the local files, the downloader only has to mux them
 # gallery: an image/mixed post, read by siphon itself (see resolve.openpost and
 #          resolve.pagepost); `info` holds the count
+# song   : a song, or a list of them, named by a service that plays them only in its own app
+#          (see resolve.songs); `info` holds them
 
 
 @dataclass

@@ -351,6 +351,8 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
             elif c.kind == "gallery" and c.info:
                 d["details"] = {"title": c.title, "images": c.info.get("count", 0) - c.info.get("videos", 0),
                                 "videos": c.info.get("videos", 0)}
+            elif c.kind == "song" and c.info:
+                d["details"] = {"title": c.title, "songs": c.info["count"], "said": c.info["said"]}
             out.append(d)
         return bool(res.candidates), out
 
@@ -396,7 +398,7 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
             ok = False
             continue
         if not getattr(args, "no_validate", False):
-            check = validate.check_outputs(files, audio_only=args.audio, preset=args.preset,
+            check = validate.check_outputs(files, audio_only=args.audio or c.kind == "song", preset=args.preset,
                                            expect_images=_expects_images(c))
             if not check.ok:
                 why = "; ".join(check.reasons)

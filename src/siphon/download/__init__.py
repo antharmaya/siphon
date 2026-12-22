@@ -63,6 +63,9 @@ def download(c: Candidate, outdir: Path, ydl: YtdlpEngine, connections: int, pro
         from ..resolve import openpost
         return openpost.download(c, outdir, proxy=proxy, everything=getattr(ydl.cfg, "gallery_all", False),
                                  rate=_rate(ydl), log=log)
+    if c.kind == "song":
+        from ..resolve import songs
+        return songs.download(c, outdir, ydl, proxy=proxy, log=log)
     if c.kind == "site":
         return ydl.download_site(c)
     # Found by the sniffer => we know the page, so Chrome itself can make the requests if a
