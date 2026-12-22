@@ -1,0 +1,129 @@
+package com.antharmaya.siphon.model
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
+
+/**
+ * What a link is, found before anything downloads (link intake, step 1): a file, one video,
+ * or a collection (playlist, channel, album) whose entries the person can pick from.
+ */
+sealed class LinkLook {
+    data object Looking : LinkLook()
+    data class File(val name: String, val mimeType: String, val size: Long?) : LinkLook()
+    data class Single(val title: String?, val durationSec: Double?, val site: String?) : LinkLook()
+    data class Collection(
+        val title: String?,
+        val site: String?,
+        val entries: List<Entry>,
+        /** The site has more than [entries] (the look stops at a cap). */
+        val truncated: Boolean,
+    ) : LinkLook()
+    /** Nothing was learned (no answer, an error, or a page yt-dlp doesn't know): download as usual. */
+    data object Unknown : LinkLook()
+
+    data class Entry(val index: Int, val url: String, val title: String?, val durationSec: Double?)
+}
+
+object LinkLooks {
+    /** The most entries a look lists; a channel with more shows the first ones and says so. */
+    const val MAX_ENTRIES = 1000
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /**
+     * Reads `yt-dlp --flat-playlist --dump-single-json` output. A playlist whose entries are
+     * themselves playlists (a channel's tabs) is flattened one level. Entries without a usable
+     * web address are left out, since they can't be queued as jobs.
+     */
+    fun parse(out: String, cap: Int = MAX_ENTRIES): LinkLook {
+        val root = runCatching { json.parseToJsonElement(out.trim()).jsonObject }.getOrNull() ?: return LinkLook.Unknown
+        val site = root.str("extractor_key") ?: root.str("ie_key")
+        val type = root.str("_type") ?: "video"
+        if (type != "playlist" && type != "multi_video") {
+            return LinkLook.Single(root.str("title"), root.num("duration"), site)
+        }
+        val flat = mutableListOf<JsonObject>()
+        (root["entries"] as? JsonArray).orEmpty().forEach { e ->
+            val o = e as? JsonObject ?: return@forEach
+            val inner = o["entries"] as? JsonArray
+            if (inner != null) inner.forEach { (it as? JsonObject)?.let(flat::add) } else flat += o
+        }
+        val entries = flat.mapNotNull { o ->
+            val url = listOfNotNull(o.str("webpage_url"), o.str("url"), o.str("original_url"))
+                .firstOrNull { it.startsWith("http://") || it.startsWith("https://") }
+                ?: return@mapNotNull null
+            url to o
+        }.distinctBy { it.first }.take(cap).mapIndexed { i, (url, o) ->
+            LinkLook.Entry(i + 1, url, o.str("title")?.let(::unescapeHtml), o.num("duration"))
+        }
+        // With --playlist-end yt-dlp leaves playlist_count empty: a full page means there may be more.
+        val total = root.num("playlist_count")?.toInt()
+        val truncated = if (total != null) total > entries.size else flat.size >= cap
+        return LinkLook.Collection(root.str("title")?.let(::unescapeHtml), site, entries, truncated)
+    }
+
+    private val ENTITY = Regex("""&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos|nbsp);""")
+
+    /** Flat listings pass some sites' titles through still escaped ("Arc&#039;teryx"). */
+    fun unescapeHtml(s: String): String = ENTITY.replace(s) { m ->
+        val e = m.groupValues[1]
+        when {
+            e.startsWith("#x") -> e.drop(2).toIntOrNull(16)?.let { String(Character.toChars(it)) } ?: m.value
+            e.startsWith("#") -> e.drop(1).toIntOrNull()?.let { String(Character.toChars(it)) } ?: m.value
+            e == "amp" -> "&"
+            e == "lt" -> "<"
+            e == "gt" -> ">"
+            e == "quot" -> "\""
+            e == "apos" -> "'"
+            else -> " "
+        }
+    }
+
+    /** "3 h 05 min", "12:04", "0:42": the summed length of what's picked. */
+    fun formatDuration(seconds: Double?): String {
+        val s = seconds?.toLong()?.takeIf { it > 0 } ?: return ""
+        val h = s / 3600
+        val m = (s % 3600) / 60
+        val sec = s % 60
+        return when {
+            h >= 1 && s >= 3 * 3600 -> "$h h ${"%02d".format(m)} min"
+            h >= 1 -> "$h:${"%02d".format(m)}:${"%02d".format(sec)}"
+            else -> "$m:${"%02d".format(sec)}"
+        }
+    }
+
+    private fun JsonObject.str(key: String): String? =
+        (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull && it.isString }?.contentOrNull?.takeIf { it.isNotBlank() }
+
+    private fun JsonObject.num(key: String): Double? = (this[key] as? JsonPrimitive)?.let { it.doubleOrNull ?: it.longOrNull?.toDouble() }
+}
+
+/** The person's pick on the playlist sheet: which entries, as job addresses with their titles. */
+data class GroupPick(val groupTitle: String, val entries: List<LinkLook.Entry>)
+
+/** Selection rules for the playlist sheet, kept pure so they're tested without Compose. */
+object Selection {
+    fun all(entries: List<LinkLook.Entry>): Set<Int> = entries.map { it.index }.toSet()
+    fun invert(entries: List<LinkLook.Entry>, picked: Set<Int>): Set<Int> = all(entries) - picked
+
+    /** Adds the inclusive range [from]..[to] (1-based, either order, clamped) to [picked]. */
+    fun range(entries: List<LinkLook.Entry>, picked: Set<Int>, from: Int, to: Int): Set<Int> {
+        if (entries.isEmpty()) return picked
+        val lo = minOf(from, to).coerceIn(1, entries.size)
+        val hi = maxOf(from, to).coerceIn(1, entries.size)
+        return picked + (lo..hi)
+    }
+
+    /** Entries whose title contains [query] (case ignored); all of them for a blank query. */
+    fun filter(entries: List<LinkLook.Entry>, query: String): List<LinkLook.Entry> {
+        val q = query.trim()
+        return if (q.isEmpty()) entries else entries.filter { (it.title ?: "").contains(q, ignoreCase = true) }
+    }
+}

@@ -17,8 +17,10 @@ import com.antharmaya.siphon.model.BoxSettings
 import com.antharmaya.siphon.model.BoxStatus
 import com.antharmaya.siphon.model.CreateJobRequest
 import com.antharmaya.siphon.model.GrabOptions
+import com.antharmaya.siphon.model.GroupPick
 import com.antharmaya.siphon.model.JobOrigin
 import com.antharmaya.siphon.model.JobProgress
+import com.antharmaya.siphon.model.LinkLook
 import com.antharmaya.siphon.model.LocalJobRecord
 import com.antharmaya.siphon.model.SiphonPreset
 import com.antharmaya.siphon.model.StartJobRequest
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -210,6 +213,78 @@ class SiphonRepository(private val context: Context) {
             DownloadService.kick(context)
         }
         return id
+    }
+
+    /** What a link is, looked at off the main thread (see [LocalDownloader.look]). */
+    suspend fun look(url: String, headers: Map<String, String>, lookId: String): LinkLook =
+        withContext(Dispatchers.IO) { localDownloader.look(url, headers, lookId) }
+
+    fun cancelLook(lookId: String) = localDownloader.cancelLook(lookId)
+
+    /**
+     * The picks from a playlist sheet: one job per entry, sharing a group id and title so the
+     * queue shows them together and can pause, retry or remove them as one.
+     */
+    fun submitGroup(options: GrabOptions, pick: GroupPick, rememberChoices: Boolean = true): Int {
+        if (pick.entries.isEmpty()) return 0
+        if (rememberChoices) {
+            prefs.defaultPreset = options.preset
+            prefs.defaultAudioOnly = options.audioOnly
+            prefs.defaultSponsorBlock = options.sponsorBlock
+            prefs.defaultEngineMode = options.engineMode
+        }
+        if (options.destination != "device") {
+            if (!prefs.hasBoxConfig) throw IllegalStateException("Connect a Siphon Box in Settings first")
+            scope.launch {
+                var failed = 0
+                pick.entries.forEach { e ->
+                    runCatching {
+                        boxClient.createJob(
+                            CreateJobRequest(
+                                url = e.url,
+                                preset = options.preset.id,
+                                audio = options.audioOnly,
+                                sponsorblock = options.sponsorBlock,
+                                playlist = false,
+                                dest = options.destination,
+                                category = (options.category ?: pick.groupTitle).takeIf { it.isNotBlank() },
+                            ),
+                        )
+                    }.onFailure { failed++ }
+                }
+                if (failed > 0) showBanner("$failed of ${pick.entries.size} couldn't be sent to the box")
+            }
+            return pick.entries.size
+        }
+        val groupId = "g" + UUID.randomUUID().toString().replace("-", "").take(7)
+        val now = nowIso()
+        val records = pick.entries.map { e ->
+            LocalJobRecord(
+                id = UUID.randomUUID().toString().replace("-", "").take(8),
+                url = e.url,
+                title = e.title,
+                preset = options.preset.id,
+                audioOnly = options.audioOnly,
+                sponsorBlock = options.sponsorBlock,
+                playlist = false,
+                engineMode = options.engineMode.id,
+                category = options.category?.takeIf { it.isNotBlank() },
+                headers = options.headers,
+                added = now,
+                groupId = groupId,
+                groupTitle = pick.groupTitle,
+                groupIndex = e.index,
+            )
+        }
+        synchronized(localJobsLock) {
+            // The runner takes the oldest pending job first (the last in the list), so the picks go
+            // in reversed: the playlist then downloads in its own order.
+            localJobs.addAll(0, records.asReversed())
+            prefs.saveLocalJobs(localJobs)
+        }
+        publishJobs()
+        DownloadService.kick(context)
+        return records.size
     }
 
     fun inspectLocalJob(id: String) {
@@ -700,6 +775,9 @@ class SiphonRepository(private val context: Context) {
         category = j.category,
         tags = j.tags,
         error = j.error,
+        groupId = j.groupId,
+        groupTitle = j.groupTitle,
+        groupIndex = j.groupIndex,
     )
 
     private fun toUnified(j: BoxJob): UnifiedJob {

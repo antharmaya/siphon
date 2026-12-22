@@ -22,14 +22,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -65,12 +67,15 @@ import com.antharmaya.siphon.model.FailureReason
 import com.antharmaya.siphon.model.FormatOption
 import com.antharmaya.siphon.model.GrabOptions
 import com.antharmaya.siphon.model.JobOrigin
+import com.antharmaya.siphon.model.LinkLook
+import com.antharmaya.siphon.model.LinkLooks
 import com.antharmaya.siphon.model.LocalEngineMode
-import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.SettingHelp
+import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.SiphonPreset
 import com.antharmaya.siphon.model.UnifiedJob
 import com.antharmaya.siphon.ui.theme.LocalSiphonColors
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -81,6 +86,11 @@ fun GrabSheet(
     state: SiphonUiState,
     onDismiss: () -> Unit,
     onSubmit: (GrabOptions) -> Unit,
+    /** Looks at the link while the sheet is open (null: no look, e.g. in previews). */
+    onLook: (suspend (url: String, headers: Map<String, String>, lookId: String) -> LinkLook)? = null,
+    onCancelLook: (String) -> Unit = {},
+    /** A playlist, channel or album: open the pick sheet with these options. */
+    onChoose: (GrabOptions, LinkLook.Collection) -> Unit = { _, _ -> },
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboard = LocalClipboardManager.current
@@ -99,6 +109,39 @@ fun GrabSheet(
     var section by remember { mutableStateOf("") }
     var engineMode by remember { mutableStateOf(prefs.defaultEngineMode) }
     var showMore by remember { mutableStateOf(false) }
+    val parsedUrl = SiphonFormatters.extractUrlFromShareText(url) ?: url.trim()
+    val validUrl = parsedUrl.startsWith("http://") || parsedUrl.startsWith("https://")
+    var look by remember { mutableStateOf<LinkLook?>(null) }
+
+    // Look at the link in the background; typing a new one cancels the old look. Download never waits.
+    LaunchedEffect(parsedUrl) {
+        look = null
+        if (!validUrl || onLook == null) return@LaunchedEffect
+        delay(450)
+        val lookId = "look-${parsedUrl.hashCode().toUInt()}-${System.nanoTime() % 100000}"
+        var done = false
+        look = LinkLook.Looking
+        try {
+            look = onLook(parsedUrl, initialHeaders, lookId)
+            done = true
+        } finally {
+            if (!done) onCancelLook(lookId)
+        }
+    }
+
+    fun options() = GrabOptions(
+        url = parsedUrl,
+        destination = destination,
+        preset = preset,
+        audioOnly = audioOnly,
+        reviewFirst = reviewFirst,
+        sponsorBlock = sponsorBlock,
+        playlist = playlist,
+        section = section.trim().takeIf { it.isNotBlank() },
+        headers = initialHeaders,
+        engineMode = engineMode,
+    )
+    val collection = (look as? LinkLook.Collection)?.takeIf { it.entries.isNotEmpty() && !playlist && !reviewFirst }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
@@ -136,6 +179,7 @@ fun GrabSheet(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
+            look?.let { LookLine(it) { c -> onChoose(options(), c) } }
 
             Text("Save to", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             Row(
@@ -252,34 +296,26 @@ fun GrabSheet(
                 }
             }
 
-            val parsedUrl = SiphonFormatters.extractUrlFromShareText(url) ?: url.trim()
             Button(
                 onClick = {
-                    if (parsedUrl.startsWith("http://") || parsedUrl.startsWith("https://")) {
-                        onSubmit(
-                            GrabOptions(
-                                url = parsedUrl,
-                                destination = destination,
-                                preset = preset,
-                                audioOnly = audioOnly,
-                                reviewFirst = reviewFirst,
-                                sponsorBlock = sponsorBlock,
-                                playlist = playlist,
-                                section = section.trim().takeIf { it.isNotBlank() },
-                                headers = initialHeaders,
-                                engineMode = engineMode,
-                            ),
-                        )
-                    }
+                    if (!validUrl) return@Button
+                    if (collection != null) onChoose(options(), collection) else onSubmit(options())
                 },
-                enabled = parsedUrl.startsWith("http://") || parsedUrl.startsWith("https://"),
+                enabled = validUrl,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
             ) {
-                Icon(Icons.Rounded.Download, contentDescription = null)
+                Icon(if (collection != null) Icons.Rounded.Checklist else Icons.Rounded.Download, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (reviewFirst) "Inspect link" else "Download now", fontWeight = FontWeight.SemiBold)
+                Text(
+                    when {
+                        collection != null -> "Choose from ${collection.entries.size} videos"
+                        reviewFirst -> "Inspect link"
+                        else -> "Download now"
+                    },
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }
@@ -557,6 +593,36 @@ fun JobDetailSheet(
 }
 
 /** The one plain sentence under a control that says what it does. */
+/** One line under the address: what the link is, found before anything downloads. */
+@Composable
+private fun LookLine(look: LinkLook, onChoose: (LinkLook.Collection) -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    when (look) {
+        LinkLook.Looking -> Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Looking at the link…", style = MaterialTheme.typography.bodySmall, color = muted)
+        }
+        is LinkLook.File -> Text(
+            listOfNotNull("File", look.name, look.size?.let { SiphonFormatters.formatBytes(it) }).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        is LinkLook.Single -> Text(
+            listOfNotNull("Video", look.title, LinkLooks.formatDuration(look.durationSec).takeIf { it.isNotEmpty() }).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        is LinkLook.Collection -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                listOfNotNull("Playlist", look.title, "${look.entries.size}${if (look.truncated) "+" else ""} videos").joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (look.entries.isNotEmpty()) TextButton(onClick = { onChoose(look) }) { Text("Choose") }
+        }
+        LinkLook.Unknown -> Unit
+    }
+}
+
 @Composable
 internal fun HelpLine(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -27,8 +28,9 @@ import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -54,6 +56,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,6 +69,8 @@ import androidx.compose.ui.unit.sp
 import com.antharmaya.siphon.data.SiphonUiState
 import com.antharmaya.siphon.model.FailureReason
 import com.antharmaya.siphon.model.JobOrigin
+import com.antharmaya.siphon.model.QueueGroups
+import com.antharmaya.siphon.model.QueueRow
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.UnifiedJob
 import com.antharmaya.siphon.ui.components.CircularJobRing
@@ -98,6 +103,7 @@ fun QueueScreen(
     onClearBanner: () -> Unit,
 ) {
     var filter by remember { mutableStateOf(QueueFilter.ALL) }
+    val collapsed = remember { mutableStateListOf<String>() }
     val snackbarHostState = remember { SnackbarHostState() }
     val semantic = LocalSiphonColors.current
 
@@ -221,7 +227,20 @@ fun QueueScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(filteredJobs, key = { it.key }) { job ->
+                    items(QueueGroups.rows(filteredJobs, collapsed.toSet()), key = { it.key }) { row ->
+                        if (row is QueueRow.Group) {
+                            GroupHeader(
+                                group = row,
+                                collapsed = row.groupId in collapsed,
+                                onToggle = { if (!collapsed.remove(row.groupId)) collapsed.add(row.groupId) },
+                                onPauseAll = { row.jobs.filter { it.status == "active" || it.status == "pending" }.forEach(onPause) },
+                                onResumeAll = { row.jobs.filter { it.status == "paused" }.forEach(onResume) },
+                                onRetryFailed = { row.jobs.filter { it.status == "error" }.forEach(onRetry) },
+                                onRemoveAll = { row.jobs.forEach(onDelete) },
+                            )
+                            return@items
+                        }
+                        val job = (row as QueueRow.Job).job
                         JobCard(
                             job = job,
                             isPulling = state.pullingBoxIds.contains(job.id),
@@ -542,3 +561,51 @@ private fun buildProgressLine(job: UnifiedJob): String {
     p.eta?.takeIf { it > 0.0 }?.let { parts += "ETA ${SiphonFormatters.formatDuration(it)}" }
     return parts.joinToString(" · ")
 }
+
+
+/** The header of a group of playlist picks: its title, progress, and actions on the whole group. */
+@Composable
+private fun GroupHeader(
+    group: QueueRow.Group,
+    collapsed: Boolean,
+    onToggle: () -> Unit,
+    onPauseAll: () -> Unit,
+    onResumeAll: () -> Unit,
+    onRetryFailed: () -> Unit,
+    onRemoveAll: () -> Unit,
+) {
+    val semantic = LocalSiphonColors.current
+    var confirmRemove by remember(group.groupId) { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = semantic.pillBg,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (collapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+                    contentDescription = if (collapsed) "Show the group" else "Hide the group",
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(group.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(QueueGroups.summary(group), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (group.running > 0) TextButton(onClick = onPauseAll) { Text("Pause all") }
+                if (group.paused > 0) TextButton(onClick = onResumeAll) { Text("Resume all") }
+                if (group.failed > 0) TextButton(onClick = onRetryFailed) { Text("Retry ${group.failed} failed") }
+                if (confirmRemove) {
+                    TextButton(onClick = onRemoveAll) { Text("Remove ${group.jobs.size}?", color = semantic.bad) }
+                    TextButton(onClick = { confirmRemove = false }) { Text("Keep") }
+                } else {
+                    TextButton(onClick = { confirmRemove = true }) { Text("Remove all") }
+                }
+            }
+        }
+    }
+}
+

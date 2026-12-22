@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.antharmaya.siphon.model.GrabOptions
+import com.antharmaya.siphon.model.LinkLook
 import com.antharmaya.siphon.model.RunMode
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.UnifiedJob
@@ -22,6 +23,7 @@ import com.antharmaya.siphon.ui.screens.BoxSettingsSheet
 import com.antharmaya.siphon.ui.screens.FirstRunSheet
 import com.antharmaya.siphon.ui.screens.GrabSheet
 import com.antharmaya.siphon.ui.screens.JobDetailSheet
+import com.antharmaya.siphon.ui.screens.PlaylistSheet
 import com.antharmaya.siphon.ui.screens.QueueScreen
 import com.antharmaya.siphon.ui.screens.ReviewSheet
 import com.antharmaya.siphon.ui.screens.SnifferSheet
@@ -34,6 +36,8 @@ class MainActivity : ComponentActivity() {
     private var showSniffer by mutableStateOf(false)
     private var showSettings by mutableStateOf(false)
     private var showFirstRun by mutableStateOf(false)
+    private var playlistLook by mutableStateOf<LinkLook.Collection?>(null)
+    private var playlistOptions by mutableStateOf<GrabOptions?>(null)
     private var reviewJobKey by mutableStateOf<String?>(null)
     private var detailJobKey by mutableStateOf<String?>(null)
 
@@ -100,6 +104,34 @@ class MainActivity : ComponentActivity() {
                             showGrabSheet = false
                             pendingGrabUrl = null
                             pendingHeaders = emptyMap()
+                        },
+                        onLook = { u, h, id -> repo.look(u, h, id) },
+                        onCancelLook = { repo.cancelLook(it) },
+                        onChoose = { options, collection ->
+                            playlistOptions = options
+                            playlistLook = collection
+                            showGrabSheet = false
+                            pendingGrabUrl = null
+                            pendingHeaders = emptyMap()
+                        },
+                    )
+                }
+
+                val pickFrom = playlistLook
+                val pickOptions = playlistOptions
+                if (pickFrom != null && pickOptions != null) {
+                    PlaylistSheet(
+                        look = pickFrom,
+                        onDismiss = {
+                            playlistLook = null
+                            playlistOptions = null
+                        },
+                        onDownload = { pick ->
+                            runCatching { repo.submitGroup(pickOptions, pick) }
+                                .onSuccess { n -> repo.showBanner("Queued $n from ${pick.groupTitle}") }
+                                .onFailure { repo.showBanner(it.message ?: "Failed") }
+                            playlistLook = null
+                            playlistOptions = null
                         },
                     )
                 }

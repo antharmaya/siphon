@@ -6,6 +6,8 @@ import com.antharmaya.siphon.model.FoundDetails
 import com.antharmaya.siphon.model.FoundItem
 import com.antharmaya.siphon.model.JobChoice
 import com.antharmaya.siphon.model.JobProgress
+import com.antharmaya.siphon.model.LinkLook
+import com.antharmaya.siphon.model.LinkLooks
 import com.antharmaya.siphon.model.LocalEngineMode
 import com.antharmaya.siphon.model.LocalJobRecord
 import com.antharmaya.siphon.model.SavedFileRef
@@ -15,13 +17,13 @@ import com.yausername.aria2c.Aria2c
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantReadWriteLock
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 data class LocalDownloadResult(
     val title: String?,
@@ -168,6 +170,41 @@ class LocalDownloader(
     }.getOrDefault("")
 
     fun probeDirect(url: String, headers: Map<String, String>): DirectProbe? = DirectProber.probe(httpClient, url, headers)
+
+    /**
+     * What a link is, before any download (link intake): a file (one ranged GET), else what
+     * yt-dlp's flat listing says: one video or a collection with its entries. Never throws;
+     * [LinkLook.Unknown] means "download as usual". [lookId] lets a newer look cancel this one.
+     */
+    fun look(url: String, headers: Map<String, String>, lookId: String): LinkLook {
+        val direct = runCatching { probeDirect(url, headers) }.getOrNull()
+        if (direct != null && direct.isDirectDownload) {
+            return LinkLook.File(direct.filename, direct.mimeType, direct.contentLength)
+        }
+        if (ensureInitialized().isFailure) return LinkLook.Unknown
+        val req = YoutubeDLRequest(url)
+        req.addOption("--flat-playlist")
+        req.addOption("--dump-single-json")
+        req.addOption("--no-warnings")
+        // A video address that also names its playlist (watch?v=…&list=…) is the video;
+        // "Download entire playlist" still takes the whole list.
+        req.addOption("--no-playlist")
+        req.addOption("--playlist-end", LinkLooks.MAX_ENTRIES.toString())
+        withSignIn(url, headers).forEach { (k, v) -> req.addOption("--add-header", "$k:$v") }
+        ytDlpLock.readLock().lock()
+        return try {
+            val out = YoutubeDL.getInstance().execute(req, lookId, null).out
+            LinkLooks.parse(out)
+        } catch (e: Exception) {
+            LinkLook.Unknown
+        } finally {
+            ytDlpLock.readLock().unlock()
+        }
+    }
+
+    fun cancelLook(lookId: String) {
+        runCatching { YoutubeDL.getInstance().destroyProcessById(lookId) }
+    }
 
     fun inspect(url: String, headers: Map<String, String>, onLog: (String) -> Unit): Pair<List<FoundItem>, String?> {
         val items = mutableListOf<FoundItem>()

@@ -191,6 +191,11 @@ data class LocalJobRecord(
     val logs: List<String> = emptyList(),
     /** Vault item ids, when the files were backed up to the hub's R2 vault. */
     val vaultIds: List<String> = emptyList(),
+    /** Set when the job is one pick from a playlist or channel: the picks share an id and a title. */
+    val groupId: String? = null,
+    val groupTitle: String? = null,
+    /** The pick's position in its playlist (1-based), so the group shows in playlist order. */
+    val groupIndex: Int? = null,
 )
 
 data class UnifiedJob(
@@ -218,6 +223,9 @@ data class UnifiedJob(
     val category: String?,
     val tags: List<String>,
     val error: String?,
+    val groupId: String? = null,
+    val groupTitle: String? = null,
+    val groupIndex: Int? = null,
 ) {
     val displayTitle: String
         get() = title?.takeIf { it.isNotBlank() } ?: urlHostOrRaw(url)
