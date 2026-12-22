@@ -50,6 +50,7 @@ import com.antharmaya.siphon.model.GrabOptions
 import com.antharmaya.siphon.model.HomeFeed
 import com.antharmaya.siphon.model.HomeItem
 import com.antharmaya.siphon.model.LinkLook
+import com.antharmaya.siphon.model.Picks
 import com.antharmaya.siphon.model.Machine
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.UnifiedJob
@@ -73,7 +74,7 @@ sealed class Screen(val key: String) {
     data class Job(val jobKey: String) : Screen("job:$jobKey")
     data class Group(val id: String) : Screen("group:$id")
     data class Viewer(val uris: List<String>, val start: String) : Screen("viewer:$start")
-    data class Browser(val url: String, val signInFor: String? = null) : Screen("browser")
+    data class Browser(val url: String, val signInFor: String? = null, val signIn: Boolean = signInFor != null) : Screen("browser")
     data object Library : Screen("library")
     data object Connections : Screen("connections")
     data object Pair : Screen("pair")
@@ -146,10 +147,12 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                 is Screen.Link -> LookScreen(
                                     s.url, s.headers, s.id, repo.prefs, state, onLook = { u, h, i -> repo.look(u, h, i) }, onPeek = { repo.peek(it) }, onCancelLook = repo::cancelLook, onClose = ::back,
                                     onGet = { o -> runCatching { repo.submitGrab(o) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") } },
-                                    onChoose = { o, c -> go(Screen.Choose(c, o)) },
+                                    onChoose = { o, c -> go(Screen.Choose(c, o)) }, onSignIn = { go(Screen.Browser(it, signIn = true)) },
                                 )
-                                is Screen.Choose -> ChooseScreen(s.look, faces, places(state).firstOrNull { it.id == s.options.destination && it.id != "device" }?.on, repo.faces::want, { val id = "rest-${System.nanoTime() % 1_000_000_000}"; var done = false; try { repo.look(s.options.url, s.options.headers, id, com.antharmaya.siphon.model.LinkLooks.MAX_ENTRIES).also { done = true } } finally { if (!done) repo.cancelLook(id) } }, ::back) { pick ->
-                                    runCatching { repo.submitGroup(s.options, pick) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") }
+                                is Screen.Choose -> ChooseScreen(s.look, faces, places(state).firstOrNull { it.id == s.options.destination && it.id != "device" }?.on, repo.faces::want, { val id = "rest-${System.nanoTime() % 1_000_000_000}"; var done = false; try { repo.look(s.options.url, s.options.headers, id, com.antharmaya.siphon.model.LinkLooks.MAX_ENTRIES).also { done = true }.let { if (it is LinkLook.Post) it.choices(s.options.url) else it } } finally { if (!done) repo.cancelLook(id) } }, ::back) { pick ->
+                                    // Pieces of one post stay one download; a playlist's picks are one each.
+                                    val piece = s.look.pieceOf?.takeIf { s.options.destination == "device" }
+                                    runCatching { if (piece != null) repo.submitGrab(s.options.copy(formatSelector = Picks.tag(piece, pick.entries.map { it.index }), pieces = pick.entries.size)) else repo.submitGroup(s.options, pick) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") }
                                 }
                                 is Screen.Job -> {
                                     val j = state.jobs.firstOrNull { it.key == s.jobKey }
@@ -174,7 +177,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         }
                                     }
                                 }
-                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
+                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
                                 Screen.Connections -> ConnectionsScreen(repo.prefs, state, ::back, { go(Screen.Browser("https://duckduckgo.com")) }, { go(Screen.Pair) }, { repo.connectBoxStream() }, { repo.disconnectBox() }, { c, r -> repo.updateBoxSettings(c, r) })
                                 Screen.Pair -> PairScreen(repo.prefs, ::back, { u, c -> repo.pairBox(u, c) }, { u, t -> repo.connectWithToken(u, t) }) { back(); repo.showBanner("Paired") }
                                 Screen.Yours -> YoursScreen(look, { look = it; it.save(repo.prefs) }, repo.prefs, state.ytDlpVersion, state.updatingYtDlp, repo::updateYtDlp, repo::clearFinishedLocal, ::back)
@@ -183,11 +186,12 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     onDismiss = {
                                         back()
                                         // Signed in for one download: use that sign-in and carry on by itself.
-                                        s.signInFor?.let { k -> repo.prefs.useInAppSignIn = true; state.jobs.firstOrNull { it.key == k }?.let(repo::retryJob) }
+                                        if (s.signIn) repo.prefs.useInAppSignIn = true
+                                        s.signInFor?.let { k -> state.jobs.firstOrNull { it.key == k }?.let(repo::retryJob) }
                                     },
                                     onPickMedia = { m -> back(); open(m.url, m.headers) },
                                     onGrab = { picks -> repo.showBanner(grab(repo, picks)) },
-                                    signIn = s.signInFor != null,
+                                    signIn = s.signIn,
                                 )
                             } }
                         }

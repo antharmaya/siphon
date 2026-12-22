@@ -81,7 +81,6 @@ import com.antharmaya.siphon.data.FaceState
 import com.antharmaya.siphon.data.LibraryItem
 import com.antharmaya.siphon.data.SiphonPrefs
 import com.antharmaya.siphon.data.SiphonUiState
-import com.antharmaya.siphon.engine.LocalDownloader
 import com.antharmaya.siphon.engine.PagePeek
 import com.antharmaya.siphon.model.GrabOptions
 import com.antharmaya.siphon.model.GroupPick
@@ -113,7 +112,8 @@ fun linkFacts(url: String, look: LinkLook?, peek: PagePeek.Peek?): LinkFacts {
     return when (look) {
         is LinkLook.File -> LinkFacts(look.name, null, listOfNotNull(fileWord(look), look.size?.let(SiphonFormatters::formatBytes)).joinToString(", ") + ", from $host", LibraryItem.kindOf(look.mimeType, look.name), false)
         is LinkLook.Single -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, listOf(if (look.live) "Live now" else if (look.sound) "One track" else "One video", LinkLooks.formatDuration(look.durationSec)).filter { it.isNotEmpty() }.joinToString(", ") + ", from $host", if (look.sound) LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
-        is LinkLook.Post -> LinkFacts(look.title ?: peek?.title, look.pieces.firstOrNull()?.picture, postLine(look) + ", from $host", LibraryItem.Kind.PHOTO, false)
+        LinkLook.Locked -> LinkFacts(peek?.title, peek?.image, "$host wants you signed in to see this", LibraryItem.Kind.VIDEO, false)
+        is LinkLook.Post -> LinkFacts(look.title ?: peek?.title, look.pieces.firstOrNull()?.picture ?: peek?.image, postLine(look) + ", from $host", LibraryItem.Kind.PHOTO, false)
         is LinkLook.Collection -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, "${look.entries.size}${if (look.truncated) " or more" else ""} ${look.noun}, from $host", if (look.noun == "tracks") LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
         else -> LinkFacts(peek?.title, peek?.image, if (busy) "Looking at $host" else "From $host. What's in it shows once it starts", LibraryItem.Kind.VIDEO, busy)
     }
@@ -124,7 +124,8 @@ fun postLine(p: LinkLook.Post): String {
     fun n(k: Int, word: String) = if (k == 0) null else if (k == 1) "a $word" else "$k ${word}s"
     val pics = p.pieces.count { !it.video }
     if (p.declared) return if (pics == 1) "The picture this page shows" else "The $pics pictures this page shows"
-    return listOfNotNull(n(pics, "picture"), n(p.pieces.size - pics, "video")).joinToString(" and ").replaceFirstChar { it.uppercase() }.replace(Regex("^A "), "One ")
+    val what = if (p.truncated) "${p.pieces.size} or more ${p.noun}" else listOfNotNull(n(pics, "picture"), n(p.pieces.size - pics, "video")).joinToString(" and ").replaceFirstChar { it.uppercase() }.replace(Regex("^A "), "One ")
+    return what + (p.author?.let { " by $it" } ?: "")
 }
 
 private fun fileWord(f: LinkLook.File): String = when (LibraryItem.kindOf(f.mimeType, f.name)) {
@@ -147,6 +148,7 @@ fun LookScreen(
     onClose: () -> Unit,
     onGet: (GrabOptions) -> Unit,
     onChoose: (GrabOptions, LinkLook.Collection) -> Unit,
+    onSignIn: (String) -> Unit = {},
 ) {
     var typed by rememberSaveable { mutableStateOf(initialUrl) }
     val url = SiphonFormatters.extractUrlFromShareText(typed)
@@ -185,13 +187,13 @@ fun LookScreen(
     fun options() = GrabOptions(
         url = url.orEmpty(), destination = dest, preset = preset, audioOnly = audio && (clip || look == LinkLook.Unknown), reviewFirst = review && plays, sponsorBlock = sponsor && plays,
         section = section.trim().takeIf { it.isNotBlank() && plays }, headers = headers, engineMode = engine, id = jobId, title = facts.title, thumb = facts.picture,
-        formatSelector = LocalDownloader.PAGE_PICTURES.takeIf { post?.declared == true && dest == "device" },
+        formatSelector = post?.engine?.takeIf { dest == "device" }, pieces = post?.pieces?.size?.takeIf { !post.truncated }, author = post?.author,
     )
 
     val slides = rememberPagerState { pieces.size.coerceAtLeast(1) }
     Box(Modifier.fillMaxSize().background(Night.Bg)) {
         if (url != null) Box((if (side) Modifier.fillMaxWidth(.42f).fillMaxHeight() else Modifier.fillMaxWidth().height(450.dp)).clipToBounds()) {
-            Middle(facts, pieces, slides, jobId, if (side) 152.dp else 196.dp, if (audio && clip) LibraryItem.Kind.SOUND else facts.kind, facts.badge(look, audio && clip), Modifier.fillMaxWidth().fillMaxHeight(if (side) 1f else .96f))
+            Middle(facts, pieces, slides, jobId, if (side) 152.dp else 196.dp, if (audio && clip) LibraryItem.Kind.SOUND else facts.kind, facts.badge(look, audio && clip), look == LinkLook.Locked, Modifier.fillMaxWidth().fillMaxHeight(if (side) 1f else .96f))
             Box(Modifier.matchParentSize().background(if (side) Brush.horizontalGradient(.72f to Color.Transparent, 1f to Night.Bg) else Brush.verticalGradient(0f to Color.Black.copy(alpha = .5f), .2f to Color.Transparent, .7f to Color.Transparent, 1f to Night.Bg)))
         }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
@@ -236,9 +238,11 @@ fun LookScreen(
                     }
                 }
                 Gap(12.dp)
-                MainButton(
+                if (look == LinkLook.Locked) MainButton("Sign in to ${SiphonFormatters.host(url.orEmpty())}", { onSignIn(url.orEmpty()) }, icon = R.drawable.ph_sign_in, bg = Night.Warn, ink = Color(0xFF2A1F05))
+                else MainButton(
                     when {
                         many != null -> "Choose from ${many.entries.size}"
+                        post?.truncated == true -> "Get everything"
                         pieces.size > 1 -> "Get all ${pieces.size}"
                         review && plays -> "See the qualities"
                         dest != "device" -> "Get it ${places(state).firstOrNull { it.id == dest }?.on.orEmpty()}"
@@ -246,7 +250,8 @@ fun LookScreen(
                     },
                     { haptic.performHapticFeedback(HapticFeedbackType.Confirm); if (many != null) onChoose(options(), many) else onGet(options()) }, enabled = url != null,
                 )
-                if (many != null) SmallLink("Get all ${many.entries.size}") { onGet(options().copy(playlist = true)) }
+                if (many != null) SmallLink(if (many.truncated) "Get every one, however many" else "Get all ${many.entries.size}") { onGet(options().copy(playlist = true)) }
+                if (look == LinkLook.Locked) SmallLink("Try without signing in") { onGet(options()) }
                 if (post != null && pieces.size > 1) SmallLink("Choose which") { onChoose(options().copy(formatSelector = null), post.choices(url.orEmpty())) }
                 Gap(10.dp)
             }
@@ -258,7 +263,8 @@ fun LookScreen(
 private fun LinkFacts.badge(look: LinkLook?, audio: Boolean): String? = when (look) {
     is LinkLook.Single -> if (look.live) "Live" else if (look.sound) "Track" else if (audio) "Sound" else "Video"
     is LinkLook.Collection -> "${look.entries.size}${if (look.truncated) "+" else ""} ${look.noun}"
-    is LinkLook.Post -> if (look.pieces.size == 1) "Picture" else "${look.pieces.size} ${look.noun}"
+    is LinkLook.Post -> if (look.pieces.size == 1) (if (look.pieces[0].video) "Video" else "Picture") else "${look.pieces.size}${if (look.truncated) "+" else ""} ${look.noun}"
+    LinkLook.Locked -> "Sign in"
     else -> null
 }
 
@@ -267,7 +273,7 @@ private fun LinkFacts.badge(look: LinkLook?, audio: Boolean): String? = when (lo
  * while Siphon is looking and close when it knows. Several pictures slide through the middle.
  */
 @Composable
-private fun Middle(facts: LinkFacts, pieces: List<Piece>, slides: PagerState, jobId: String, size: Dp, kind: LibraryItem.Kind, badge: String?, modifier: Modifier) = Box(modifier, Alignment.Center) {
+private fun Middle(facts: LinkFacts, pieces: List<Piece>, slides: PagerState, jobId: String, size: Dp, kind: LibraryItem.Kind, badge: String?, locked: Boolean, modifier: Modifier) = Box(modifier, Alignment.Center) {
     Rings(size / 2, facts.looking, Modifier.matchParentSize())
     if (pieces.size > 1) HorizontalPager(slides, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { p ->
         Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -281,7 +287,7 @@ private fun Middle(facts: LinkFacts, pieces: List<Piece>, slides: PagerState, jo
         when {
             type != null -> Text(type, color = Night.Ink, fontSize = with(LocalDensity.current) { (size / (type.length + 1f) * 1.25f).coerceAtMost(size * .34f).toSp() }, fontWeight = FontWeight.Bold, letterSpacing = (-.02).em, maxLines = 1)
             facts.picture != null || kind == LibraryItem.Kind.SOUND -> Picture(listOfNotNull(facts.picture), jobId, Modifier.fillMaxSize(), kind)
-            else -> Ic(if (badge == null) R.drawable.ph_globe_simple else R.drawable.ph_play, null, size * .3f, Night.Muted)
+            else -> Ic(if (badge == null) R.drawable.ph_globe_simple else if (locked) R.drawable.ph_sign_in else R.drawable.ph_play, null, size * .3f, Night.Muted)
         }
     }
     androidx.compose.animation.AnimatedVisibility(badge != null, Modifier.offset(y = size / 2), scaleIn(spring(.6f, 420f)) + fadeIn(), fadeOut()) {

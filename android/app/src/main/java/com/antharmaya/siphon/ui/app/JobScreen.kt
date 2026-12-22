@@ -58,7 +58,7 @@ import com.antharmaya.siphon.ui.theme.Night
 
 /** "Siphon tried the page and its player." from the engine's own step names. */
 fun triedWords(steps: List<String>): String? {
-    val said = steps.map { when (it) { "direct" -> "the link itself"; "ytdlp" -> "the page"; "embed" -> "its player"; "document" -> "the file it points to"; "x" -> "the post"; "gallery" -> "its pictures"; "sniff", "dom" -> "watching the page load"; else -> it } }.distinct()
+    val said = steps.map { when (it) { "direct" -> "the link itself"; "ytdlp" -> "the page"; "embed" -> "its player"; "document" -> "the file it points to"; "x" -> "the post"; "gallery", "page" -> "its pictures"; "sniff", "dom" -> "watching the page load"; else -> it } }.distinct()
     if (said.isEmpty()) return null
     return "Siphon tried " + (if (said.size == 1) said[0] else said.dropLast(1).joinToString(", ") + " and " + said.last()) + "."
 }
@@ -71,6 +71,7 @@ private fun elsewhere(j: UnifiedJob) = j.origin == JobOrigin.BOX
 /** The steps a download really goes through, and which one it's on. */
 fun steps(j: UnifiedJob): List<Step> {
     val w = JobWords.of(j)
+    val post = j.pieces != null
     val n = when {
         j.status == "done" -> 9
         w.mark == MarkState.JOINING -> 2
@@ -79,7 +80,7 @@ fun steps(j: UnifiedJob): List<Step> {
         else -> 0
     }
     val live = j.status == "active" || (j.status == "held" && j.stage == "inspecting")
-    val names = listOf("Find it" to "Found it", "Bring it here" to "Brought it here", (if (j.audioOnly) "Get the sound ready" else "Join picture and sound") to "Put it together", (if (elsewhere(j)) "Store it on ${j.subtitleSource.removePrefix("Box · ")}" else "Save it") to "Saved it")
+    val names = if (post) listOf("Find them" to "Found them", (if (j.pieces == 1) "Bring it here" else "Bring all ${j.pieces} here") to "Brought here", "Save them" to "Saved") else listOf("Find it" to "Found it", "Bring it here" to "Brought it here", (if (j.audioOnly) "Get the sound ready" else "Join picture and sound") to "Put it together", (if (elsewhere(j)) "Store it on ${j.subtitleSource.removePrefix("Box · ")}" else "Save it") to "Saved it")
     return names.mapIndexed { i, (doing, did) ->
         val at = if (i < n) Step.At.DONE else if (i == n && live) Step.At.NOW else Step.At.NEXT
         Step(if (at == Step.At.DONE) did else doing, if (at == Step.At.NOW && i == 1) j.progress?.speed?.substringBefore(" · ").orEmpty() else "", at)

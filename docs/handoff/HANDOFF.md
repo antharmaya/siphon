@@ -176,6 +176,12 @@ quality review sheet.
   along the drawn streams while one is on its way.
 - **Say where it runs.** A new link always starts on "This phone"; anything else is named on the
   button and the card ("Get it on siphon-hub", "Storing it on siphon-hub").
+- **0.5.6: the phone has the picture engine too.** `GalleryEngine` runs gallery-dl as its own program with yt-dlp's Python;
+  Gradle fetches the pinned wheels (`fetchPictureEngine`), `update()` brings newer ones from PyPI, hash-checked. A look asks both
+  engines at once and pictures win. Pieces of one post are one job (`Picks`: `gallery:1,3`). `LinkLook.Locked` offers the sign-in.
+  Unfinished files live in `files/work/<job>` and survive a pause or restart (`forget`, `keepOnly` clean up); `PartProgress`
+  makes picture + sound one bar. aria2 is gone: nothing used it. Next: the phone's real browser as a third engine, for sites
+  that turn scripts away (Reddit and Unsplash did on 2026-12-22).
 - **0.5.5: first build checked on a live Android 10 phone (Xiaomi, MIUI 12).** Found there and nowhere else: MIUI's own
   dark mode repaints dark text (opted out in the themes and `MainActivity`); a relative `m` after `z` in a vector path is
   drawn wrong on old Android (`DrawablesTest` guards it). A first look lists 50 entries and the choosing screen brings

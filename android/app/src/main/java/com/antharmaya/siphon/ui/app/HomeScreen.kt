@@ -75,7 +75,7 @@ fun UnifiedJob.pictures(): List<String> {
 }
 
 fun UnifiedJob.kind(): LibraryItem.Kind = savedFiles.firstOrNull()?.let { LibraryItem.kindOf(it.mimeType, it.name) }
-    ?: if (audioOnly) LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO
+    ?: if (audioOnly) LibraryItem.Kind.SOUND else if (pieces != null) LibraryItem.Kind.PHOTO else LibraryItem.Kind.VIDEO
 
 /** "PDF", "APK": what a file without a picture shows instead. */
 fun UnifiedJob.pictureLabel(): String? = (savedFiles.firstOrNull()?.name ?: title)?.takeIf { kind() == LibraryItem.Kind.FILE }?.let(::extension)

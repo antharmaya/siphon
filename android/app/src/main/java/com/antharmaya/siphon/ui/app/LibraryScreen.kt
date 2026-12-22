@@ -48,7 +48,10 @@ import com.antharmaya.siphon.R
 import com.antharmaya.siphon.data.LibraryItem
 import com.antharmaya.siphon.data.SiphonPrefs
 import com.antharmaya.siphon.model.HomeFeed
+import com.antharmaya.siphon.model.JobWords
 import com.antharmaya.siphon.model.LinkLooks
+import com.antharmaya.siphon.model.Tone
+import com.antharmaya.siphon.model.UnifiedJob
 import com.antharmaya.siphon.ui.engine.MarkState
 import com.antharmaya.siphon.ui.engine.StreamMark
 import com.antharmaya.siphon.ui.theme.LocalLook
@@ -61,10 +64,11 @@ private val KINDS = listOf(null to "All", LibraryItem.Kind.VIDEO to "Video", Lib
 
 /**
  * Everything you kept, as pictures. Swipe sideways, or slide the bar, to go between kinds; pinch, or
- * use the two buttons, to see more or fewer at once.
+ * use the two buttons, to see more or fewer at once. What is still on its way ([arriving]) comes first,
+ * its picture filling up as the bytes land.
  */
 @Composable
-fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String> = emptySet(), onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
+fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String> = emptySet(), arriving: List<UnifiedJob> = emptyList(), onJob: (UnifiedJob) -> Unit = {}, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
     var cols by rememberSaveable { mutableIntStateOf(prefs.libraryColumns) }
     var query by rememberSaveable { mutableStateOf("") }
     var find by rememberSaveable { mutableStateOf(false) }
@@ -91,16 +95,17 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
         HorizontalPager(pager, Modifier.weight(1f), key = { it }) { p ->
             val kind = KINDS[p].first
             val shown = remember(items, query) { items.orEmpty().filter { (kind == null || it.kind == kind) && (query.isBlank() || it.title.contains(query.trim(), true) || it.source.orEmpty().contains(query.trim(), true)) } }
-            if (items != null && shown.isEmpty()) Column(Modifier.fillMaxSize().padding(20.dp, 50.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+            val coming = remember(arriving, query) { arriving.filter { (kind == null || it.kind() == kind) && (query.isBlank() || it.displayTitle.contains(query.trim(), true) || it.url.contains(query.trim(), true)) } }
+            if (items != null && shown.isEmpty() && coming.isEmpty()) Column(Modifier.fillMaxSize().padding(20.dp, 50.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
                 StreamMark(MarkState.REST, 120.dp)
                 Say(if (items.isEmpty()) "What you download shows up here, with its picture." else "Nothing like that here yet.", size = 17.sp)
-            } else Wall(shown, cols, ::set, if (p == 0) grid else rememberLazyGridState(), looking, travels = p == pager.currentPage) { onOpen(shown, it) }
+            } else Wall(shown, coming, onJob, cols, ::set, if (p == 0) grid else rememberLazyGridState(), looking, travels = p == pager.currentPage) { onOpen(shown, it) }
         }
     }
 }
 
 @Composable
-private fun Wall(shown: List<LibraryItem>, cols: Int, set: (Int) -> Unit, grid: LazyGridState, looking: Set<String>, travels: Boolean, onOpen: (LibraryItem) -> Unit) {
+private fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, cols: Int, set: (Int) -> Unit, grid: LazyGridState, looking: Set<String>, travels: Boolean, onOpen: (LibraryItem) -> Unit) {
     val days = remember(shown) { LocalDate.now().let { t -> shown.groupBy { HomeFeed.dayName(it.day, t) }.toList() } }
     val side = sideways()
     val room = with(LocalDensity.current) { 25.sp.toDp() } + 9.dp
@@ -119,8 +124,25 @@ private fun Wall(shown: List<LibraryItem>, cols: Int, set: (Int) -> Unit, grid: 
         },
         grid, PaddingValues(20.dp, 0.dp, 20.dp, 40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        if (coming.isNotEmpty()) {
+            item("coming", { GridItemSpan(maxLineSpan) }) { Section("On the way", Modifier.animateItem().padding(top = 2.dp, bottom = 4.dp)) }
+            items(coming, { "job:${it.key}" }) { j ->
+                val w = JobWords.of(j)
+                Tap({ onJob(j) }, Modifier.animateItem(), j.displayTitle) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f).travels(j.pictureKey().takeIf { travels }).clip(rounded(if (cols > 3) 12.dp else 20.dp))) {
+                        Picture(j.pictures(), j.id, Modifier.fillMaxSize(), j.kind(), w.progress ?: 0f, w.tone == Tone.LIVE, label = j.pictureLabel(), loading = j.url in looking)
+                        Shade(.85f)
+                        val percent = j.progress?.percent?.let { "${it.toInt()}%" }
+                        if (cols < 5) Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+                            Text(j.displayTitle, color = Night.Ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = if (cols > 2) 1 else 2, overflow = TextOverflow.Ellipsis)
+                            Text(if (cols > 2 && percent != null) (if (j.status == "paused") "Paused, $percent" else percent) else w.text, color = w.tone.color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
         days.forEachIndexed { d, (day, list) ->
-            item("day:$day", { GridItemSpan(maxLineSpan) }) { Section(day, Modifier.padding(top = if (d == 0) 2.dp else 18.dp, bottom = 4.dp)) }
+            item("day:$day", { GridItemSpan(maxLineSpan) }) { Section(day, Modifier.padding(top = if (d == 0 && coming.isEmpty()) 2.dp else 18.dp, bottom = 4.dp)) }
             items(list, { it.key }, { i -> GridItemSpan(if (d == 0 && i === list[0] && !side && cols in 3..4 && list.size > cols) 2 else 1) }) { i ->
                 val wide = d == 0 && i === list[0] && !side && cols in 3..4 && list.size > cols
                 Tap({ onOpen(i) }, Modifier.animateItem(), i.title) {

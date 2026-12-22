@@ -168,6 +168,7 @@ class ScreenshotTest {
     @Test fun jobPhotos() = shoot("job-photos", photos = true) { job(arriving.copy(thumb = photo(0))) }
     @Test fun lookPhotos() = shoot("look-photos", photos = true) { look(LinkLook.Single("The open movies exhibition", 280.0, "Youtube", photo(0))) }
     @Test fun libraryPhotos() = shoot("library-photos", photos = true) { LibraryScreen(pics, prefs, rememberLazyGridState(), {}, {}) { _, _ -> } }
+    @Test fun libraryArriving() = shoot("library-arriving", photos = true) { LibraryScreen(pics, prefs, rememberLazyGridState(), {}, {}, arriving = listOf(arriving.copy(thumb = photo(0)), arriving.copy(key = "a2", id = "a2", title = "Paused one", status = "paused", thumb = photo(1), progress = JobProgress(31.0)), arriving.copy(key = "a3", id = "a3", title = "Next in line", status = "pending", thumb = photo(2), progress = null))) { _, _ -> } }
     /** A video Android can't read a frame from still shows the picture its site gave it. */
     @Test fun libraryKept() = shoot("library-kept", photos = true) { LibraryScreen(items.map { it.copy(uri = "content://unreadable/${it.name}", kept = Kept("https://vimeo.com/1", null, photo(it.name.length))) }, prefs, rememberLazyGridState(), {}, {}) { _, _ -> } }
     private val pics get() = items.mapIndexed { i, x -> x.copy(uri = photo(i) + "?$i", mimeType = "image/png", name = "p$i.png") }
@@ -223,6 +224,8 @@ class ScreenshotTest {
     /** The rings flowing, then closing: frames of one second, to look at the light's ends. */
     @Test fun ringsFlow() = listOf(.4f, 1.1f, 1.8f, 2.5f, 3.2f).forEach { t -> shoot("rings-$t", t) { look(LinkLook.Looking) } }
     @Test fun lookTrack() = shoot("look-track") { look(LinkLook.Single("Flickermood", 213.0, "Soundcloud", null, sound = true)) }
+    @Test fun lookLocked() = shoot("look-locked") { look(LinkLook.Locked) }
+    @Test fun lookArtist() = shoot("look-artist", photos = true) { look(sixPictures.copy(title = "Spring studies", author = "Lois van Baarle", truncated = true, engine = "gallery")) }
     @Test fun lookUnknown() = shoot("look-unknown") { look(LinkLook.Unknown) }
     @Test fun choosePictures() = shoot("choose-pictures", photos = true) { ChooseScreen(sixPictures.choices("https://x.com/a/status/1"), onClose = {}, onGet = {}) }
 
