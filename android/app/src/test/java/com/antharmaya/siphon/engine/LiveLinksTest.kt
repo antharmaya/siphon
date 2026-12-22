@@ -31,4 +31,57 @@ class LiveLinksTest {
         assertTrue("an embeddable card is not a video", EmbedFinder(http, java.io.File(System.getProperty("java.io.tmpdir")!!)).discover(u, videosOnly = true).isEmpty())
         assertTrue(DirectProber.probe(http, page!!.images.first(), mapOf("Referer" to u))!!.mimeType.startsWith("image/"))
     }
+
+    private val web = com.antharmaya.siphon.engine.sites.HttpWeb(http)
+    private val sites = com.antharmaya.siphon.engine.sites.Sites(web)
+
+    @Test fun placesSayWhatTheyHold() = listOf(
+        "https://github.com/yt-dlp/yt-dlp", "https://github.com/yt-dlp/yt-dlp/tree/master/devscripts", "https://github.com/yt-dlp/yt-dlp/blob/master/README.md", "https://github.com/Kunzisoft/KeePassDX/releases/latest",
+        "https://gitlab.com/gitlab-org/cli", "https://codeberg.org/forgejo/forgejo", "https://huggingface.co/openai-community/gpt2",
+        "https://drive.google.com/drive/folders/1ZXEhzbLRLU1giKKRJkjm8N04cO_JoYE2", "https://mega.nz/folder/8d4E0LxK#yzYqKHoGFu92RzMNWnoZEw", "https://mega.nz/file/9zxwxCDD#TJn7S7sPag30wDVD-kaVhFkeROzz-fE7_ZOb3gIZPTA",
+        "https://archive.org/details/alicesadventures19033gut",
+    ).forEach { u ->
+        val l = sites.look(u)
+        println("LIVE place: $u\n   -> " + when (l) {
+            is com.antharmaya.siphon.model.LinkLook.Offer -> l.title + " " + l.options.map { "[${it.name}: ${it.line}]" }
+            is com.antharmaya.siphon.model.LinkLook.Collection -> "${l.title}: ${l.entries.size} ${l.noun} ${l.entries.take(3).map { it.title to it.size }}"
+            else -> l.toString()
+        })
+        assertTrue(u, l != null && l !is com.antharmaya.siphon.model.LinkLook.Gone)
+    }
+
+    @Test fun aMegaFileIsUnlockedWhole() {
+        val dir = java.nio.file.Files.createTempDirectory("mega").toFile()
+        val a = sites.address("https://mega.nz/folder/8d4E0LxK#yzYqKHoGFu92RzMNWnoZEw/file/cZxU3RpK")!!
+        val part = java.io.File(dir, "p"); val open = java.io.File(dir, a.name!!)
+        SegmentedDownloader(http).download(a.url, part)
+        com.antharmaya.siphon.engine.sites.Mega.unlock(part, open, a.key!!)
+        println("LIVE mega: ${a.name} ${open.length()} ${OutputCheck.inspect(open)}")
+        assertEquals(a.size, open.length()); assertTrue(OutputCheck.inspect(open).ok)
+        part.appendBytes(byteArrayOf(1))
+        assertTrue("damage is caught", runCatching { com.antharmaya.siphon.engine.sites.Mega.unlock(part, open, a.key!!) }.isFailure)
+        dir.deleteRecursively()
+    }
+
+    @Test fun aMagnetGivesItsListAndOneChosenFile() {
+        val dir = java.nio.file.Files.createTempDirectory("tor").toFile()
+        val so = java.io.File(dir, "libtorrent4j.so")
+        javaClass.getResourceAsStream("/lib/x86_64/libtorrent4j.so")!!.use { i -> so.outputStream().use { i.copyTo(it) } }
+        System.setProperty("libtorrent4j.jni.path", so.path)
+        val t = TorrentEngine(java.io.File(dir, "kept"))
+        val m = "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337&tr=udp%3A%2F%2Fexplodie.org%3A6969&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451&ws=https%3A%2F%2Fwebtorrent.io%2Ftorrents%2F"
+        val t0 = System.nanoTime()
+        val l = t.look(m) as com.antharmaya.siphon.model.LinkLook.Collection
+        println("LIVE torrent: ${l.title} in ${(System.nanoTime() - t0) / 1e9}s ${l.entries.map { it.title to it.size }}")
+        val small = l.entries.minBy { it.size!! }
+        val f = t.download(m, listOf(small.index), java.io.File(dir, "out"), { 0 }, { println("  $it") }, { println("  $it") }, { false })
+        println("LIVE torrent file: ${f.map { it.name to it.length() }}")
+        assertEquals(small.size, f.single().length())
+        dir.deleteRecursively()
+    }
+
+    @Test fun ordinaryPagesGiveTheirPictures() = listOf("https://apod.nasa.gov/apod/ap231224.html", "https://en.wikipedia.org/wiki/Aurora", "https://www.gutenberg.org/ebooks/11", "https://www.kernel.org/", "https://www.bbc.com/news").forEach { u ->
+        val f = com.antharmaya.siphon.engine.sites.PageContents.read(u, web.text(u)!!, PagePeek().peek(u)?.images.orEmpty())
+        println("LIVE page: $u ${f.pictures.size} pictures ${f.pictures.take(3)} ${f.files.size} files ${f.files.take(3).map { it.second }}")
+    }
 }

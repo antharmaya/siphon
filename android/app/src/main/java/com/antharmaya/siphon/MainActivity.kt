@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun take(intent: Intent?) {
+        val file = if (intent?.action == Intent.ACTION_SEND) androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java) else intent?.data
+        if (file != null && file.scheme == "content") { incoming = Incoming("", file = file); return }
         val url = when (intent?.action) {
             Intent.ACTION_SEND -> SiphonFormatters.extractUrlFromShareText(intent.getStringExtra(Intent.EXTRA_TEXT))
             Intent.ACTION_VIEW -> intent.dataString?.let { SiphonFormatters.extractUrlFromShareText(it) ?: it }

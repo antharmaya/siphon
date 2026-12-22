@@ -281,8 +281,11 @@ data class SniffedMedia(
 object SiphonFormatters {
     private val URL_REGEX = Regex("""https?://[^\s<>"'\)\]]+""", RegexOption.IGNORE_CASE)
 
+    private val MAGNET = Regex("""magnet:\?[^\s<>"']+""", RegexOption.IGNORE_CASE)
+
     fun extractUrlFromShareText(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
+        MAGNET.find(raw)?.let { return it.value }
         val match = URL_REGEX.find(raw.trim()) ?: return null
         return match.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '"', '\'')
     }
@@ -294,7 +297,7 @@ object SiphonFormatters {
     fun cleanTitle(name: String): String =
         name.replace(ID_TAIL, "").replace(MEDIA_TAIL, "").trim().ifBlank { name }
 
-    fun host(url: String): String =
+    fun host(url: String): String = if (url.startsWith("magnet:", true)) "a torrent" else
         url.substringAfter("://", url).substringBefore("/").substringBefore("?").removePrefix("www.").removePrefix("m.").removePrefix("mobile.")
 
     fun urlHostOrRaw(url: String): String {

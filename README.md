@@ -39,11 +39,17 @@ named `.mp4` never reaches your library.
 
 ## What it can get
 
+On the phone:
+
 | | |
 |---|---|
 | **Video and sound** | More than a thousand sites, playlists and channels, live streams, just the sound, or only the part you name |
-| **Pictures** | Every picture of an X post at full size, and the pictures other pages show; on a computer, whole galleries from hundreds more sites |
+| **Pictures** | Every picture of an X post at full size, and on a computer, whole galleries from hundreds of sites |
 | **Files and papers** | Any file behind a link, on several connections at once; the PDF behind a paper's page |
+| **Projects** | A GitHub, GitLab or Codeberg link: the whole project, its newest release, one folder, or the app built for your phone |
+| **Shared clouds** | Google Drive files and whole folders, Docs as PDF or Word, MEGA, Dropbox, MediaFire, the Internet Archive |
+| **Torrents** | Magnet links and torrent files: see what's inside first, take only what you want |
+| **A whole page** | Every picture it shows, at the largest size, and every file it links to |
 | **What nothing else finds** | Siphon's own browser: play it on the page, and what plays can be kept |
 
 ## On your computer

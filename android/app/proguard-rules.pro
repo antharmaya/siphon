@@ -6,3 +6,6 @@
 -keepclassmembers class com.antharmaya.siphon.model.** {
     *** Companion;
 }
+
+# libtorrent calls back into these by name.
+-keep class org.libtorrent4j.swig.** { *; }

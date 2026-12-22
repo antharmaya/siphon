@@ -82,7 +82,7 @@ sealed class Screen(val key: String) {
 }
 
 /** A link handed to the app from outside, or null. [consume] is called once it has been opened. */
-class Incoming(val url: String, val headers: Map<String, String> = emptyMap())
+class Incoming(val url: String, val headers: Map<String, String> = emptyMap(), val file: android.net.Uri? = null)
 
 @Composable
 fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit, opening: Boolean) {
@@ -101,12 +101,22 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         var start by remember { mutableStateOf(if (opening) 0f else null) }
         var mark by remember { mutableStateOf<Pair<Offset, Float>?>(null) }
 
+        var opened by remember { mutableStateOf<((String) -> Unit)?>(null) }
+        val openFile = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) scope.launch { runCatching { repo.openTorrent(uri) }.onSuccess { opened?.invoke(it) }.onFailure { repo.showBanner(it.message ?: "That file didn't open") } }
+        }
+
         fun go(s: Screen) { if (stack.last().key != s.key) stack.add(s) }
         fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
         fun homeNow() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
         fun open(url: String, headers: Map<String, String> = emptyMap()) = go(Screen.Link(url, headers, repo.newJobId()))
 
-        LaunchedEffect(incoming) { if (incoming != null) { homeNow(); open(incoming.url, incoming.headers); consume() } }
+        LaunchedEffect(incoming) {
+            if (incoming == null) return@LaunchedEffect
+            homeNow()
+            if (incoming.file != null) runCatching { repo.openTorrent(incoming.file) }.onSuccess { open(it) }.onFailure { repo.showBanner(it.message ?: "That file didn't open") } else open(incoming.url, incoming.headers)
+            consume()
+        }
         // The library follows the disk: read it again when a job's files change or a screen needs it.
         val saved = remember(state.jobs) { state.jobs.sumOf { it.savedFiles.size } }
         LaunchedEffect(saved, state.broughtHere, faces.kept, stack.last() is Screen.Library) { library = repo.library() }
@@ -148,6 +158,8 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     s.url, s.headers, s.id, repo.prefs, state, onLook = { u, h, i -> repo.look(u, h, i) }, onPeek = { repo.peek(it) }, onCancelLook = repo::cancelLook, onClose = ::back,
                                     onGet = { o -> runCatching { repo.submitGrab(o) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") } },
                                     onChoose = { o, c -> go(Screen.Choose(c, o)) }, onSignIn = { go(Screen.Browser(it, signIn = true)) },
+                                    onAll = { o, c -> runCatching { repo.submitGroup(o, com.antharmaya.siphon.model.GroupPick(c.title ?: "Files", c.entries)) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") } },
+                                    onOpenFile = { then -> opened = then; openFile.launch(arrayOf("application/x-bittorrent", "application/octet-stream")) },
                                 )
                                 is Screen.Choose -> ChooseScreen(s.look, faces, places(state).firstOrNull { it.id == s.options.destination && it.id != "device" }?.on, repo.faces::want, { val id = "rest-${System.nanoTime() % 1_000_000_000}"; var done = false; try { repo.look(s.options.url, s.options.headers, id, com.antharmaya.siphon.model.LinkLooks.MAX_ENTRIES).also { done = true }.let { if (it is LinkLook.Post) it.choices(s.options.url) else it } } finally { if (!done) repo.cancelLook(id) } }, ::back) { pick ->
                                     // Pieces of one post stay one download; a playlist's picks are one each.

@@ -8,9 +8,11 @@ object Picks {
     const val X = "x-all"
     const val GALLERY = "gallery"
     const val PAGE = "page-pictures"
+    /** Files of one torrent: they arrive together, so they are one download. */
+    const val TORRENT = "torrent"
 
     fun tag(kind: String, chosen: Collection<Int>? = null): String = if (chosen.isNullOrEmpty()) kind else kind + ":" + chosen.sorted().joinToString(",")
-    fun kind(format: String?): String? = format?.substringBefore(':')?.takeIf { it == X || it == GALLERY || it == PAGE }
+    fun kind(format: String?): String? = format?.substringBefore(':')?.takeIf { it == X || it == GALLERY || it == PAGE || it == TORRENT }
     fun chosen(format: String?): List<Int>? = format?.substringAfter(':', "")?.split(',')?.mapNotNull { it.toIntOrNull()?.takeIf { n -> n > 0 } }?.takeIf { it.isNotEmpty() }
 
     /** The chosen ones of [all], in their own order; all of them when nothing was singled out. */

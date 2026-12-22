@@ -289,6 +289,12 @@ class SiphonRepository(private val context: Context) {
     suspend fun look(url: String, headers: Map<String, String>, lookId: String, cap: Int = com.antharmaya.siphon.model.LinkLooks.FIRST): LinkLook =
         withContext(Dispatchers.IO) { localDownloader.look(url, headers, lookId, cap) }
 
+    /** A torrent file on this phone, kept by Siphon; gives the magnet link that stands for it. */
+    suspend fun openTorrent(uri: android.net.Uri): String = withContext(Dispatchers.IO) {
+        val bytes = context.contentResolver.openInputStream(uri)?.use { s -> s.readBytes().also { if (it.size > 20_000_000) throw IllegalArgumentException("That's too large to be a torrent file") } } ?: throw IllegalArgumentException("That file didn't open")
+        localDownloader.torrents.keep(bytes)
+    }
+
     fun cancelLook(lookId: String) = localDownloader.cancelLook(lookId)
 
     /**

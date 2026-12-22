@@ -1,6 +1,14 @@
 package com.antharmaya.siphon.engine
 
 import android.content.Context
+import com.antharmaya.siphon.engine.sites.Address
+import com.antharmaya.siphon.engine.sites.HttpWeb
+import com.antharmaya.siphon.engine.sites.Magnets
+import com.antharmaya.siphon.engine.sites.Mega
+import com.antharmaya.siphon.engine.sites.Names
+import com.antharmaya.siphon.engine.sites.PageContents
+import com.antharmaya.siphon.engine.sites.Sites
+import com.antharmaya.siphon.model.Option
 import com.antharmaya.siphon.model.Choices
 import com.antharmaya.siphon.model.FormatOption
 import com.antharmaya.siphon.model.FoundDetails
@@ -62,6 +70,10 @@ class LocalDownloader(
     private val embedFinder = EmbedFinder(httpClient, context.cacheDir)
     private val documentFinder = DocumentFinder(httpClient)
     private val pagePeek = PagePeek(guard = guard)
+    private val web = HttpWeb(httpClient)
+    private val sites = Sites(web)
+    val torrents = TorrentEngine(File(context.filesDir, "torrents"))
+    private val leftLooks: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val runner = Runner(context, httpClient)
     private val gallery = GalleryEngine(context, httpClient, runner)
 
@@ -168,6 +180,8 @@ class LocalDownloader(
      * [LinkLook.Unknown] means "download as usual". [lookId] lets a newer look cancel this one.
      */
     fun look(url: String, headers: Map<String, String>, lookId: String, cap: Int = LinkLooks.FIRST): LinkLook {
+        if (Magnets.isOne(url)) return torrents.look(url) { lookId in leftLooks }
+        runCatching { sites.look(url) }.onFailure { if (it is IOException && it.message != null) return LinkLook.Gone(it.message!!) }.getOrNull()?.let { return it }
         runCatching { xResolver.resolve(url) }.getOrNull()?.let { post ->
             val one = post.media.singleOrNull()?.takeIf { it.kind != "photo" }
             return if (one != null) LinkLook.Single(post.title, one.seconds, "Twitter", one.preview)
@@ -179,7 +193,8 @@ class LocalDownloader(
             return LinkLook.Unknown // yt-dlp would follow the same redirect; the job says why it's refused
         }
         if (direct != null && direct.isDirectDownload) {
-            return LinkLook.File(direct.filename, direct.mimeType, direct.contentLength)
+            return if (isTorrent(direct)) torrentAt(url, direct)?.let { m -> torrents.look(m) { lookId in leftLooks } } ?: LinkLook.Unknown
+            else LinkLook.File(direct.filename, direct.mimeType, direct.contentLength)
         }
         if (ensureInitialized().isFailure) return LinkLook.Unknown
         // Both engines look at once. A post's pictures win over yt-dlp's answer, which leaves them out.
@@ -191,6 +206,8 @@ class LocalDownloader(
         val found = runCatching { pictures.get(if (video is LinkLook.Single || video is LinkLook.Collection) 12 else 50, TimeUnit.SECONDS) }.getOrDefault(GalleryEngine.Found.Nothing)
         runner.cancel("$lookId-g")
         if (found is GalleryEngine.Found.Pieces && found.post.pieces.any { !it.video }) return found.post
+        // On a page no engine knows by name, the video may be only a part of what someone wants from it.
+        if (video is LinkLook.Single && video.site.equals("Generic", true)) return runCatching { offerPage(url, video) }.getOrNull() ?: video
         if (video !is LinkLook.Unknown && video !is LinkLook.Locked) return video
         if (found is GalleryEngine.Found.Pieces) return found.post
         // Turned away at the page: the site's own embed player often shows the same thing to anyone.
@@ -224,14 +241,68 @@ class LocalDownloader(
     private fun lookAtPage(url: String): LinkLook {
         val asked = Asked(url)
         documentFinder.discover(url) { link, h -> probeDirect(link, h, asked) }?.let { return LinkLook.File(it.filename, it.mimeType, it.contentLength) }
-        val page = pagePeek.peek(url) ?: return LinkLook.Unknown
-        return if (page.images.isEmpty()) LinkLook.Unknown else LinkLook.Post(page.title, page.images.map { Piece(it, it) }, declared = true)
+        return offerPage(url, null) ?: LinkLook.Unknown
+    }
+
+    /** The pictures a page shows and the files it links to, best copies first; nothing that points into the phone's own network. */
+    private fun contents(url: String): PageContents.Found? {
+        val html = web.text(url) ?: return null
+        val found = PageContents.read(url, html, pagePeek.peek(url)?.images.orEmpty())
+        return PageContents.Found(found.pictures.filterNot { guard.inward(it, url) }, found.files.filterNot { guard.inward(it.first, url) })
+    }
+
+    /** Everything worth taking from a page: its video, its pictures, its files. One kind is shown as itself. */
+    private fun offerPage(url: String, video: LinkLook.Single?): LinkLook? {
+        val held = contents(url) ?: return null
+        val title = video?.title ?: pagePeek.peek(url)?.title
+        val options = buildList {
+            if (video != null) add(Option(Option.Kind.VIDEO, "The video", LinkLooks.formatDuration(video.durationSec).ifEmpty { "Picture and sound" }, url, video))
+            if (held.pictures.isNotEmpty()) add(Option(Option.Kind.PICTURES, if (held.pictures.size == 1) "Its picture" else "Its pictures", if (held.pictures.size == 1) "The one this page shows" else "All ${held.pictures.size}, at their largest", url, LinkLook.Post(title, held.pictures.map { Piece(it, it) }, declared = true)))
+            if (held.files.isNotEmpty()) add(Option(Option.Kind.FILES, if (held.files.size == 1) "The file it links to" else "The files it links to", if (held.files.size == 1) held.files[0].second else "${held.files.size} files", if (held.files.size == 1) held.files[0].first else url,
+                held.files.singleOrNull()?.let { (u, n) -> if (Magnets.isOne(u)) null else LinkLook.File(n, Names.mime(n), null) }
+                    ?: LinkLook.Collection(title, null, held.files.mapIndexed { i, (u, n) -> LinkLook.Entry(i + 1, u, n, null, url.takeIf { !Magnets.isOne(u) }) }, false, null, "files")))
+        }
+        return when {
+            options.isEmpty() -> null
+            options.size == 1 && options[0].url == url -> options[0].look
+            else -> LinkLook.Offer(title, video?.thumb ?: held.pictures.firstOrNull(), options)
+        }
+    }
+
+    private fun isTorrent(p: DirectProbe) = p.mimeType == "application/x-bittorrent" || p.filename.endsWith(".torrent", true)
+
+    /** A .torrent file on the web, kept here; gives the magnet link that stands for it. */
+    private fun torrentAt(url: String, probe: DirectProbe): String? = runCatching {
+        if ((probe.contentLength ?: 0) > 20_000_000) return null
+        httpClient.newCall(okhttp3.Request.Builder().url(url).asked(Asked(url)).build()).execute().use { r -> if (r.isSuccessful) torrents.keep(r.body.bytes()) else null }
+    }.getOrNull()
+
+    private fun downloadTorrent(job: LocalJobRecord, magnet: String, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
+        val dir = workDir(job.id)
+        val files = torrents.download(magnet, Picks.chosen(job.selectedFormat), dir, { choices().limitKb }, onProgress, onLog, isCancelled)
+        // The bytes were checked against the torrent itself, so they are saved as they are.
+        val saved = files.map { save(it, it.name, null, "torrent") }
+        dir.deleteRecursively()
+        return LocalDownloadResult(job.title ?: Magnets.name(magnet) ?: saved[0].name, saved, saved.sumOf { it.sizeBytes ?: 0L }, listOf(listOf("torrent", "${saved.size} file(s)")), JobChoice(source = "torrent", kind = "file", note = "${saved.size} file(s)"))
+    }
+
+    /** A file whose link only stands for it (a cloud, a project): fetched from where it really is. */
+    private fun downloadAddress(job: LocalJobRecord, a: Address, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
+        val host = SiphonFormatters.host(job.url)
+        val asked = Asked(job.url, a.url)
+        val headers = withSignIn(a.url, job.headers)
+        val found = probeDirect(a.url, headers, asked) ?: throw IOException("$host didn't answer with the file. The link may have ended, or too many people used it today")
+        if (!found.isDirectDownload) throw IOException("$host shows a page instead of the file. It may need you to sign in, or its owner to share it")
+        val probe = if (a.name != null) found.copy(filename = a.name, mimeType = Names.mime(a.name)) else found
+        onLog("From $host: ${probe.filename}")
+        val saved = downloadDirectResumable(job.id, probe, headers, asked, onProgress, isCancelled, a.key)
+        return LocalDownloadResult(saved.name, listOf(saved), saved.sizeBytes ?: 0L, listOf(listOf("site", host)), JobChoice(source = "site", kind = "file", note = probe.mimeType))
     }
 
     /** Saves the pictures a page declares: only when the person was shown them and said yes. */
     private fun downloadPagePictures(job: LocalJobRecord, headers: Map<String, String>, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
         val page = pagePeek.peek(job.url)
-        val images = Picks.of(job.selectedFormat, page?.images.orEmpty()).ifEmpty { throw IOException("The page doesn't show a picture any more") }
+        val images = Picks.of(job.selectedFormat, contents(job.url)?.pictures.orEmpty()).ifEmpty { throw IOException("The page doesn't show a picture any more") }
         val asked = Asked(job.url)
         val h = headers + ("Referer" to job.url)
         val files = images.mapIndexed { i, link ->
@@ -244,6 +315,7 @@ class LocalDownloader(
     }
 
     fun cancelLook(lookId: String) {
+        leftLooks += lookId
         listOf(lookId, "$lookId-e", "$lookId-g").forEach(runner::cancel)
     }
 
@@ -324,6 +396,11 @@ class LocalDownloader(
             Picks.PAGE -> { onStage("downloading"); return downloadPagePictures(job, headers, onProgress, onLog, isCancelled) }
             Picks.GALLERY -> { onStage("downloading"); return downloadGallery(job, headers, tried, onProgress, onLog, isCancelled) }
         }
+        if (Magnets.isOne(job.url)) { onStage("downloading"); return downloadTorrent(job, job.url, onProgress, onLog, isCancelled) }
+        if (engine == LocalEngineMode.AUTO) {
+            onStage("resolving")
+            sites.address(job.url)?.let { a -> onStage("downloading"); return downloadAddress(job, a, onProgress, onLog, isCancelled) }
+        }
 
         if (engine == LocalEngineMode.AUTO && XPostResolver.statusId(job.url) != null) {
             onStage("resolving")
@@ -360,6 +437,7 @@ class LocalDownloader(
             val elapsed = String.format("%.1fs", (System.currentTimeMillis() - t0) / 1000.0)
             if (probe != null && (probe.isDirectDownload || engine == LocalEngineMode.DIRECT)) {
                 tried += listOf("direct", "${probe.mimeType} ($elapsed)")
+                if (isTorrent(probe)) torrentAt(job.url, probe)?.let { m -> onStage("downloading"); return downloadTorrent(job, m, onProgress, onLog, isCancelled) }
                 onLog("Downloading direct: ${probe.filename}")
                 onStage("downloading")
                 val saved = downloadDirectResumable(
@@ -618,6 +696,8 @@ class LocalDownloader(
         asked: Asked,
         onProgress: (JobProgress) -> Unit,
         isCancelled: () -> Boolean,
+        /** Opens a file that is stored locked (MEGA). */
+        key: ByteArray? = null,
     ): SavedFileRef {
         val partsDir = File(context.filesDir, "parts").apply { mkdirs() }
         val partFile = File(partsDir, "$jobId.part")
@@ -635,6 +715,12 @@ class LocalDownloader(
                     eta = eta,
                 ),
             )
+        }
+        if (key != null) {
+            val open = File(partsDir, "$jobId.open")
+            Mega.unlock(partFile, open, key, isCancelled)
+            SegmentedDownloader.stateFile(partFile).delete()
+            if (!open.renameTo(partFile)) throw IOException("There isn't room to finish this file")
         }
         val name = ContainerNames.followBytes(probe.filename, partFile)
         val mime = if (name == probe.filename) probe.mimeType else null // renamed: guess from the real name

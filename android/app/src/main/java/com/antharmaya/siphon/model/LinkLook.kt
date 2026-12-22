@@ -42,14 +42,25 @@ sealed class LinkLook {
         val noun: String = "videos",
         /** Set when the entries are pieces of one post: they stay one download (see [Picks]). */
         val pieceOf: String? = null,
+        /** The address the download is for, when it isn't the one that was pasted. */
+        val link: String? = null,
     ) : LinkLook()
+    /** A place that holds several kinds of thing (a project, a page): each is offered, one is taken. */
+    data class Offer(val title: String?, val picture: String?, val options: List<Option>) : LinkLook()
+    /** The site itself says why there is nothing: the file was removed, a limit was reached. */
+    data class Gone(val why: String) : LinkLook()
     /** The site wants a sign-in before it shows anything. */
     data object Locked : LinkLook()
     /** Nothing was learned (no answer, an error, or a page yt-dlp doesn't know): download as usual. */
     data object Unknown : LinkLook()
 
     /** [referer]: the page the entry's media sits on, when its address is the media itself. */
-    data class Entry(val index: Int, val url: String, val title: String?, val durationSec: Double?, val referer: String? = null, val thumb: String? = null)
+    data class Entry(val index: Int, val url: String, val title: String?, val durationSec: Double?, val referer: String? = null, val thumb: String? = null, val size: Long? = null)
+}
+
+/** One thing an [LinkLook.Offer] holds: what it is, in words, and what taking it means. [url] is what gets downloaded. */
+data class Option(val kind: Kind, val name: String, val line: String, val url: String, val look: LinkLook) {
+    enum class Kind { PROJECT, APP, FILES, FILE, PICTURES, VIDEO }
 }
 
 /** One picture or video of a [LinkLook.Post]: [url] is the file, [picture] something small to show. */

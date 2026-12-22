@@ -176,6 +176,13 @@ quality review sheet.
   along the drawn streams while one is on its way.
 - **Say where it runs.** A new link always starts on "This phone"; anything else is named on the
   button and the card ("Get it on siphon-hub", "Storing it on siphon-hub").
+- **0.5.9: a link offers what it holds.** `engine/sites/` has one small reader per place (`Site`): GitHub, GitLab, Codeberg,
+  Hugging Face, Google Drive, Dropbox, OneDrive, MediaFire, Pixeldrain, the Internet Archive, MEGA. `look` says what is there,
+  `address` finds the file at the moment it is needed (some addresses last minutes). `LinkLook.Offer` lists several things
+  and one is taken. `PageContents` reads any other page: its pictures at their largest, the files it links to, never a card made
+  only for previews. `TorrentEngine` (libtorrent, BSD) lists a magnet's files first and stops sharing when they are here; a
+  .torrent file becomes the magnet that stands for it. Checked against the real sites with `SIPHON_LIVE=1` (`LiveLinksTest`):
+  all but Dropbox, OneDrive, MediaFire and Pixeldrain, for which no public link was at hand. Not read yet: Gofile, WeTransfer.
 - **0.5.7: our own engines, no youtubedl-android.** `android/native/build.sh` makes them (python.org's Android Python, FFmpeg as
   LGPL, QuickJS, yt-dlp, a small starter) into `native/out`, which Gradle's `placeEngines` puts in the app; run it once before
   building. `Runner` unpacks, starts, stops and updates them. arm64 only. gallery-dl is the one GPL part left, in test builds.

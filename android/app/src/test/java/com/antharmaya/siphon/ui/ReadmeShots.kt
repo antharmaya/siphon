@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.antharmaya.siphon.data.Kept
 import com.antharmaya.siphon.data.LibraryItem
@@ -84,4 +85,15 @@ class ReadmeShots {
 
     @Test fun settings() = shoot("settings") { SettingsScreen(Look(motion = Motion.STILL), {}, prefs, feed, "", false, {}, {}, {}, {}, {}, SettingsPart.LOOK) }
     @Test fun downloads() = shoot("downloads") { SettingsScreen(Look(motion = Motion.STILL), {}, prefs, feed, "", false, {}, {}, {}, {}, {}, SettingsPart.DOWNLOADS) }
+
+    private val project = LinkLook.Offer("siphon", pic("nebula0"), listOf(
+        com.antharmaya.siphon.model.Option(com.antharmaya.siphon.model.Option.Kind.APP, "The app, for this phone", "siphon-arm64.apk, 23 MB", "https://x/a.apk", LinkLook.File("siphon-arm64.apk", "application/vnd.android.package-archive", 23_000_000)),
+        com.antharmaya.siphon.model.Option(com.antharmaya.siphon.model.Option.Kind.PROJECT, "The whole project", "Every file as it is now, in one zip", "https://x/p.zip", LinkLook.File("siphon-master.zip", "application/zip", null)),
+        com.antharmaya.siphon.model.Option(com.antharmaya.siphon.model.Option.Kind.FILES, "The newest release", "v0.5.9, 6 files ready to use", "https://x/r", LinkLook.Collection("r", null, List(6) { LinkLook.Entry(it + 1, "https://x/$it", "f$it.zip", null, size = 9) }, false, null, "files")),
+    ))
+    private val torrent = LinkLook.Collection("Big Buck Bunny", null, listOf("Big Buck Bunny.mp4" to 276_134_947L, "Subtitles/Big Buck Bunny.en.srt" to 140L, "Extras/poster.jpg" to 310_380L, "Extras/The making of, with every sketch and note.pdf" to 48_310_380L).mapIndexed { i, (n, s) -> LinkLook.Entry(i + 1, "m#$i", n, null, size = s) }, false, null, "files", "torrent", "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c")
+    @Test fun offer() = shoot("offer") { look(project, "https://github.com/antharmaya/siphon") }
+    @Test fun magnet() = shoot("magnet") { look(torrent, torrent.link!!) }
+    @Test fun choosing() = shoot("choosing") { com.antharmaya.siphon.ui.app.ChooseScreen(torrent, onClose = {}) {} }
+    @Test fun pulled() = shoot("pulled") { androidx.compose.foundation.layout.Row { listOf(0f, .25f, .5f, .75f, 1f).forEach { com.antharmaya.siphon.ui.engine.StreamMark(com.antharmaya.siphon.ui.engine.MarkState.PULLED, 70.dp, progress = it) } } }
 }

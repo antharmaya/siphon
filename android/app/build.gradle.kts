@@ -31,8 +31,8 @@ android {
         applicationId = "com.antharmaya.siphon"
         minSdk = 26
         targetSdk = 36
-        versionCode = 508
-        versionName = "0.5.8"
+        versionCode = 509
+        versionName = "0.5.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -189,6 +189,11 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
     implementation("io.coil-kt.coil3:coil-video:3.7.0")
     implementation("androidx.media3:media3-exoplayer:1.11.2")
+
+    // Torrents: libtorrent (BSD-3-Clause) through libtorrent4j (MIT).
+    implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")
+    implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39")
+    testRuntimeOnly("org.libtorrent4j:libtorrent4j-linux:2.1.0-39")
 
 
     testImplementation("junit:junit:4.13.2")

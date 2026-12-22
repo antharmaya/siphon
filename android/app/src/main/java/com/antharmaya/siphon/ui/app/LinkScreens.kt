@@ -90,6 +90,8 @@ import com.antharmaya.siphon.model.GrabOptions
 import com.antharmaya.siphon.model.GroupPick
 import com.antharmaya.siphon.model.LinkLook
 import com.antharmaya.siphon.model.LinkLooks
+import com.antharmaya.siphon.model.Option
+import com.antharmaya.siphon.model.Picks
 import com.antharmaya.siphon.model.LocalEngineMode
 import com.antharmaya.siphon.model.Piece
 import com.antharmaya.siphon.model.Selection
@@ -116,12 +118,17 @@ fun linkFacts(url: String, look: LinkLook?, peek: PagePeek.Peek?): LinkFacts {
     return when (look) {
         is LinkLook.File -> LinkFacts(look.name, null, listOfNotNull(fileWord(look), look.size?.let(SiphonFormatters::formatBytes)).joinToString(", ") + ", from $host", LibraryItem.kindOf(look.mimeType, look.name), false)
         is LinkLook.Single -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, listOf(if (look.live) "Live now" else if (look.sound) "One track" else "One video", LinkLooks.formatDuration(look.durationSec)).filter { it.isNotEmpty() }.joinToString(", ") + ", from $host", if (look.sound) LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
+        is LinkLook.Offer -> LinkFacts(look.title ?: peek?.title, look.picture ?: peek?.image, "Take what you came for from $host", LibraryItem.Kind.PHOTO, false)
+        is LinkLook.Gone -> LinkFacts(peek?.title, peek?.image, look.why, LibraryItem.Kind.FILE, false)
         LinkLook.Locked -> LinkFacts(peek?.title, peek?.image, "$host wants you signed in to see this", LibraryItem.Kind.VIDEO, false)
         is LinkLook.Post -> LinkFacts(look.title ?: peek?.title, look.pieces.firstOrNull()?.picture ?: peek?.image, postLine(look) + ", from $host", LibraryItem.Kind.PHOTO, false)
-        is LinkLook.Collection -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, "${look.entries.size}${if (look.truncated) " or more" else ""} ${look.noun}, from $host", if (look.noun == "tracks") LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
+        is LinkLook.Collection -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, "${count(look)}${total(look)}, from $host", if (look.noun == "files") LibraryItem.Kind.FILE else if (look.noun == "tracks") LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
         else -> LinkFacts(peek?.title, peek?.image, if (busy) "Looking at $host" else "From $host. What's in it shows once it starts", LibraryItem.Kind.VIDEO, busy)
     }
 }
+
+private fun count(c: LinkLook.Collection) = if (c.entries.size == 1) "One ${c.noun.removeSuffix("s")}" else "${c.entries.size}${if (c.truncated) " or more" else ""} ${c.noun}"
+private fun total(c: LinkLook.Collection) = c.entries.sumOf { it.size ?: 0 }.takeIf { it > 0 }?.let { ", ${SiphonFormatters.formatBytes(it)}" }.orEmpty()
 
 /** "6 pictures", "2 pictures and a video"; a page that only shows some says so. */
 fun postLine(p: LinkLook.Post): String {
@@ -153,6 +160,10 @@ fun LookScreen(
     onGet: (GrabOptions) -> Unit,
     onChoose: (GrabOptions, LinkLook.Collection) -> Unit,
     onSignIn: (String) -> Unit = {},
+    /** Every entry of a list of files, each as its own download. */
+    onAll: (GrabOptions, LinkLook.Collection) -> Unit = { _, _ -> },
+    /** Asks for a torrent file from the phone and gives the link that stands for it. */
+    onOpenFile: ((String) -> Unit) -> Unit = {},
 ) {
     var typed by rememberSaveable { mutableStateOf(initialUrl) }
     val url = SiphonFormatters.extractUrlFromShareText(typed)
@@ -181,18 +192,26 @@ fun LookScreen(
     }
 
     val facts = linkFacts(url.orEmpty(), look, peek)
-    val many = (look as? LinkLook.Collection)?.takeIf { it.entries.isNotEmpty() }
-    val post = look as? LinkLook.Post
+    val offer = look as? LinkLook.Offer
+    var taken by rememberSaveable(url) { mutableStateOf(0) }
+    val option = offer?.options?.getOrNull(taken)
+    val shown = option?.look ?: look // what "Get it" is about
+    val many = (shown as? LinkLook.Collection)?.takeIf { it.entries.isNotEmpty() }
+    val post = shown as? LinkLook.Post
     val pieces = post?.pieces.orEmpty()
     // Offer only what fits what was found. Until that's known, nothing is assumed.
-    val single = look as? LinkLook.Single
+    val single = shown as? LinkLook.Single
     val clip = (single != null && !single.sound) || (many != null && many.noun == "videos")
-    val plays = clip || single != null || many != null || look == LinkLook.Unknown
+    val held = many?.takeIf { it.noun == "files" }
+    val plays = clip || single != null || (many != null && held == null) || look == LinkLook.Unknown
+    val torrent = many?.pieceOf == Picks.TORRENT
+    val here = torrent || com.antharmaya.siphon.engine.sites.Magnets.isOne(url.orEmpty()) || SiphonFormatters.host(url.orEmpty()) == "mega.nz" // only this phone can open these yet
+    val spots = places(state).let { if (here) it.take(1) else it }
     val side = sideways()
     fun options() = GrabOptions(
-        url = url.orEmpty(), destination = dest, preset = preset, audioOnly = audio && (clip || look == LinkLook.Unknown), reviewFirst = review && plays, sponsorBlock = sponsor && plays,
-        section = section.trim().takeIf { it.isNotBlank() && plays }, headers = headers, engineMode = engine, id = jobId, title = facts.title, thumb = facts.picture,
-        formatSelector = post?.engine?.takeIf { dest == "device" }, pieces = post?.pieces?.size?.takeIf { !post.truncated }, author = post?.author,
+        url = many?.link ?: option?.url ?: url.orEmpty(), destination = if (here) "device" else dest, preset = preset, audioOnly = audio && (clip || look == LinkLook.Unknown), reviewFirst = review && plays, sponsorBlock = sponsor && plays,
+        section = section.trim().takeIf { it.isNotBlank() && plays }, headers = headers, engineMode = engine, id = jobId, title = (option?.look as? LinkLook.File)?.name ?: facts.title, thumb = facts.picture,
+        formatSelector = if (torrent) Picks.TORRENT else post?.engine?.takeIf { dest == "device" }, pieces = post?.pieces?.size?.takeIf { !post.truncated }, author = post?.author,
     )
 
     val slides = rememberPagerState { pieces.size.coerceAtLeast(1) }
@@ -212,22 +231,24 @@ fun LookScreen(
                     if (url == null) {
                         Big("Where is it?")
                         Field(typed, { typed = it }, "Paste or type the link", focus = true, keyboard = KeyboardType.Uri)
+                        SmallButton("Open a torrent file", { onOpenFile { typed = it } }, ink = Night.Ink)
                     } else {
                         Column {
                             Big(facts.title ?: SiphonFormatters.host(url), if (side) 24.sp else 30.sp)
                             Gap(6.dp)
                             Say(facts.line, size = 17.sp, modifier = Modifier.animateContentSize().semantics { liveRegion = LiveRegionMode.Polite })
                         }
+                        if (offer != null) Offers(offer.options, taken) { taken = it; panel = "" }
                         if (clip) SegBar(listOf(false to "Video", true to "Just the sound"), audio, { audio = it })
                         Column {
                             if (clip && !audio) {
                                 Line(R.drawable.ph_sliders_horizontal, Quality.name(preset), Quality.good(preset, phone), panel == "quality") { panel = if (panel == "quality") "" else "quality" }
                                 Panel(panel == "quality") { Qualities(preset, phone) { preset = it; panel = "" } }
                             }
-                            val places = places(state)
-                            val place = places.firstOrNull { it.id == dest } ?: places[0]
-                            Line(place.icon, "Lands ${place.on}", place.line, panel == "place") { panel = if (panel == "place") "" else "place" }
-                            Panel(panel == "place") { Tiles(places, dest) { dest = it; panel = "" } }
+                            val place = spots.firstOrNull { it.id == dest } ?: spots[0]
+                            Line(place.icon, "Lands ${place.on}", place.line, panel == "place", spots.size > 1) { panel = if (panel == "place") "" else "place" }
+                            Panel(panel == "place") { Tiles(spots, dest) { dest = it; panel = "" } }
+                            if (torrent) Say("While it arrives you also share it: others in the torrent can see this phone's internet address. That stops once it's here.", size = 14.5.sp, modifier = Modifier.padding(top = 8.dp))
                             if (plays) {
                                 Line(R.drawable.ph_gear_six, "More", moreLine(review, sponsor, section, engine), panel == "more") { panel = if (panel == "more") "" else "more" }
                                 Panel(panel == "more") {
@@ -246,18 +267,20 @@ fun LookScreen(
                 if (look == LinkLook.Locked) MainButton("Sign in to ${SiphonFormatters.host(url.orEmpty())}", { onSignIn(url.orEmpty()) }, icon = R.drawable.ph_sign_in, bg = Night.Warn, ink = Color(0xFF2A1F05))
                 else MainButton(
                     when {
+                        held?.entries?.size == 1 -> "Get it"
                         many != null -> "Choose from ${many.entries.size}"
                         post?.truncated == true -> "Get everything"
-                        pieces.size > 1 -> "Get all ${pieces.size}"
+                        post != null && post.pieces.size > 1 -> "Get all ${post.pieces.size}"
                         review && plays -> "See the qualities"
                         dest != "device" -> "Get it ${places(state).firstOrNull { it.id == dest }?.on.orEmpty()}"
                         else -> "Get it"
                     },
-                    { haptic.performHapticFeedback(HapticFeedbackType.Confirm); if (many != null) onChoose(options(), many) else onGet(options()) }, enabled = url != null,
+                    { haptic.performHapticFeedback(HapticFeedbackType.Confirm); if (held?.entries?.size == 1) { if (torrent) onGet(options()) else onAll(options(), held) } else if (many != null) onChoose(options(), many) else onGet(options()) }, enabled = url != null && look !is LinkLook.Gone,
                 )
-                if (many != null) SmallLink(if (many.truncated) "Get every one, however many" else "Get all ${many.entries.size}") { onGet(options().copy(playlist = true)) }
+                if (held != null && held.entries.size > 1) SmallLink("Get all ${held.entries.size}") { if (torrent) onGet(options()) else onAll(options(), held) }
+                else if (many != null && held == null) SmallLink(if (many.truncated) "Get every one, however many" else "Get all ${many.entries.size}") { onGet(options().copy(playlist = true)) }
                 if (look == LinkLook.Locked) SmallLink("Try without signing in") { onGet(options()) }
-                if (post != null && pieces.size > 1) SmallLink("Choose which") { onChoose(options().copy(formatSelector = null), post.choices(url.orEmpty())) }
+                if (post != null && post.pieces.size > 1) SmallLink("Choose which") { onChoose(options().copy(formatSelector = null), post.choices(url.orEmpty())) }
                 Gap(10.dp)
             }
         }
@@ -267,7 +290,8 @@ fun LookScreen(
 /** One short word for what it is, under its picture. Null while that isn't known. */
 private fun LinkFacts.badge(look: LinkLook?, audio: Boolean): String? = when (look) {
     is LinkLook.Single -> if (look.live) "Live" else if (look.sound) "Track" else if (audio) "Sound" else "Video"
-    is LinkLook.Collection -> "${look.entries.size}${if (look.truncated) "+" else ""} ${look.noun}"
+    is LinkLook.Collection -> if (look.entries.size == 1) "One ${look.noun.removeSuffix("s")}" else "${look.entries.size}${if (look.truncated) "+" else ""} ${look.noun}"
+    is LinkLook.File -> null
     is LinkLook.Post -> if (look.pieces.size == 1) (if (look.pieces[0].video) "Video" else "Picture") else "${look.pieces.size}${if (look.truncated) "+" else ""} ${look.noun}"
     LinkLook.Locked -> "Sign in"
     else -> null
@@ -288,17 +312,36 @@ private fun Middle(facts: LinkFacts, pieces: List<Piece>, slides: PagerState, jo
             }.then(if (p == 0) Modifier.travels("pic:job:$jobId") else Modifier).clip(CircleShape)) { Picture(listOfNotNull(pieces[p].picture), "$jobId$p", Modifier.fillMaxSize()) }
         }
     } else Box(Modifier.size(size).travels("pic:job:$jobId").clip(CircleShape).background(Night.Panel), Alignment.Center) {
-        val type = facts.title?.takeIf { facts.kind == LibraryItem.Kind.FILE }?.let(::extension)
+        val type = facts.title?.takeIf { facts.kind == LibraryItem.Kind.FILE && badge == null }?.let(::extension)
         when {
             type != null -> Text(type, color = Night.Ink, fontSize = with(LocalDensity.current) { (size / (type.length + 1f) * 1.25f).coerceAtMost(size * .34f).toSp() }, fontWeight = FontWeight.Bold, letterSpacing = (-.02).em, maxLines = 1)
             facts.picture != null || kind == LibraryItem.Kind.SOUND -> Picture(listOfNotNull(facts.picture), jobId, Modifier.fillMaxSize(), kind)
-            else -> Ic(if (badge == null) R.drawable.ph_globe_simple else if (locked) R.drawable.ph_sign_in else R.drawable.ph_play, null, size * .3f, Night.Muted)
+            else -> Ic(if (badge == null) R.drawable.ph_globe_simple else if (locked) R.drawable.ph_sign_in else if (kind == LibraryItem.Kind.FILE) R.drawable.ph_files else R.drawable.ph_play, null, size * .3f, Night.Muted)
         }
     }
     androidx.compose.animation.AnimatedVisibility(badge != null, Modifier.offset(y = size / 2), scaleIn(spring(.6f, 420f)) + fadeIn(), fadeOut()) {
         var last by remember { mutableStateOf("") }
         if (badge != null) last = badge
         Text(last, Modifier.clip(RoundedCornerShape(20.dp)).background(Night.Ink).padding(16.dp, 7.dp), Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** What a place holds, each in a line of its own; one is taken. */
+@Composable
+private fun Offers(options: List<Option>, taken: Int, onPick: (Int) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val accent = LocalLook.current.accent.color
+    options.forEachIndexed { i, o ->
+        val on = i == taken
+        Tap({ onPick(i) }, Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(if (on) Night.PanelHigh else Night.Panel).then(if (on) Modifier.border(2.dp, accent, rounded(24.dp)) else Modifier).padding(16.dp, 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Ic(when (o.kind) { Option.Kind.PROJECT -> R.drawable.ph_folder_simple; Option.Kind.APP -> R.drawable.ph_package; Option.Kind.FILES -> R.drawable.ph_files; Option.Kind.FILE -> R.drawable.ph_file; Option.Kind.PICTURES -> R.drawable.ph_images_square; Option.Kind.VIDEO -> R.drawable.ph_play }, null, 26.dp, if (on) accent else Night.Muted)
+                Column(Modifier.weight(1f)) {
+                    Text(o.name, color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Say(o.line, size = 14.5.sp, maxLines = 2)
+                }
+                Box(Modifier.size(26.dp).clip(CircleShape).background(if (on) accent else Night.PanelHigh), Alignment.Center) { if (on) Ic(R.drawable.ph_check_bold, "Chosen", 15.dp, Color.Black) }
+            }
+        }
     }
 }
 
@@ -338,14 +381,14 @@ private fun Tiles(places: List<Place>, selected: String, onPick: (String) -> Uni
 }
 
 @Composable
-fun Line(icon: Int, title: String, sub: String, open: Boolean, onClick: () -> Unit) = Tap(onClick, Modifier.fillMaxWidth()) {
+fun Line(icon: Int, title: String, sub: String, open: Boolean, change: Boolean = true, onClick: () -> Unit) = Tap(if (change) onClick else ({}), Modifier.fillMaxWidth()) {
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Ic(icon, null, 26.dp, Night.Live)
         Column(Modifier.weight(1f)) {
             Text(title, color = Night.Ink, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Say(sub, size = 14.5.sp, maxLines = 2)
         }
-        Text(if (open) "Close" else "Change", color = LocalLook.current.accent.color, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        if (change) Text(if (open) "Close" else "Change", color = LocalLook.current.accent.color, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -407,6 +450,23 @@ fun Field(value: String, onChange: (String) -> Unit, hint: String, modifier: Mod
 fun SmallLink(text: String, onClick: () -> Unit) = Tap(onClick, Modifier.fillMaxWidth()) { Text(text, Modifier.align(Alignment.Center).padding(14.dp), Night.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
 
 /** Pick from a playlist by touching the pictures; the ones left out go grey. */
+/** One file in a list: its type or picture, its name, and where it sits. */
+@Composable
+private fun FileRow(e: LinkLook.Entry, on: Boolean) {
+    val accent = LocalLook.current.accent.color
+    val path = e.title ?: "File ${e.index}"
+    Row(Modifier.fillMaxWidth().clip(rounded(22.dp)).background(if (on) Night.PanelHigh else Night.Panel).then(if (on) Modifier.border(2.dp, accent, rounded(22.dp)) else Modifier).padding(10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(54.dp).clip(rounded(15.dp)).background(Night.Bg), Alignment.Center) {
+            if (e.thumb != null) Picture(listOf(e.thumb), e.url, Modifier.fillMaxSize()) else Text(extension(path) ?: "FILE", color = Night.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(path.substringAfterLast('/'), color = Night.Ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            listOfNotNull(e.size?.takeIf { it > 0 }?.let(SiphonFormatters::formatBytes), path.substringBeforeLast('/', "").takeIf { it.isNotEmpty() }?.let { "in $it" }).takeIf { it.isNotEmpty() }?.let { Say(it.joinToString(", "), size = 14.sp, maxLines = 1) }
+        }
+        Box(Modifier.size(26.dp).clip(CircleShape).background(if (on) accent else Night.PanelHigh), Alignment.Center) { if (on) Ic(R.drawable.ph_check_bold, "Picked", 15.dp, Color.Black) }
+    }
+}
+
 @Composable
 fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), where: String? = null, onWant: (List<String>) -> Unit = {}, onRest: (suspend () -> LinkLook)? = null, onClose: () -> Unit, onGet: (GroupPick) -> Unit) {
     // The first look stops early so it can answer fast; the rest of a long list arrives while you choose.
@@ -424,14 +484,15 @@ fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), wher
     val haptic = LocalHapticFeedback.current
     val shown = Selection.filter(all, query)
     val chosen = all.filter { it.index in picked }
-    val length = LinkLooks.formatDuration(chosen.sumOf { it.durationSec ?: 0.0 })
+    val rows = look.noun == "files" // names matter more than faces
+    val length = if (rows) chosen.sumOf { it.size ?: 0L }.takeIf { it > 0 }?.let(SiphonFormatters::formatBytes).orEmpty() else LinkLooks.formatDuration(chosen.sumOf { it.durationSec ?: 0.0 })
     val names = remember(whole) { Titles.short(all.map { it.title }).zip(all) { n, e -> e.index to n }.toMap() }
     val grid = rememberLazyGridState()
     val side = sideways()
     val about = look.title?.let { "$it, ${all.size} ${look.noun}" + if (coming) ", more on the way" else if (whole.truncated) " or more" else "" }
     // Fetch the pictures a listing came without: what's picked first, then what's on screen.
-    LaunchedEffect(whole, picked) { onWant(all.filter { it.index in picked && it.thumb == null && it.referer == null }.take(60).map { it.url }) }
-    LaunchedEffect(whole, shown) {
+    if (!rows) LaunchedEffect(whole, picked) { onWant(all.filter { it.index in picked && it.thumb == null && it.referer == null }.take(60).map { it.url }) }
+    if (!rows) LaunchedEffect(whole, shown) {
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.map { it.index } }.distinctUntilChanged().collect { seen ->
             onWant(seen.mapNotNull(shown::getOrNull).filter { it.thumb == null && it.referer == null }.map { it.url })
         }
@@ -459,14 +520,14 @@ fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), wher
                     RangeSlider(r, { r = it; picked = Selection.range(all, emptySet(), it.start.roundToInt(), it.endInclusive.roundToInt()) }, valueRange = 1f..all.size.toFloat())
                 }
             }
-            LazyVerticalGrid(GridCells.Fixed(if (side) 6 else 3), Modifier.weight(1f), grid, contentPadding = PaddingValues(bottom = 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyVerticalGrid(GridCells.Fixed(if (rows) (if (side) 2 else 1) else if (side) 6 else 3), Modifier.weight(1f), grid, contentPadding = PaddingValues(bottom = 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(shown, { it.index }) { e ->
                     val on = e.index in picked
                     Tap({ haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); picked = if (on) picked - e.index else picked + e.index }, Modifier.animateItem()) {
                         val dim by animateFloatAsState(if (on) 1f else .62f, label = "dim")
                         val edge by animateDpAsState(if (on) 3.dp else 0.dp, label = "edge")
                         val accent = LocalLook.current.accent.color
-                        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(rounded(22.dp)).then(if (edge > 0.dp) Modifier.border(edge, accent, rounded(22.dp)) else Modifier)) {
+                        if (rows) FileRow(e, on) else Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(rounded(22.dp)).then(if (edge > 0.dp) Modifier.border(edge, accent, rounded(22.dp)) else Modifier)) {
                             Picture(listOfNotNull(e.thumb ?: faces.of(e.url)?.image), e.url, Modifier.fillMaxSize().graphicsLayer { alpha = dim }, loading = e.url in faces.looking)
                             Shade(.85f)
                             Text(names[e.index]?.ifBlank { null } ?: "Number ${e.index}", Modifier.align(Alignment.BottomStart).padding(10.dp), if (on) Night.Ink else Color(0xFFC9D2DF), fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
