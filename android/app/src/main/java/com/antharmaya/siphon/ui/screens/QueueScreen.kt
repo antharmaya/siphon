@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.antharmaya.siphon.data.SiphonUiState
+import com.antharmaya.siphon.model.FailureReason
 import com.antharmaya.siphon.model.JobOrigin
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.UnifiedJob
@@ -371,15 +372,11 @@ private fun JobCard(
                 }
             }
 
-            if (job.status == "error" && !job.error.isNullOrBlank()) {
+            if (job.status == "error" || (job.status == "held" && job.stage == "failed")) {
                 Spacer(Modifier.height(8.dp))
-                val friendlyError = if (job.error.length <= 4 && job.error.none { it == ' ' }) {
-                    "Engine initialization failed (${job.error}). Reinstall or retry."
-                } else {
-                    job.error
-                }
+                // One plain line; the raw error is on the detail sheet (tap the card).
                 Text(
-                    text = friendlyError,
+                    text = FailureReason.plain(job.error, job.tried),
                     style = MaterialTheme.typography.bodySmall,
                     color = semantic.bad,
                     maxLines = 2,
@@ -426,10 +423,14 @@ private fun JobCard(
                             Spacer(Modifier.width(4.dp))
                             Text("Resume")
                         }
-                        "error" -> TextButton(onClick = onRetry) {
+                        "error" -> OutlinedButton(
+                            onClick = onRetry,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.height(34.dp),
+                        ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Retry")
+                            Text("Retry", fontSize = 12.sp)
                         }
                         "done" -> {
                             if (job.savedFiles.isNotEmpty()) {
