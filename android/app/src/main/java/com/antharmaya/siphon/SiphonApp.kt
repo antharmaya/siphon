@@ -4,6 +4,10 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.video.VideoFrameDecoder
 import com.antharmaya.siphon.data.SiphonRepository
 
 class SiphonApp : Application() {
@@ -14,6 +18,13 @@ class SiphonApp : Application() {
         super.onCreate()
         createChannels()
         repository = SiphonRepository(this)
+        // Named here rather than found by reflection, so a shrunken release build keeps them.
+        SingletonImageLoader.setSafe { ctx ->
+            ImageLoader.Builder(ctx).components {
+                add(OkHttpNetworkFetcherFactory())
+                add(VideoFrameDecoder.Factory())
+            }.build()
+        }
     }
 
     private fun createChannels() {

@@ -73,6 +73,28 @@ class SiphonPrefs(private val context: Context) {
         get() = RunMode.fromId(prefs.getString("run_mode", null))
         set(value) = prefs.edit { putString("run_mode", value?.id) }
 
+    // How the app looks and moves ("Make it yours"); see ui/theme/LookPrefs.
+    var lookAccent: String
+        get() = prefs.getString("look_accent", "lime") ?: "lime"
+        set(value) = prefs.edit { putString("look_accent", value) }
+    var lookHome: String
+        get() = prefs.getString("look_home", "pictures") ?: "pictures"
+        set(value) = prefs.edit { putString("look_home", value) }
+    var lookCorners: String
+        get() = prefs.getString("look_corners", "round") ?: "round"
+        set(value) = prefs.edit { putString("look_corners", value) }
+    var lookMotion: String
+        get() = prefs.getString("look_motion", "full") ?: "full"
+        set(value) = prefs.edit { putString("look_motion", value) }
+    var libraryColumns: Int
+        get() = prefs.getInt("library_columns", 3)
+        set(value) = prefs.edit { putInt("library_columns", value.coerceIn(2, 5)) }
+
+    /** The first download that ever finished gets the big moment, once. */
+    var celebratedFirst: Boolean
+        get() = prefs.getBoolean("celebrated_first", false)
+        set(value) = prefs.edit { putBoolean("celebrated_first", value) }
+
     var ytDlpVersion: String
         get() = prefs.getString("yt_dlp_version", "") ?: ""
         set(value) = prefs.edit { putString("yt_dlp_version", value) }

@@ -17,18 +17,19 @@ import kotlinx.serialization.json.longOrNull
 sealed class LinkLook {
     data object Looking : LinkLook()
     data class File(val name: String, val mimeType: String, val size: Long?) : LinkLook()
-    data class Single(val title: String?, val durationSec: Double?, val site: String?) : LinkLook()
+    data class Single(val title: String?, val durationSec: Double?, val site: String?, val thumb: String? = null) : LinkLook()
     data class Collection(
         val title: String?,
         val site: String?,
         val entries: List<Entry>,
         /** The site has more than [entries] (the look stops at a cap). */
         val truncated: Boolean,
+        val thumb: String? = null,
     ) : LinkLook()
     /** Nothing was learned (no answer, an error, or a page yt-dlp doesn't know): download as usual. */
     data object Unknown : LinkLook()
 
-    data class Entry(val index: Int, val url: String, val title: String?, val durationSec: Double?)
+    data class Entry(val index: Int, val url: String, val title: String?, val durationSec: Double?, val thumb: String? = null)
 }
 
 object LinkLooks {
@@ -47,7 +48,7 @@ object LinkLooks {
         val site = root.str("extractor_key") ?: root.str("ie_key")
         val type = root.str("_type") ?: "video"
         if (type != "playlist" && type != "multi_video") {
-            return LinkLook.Single(root.str("title"), root.num("duration"), site)
+            return LinkLook.Single(root.str("title"), root.num("duration"), site, thumb(root))
         }
         val flat = mutableListOf<JsonObject>()
         (root["entries"] as? JsonArray).orEmpty().forEach { e ->
@@ -61,12 +62,20 @@ object LinkLooks {
                 ?: return@mapNotNull null
             url to o
         }.distinctBy { it.first }.take(cap).mapIndexed { i, (url, o) ->
-            LinkLook.Entry(i + 1, url, o.str("title")?.let(::unescapeHtml), o.num("duration"))
+            LinkLook.Entry(i + 1, url, o.str("title")?.let(::unescapeHtml), o.num("duration"), thumb(o))
         }
         // With --playlist-end yt-dlp leaves playlist_count empty: a full page means there may be more.
         val total = root.num("playlist_count")?.toInt()
         val truncated = if (total != null) total > entries.size else flat.size >= cap
-        return LinkLook.Collection(root.str("title")?.let(::unescapeHtml), site, entries, truncated)
+        return LinkLook.Collection(root.str("title")?.let(::unescapeHtml), site, entries, truncated, thumb(root) ?: entries.firstOrNull()?.thumb)
+    }
+
+    /** The best picture up to about 1280 px wide: sharp on a phone, without fetching a poster. */
+    private fun thumb(o: JsonObject): String? {
+        val list = (o["thumbnails"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            .filter { t -> t.str("url")?.startsWith("http") == true }
+        val sized = list.filter { (it.num("width") ?: 0.0) in 200.0..1300.0 }.maxByOrNull { it.num("width") ?: 0.0 }
+        return (sized ?: list.lastOrNull())?.str("url") ?: o.str("thumbnail")
     }
 
     private val ENTITY = Regex("""&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos|nbsp);""")

@@ -1,0 +1,294 @@
+@file:OptIn(ExperimentalSharedTransitionApi::class)
+
+package com.antharmaya.siphon.ui.app
+
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.video.videoFrameMillis
+import com.antharmaya.siphon.data.LibraryItem
+import com.antharmaya.siphon.model.Tone
+import com.antharmaya.siphon.ui.engine.Streams
+import com.antharmaya.siphon.ui.engine.rememberClock
+import com.antharmaya.siphon.ui.engine.rgb
+import com.antharmaya.siphon.ui.engine.trace
+import com.antharmaya.siphon.ui.theme.LocalLook
+import com.antharmaya.siphon.ui.theme.Motion
+import com.antharmaya.siphon.ui.theme.Night
+import kotlin.math.PI
+import kotlin.math.sin
+
+/** Lets a picture travel between screens: the shell provides both; without them it simply stays put. */
+val LocalShared = compositionLocalOf<SharedTransitionScope?> { null }
+val LocalVisibility = compositionLocalOf<AnimatedVisibilityScope?> { null }
+
+/** The same picture on two screens grows from one into the other. */
+fun Modifier.travels(key: String?): Modifier = composed {
+    val shared = LocalShared.current
+    val vis = LocalVisibility.current
+    val motion = LocalLook.current.motion
+    if (key == null || shared == null || vis == null || motion == Motion.STILL) this else with(shared) {
+        this@composed.sharedElement(
+            rememberSharedContentState(key), vis,
+            boundsTransform = { _, _ -> spring(dampingRatio = if (motion == Motion.FULL) .82f else 1f, stiffness = if (motion == Motion.FULL) 380f else 700f) },
+        )
+    }
+}
+
+val Tone.color: Color get() = when (this) {
+    Tone.LIVE -> Night.Live
+    Tone.GOOD -> Night.Good
+    Tone.WARN -> Night.Warn
+    Tone.BAD -> Night.Bad
+    Tone.QUIET -> Night.Muted
+}
+
+@Composable
+fun rounded(dp: Dp) = RoundedCornerShape(LocalLook.current.round(dp))
+
+@Composable
+fun Ic(@DrawableRes id: Int, label: String?, size: Dp = 24.dp, tint: Color = Night.Ink, modifier: Modifier = Modifier) =
+    Icon(painterResource(id), label, modifier.size(size), tint)
+
+/** Gives a little under the finger, and springs back. */
+fun Modifier.press(source: MutableInteractionSource): Modifier = composed {
+    val down by source.collectIsPressedAsState()
+    val still = LocalLook.current.motion == Motion.STILL
+    val s by animateFloatAsState(if (down && !still) .965f else 1f, spring(dampingRatio = .55f, stiffness = 600f), label = "press")
+    graphicsLayer { scaleX = s; scaleY = s }
+}
+
+@Composable
+fun Tap(onClick: () -> Unit, modifier: Modifier = Modifier, label: String? = null, enabled: Boolean = true, content: @Composable BoxScope.() -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    Box(modifier.press(src).clickable(src, null, enabled, label, Role.Button, onClick), content = content)
+}
+
+@Composable
+fun RoundButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, bg: Color = Night.Panel, tint: Color = Night.Ink, dot: Color? = null, size: Dp = 48.dp) =
+    Tap(onClick, modifier.size(size)) {
+        Box(Modifier.fillMaxSize().clip(CircleShape).background(bg), Alignment.Center) { Ic(icon, label, size * .5f, tint) }
+        if (dot != null) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(14.dp).clip(CircleShape).background(bg).padding(2.dp).clip(CircleShape).background(dot))
+    }
+
+@Composable
+fun Big(text: String, size: TextUnit = 34.sp, modifier: Modifier = Modifier, color: Color = Night.Ink, maxLines: Int = 3) = Text(
+    text, modifier.semantics { heading() }, color,
+    style = TextStyle(fontSize = size, lineHeight = size * 1.14f, fontWeight = FontWeight.SemiBold, letterSpacing = (-.02).em, lineBreak = LineBreak.Heading), maxLines = maxLines, overflow = TextOverflow.Ellipsis,
+)
+
+@Composable
+fun Say(text: String, color: Color = Night.Muted, size: TextUnit = 16.sp, weight: FontWeight = FontWeight.Normal, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) =
+    Text(text, modifier, color, fontSize = size, lineHeight = size * 1.38f, fontWeight = weight, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+
+@Composable
+fun Section(text: String, modifier: Modifier = Modifier) = Text(text, modifier.semantics { heading() }, Night.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+
+/** The one main action of a screen carries the accent; everything else stays quiet. */
+@Composable
+fun MainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, enabled: Boolean = true, bg: Color = LocalLook.current.accent.color, ink: Color = Color(0xFF0B0F05)) =
+    Tap(onClick, modifier.fillMaxWidth(), enabled = enabled) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(30.dp)).background(if (enabled) bg else Night.PanelHigh).padding(horizontal = 18.dp, vertical = 12.dp),
+            Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+        ) {
+            val c = if (enabled) ink else Night.Muted
+            if (icon != null) Ic(icon, null, 22.dp, c)
+            Text(text, color = c, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+
+@Composable
+fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, ink: Color = Night.Ink) =
+    MainButton(text, onClick, modifier, icon, bg = Night.Panel, ink = ink)
+
+@Composable
+fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, ink: Color = LocalLook.current.accent.color, enabled: Boolean = true) =
+    Tap(onClick, modifier, enabled = enabled) {
+        Text(text, Modifier.clip(RoundedCornerShape(24.dp)).background(Night.Panel).heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 13.dp), if (enabled) ink else Night.Muted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+
+/** Every choice in view at once; the light slides to the one picked. */
+@Composable
+fun <T> SegBar(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, modifier: Modifier = Modifier) {
+    val at = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    BoxWithConstraints(modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(28.dp)).background(Night.Panel).padding(4.dp)) {
+        val w = maxWidth / options.size
+        val still = LocalLook.current.motion == Motion.STILL
+        val x by animateDpAsState(w * at, if (still) tween(0) else spring(dampingRatio = .81f, stiffness = Spring.StiffnessMediumLow), label = "seg")
+        Box(Modifier.offset(x = x).width(w).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(Night.Ink))
+        Row {
+            options.forEachIndexed { i, (v, label) ->
+                val c by animateColorAsState(if (i == at) Color.Black else Night.Ink, tween(180), label = "segText")
+                Box(Modifier.width(w).fillMaxHeight().selectable(i == at, remember { MutableInteractionSource() }, null, role = Role.Tab) { onPick(v) }, Alignment.Center) {
+                    Text(label, color = c, fontSize = if (options.size > 3) 15.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+private val GREY = ColorFilter.colorMatrix(ColorMatrix().apply {
+    setToSaturation(0f)
+    timesAssign(ColorMatrix().apply { setToScale(.36f, .36f, .36f, 1f) })
+})
+
+/**
+ * A download's picture. With [fill] it is also its progress: grey above a moving surface, full
+ * colour below, rising with real bytes. Without a picture of its own it draws the streams or sound.
+ */
+@Composable
+fun Picture(
+    model: String?,
+    seed: String,
+    modifier: Modifier = Modifier,
+    kind: LibraryItem.Kind = LibraryItem.Kind.VIDEO,
+    fill: Float? = null,
+    moving: Boolean = false,
+    scale: ContentScale = ContentScale.Crop,
+    label: String? = null,
+) = Box(modifier.clipToBounds().background(if (scale == ContentScale.Fit) Color.Transparent else Night.Panel)) {
+    if (fill == null || fill >= 1f) Art(model, seed, kind, null, scale, label) else {
+        val level by animateFloatAsState(fill.coerceIn(0f, 1f), tween(LocalLook.current.ms(700)), label = "fill")
+        val t = rememberClock("wave", live = moving)
+        Art(model, seed, kind, GREY, scale, label)
+        Box(Modifier.matchParentSize().drawWithContent {
+            val top = size.height * (1 - level)
+            val amp = if (level <= 0f) 0f else 4.dp.toPx()
+            val wave = Path().apply {
+                moveTo(0f, size.height)
+                var x = 0f
+                while (x <= size.width + 8) { lineTo(x, top + sin(x / 34.dp.toPx() + t.value * 4.5f) * amp); x += 8 }
+                lineTo(size.width, size.height)
+                close()
+            }
+            clipPath(wave) { this@drawWithContent.drawContent() }
+        }) { Art(model, seed, kind, null, scale, label) }
+    }
+}
+
+@Composable
+private fun BoxScope.Art(model: String?, seed: String, kind: LibraryItem.Kind, filter: ColorFilter?, scale: ContentScale, label: String?) {
+    if (scale == ContentScale.Crop) Drawn(seed, kind, filter != null)
+    if (model == null && !label.isNullOrBlank()) BoxWithConstraints(Modifier.matchParentSize(), Alignment.Center) {
+        Text(label, Modifier.offset(y = -maxHeight * .1f), if (filter != null) Night.Muted else Night.Ink, fontSize = (maxWidth.value / (label.length + 1.6f)).coerceAtMost(maxHeight.value * .36f).sp, fontWeight = FontWeight.Bold, maxLines = 1, letterSpacing = (-.02).em)
+    }
+    if (model != null) AsyncImage(
+        ImageRequest.Builder(LocalContext.current).data(model).videoFrameMillis(2000).crossfade(LocalLook.current.ms(260)).build(),
+        contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = scale, colorFilter = filter,
+    )
+}
+
+/** What a thing without a picture looks like: a close-up of the streams, or bars for sound. */
+@Composable
+private fun BoxScope.Drawn(seed: String, kind: LibraryItem.Kind, grey: Boolean) = Canvas(Modifier.matchParentSize()) {
+    val h = seed.hashCode()
+    // Each thing gets its own order of the four colours, so a wall of them isn't one flat pattern.
+    val turn = (h shr 9 and 3)
+    val back = if (h shr 11 and 1 == 0) 1 else 3
+    fun tint(i: Int, k: Float) = ((i * back + turn) % 4).let { c -> rgb(Streams.mix(0x0A0D14, if (grey) Streams.GREY[c] else Streams.LAGOON[c], if (grey) k * .5f else k)) }
+    drawRect(tint(3, .22f))
+    if (kind == LibraryItem.Kind.SOUND) {
+        val n = 15
+        val w = size.width / (n * 1.9f)
+        repeat(n) { i ->
+            val k = .18f + .62f * kotlin.math.abs(sin((i * 1.7f + (h and 63)) * .9f) * sin(i * .55f + (h shr 6 and 15)))
+            val x = size.width * (i + .95f) / (n + .9f)
+            drawLine(tint((i + (h and 3)) % 4, .85f), Offset(x, size.height * (.46f - k / 2.4f)), Offset(x, size.height * (.46f + k / 2.4f)), w, StrokeCap.Round)
+        }
+    } else {
+        val s = maxOf(size.width, size.height) / 64f * 1.75f
+        translate(size.width * (-.25f - (h and 7) * .05f), size.height * (-.35f - (h shr 3 and 7) * .05f)) {
+            rotate((h shr 6 and 3) * 90f, Offset(32 * s, 32 * s)) {
+                scale(s, s, Offset.Zero) {
+                    Streams.tracks.forEachIndexed { i, tr ->
+                        drawPath(trace(tr.points, 0f, tr.length, 0), tint(i, .62f), style = Stroke(Streams.BAND.toFloat() - .5f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Keeps words readable on any picture. */
+@Composable
+fun BoxScope.Shade(from: Float = .62f) = Box(Modifier.matchParentSize().background(
+    Brush.verticalGradient(0f to Color.Transparent, (1 - from) to Color.Transparent, 1 - from * .42f to Color.Black.copy(alpha = .74f), 1f to Color.Black.copy(alpha = .92f)),
+))
+
+@Composable
+fun Gap(h: Dp) = Spacer(Modifier.height(h))

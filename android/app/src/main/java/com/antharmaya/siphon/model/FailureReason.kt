@@ -9,6 +9,8 @@ object FailureReason {
 
     private fun rule(pattern: String, text: String) = Rule(Regex(pattern, RegexOption.IGNORE_CASE), text)
 
+    private const val SIGN_IN = "The site wants you signed in to get this one."
+
     // First match wins, so the more specific causes come first.
     private val RULES = listOf(
         rule("""\bDRM\b|widevine|playready|fairplay""",
@@ -24,7 +26,7 @@ object FailureReason {
         rule("""(not|made this video) available in your (country|region)|geo.?(restrict|block)""",
             "This isn't available in your country."),
         rule("""sign in|log ?in|login required|private video|members.only|\b401\b|cookies|age.?(restrict|gate|verif)|confirm your age""",
-            "The site wants you signed in to get this one."),
+            SIGN_IN),
         rule("""\b429\b|too many requests|rate.?limit""",
             "The site is limiting requests. Wait a bit, then retry."),
         rule("""\b403\b|forbidden""",
@@ -40,6 +42,9 @@ object FailureReason {
         rule("""relay stopped responding""",
             "The cloud runner stopped before it finished."),
     )
+
+    /** The one failure the person can fix themselves: signing in to the site. */
+    fun needsSignIn(error: String?): Boolean = !error.isNullOrBlank() && plain(error) == SIGN_IN
 
     private val PREFIXES = listOf(
         Regex("""^(?:[a-z]+\.)+[A-Za-z]*(?:Exception|Error):\s*"""),

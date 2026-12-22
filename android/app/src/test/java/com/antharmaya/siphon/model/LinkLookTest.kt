@@ -88,24 +88,4 @@ class LinkLookTest {
         assertEquals(listOf(2, 4, 6), Selection.filter(es, " LIVE ").map { it.index })
         assertEquals(6, Selection.filter(es, "").size)
     }
-
-    private fun job(key: String, status: String, gid: String? = null, idx: Int? = null) = UnifiedJob(
-        origin = JobOrigin.LOCAL, key = key, id = key, url = "https://v.example/$key", status = status, stage = null,
-        title = key, subtitleSource = "", preset = null, audioOnly = false, found = emptyList(), tried = emptyList(),
-        chosen = null, progress = null, size = null, remote = emptyList(), savedFiles = emptyList(), boxFiles = emptyList(),
-        logs = emptyList(), added = "", finished = null, category = null, tags = emptyList(), error = null,
-        groupId = gid, groupTitle = gid?.let { "List $it" }, groupIndex = idx,
-    )
-
-    @Test
-    fun queueShowsEachGroupOnceInPlaylistOrder() {
-        // Newest first, as the queue holds them: the group's picks are stored reversed.
-        val jobs = listOf(job("new", "pending"), job("g3", "pending", "g", 3), job("g2", "error", "g", 2),
-            job("g1", "done", "g", 1), job("old", "done"))
-        val rows = QueueGroups.rows(jobs)
-        assertEquals(listOf("new", "group:g", "g1", "g2", "g3", "old"), rows.map { it.key })
-        val g = rows[1] as QueueRow.Group
-        assertEquals("1 of 3 done · 1 failed", QueueGroups.summary(g))
-        assertEquals(listOf("new", "group:g", "old"), QueueGroups.rows(jobs, setOf("g")).map { it.key })
-    }
 }

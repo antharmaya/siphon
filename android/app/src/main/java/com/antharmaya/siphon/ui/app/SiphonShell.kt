@@ -1,0 +1,255 @@
+@file:OptIn(ExperimentalSharedTransitionApi::class)
+
+package com.antharmaya.siphon.ui.app
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.antharmaya.siphon.data.LibraryItem
+import com.antharmaya.siphon.data.SiphonRepository
+import com.antharmaya.siphon.model.GrabOptions
+import com.antharmaya.siphon.model.HomeFeed
+import com.antharmaya.siphon.model.HomeItem
+import com.antharmaya.siphon.model.LinkLook
+import com.antharmaya.siphon.model.Machine
+import com.antharmaya.siphon.model.SiphonFormatters
+import com.antharmaya.siphon.model.UnifiedJob
+import com.antharmaya.siphon.ui.engine.MarkState
+import com.antharmaya.siphon.ui.engine.OpeningOverlay
+import com.antharmaya.siphon.ui.screens.CapturePick
+import com.antharmaya.siphon.ui.screens.ReviewSheet
+import com.antharmaya.siphon.ui.screens.SnifferSheet
+import com.antharmaya.siphon.ui.theme.LocalLook
+import com.antharmaya.siphon.ui.theme.Look
+import com.antharmaya.siphon.ui.theme.Motion
+import com.antharmaya.siphon.ui.theme.Night
+import com.antharmaya.siphon.ui.theme.SiphonTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+sealed class Screen(val key: String) {
+    data object Home : Screen("home")
+    data class Link(val url: String, val headers: Map<String, String>, val id: String) : Screen("link:$id")
+    data class Choose(val look: LinkLook.Collection, val options: GrabOptions) : Screen("choose:${options.id}")
+    data class Job(val jobKey: String) : Screen("job:$jobKey")
+    data class Group(val id: String) : Screen("group:$id")
+    data class Viewer(val uris: List<String>, val start: String) : Screen("viewer:$start")
+    data class Browser(val url: String, val signInFor: String? = null) : Screen("browser")
+    data object Library : Screen("library")
+    data object Connections : Screen("connections")
+    data object Pair : Screen("pair")
+    data object Yours : Screen("yours")
+}
+
+/** A link handed to the app from outside, or null. [consume] is called once it has been opened. */
+class Incoming(val url: String, val headers: Map<String, String> = emptyMap())
+
+@Composable
+fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit, opening: Boolean) {
+    var look by remember { mutableStateOf(Look.from(repo.prefs)) }
+    SiphonTheme(look) {
+        val state by repo.state.collectAsState()
+        val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
+        val feed = remember(state.jobs) { HomeFeed.of(state.jobs) }
+        val homeGrid = rememberLazyGridState()
+        val libraryGrid = rememberLazyGridState()
+        val scope = rememberCoroutineScope()
+        val clip = LocalClipboardManager.current
+        var library by remember { mutableStateOf<List<LibraryItem>?>(null) }
+        var review by remember { mutableStateOf<String?>(null) }
+        var playing by remember { mutableStateOf(opening) }
+        var home by remember { mutableStateOf(!opening) }
+        var markAt by remember { mutableStateOf(Offset.Zero) }
+        var markSize by remember { mutableFloatStateOf(0f) }
+
+        fun go(s: Screen) { if (stack.last().key != s.key) stack.add(s) }
+        fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+        fun homeNow() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+        fun open(url: String, headers: Map<String, String> = emptyMap()) = go(Screen.Link(url, headers, repo.newJobId()))
+
+        LaunchedEffect(incoming) { if (incoming != null) { homeNow(); open(incoming.url, incoming.headers); consume() } }
+        // The library follows the disk: read it again when a job's files change or a screen needs it.
+        val saved = remember(state.jobs) { state.jobs.sumOf { it.savedFiles.size } }
+        LaunchedEffect(saved, stack.last() is Screen.Library) { library = repo.library() }
+        val moment = rememberMoment(state.jobs, feed, repo)
+
+        fun openFiles(j: UnifiedJob) {
+            scope.launch {
+                val all = repo.library().also { library = it }
+                val mine = all.filter { i -> j.savedFiles.any { it.uri == i.uri } }
+                if (mine.isEmpty()) repo.showBanner("That file isn't in Downloads any more") else go(Screen.Viewer(mine.map { it.uri }, mine[0].uri))
+            }
+        }
+        fun openItem(i: HomeItem) {
+            if (i is HomeItem.Many) go(Screen.Group(i.id)) else i.jobs[0].let { j -> if (j.status == "done" && j.savedFiles.isNotEmpty()) openFiles(j) else go(Screen.Job(j.key)) }
+        }
+
+        BackHandler(stack.size > 1) { back() }
+        Box(Modifier.fillMaxSize().background(Night.Bg)) {
+            SharedTransitionLayout {
+                CompositionLocalProvider(LocalShared provides this) {
+                    val ms = LocalLook.current.ms(260)
+                    AnimatedContent(
+                        stack.last(), Modifier.fillMaxSize(), contentKey = { it.key }, label = "screen",
+                        transitionSpec = { (fadeIn(tween(ms, ms / 4)) togetherWith fadeOut(tween(ms * 2 / 3))) },
+                    ) { s ->
+                        CompositionLocalProvider(LocalVisibility provides this) {
+                            when (s) {
+                                Screen.Home -> {
+                                    val m = Machine.of(state)
+                                    HomeScreen(
+                                        feed, moment, when (m) { is Machine.OutOfReach -> Night.Warn; is Machine.Ready -> Night.Good; Machine.Contacting -> Night.Live; Machine.None -> null },
+                                        state.boxPaired, homeGrid, showMark = home, onMarkPlaced = { o, z -> markAt = o; markSize = z },
+                                        onPaste = { open(SiphonFormatters.extractUrlFromShareText(clip.getText()?.text).orEmpty()) },
+                                        onLibrary = { go(Screen.Library) }, onConnections = { go(Screen.Connections) }, onYours = { go(Screen.Yours) },
+                                        onOpen = ::openItem, onRefresh = { repo.connectBoxStream() },
+                                    )
+                                }
+                                is Screen.Link -> LookScreen(
+                                    s.url, s.headers, s.id, repo.prefs, state, onLook = { u, h, i -> repo.look(u, h, i) }, onPeek = { repo.peek(it) }, onCancelLook = repo::cancelLook, onClose = ::back,
+                                    onGet = { o -> runCatching { repo.submitGrab(o) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") } },
+                                    onChoose = { o, c -> go(Screen.Choose(c, o)) },
+                                )
+                                is Screen.Choose -> ChooseScreen(s.look, ::back) { pick ->
+                                    runCatching { repo.submitGroup(s.options, pick) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") }
+                                }
+                                is Screen.Job -> {
+                                    val j = state.jobs.firstOrNull { it.key == s.jobKey }
+                                    if (j == null) LaunchedEffect(Unit) { if (stack.last() == s) back() } else JobScreen(
+                                        j, j.id in state.pullingBoxIds, repo::fetchBoxLog, ::back, { repo.pauseJob(j) }, { repo.resumeJob(j) }, { repo.retryJob(j) }, { back(); repo.deleteJob(j) },
+                                        onReview = { review = j.key }, onSignIn = { go(Screen.Browser(j.url, j.key)) }, onBring = { repo.pullBoxJobToDevice(j) }, onOpenFiles = { openFiles(j) },
+                                    )
+                                }
+                                is Screen.Group -> {
+                                    val jobs = state.jobs.filter { it.groupId == s.id }.sortedBy { it.groupIndex ?: Int.MAX_VALUE }
+                                    if (jobs.isEmpty()) LaunchedEffect(Unit) { if (stack.last() == s) back() } else GroupScreen(
+                                        HomeItem.Many(s.id, jobs[0].groupTitle ?: "Playlist", jobs), ::back, { openItem(HomeItem.One(it)) },
+                                        { jobs.filter { it.status == "active" || it.status == "pending" }.sortedBy { it.status != "pending" }.forEach(repo::pauseJob) },
+                                        { jobs.filter { it.status == "paused" }.forEach(repo::resumeJob) }, { jobs.filter { it.status == "error" }.forEach(repo::retryJob) }, { back(); jobs.forEach(repo::deleteJob) },
+                                    )
+                                }
+                                is Screen.Viewer -> {
+                                    val items = library.orEmpty().let { all -> s.uris.mapNotNull { u -> all.firstOrNull { it.uri == u } } }
+                                    ViewerScreen(items, items.indexOfFirst { it.uri == s.start }.coerceAtLeast(0), ::back, { repo.shareSavedFile(it.uri, it.mimeType) }, { repo.openSavedFile(it.uri, it.mimeType) }) { i ->
+                                        scope.launch {
+                                            if (repo.deleteSaved(i)) { library = repo.library(); repo.showBanner("Deleted ${i.title}") } else repo.showBanner("Android won't let Siphon delete that one. Use your Files app")
+                                        }
+                                    }
+                                }
+                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
+                                Screen.Connections -> ConnectionsScreen(repo.prefs, state, ::back, { go(Screen.Browser("https://duckduckgo.com")) }, { go(Screen.Pair) }, { repo.connectBoxStream() }, { repo.disconnectBox() }, { c, r -> repo.updateBoxSettings(c, r) })
+                                Screen.Pair -> PairScreen(repo.prefs, ::back, { u, c -> repo.pairBox(u, c) }, { u, t -> repo.connectWithToken(u, t) }) { back(); repo.showBanner("Paired") }
+                                Screen.Yours -> YoursScreen(look, { look = it; it.save(repo.prefs) }, repo.prefs, state.ytDlpVersion, state.updatingYtDlp, repo::updateYtDlp, repo::clearFinishedLocal, ::back)
+                                is Screen.Browser -> SnifferSheet(
+                                    initialUrl = s.url,
+                                    onDismiss = {
+                                        back()
+                                        // Signed in for one download: use that sign-in and carry on by itself.
+                                        s.signInFor?.let { k -> repo.prefs.useInAppSignIn = true; state.jobs.firstOrNull { it.key == k }?.let(repo::retryJob) }
+                                    },
+                                    onPickMedia = { m -> back(); open(m.url, m.headers) },
+                                    onGrab = { picks -> repo.showBanner(grab(repo, picks)) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            review?.let { k -> state.jobs.firstOrNull { it.key == k } }?.let { j ->
+                ReviewSheet(j, { review = null }) { p, a, f -> repo.startHeldJob(j, p, a, f); review = null }
+            }
+            Said(state.bannerMessage, repo::clearBanner, Modifier.align(Alignment.BottomCenter))
+            if (playing) OpeningOverlay(markAt, markSize, onReveal = {}, onDone = { home = true; playing = false })
+        }
+    }
+}
+
+private fun grab(repo: SiphonRepository, picks: List<CapturePick>): String {
+    // Straight to the phone: these links carry this browser's session, which another machine doesn't have.
+    val failed = picks.count { p ->
+        runCatching {
+            repo.submitGrab(GrabOptions(p.media.url, "device", repo.prefs.defaultPreset, p.choice?.audioOnly == true, headers = p.media.headers, formatSelector = p.choice?.formatSelector), rememberChoices = false)
+        }.isFailure
+    }
+    val n = picks.size - failed
+    return if (failed > 0) "Added $n, $failed couldn't be added" else if (n == 1) "Added 1 download" else "Added $n downloads"
+}
+
+/**
+ * The reward: when something lands while the app is open, the header's engine lets a drop go. The
+ * first download ever, and the end of a whole playlist, get the big one. Each plays once.
+ */
+@Composable
+private fun rememberMoment(jobs: List<UnifiedJob>, feed: HomeFeed, repo: SiphonRepository): MarkState? {
+    var before by remember { mutableStateOf<Map<String, String>?>(null) }
+    var moment by remember { mutableStateOf<Pair<MarkState, Int>?>(null) }
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(jobs) {
+        val now = jobs.associate { it.key to it.status }
+        val was = before
+        before = now
+        val landed = if (was == null) emptyList() else jobs.filter { it.status == "done" && was[it.key] != null && was[it.key] != "done" }
+        if (landed.isNotEmpty()) {
+            val whole = feed.days.flatMap { it.second }.any { i -> i is HomeItem.Many && i.failed == 0 && i.jobs.any { j -> landed.any { it.key == j.key } } }
+            val first = !repo.prefs.celebratedFirst
+            if (first) repo.prefs.celebratedFirst = true
+            moment = (if (whole || first) MarkState.CELEBRATE else MarkState.SAVED) to ((moment?.second ?: 0) + 1)
+            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+        }
+    }
+    LaunchedEffect(moment) { moment?.let { delay((it.first.seconds * 1000).toLong() + 60); moment = null } }
+    return moment?.first
+}
+
+/** A short line that something happened; it leaves by itself. */
+@Composable
+private fun Said(text: String?, onDone: () -> Unit, modifier: Modifier) {
+    var last by remember { mutableStateOf("") }
+    if (text != null) last = text
+    LaunchedEffect(text) { if (text != null) { delay(3200); onDone() } }
+    val still = LocalLook.current.motion == Motion.STILL
+    AnimatedVisibility(text != null, modifier.navigationBarsPadding().padding(20.dp, 0.dp, 20.dp, 96.dp),
+        enter = if (still) fadeIn(tween(0)) else slideInVertically { it / 2 } + fadeIn(), exit = if (still) fadeOut(tween(0)) else slideOutVertically { it / 2 } + fadeOut()) {
+        Text(last, Modifier.clip(RoundedCornerShape(24.dp)).background(Night.Ink).padding(20.dp, 13.dp).semantics { liveRegion = LiveRegionMode.Polite }, androidx.compose.ui.graphics.Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}

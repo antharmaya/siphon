@@ -1,0 +1,54 @@
+package com.antharmaya.siphon.engine
+
+import com.antharmaya.siphon.model.LinkLooks
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
+
+/**
+ * A page's own title and picture (the ones it publishes for link previews), from one small GET.
+ * It answers in well under a second, so a link has a face before yt-dlp has started.
+ */
+class PagePeek(
+    private val http: OkHttpClient = OkHttpClient.Builder().connectTimeout(6, TimeUnit.SECONDS).callTimeout(8, TimeUnit.SECONDS).build(),
+) {
+    data class Peek(val title: String?, val image: String?, val site: String?)
+
+    /** Null when the link isn't a page, or doesn't answer in time. Never throws. */
+    fun peek(url: String): Peek? = runCatching {
+        val req = Request.Builder().url(url).header("User-Agent", EmbedFinder.UA).header("Accept-Language", "en").build()
+        http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful || !r.header("Content-Type").orEmpty().contains("html", ignoreCase = true)) return null
+            val html = r.body.source().use { src ->
+                src.request(MAX_PAGE)
+                src.buffer.readUtf8(minOf(src.buffer.size, MAX_PAGE))
+            }
+            parse(r.request.url.toString(), html).takeIf { it.title != null || it.image != null }
+        }
+    }.getOrNull()
+
+    companion object {
+        private const val MAX_PAGE = 900_000L
+        private val META = Regex("""<meta\b[^>]*>""", RegexOption.IGNORE_CASE)
+        private val TITLE = Regex("""<title[^>]*>([^<]{1,300})</title>""", RegexOption.IGNORE_CASE)
+        private val ATTR = Regex("""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+
+        fun parse(pageUrl: String, html: String): Peek {
+            val meta = HashMap<String, String>()
+            META.findAll(html).forEach { m ->
+                val a = ATTR.findAll(m.value).associate { it.groupValues[1].lowercase() to it.groupValues[2].ifEmpty { it.groupValues[3] } }
+                val key = (a["property"] ?: a["name"] ?: a["itemprop"])?.lowercase() ?: return@forEach
+                val value = a["content"]?.trim().orEmpty()
+                if (value.isNotEmpty()) meta.putIfAbsent(key, LinkLooks.unescapeHtml(value))
+            }
+            val image = listOf("og:image:secure_url", "og:image", "og:image:url", "twitter:image", "twitter:image:src")
+                .firstNotNullOfOrNull { meta[it] }
+                ?.let { pageUrl.toHttpUrlOrNull()?.resolve(it)?.toString() }
+                ?.takeIf { it.startsWith("http") }
+            val title = (meta["og:title"] ?: meta["twitter:title"] ?: TITLE.find(html)?.groupValues?.get(1)?.let(LinkLooks::unescapeHtml))
+                ?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotEmpty() }
+            return Peek(title, image, meta["og:site_name"])
+        }
+    }
+}

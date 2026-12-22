@@ -1,0 +1,111 @@
+package com.antharmaya.siphon.ui.app
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.data.LibraryItem
+import com.antharmaya.siphon.data.SiphonPrefs
+import com.antharmaya.siphon.model.HomeFeed
+import com.antharmaya.siphon.model.LinkLooks
+import com.antharmaya.siphon.ui.engine.MarkState
+import com.antharmaya.siphon.ui.engine.StreamMark
+import com.antharmaya.siphon.ui.theme.Night
+import java.time.LocalDate
+
+/** Everything you kept, as pictures. Pinch, or the two buttons, to see more or fewer at once. */
+@Composable
+fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
+    var cols by rememberSaveable { mutableIntStateOf(prefs.libraryColumns) }
+    var kind by rememberSaveable { mutableStateOf<LibraryItem.Kind?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var find by rememberSaveable { mutableStateOf(false) }
+    fun set(n: Int) { val v = n.coerceIn(2, 5); if (v != cols) { cols = v; prefs.libraryColumns = v } }
+    val shown = remember(items, kind, query) { items.orEmpty().filter { (kind == null || it.kind == kind) && (query.isBlank() || it.title.contains(query.trim(), true) || it.source.orEmpty().contains(query.trim(), true)) } }
+    val days = remember(shown) { LocalDate.now().let { t -> shown.groupBy { HomeFeed.dayName(it.day, t) }.toList() } }
+    Column(Modifier.fillMaxSize().background(Night.Bg).statusBarsPadding(), Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.padding(20.dp, 12.dp, 20.dp, 0.dp).fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+            RoundButton(R.drawable.ph_arrow_left, "Back", onBack)
+            Box(Modifier.weight(1f))
+            RoundButton(R.drawable.ph_magnifying_glass, "Search your library", { find = !find; query = "" })
+            RoundButton(R.drawable.ph_minus, "Smaller pictures", { set(cols + 1) })
+            RoundButton(R.drawable.ph_plus, "Bigger pictures", { set(cols - 1) })
+        }
+        Big("Everything you kept", modifier = Modifier.padding(horizontal = 20.dp))
+        AnimatedVisibility(find) { Field(query, { query = it }, "A title or a site", Modifier.padding(horizontal = 20.dp), focus = true) }
+        SegBar(listOf(null to "All", LibraryItem.Kind.VIDEO to "Video", LibraryItem.Kind.SOUND to "Sound", LibraryItem.Kind.PHOTO to "Photos", LibraryItem.Kind.FILE to "Files"), kind, { kind = it }, Modifier.padding(horizontal = 20.dp))
+        if (items != null && shown.isEmpty()) Column(Modifier.fillMaxSize().padding(20.dp, 50.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+            StreamMark(MarkState.REST, 120.dp)
+            Say(if (items.isEmpty()) "What you download shows up here, with its picture." else "Nothing like that here yet.", size = 17.sp)
+        }
+        LazyVerticalGrid(
+            GridCells.Fixed(cols),
+            Modifier.weight(1f).pointerInput(cols) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var z = 1f
+                    do {
+                        val e = awaitPointerEvent(PointerEventPass.Initial)
+                        if (e.changes.size > 1) { z *= e.calculateZoom(); e.changes.forEach { it.consume() } }
+                    } while (e.changes.any { it.pressed })
+                    if (z > 1.22f) set(cols - 1) else if (z < .82f) set(cols + 1)
+                }
+            },
+            grid, PaddingValues(20.dp, 0.dp, 20.dp, 40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            days.forEachIndexed { d, (day, list) ->
+                item("day:$day", { GridItemSpan(maxLineSpan) }) { Section(day, Modifier.padding(top = if (d == 0) 2.dp else 18.dp, bottom = 4.dp)) }
+                items(list, { it.key }, { i -> GridItemSpan(if (d == 0 && i === list[0] && cols in 3..4 && list.size > cols) 2 else 1) }) { i ->
+                    val wide = d == 0 && i === list[0] && cols in 3..4 && list.size > cols
+                    Tap({ onOpen(shown, i) }, Modifier.animateItem(), i.title) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 2.03f else 1f).travels("pic:${i.uri}").clip(rounded(if (cols > 3) 12.dp else 20.dp))) {
+                            Picture(i.picture, i.name, Modifier.fillMaxSize(), i.kind, label = extension(i.name).takeIf { i.kind == LibraryItem.Kind.FILE })
+                            val note = i.durationMs?.let { LinkLooks.formatDuration(it / 1000.0) } ?: ""
+                            if (i.kind == LibraryItem.Kind.FILE || i.kind == LibraryItem.Kind.SOUND) {
+                                Shade(.9f)
+                                if (cols < 5) Text(i.title, Modifier.align(Alignment.BottomStart).padding(9.dp, 9.dp, 9.dp, if (note.isEmpty()) 9.dp else 30.dp), Night.Ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (note.isNotEmpty() && cols < 5) Text(note, Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = .74f)).padding(horizontal = 8.dp, vertical = 2.dp), Night.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

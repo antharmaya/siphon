@@ -1,0 +1,115 @@
+package com.antharmaya.siphon.ui
+
+import android.content.Intent
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import com.antharmaya.siphon.MainActivity
+import com.antharmaya.siphon.SiphonApp
+import com.antharmaya.siphon.data.SiphonPrefs
+import com.antharmaya.siphon.model.JobProgress
+import com.antharmaya.siphon.model.LocalJobRecord
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Walks the real app through its screens: a crash or a dead button on the way fails here, not on a phone. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = SiphonApp::class, qualifiers = "w390dp-h844dp-xhdpi")
+class WalkTest {
+    @get:Rule val ui = createEmptyComposeRule()
+
+    private fun pass(ms: Long = 1600) = ui.mainClock.advanceTimeBy(ms)
+    private fun SemanticsNodeInteraction.tap() { performClick(); pass() }
+    private fun text(t: String) = ui.onNodeWithText(t, useUnmergedTree = true)
+    private fun button(t: String) = ui.onNodeWithContentDescription(t, useUnmergedTree = true)
+
+    private fun launch(jobs: List<LocalJobRecord> = emptyList(), intent: Intent? = null, body: () -> Unit) {
+        val app = ApplicationProvider.getApplicationContext<SiphonApp>()
+        SiphonPrefs(app).saveLocalJobs(jobs)
+        app.onCreate()
+        ui.mainClock.autoAdvance = false
+        (if (intent == null) ActivityScenario.launch(MainActivity::class.java) else ActivityScenario.launch<MainActivity>(intent)).use { pass(2600); body() }
+    }
+
+    private val jobs = listOf(
+        LocalJobRecord("a1", "https://vimeo.com/1", "paused", "queued", "A paused film", progress = JobProgress(40.0), added = "2026-12-22T08:00:00"),
+        LocalJobRecord("b1", "https://vimeo.com/2", "error", "failed", "Private clip", error = "ERROR: login required", added = "2026-12-22T08:01:00", tried = listOf(listOf("ytdlp", "no"))),
+        LocalJobRecord("c1", "https://v.example/3", "done", "saved", "An old film", added = "2026-12-21T08:00:00", finished = "2026-12-21T08:00:00"),
+        LocalJobRecord("g1", "https://v.example/4", "done", "saved", "Part one", added = "2026-12-20T08:00:00", finished = "2026-12-20T08:00:00", groupId = "g", groupTitle = "Talks", groupIndex = 1),
+        LocalJobRecord("g2", "https://v.example/5", "done", "saved", "Part two", added = "2026-12-20T08:00:00", finished = "2026-12-20T08:00:00", groupId = "g", groupTitle = "Talks", groupIndex = 2),
+    )
+
+    @Test
+    fun firstOpenThenEveryPlace() = launch {
+        text("Found something worth keeping?").assertIsDisplayed()
+        button("Connections").tap()
+        text("This phone does it all").assertIsDisplayed()
+        button("Add a machine").tap()
+        text("My server or NAS").tap()
+        text("What does it show?").assertIsDisplayed()
+        button("Back").tap()
+        text("Where is it?").assertIsDisplayed()
+        button("Back").tap()
+        button("Back").tap()
+        button("Library").tap()
+        text("Everything you kept").assertIsDisplayed()
+        text("Sound").tap()
+        button("Smaller pictures").tap()
+        button("Back").tap()
+        button("Make it yours").tap()
+        text("Quiet list").performScrollTo().tap()
+        text("Still").performScrollTo().tap()
+        button("Back").tap()
+        text("Found something worth keeping?").assertIsDisplayed()
+        text("Paste a link").tap()
+        text("Where is it?").assertIsDisplayed()
+        button("Close").tap()
+        text("Paste a link").assertIsDisplayed()
+    }
+
+    @Test
+    fun jobsOpenAndAct() = launch(jobs) {
+        text("One needs you").assertIsDisplayed()
+        text("Private clip").tap()
+        text("Sign in to vimeo.com").assertIsDisplayed()
+        text("Siphon tried the page.").assertExists()
+        button("See the log").tap()
+        text("ERROR: login required").assertExists()
+        button("Back").tap()
+        button("Back").tap()
+        text("A paused film").tap()
+        text("Carry on").assertIsDisplayed()
+        text("Stop and remove").tap()
+        text("Yes, stop it").tap()
+        assert(ui.onAllNodesWithText("A paused film", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) { "removed job still shown" }
+        text("Private clip").assertIsDisplayed()
+        text("Talks").performScrollTo().tap()
+        text("Part two").tap()
+        button("Back").tap()
+        text("All 2 saved").assertIsDisplayed()
+    }
+
+    @Test
+    fun aSharedLinkGoesStraightToItsScreen() {
+        val app = ApplicationProvider.getApplicationContext<SiphonApp>()
+        val share = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Look at this http://127.0.0.1:9/film")
+        launch(intent = share) {
+            text("Get it").assertIsDisplayed()
+            text("Just the sound").tap()
+            text("More").tap()
+            text("Skip sponsors").performScrollTo().assertIsDisplayed()
+            text("Get it").performScrollTo().tap()
+            text("Paste a link").assertIsDisplayed()
+        }
+    }
+}

@@ -1,13 +1,75 @@
 package com.antharmaya.siphon.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.antharmaya.siphon.data.SiphonPrefs
+
+/**
+ * Siphon is black, so the only bright things on screen are the person's pictures and the engine
+ * (the mark). One accent marks the main action. Colours that carry meaning never follow the accent.
+ */
+object Night {
+    val Bg = Color(0xFF000000)
+    val Panel = Color(0xFF12161F)
+    val PanelHigh = Color(0xFF1C2230)
+    val Line = Color(0xFF262D3B)
+    val Ink = Color(0xFFF1F3F5)
+    val Muted = Color(0xFF9BA7B9)
+    val Live = Color(0xFF54B9F5)
+    val Good = Color(0xFF35DBA6)
+    val Warn = Color(0xFFFFC95E)
+    val Bad = Color(0xFFFF8A70)
+    val WarnPanel = Color(0xFF221A08)
+}
+
+enum class Accent(val id: String, val label: String, val color: Color) {
+    LIME("lime", "Lime", Color(0xFFDCF763)),
+    MINT("mint", "Mint", Color(0xFF4FE3B4)),
+    SKY("sky", "Sky", Color(0xFF6CC5FF)),
+    PEACH("peach", "Peach", Color(0xFFFFB38A)),
+    VIOLET("violet", "Violet", Color(0xFFC0A9FF)),
+}
+
+enum class Corners(val id: String, val label: String, val scale: Float) { ROUND("round", "Round", 1f), SOFT("soft", "Soft", .5f), SQUARE("square", "Square", .12f) }
+enum class Motion(val id: String, val label: String) { FULL("full", "Full"), CALM("calm", "Calm"), STILL("still", "Still") }
+
+/** What the person chose on "Make it yours". */
+@Immutable
+data class Look(val accent: Accent = Accent.LIME, val pictures: Boolean = true, val corners: Corners = Corners.ROUND, val motion: Motion = Motion.FULL) {
+    fun round(dp: Dp): Dp = dp * corners.scale
+    /** Durations: calm is quicker and plainer, still is instant. */
+    fun ms(full: Int): Int = when (motion) { Motion.FULL -> full; Motion.CALM -> (full * .6f).toInt(); Motion.STILL -> 0 }
+
+    fun save(p: SiphonPrefs) {
+        p.lookAccent = accent.id
+        p.lookHome = if (pictures) "pictures" else "list"
+        p.lookCorners = corners.id
+        p.lookMotion = motion.id
+    }
+
+    companion object {
+        fun from(p: SiphonPrefs) = Look(
+            Accent.entries.firstOrNull { it.id == p.lookAccent } ?: Accent.LIME,
+            p.lookHome != "list",
+            Corners.entries.firstOrNull { it.id == p.lookCorners } ?: Corners.ROUND,
+            Motion.entries.firstOrNull { it.id == p.lookMotion } ?: Motion.FULL,
+        )
+    }
+}
+
+val LocalLook = staticCompositionLocalOf { Look() }
+
+/** Freezes the live mark at this many seconds; screenshots use it so a frame never changes. */
+val LocalFrozenTime = staticCompositionLocalOf<Float?> { null }
 
 data class SiphonSemanticColors(
     val accent: Color,
@@ -19,97 +81,33 @@ data class SiphonSemanticColors(
     val drench: Color,
 )
 
-private val DarkSemantic = SiphonSemanticColors(
-    accent = Color(0xFF6DA5F8),
-    ok = Color(0xFF81C995),
-    bad = Color(0xFFF08A7E),
-    warn = Color(0xFFF6C667),
-    subtleBorder = Color(0xFF22314A),
-    pillBg = Color(0xFF152238),
-    drench = Color(0xFF0A1220),
+private fun semantic(look: Look) = SiphonSemanticColors(look.accent.color, Night.Good, Night.Bad, Night.Warn, Night.Line, Night.Panel, Night.Panel)
+
+val LocalSiphonColors = staticCompositionLocalOf { semantic(Look()) }
+
+private fun scheme(look: Look) = darkColorScheme(
+    primary = look.accent.color, onPrimary = Color(0xFF0B0F05),
+    primaryContainer = Night.PanelHigh, onPrimaryContainer = Night.Ink,
+    secondary = Night.Ink, onSecondary = Color.Black, secondaryContainer = Night.PanelHigh, onSecondaryContainer = Night.Ink,
+    tertiary = Night.Good, onTertiary = Color(0xFF04140D),
+    background = Night.Bg, onBackground = Night.Ink, surface = Night.Bg, onSurface = Night.Ink,
+    surfaceVariant = Night.Panel, onSurfaceVariant = Night.Muted,
+    surfaceContainerLowest = Night.Bg, surfaceContainerLow = Color(0xFF0B0E14), surfaceContainer = Night.Panel,
+    surfaceContainerHigh = Night.Panel, surfaceContainerHighest = Night.PanelHigh,
+    outline = Color(0xFF6B778F), outlineVariant = Night.Line,
+    error = Night.Bad, onError = Color(0xFF2A0B05), errorContainer = Color(0xFF3A1610), onErrorContainer = Color(0xFFFFD9D0),
 )
 
-private val LightSemantic = SiphonSemanticColors(
-    accent = Color(0xFF1256B2),
-    ok = Color(0xFF1F6F43),
-    bad = Color(0xFFA2362C),
-    warn = Color(0xFF9E6B08),
-    subtleBorder = Color(0xFFE0DDD6),
-    pillBg = Color(0xFFECE9E2),
-    drench = Color(0xFF0C172A),
-)
-
-val LocalSiphonColors = staticCompositionLocalOf { DarkSemantic }
-
-private val DarkScheme = darkColorScheme(
-    primary = Color(0xFF6DA5F8),
-    onPrimary = Color(0xFF081426),
-    primaryContainer = Color(0xFF172E52),
-    onPrimaryContainer = Color(0xFFD5E6FF),
-    secondary = Color(0xFF8AB8FA),
-    onSecondary = Color(0xFF081426),
-    secondaryContainer = Color(0xFF1B3358),
-    onSecondaryContainer = Color(0xFFD8E7FF),
-    tertiary = Color(0xFF81C995),
-    onTertiary = Color(0xFF072112),
-    background = Color(0xFF0B1220),
-    onBackground = Color(0xFFEEECE9),
-    surface = Color(0xFF101A2B),
-    onSurface = Color(0xFFEEECE9),
-    surfaceVariant = Color(0xFF162338),
-    onSurfaceVariant = Color(0xFF9EADC2),
-    surfaceContainerLowest = Color(0xFF09101C),
-    surfaceContainerLow = Color(0xFF101A2B),
-    surfaceContainer = Color(0xFF132034),
-    surfaceContainerHigh = Color(0xFF172740),
-    surfaceContainerHighest = Color(0xFF1C2F4C),
-    outline = Color(0xFF2B3E5E),
-    outlineVariant = Color(0xFF1E2D45),
-    error = Color(0xFFF08A7E),
-    errorContainer = Color(0xFF3E1F1D),
-    onErrorContainer = Color(0xFFFFD8D3),
-)
-
-private val LightScheme = lightColorScheme(
-    primary = Color(0xFF1256B2),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCE9FF),
-    onPrimaryContainer = Color(0xFF0A2756),
-    secondary = Color(0xFF2B6CC4),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFDCE9FF),
-    onSecondaryContainer = Color(0xFF0E3268),
-    tertiary = Color(0xFF1F6F43),
-    onTertiary = Color.White,
-    background = Color(0xFFF9F7F4),
-    onBackground = Color(0xFF241C17),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF241C17),
-    surfaceVariant = Color(0xFFF1EEE8),
-    onSurfaceVariant = Color(0xFF675E57),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF6F4F0),
-    surfaceContainer = Color(0xFFF1EEE8),
-    surfaceContainerHigh = Color(0xFFEBE7E0),
-    surfaceContainerHighest = Color(0xFFE5E0D7),
-    outline = Color(0xFFCFC9BE),
-    outlineVariant = Color(0xFFE3DFD7),
-    error = Color(0xFFA2362C),
-    errorContainer = Color(0xFFFBE7E5),
-    onErrorContainer = Color(0xFF6B1E18),
-)
+/** Material's defaults, without the extra letter spacing it adds to body text. */
+private val type = Typography().let { t ->
+    t.copy(bodyLarge = t.bodyLarge.copy(letterSpacing = 0.sp), bodyMedium = t.bodyMedium.copy(letterSpacing = 0.sp), bodySmall = t.bodySmall.copy(letterSpacing = 0.sp), labelLarge = t.labelLarge.copy(letterSpacing = 0.sp))
+}
 
 @Composable
-fun SiphonTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable () -> Unit,
-) {
-    val semantic = if (darkTheme) DarkSemantic else LightSemantic
-    val scheme = if (darkTheme) DarkScheme else LightScheme
-    CompositionLocalProvider(LocalSiphonColors provides semantic) {
-        MaterialTheme(
-            colorScheme = scheme,
-            content = content,
-        )
+fun SiphonTheme(look: Look = Look(), content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalLook provides look, LocalSiphonColors provides semantic(look)) {
+        MaterialTheme(colorScheme = scheme(look), typography = type, content = content)
     }
 }
+
+val CardRound = 30.dp

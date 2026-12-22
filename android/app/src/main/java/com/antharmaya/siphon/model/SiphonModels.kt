@@ -196,6 +196,8 @@ data class LocalJobRecord(
     val groupTitle: String? = null,
     /** The pick's position in its playlist (1-based), so the group shows in playlist order. */
     val groupIndex: Int? = null,
+    /** The page's own picture for this link, shown while the file arrives. */
+    val thumb: String? = null,
 )
 
 data class UnifiedJob(
@@ -226,9 +228,11 @@ data class UnifiedJob(
     val groupId: String? = null,
     val groupTitle: String? = null,
     val groupIndex: Int? = null,
+    val thumb: String? = null,
 ) {
+    /** The title people know: without the "[id]" and extension a saved video's file name carries. */
     val displayTitle: String
-        get() = title?.takeIf { it.isNotBlank() } ?: urlHostOrRaw(url)
+        get() = title?.takeIf { it.isNotBlank() }?.let(SiphonFormatters::cleanTitle) ?: urlHostOrRaw(url)
 
     val isRunningOrPending: Boolean
         get() = status == "active" || status == "pending" || (status == "held" && stage == "inspecting")
@@ -248,6 +252,10 @@ data class GrabOptions(
     val engineMode: LocalEngineMode = LocalEngineMode.AUTO,
     /** A yt-dlp `-f` value picked on the sniffer's quality sheet, e.g. one height. */
     val formatSelector: String? = null,
+    /** Set by the look screen, so the picture it shows can fly to the same job's card. */
+    val id: String? = null,
+    val title: String? = null,
+    val thumb: String? = null,
 )
 
 data class SniffedMedia(
@@ -268,6 +276,16 @@ object SiphonFormatters {
         val match = URL_REGEX.find(raw.trim()) ?: return null
         return match.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '"', '\'')
     }
+
+    private val ID_TAIL = Regex("""\s*\[[A-Za-z0-9_-]{6,}](?=(\.[A-Za-z0-9]{2,5})?$)""")
+    private val MEDIA_TAIL = Regex("""\.(mp4|mkv|webm|mov|m4v|m4a|mp3|opus|ogg|flac|wav|aac)$""", RegexOption.IGNORE_CASE)
+
+    /** "Talk [B4VNA5cZfNo].mp4" → "Talk". Other files keep their full name ("tool-1.0.tar.gz"). */
+    fun cleanTitle(name: String): String =
+        name.replace(ID_TAIL, "").replace(MEDIA_TAIL, "").trim().ifBlank { name }
+
+    fun host(url: String): String =
+        url.substringAfter("://", url).substringBefore("/").substringBefore("?").removePrefix("www.").removePrefix("m.").removePrefix("mobile.")
 
     fun urlHostOrRaw(url: String): String {
         val noScheme = url.substringAfter("://", url)

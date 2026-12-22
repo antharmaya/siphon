@@ -156,6 +156,27 @@ Engineering notes for it:
 - **Licences:** Siphon is MIT. Adapt code only from MIT or Apache-2.0 projects, keeping their
   notice; read GPL and AGPL projects for ideas only.
 
+## The phone app since 0.5.0 (2026-12-22)
+
+One stack of full screens in `ui/app/` (`SiphonShell.kt` holds the stack), all on black:
+Home, Link (what's at this link), Choose (playlist), Job, Group, Connections, Pair, Library, Viewer,
+Yours (Make it yours). The old sheets are gone, except the in-app browser, its capture sheet and the
+quality review sheet.
+
+- **The mark is the engine.** `ui/engine/Streams.kt` draws every state from one geometry (pure
+  Kotlin); `StreamMark` shows it; `JobWords` maps a job to its words, colour and state. States play
+  for a real event only: live ones loop while work runs, the rest play once and hold still. The logo
+  never spins, has no arrow and is not a letter. `assets/mark_shapes.py` makes the icons from the
+  same numbers. The website, extension and desktop app still carry the old mark.
+- **Pictures are progress.** `Picture(fill = ...)` is grey above a moving surface and full colour
+  below, fed by real bytes. `PagePeek` reads a page's own title and picture in under a second.
+- **Never contradict the live state.** Headlines come from `HomeFeed.headline` and `Machine.headline`.
+- **Look before shipping.** `ScreenshotTest` draws the real screens to
+  `android/app/build/screens/` without a phone; `WalkTest` drives the real app through them.
+- Not checked on a phone yet: the video player, pull-down to close, pinch in the library, haptics,
+  the opening's smoothness.
+- Not built: subtitles in the player, picture-in-picture, casting to a TV, Drive from the phone.
+
 ## Next, in order
 
 1. **Phone test** (owner's phone, APK from 2026-12-22): share `https://vimeo.com/1251800528`
@@ -163,8 +184,8 @@ Engineering notes for it:
    locked; a YouTube link and the Vimeo link to the hub → both jobs `container:cloud`, files in the
    vault. When the hub part passes, retire the laptop relay (disable `siphon-serve.service`, the
    `siphon-box` tunnel and the `box-relay.antharmaya.com` route).
-2. **Link intake** (section above). Done: plain files and declared documents, engine and phone.
-   Next: playlists (the "what's here" sheet), then smart defaults, then the inspect API; then live.
+2. **Link intake** (section above). Done: plain files, declared documents and playlists, on the engine
+   (`--entries`, `--items`) and the phone. Next: the inspect API for the box and hub, then live.
 3. Re-run the base test after each fix; grow the corpus where it stops teaching anything new.
 4. Vision phases 2–6 (connectors, Docker self-host compose, auth bridge, organizer, release).
 

@@ -12,6 +12,7 @@ import com.antharmaya.siphon.engine.Escalator
 import com.antharmaya.siphon.engine.YtDlpUpdatePolicy
 import com.antharmaya.siphon.engine.LocalDownloadResult
 import com.antharmaya.siphon.engine.LocalDownloader
+import com.antharmaya.siphon.engine.PagePeek
 import com.antharmaya.siphon.model.BoxJob
 import com.antharmaya.siphon.model.BoxSettings
 import com.antharmaya.siphon.model.BoxStatus
@@ -48,6 +49,9 @@ data class SiphonUiState(
     val boxStatus: BoxStatus? = null,
     val boxSettings: BoxSettings = BoxSettings(),
     val boxError: String? = null,
+    /** When the paired machine last answered (epoch ms), so "can't reach it" can say since when. */
+    val boxSeenAt: Long? = null,
+    val boxPaired: Boolean = false,
     val pullingBoxIds: Set<String> = emptySet(),
     val ytDlpVersion: String = "",
     val updatingYtDlp: Boolean = false,
@@ -58,6 +62,7 @@ class SiphonRepository(private val context: Context) {
     val prefs = SiphonPrefs(context)
     val boxClient = BoxClient(context, prefs)
     val localDownloader = LocalDownloader(context) { prefs.useInAppSignIn }
+    private val pagePeek = PagePeek()
 
     /** Where a failed on-device job goes when "Send to Box if the phone fails" is on. */
     var escalator: Escalator = BoxEscalator(boxClient)
@@ -184,10 +189,12 @@ class SiphonRepository(private val context: Context) {
         }
 
         if (rememberChoices) prefs.defaultDestination = "device"
-        val id = UUID.randomUUID().toString().replace("-", "").take(8)
+        val id = options.id ?: newJobId()
         val record = LocalJobRecord(
             id = id,
             url = options.url,
+            title = options.title,
+            thumb = options.thumb,
             status = if (options.reviewFirst) "held" else "pending",
             stage = if (options.reviewFirst) "inspecting" else "queued",
             preset = options.preset.id,
@@ -207,12 +214,49 @@ class SiphonRepository(private val context: Context) {
         }
         publishJobs()
 
+        if (options.thumb == null) findPicture(id, options.url)
         if (options.reviewFirst) {
             inspectLocalJob(id)
         } else {
             DownloadService.kick(context)
         }
         return id
+    }
+
+    fun newJobId(): String = UUID.randomUUID().toString().replace("-", "").take(8)
+
+    /** The page's own title and picture, usually in under a second (see [PagePeek]). */
+    suspend fun peek(url: String): PagePeek.Peek? = withContext(Dispatchers.IO) { pagePeek.peek(url) }
+
+    /** Fills in a job's picture (and a missing title) without holding the download up. */
+    private fun findPicture(id: String, url: String) {
+        scope.launch {
+            val p = pagePeek.peek(url) ?: return@launch
+            mutateLocal(id) { it.copy(thumb = it.thumb ?: p.image, title = it.title ?: p.title) }
+        }
+    }
+
+    /** Everything Siphon saved on this phone, newest first: the library. */
+    suspend fun library(): List<LibraryItem> = withContext(Dispatchers.IO) {
+        val jobs = synchronized(localJobsLock) { localJobs.toList() }
+        LibraryStore.load(context, jobs)
+    }
+
+    /** Deletes a saved file from the phone. False when Android won't let Siphon (not its file any more). */
+    suspend fun deleteSaved(item: LibraryItem): Boolean = withContext(Dispatchers.IO) {
+        val ok = LibraryStore.delete(context, item)
+        if (ok) {
+            synchronized(localJobsLock) {
+                for (i in localJobs.indices) {
+                    val j = localJobs[i]
+                    if (j.savedFiles.any { it.uri == item.uri }) localJobs[i] = j.copy(savedFiles = j.savedFiles.filterNot { it.uri == item.uri })
+                }
+                localJobs.removeAll { it.status == "done" && it.savedFiles.isEmpty() }
+                prefs.saveLocalJobs(localJobs)
+            }
+            publishJobs()
+        }
+        ok
     }
 
     /** What a link is, looked at off the main thread (see [LocalDownloader.look]). */
@@ -263,6 +307,7 @@ class SiphonRepository(private val context: Context) {
                 id = UUID.randomUUID().toString().replace("-", "").take(8),
                 url = e.url,
                 title = e.title,
+                thumb = e.thumb,
                 preset = options.preset.id,
                 audioOnly = options.audioOnly,
                 sponsorBlock = options.sponsorBlock,
@@ -421,7 +466,7 @@ class SiphonRepository(private val context: Context) {
     suspend fun pairBox(url: String, code: String): Result<BoxStatus> = runCatching {
         val st = boxClient.pair(url, code)
         val settings = runCatching { boxClient.getSettings() }.getOrDefault(BoxSettings())
-        _state.update { it.copy(boxStatus = st, boxSettings = settings, boxConnected = true, boxError = null) }
+        _state.update { it.copy(boxStatus = st, boxSettings = settings, boxConnected = true, boxError = null, boxPaired = true, boxSeenAt = System.currentTimeMillis()) }
         connectBoxStream()
         st
     }
@@ -429,7 +474,7 @@ class SiphonRepository(private val context: Context) {
     suspend fun connectWithToken(url: String, token: String): Result<BoxStatus> = runCatching {
         val st = boxClient.connectWithToken(url, token)
         val settings = runCatching { boxClient.getSettings() }.getOrDefault(BoxSettings())
-        _state.update { it.copy(boxStatus = st, boxSettings = settings, boxConnected = true, boxError = null) }
+        _state.update { it.copy(boxStatus = st, boxSettings = settings, boxConnected = true, boxError = null, boxPaired = true, boxSeenAt = System.currentTimeMillis()) }
         connectBoxStream()
         st
     }
@@ -441,7 +486,7 @@ class SiphonRepository(private val context: Context) {
         synchronized(boxJobsMap) { boxJobsMap.clear() }
         if (prefs.defaultDestination != "device") prefs.defaultDestination = "device"
         _state.update {
-            it.copy(boxConnected = false, boxStatus = null, boxError = null)
+            it.copy(boxConnected = false, boxStatus = null, boxError = null, boxPaired = false, boxSeenAt = null)
         }
         publishJobs()
     }
@@ -478,6 +523,7 @@ class SiphonRepository(private val context: Context) {
     fun connectBoxStream() {
         sseJob?.cancel()
         if (!prefs.hasBoxConfig) return
+        _state.update { it.copy(boxPaired = true) }
         sseJob = scope.launch {
             var backoff = 1_500L
             // Live stream failures while the box itself answered. Some paths (a Cloudflare quick
@@ -487,7 +533,7 @@ class SiphonRepository(private val context: Context) {
                 val reachable = runCatching {
                     val st = boxClient.status()
                     val settings = runCatching { boxClient.getSettings() }.getOrDefault(BoxSettings())
-                    _state.update { it.copy(boxStatus = st, boxSettings = settings, boxError = null) }
+                    _state.update { it.copy(boxStatus = st, boxSettings = settings, boxError = null, boxPaired = true, boxSeenAt = System.currentTimeMillis()) }
                 }.onFailure { e ->
                     _state.update { it.copy(boxConnected = false, boxError = e.message) }
                 }.isSuccess
@@ -555,7 +601,7 @@ class SiphonRepository(private val context: Context) {
     private fun handleBoxEvent(ev: BoxEvent) {
         when (ev) {
             is BoxEvent.Connected -> {
-                _state.update { it.copy(boxConnected = ev.connected, boxError = ev.error) }
+                _state.update { it.copy(boxConnected = ev.connected, boxError = ev.error, boxSeenAt = if (ev.connected) System.currentTimeMillis() else it.boxSeenAt) }
             }
             is BoxEvent.Snapshot -> {
                 synchronized(boxJobsMap) {
@@ -624,7 +670,8 @@ class SiphonRepository(private val context: Context) {
             it.copy(
                 status = "done",
                 stage = "saved",
-                title = result.title ?: it.title,
+                // The page's own title beats a file name cut to fit.
+                title = it.title?.takeIf { t -> t.isNotBlank() } ?: result.title,
                 savedFiles = result.files,
                 size = result.size,
                 tried = result.tried,
@@ -778,6 +825,7 @@ class SiphonRepository(private val context: Context) {
         groupId = j.groupId,
         groupTitle = j.groupTitle,
         groupIndex = j.groupIndex,
+        thumb = j.thumb,
     )
 
     private fun toUnified(j: BoxJob): UnifiedJob {

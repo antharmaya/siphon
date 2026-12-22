@@ -1,0 +1,105 @@
+package com.antharmaya.siphon.data
+
+import android.content.ContentUris
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import com.antharmaya.siphon.model.LocalJobRecord
+import com.antharmaya.siphon.model.SiphonFormatters
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/** One saved file, with what its download knew about it. */
+data class LibraryItem(
+    val uri: String,
+    val name: String,
+    val mimeType: String,
+    val size: Long?,
+    val savedAt: Long,
+    val title: String,
+    val source: String? = null,
+    val thumb: String? = null,
+    val durationMs: Long? = null,
+) {
+    enum class Kind { VIDEO, SOUND, PHOTO, FILE }
+
+    val kind: Kind = kindOf(mimeType, name)
+    val key: String get() = "lib:$uri"
+
+    /** What to draw: the file itself when it is a picture or a video, else the page's picture. */
+    val picture: String? get() = if (kind == Kind.PHOTO || kind == Kind.VIDEO) uri else thumb
+
+    val day: LocalDate get() = Instant.ofEpochMilli(savedAt).atZone(ZoneId.systemDefault()).toLocalDate()
+
+    companion object {
+        fun kindOf(mime: String, name: String): Kind = when {
+            mime.startsWith("video/") -> Kind.VIDEO
+            mime.startsWith("audio/") -> Kind.SOUND
+            mime.startsWith("image/") -> Kind.PHOTO
+            else -> when (name.substringAfterLast('.', "").lowercase()) {
+                "mp4", "mkv", "webm", "mov", "m4v" -> Kind.VIDEO
+                "mp3", "m4a", "opus", "ogg", "flac", "wav", "aac" -> Kind.SOUND
+                "jpg", "jpeg", "png", "webp", "gif", "heic", "avif" -> Kind.PHOTO
+                else -> Kind.FILE
+            }
+        }
+    }
+}
+
+/**
+ * What's in Downloads/Siphon. Android's own index says which files still exist (so one deleted in
+ * another app disappears here too); the job list adds titles, sources and pictures.
+ */
+object LibraryStore {
+    fun load(context: Context, jobs: List<LocalJobRecord>): List<LibraryItem> {
+        val byUri = HashMap<String, LocalJobRecord>()
+        jobs.forEach { j -> j.savedFiles.forEach { byUri[it.uri] = j } }
+        val found = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) index(context, byUri) else emptyList()
+        val have = found.mapTo(HashSet()) { it.uri }
+        val rest = jobs.flatMap { j ->
+            j.savedFiles.filter { it.uri.isNotBlank() && it.uri !in have && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && exists(it.uri) }
+                .map { f -> LibraryItem(f.uri, f.name, f.mimeType, f.sizeBytes, millis(j.finished), title(f.name, j), SiphonFormatters.host(j.url), j.thumb) }
+        }
+        return (found + rest).sortedByDescending { it.savedAt }
+    }
+
+    private fun index(context: Context, byUri: Map<String, LocalJobRecord>): List<LibraryItem> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptyList()
+        val base = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val cols = arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.MIME_TYPE,
+            MediaStore.Downloads.SIZE, MediaStore.Downloads.DATE_ADDED, MediaStore.Downloads.DURATION)
+        return runCatching {
+            context.contentResolver.query(base, cols, "${MediaStore.Downloads.RELATIVE_PATH} LIKE ? AND ${MediaStore.Downloads.IS_PENDING} = 0",
+                arrayOf("Download/Siphon/%"), null)?.use { c ->
+                buildList {
+                    while (c.moveToNext()) {
+                        val uri = ContentUris.withAppendedId(base, c.getLong(0)).toString()
+                        val job = byUri[uri]
+                        val name = c.getString(1) ?: continue
+                        add(LibraryItem(uri, name, c.getString(2).orEmpty(), c.getLong(3), c.getLong(4) * 1000, title(name, job),
+                            job?.url?.let(SiphonFormatters::host), job?.thumb, c.getLong(5).takeIf { it > 0 }))
+                    }
+                }
+            }
+        }.getOrNull().orEmpty()
+    }
+
+    /** One file from a post keeps its own name; a single download uses the job's title. */
+    private fun title(name: String, job: LocalJobRecord?): String =
+        SiphonFormatters.cleanTitle(job?.title?.takeIf { it.isNotBlank() && job.savedFiles.size == 1 } ?: name)
+
+    private fun exists(uri: String) = Uri.parse(uri).let { it.scheme != "file" || File(it.path.orEmpty()).exists() }
+
+    private fun millis(iso: String?): Long = runCatching {
+        LocalDateTime.parse(iso).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    }.getOrDefault(0L)
+
+    fun delete(context: Context, item: LibraryItem): Boolean = runCatching {
+        val u = Uri.parse(item.uri)
+        if (u.scheme == "file") File(u.path.orEmpty()).delete() else context.contentResolver.delete(u, null, null) > 0
+    }.getOrDefault(false)
+}

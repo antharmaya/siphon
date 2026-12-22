@@ -1,0 +1,276 @@
+package com.antharmaya.siphon.ui.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.data.LibraryItem
+import com.antharmaya.siphon.model.HomeFeed
+import com.antharmaya.siphon.model.HomeItem
+import com.antharmaya.siphon.model.JobWords
+import com.antharmaya.siphon.model.SiphonFormatters
+import com.antharmaya.siphon.model.Tone
+import com.antharmaya.siphon.model.UnifiedJob
+import com.antharmaya.siphon.ui.engine.MarkState
+import com.antharmaya.siphon.ui.engine.StreamMark
+import com.antharmaya.siphon.ui.theme.LocalLook
+import com.antharmaya.siphon.ui.theme.Night
+import kotlinx.coroutines.delay
+
+fun UnifiedJob.pictureModel(): String? = savedFiles.firstOrNull()?.let { f ->
+    val k = LibraryItem.kindOf(f.mimeType, f.name)
+    if (k == LibraryItem.Kind.VIDEO || k == LibraryItem.Kind.PHOTO) f.uri else null
+} ?: thumb
+
+fun UnifiedJob.kind(): LibraryItem.Kind = savedFiles.firstOrNull()?.let { LibraryItem.kindOf(it.mimeType, it.name) }
+    ?: if (audioOnly) LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO
+
+/** "PDF", "APK": what a file without a picture shows instead. */
+fun UnifiedJob.pictureLabel(): String? = (savedFiles.firstOrNull()?.name ?: title)?.takeIf { kind() == LibraryItem.Kind.FILE }?.let(::extension)
+
+fun extension(name: String): String? = name.substringAfterLast('.', "").uppercase().takeIf { it.length in 1..5 }
+
+/** One key per picture, shared by Home, the job, the library and the viewer. */
+fun UnifiedJob.pictureKey(): String = if (status == "done" && savedFiles.isNotEmpty()) "pic:${savedFiles[0].uri}" else "pic:job:$id"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(
+    feed: HomeFeed,
+    moment: MarkState?,
+    connectionDot: Color?,
+    canRefresh: Boolean,
+    grid: LazyGridState,
+    showMark: Boolean,
+    onMarkPlaced: (Offset, Float) -> Unit,
+    onPaste: () -> Unit,
+    onLibrary: () -> Unit,
+    onConnections: () -> Unit,
+    onYours: () -> Unit,
+    onOpen: (HomeItem) -> Unit,
+    onRefresh: () -> Unit,
+) {
+    var refreshing by remember { mutableStateOf(false) }
+    val pull = rememberPullToRefreshState()
+    val pictures = LocalLook.current.pictures
+    LaunchedEffect(refreshing) { if (refreshing) { onRefresh(); delay(1300); refreshing = false } }
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(Modifier.fillMaxSize().background(Night.Bg)) {
+        val body = @Composable {
+            LazyVerticalGrid(
+                GridCells.Fixed(2), Modifier.fillMaxSize(), grid,
+                contentPadding = PaddingValues(20.dp, top + 12.dp, 20.dp, bottom + 124.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val wide: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
+                item("top", wide) { Header(feed, moment, connectionDot, showMark, onMarkPlaced, onConnections, onYours) }
+                if (feed.isEmpty) item("empty", wide) { Empty(onConnections) } else {
+                    item("headline", wide) { Big(feed.headline, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)) }
+                    items(feed.moving, { it.key }, { GridItemSpan(maxLineSpan) }) { i -> Box(Modifier.animateItem()) { if (pictures) WideCard(i) { onOpen(i) } else ListRow(i) { onOpen(i) } } }
+                    items(feed.needs, { it.key }, { GridItemSpan(maxLineSpan) }) { i -> Box(Modifier.animateItem()) { NeedsCard(i) { onOpen(i) } } }
+                    feed.days.forEach { (day, list) ->
+                        item("day:$day", wide) { Section(day, Modifier.padding(top = 14.dp, bottom = 2.dp).animateItem()) }
+                        if (pictures) items(list, { it.key }) { i -> Box(Modifier.animateItem()) { SmallCard(i) { onOpen(i) } } }
+                        else items(list, { it.key }, { GridItemSpan(maxLineSpan) }) { i -> Box(Modifier.animateItem()) { ListRow(i) { onOpen(i) } } }
+                    }
+                }
+            }
+        }
+        if (canRefresh) PullToRefreshBox(
+            refreshing, { refreshing = true }, Modifier.fillMaxSize(), pull,
+            indicator = {
+                // The engine is the spinner: it fills as you pull, then goes looking.
+                val f = pull.distanceFraction
+                if (f > 0f || refreshing) StreamMark(
+                    if (refreshing) MarkState.CONTACTING else MarkState.ARRIVING, 52.dp,
+                    Modifier.align(Alignment.TopCenter).offset(y = top + 14.dp).graphicsLayer {
+                        translationY = 34.dp.toPx() * f.coerceAtMost(1.3f)
+                        val s = f.coerceIn(0f, 1f)
+                        scaleX = s; scaleY = s
+                    },
+                    progress = f.coerceIn(0f, 1f),
+                )
+            },
+        ) { Box(Modifier.graphicsLayer { translationY = 76.dp.toPx() * pull.distanceFraction.coerceIn(0f, 1.3f) }) { body() } } else body()
+
+        Row(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg.copy(alpha = .92f), Night.Bg)))
+                .navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 44.dp, bottom = 18.dp),
+            Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+        ) {
+            Tap(onPaste, Modifier.weight(1f), "Paste a link") {
+                Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(32.dp)).background(LocalLook.current.accent.color).padding(start = 24.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Paste a link", Modifier.weight(1f), Color(0xFF0B0F05), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF0B0F05)), Alignment.Center) { Ic(R.drawable.ph_clipboard_text, null, 24.dp, LocalLook.current.accent.color) }
+                }
+            }
+            RoundButton(R.drawable.ph_images_square, "Library", onLibrary, size = 64.dp, bg = Night.PanelHigh)
+        }
+    }
+}
+
+@Composable
+private fun Header(feed: HomeFeed, moment: MarkState?, dot: Color?, showMark: Boolean, onPlaced: (Offset, Float) -> Unit, onConnections: () -> Unit, onYours: () -> Unit) =
+    Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(50.dp).onGloballyPositioned { c -> onPlaced(c.positionInRoot() + Offset(c.size.width / 2f, c.size.height / 2f), c.size.width.toFloat()) }) {
+            if (showMark) {
+                val e = remember(feed) { feed.engine() }
+                val each = feed.moving.flatMap { it.jobs }.filter { it.status == "active" }.take(4).map { ((it.progress?.percent ?: 0.0) / 100).toFloat() }
+                StreamMark(moment ?: e.mark, 50.dp, progress = e.progress ?: 0f, perStream = each, label = "Siphon")
+            }
+        }
+        Box(Modifier.weight(1f))
+        RoundButton(R.drawable.ph_paint_brush, "Make it yours", onYours)
+        RoundButton(R.drawable.ph_plugs_connected, "Connections", onConnections, dot = dot)
+    }
+
+@Composable
+private fun Empty(onConnections: () -> Unit) = Column(Modifier.fillMaxWidth().padding(top = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    StreamMark(MarkState.REST, 236.dp)
+    Gap(44.dp)
+    Big("Found something worth keeping?", 36.sp, Modifier.fillMaxWidth())
+    Gap(12.dp)
+    Say("Share it to Siphon from any app, or paste the link here. It downloads on this phone, with no account.", size = 18.sp, modifier = Modifier.fillMaxWidth())
+    Gap(22.dp)
+    Box(Modifier.fillMaxWidth()) { SmallButton("Add a computer or server", onConnections, ink = Night.Ink) }
+}
+
+@Composable
+private fun words(i: HomeItem): JobWords = remember(i) { if (i is HomeItem.Many) i.words else JobWords.of(i.jobs[0]) }
+
+private fun title(i: HomeItem) = if (i is HomeItem.Many) i.title else i.jobs[0].displayTitle
+private fun lead(i: HomeItem): UnifiedJob = i.jobs.firstOrNull { it.status == "active" } ?: i.jobs.firstOrNull { it.pictureModel() != null } ?: i.jobs[0]
+
+@Composable
+fun WideCard(i: HomeItem, onClick: () -> Unit) {
+    val w = words(i)
+    val j = lead(i)
+    val open = i.jobs.any { it.status in HomeItem.OPEN }
+    Tap(onClick, Modifier.fillMaxWidth()) {
+        if (i is HomeItem.Many) Stack(i.jobs, Modifier.matchParentSize())
+        Box(Modifier.fillMaxWidth().padding(top = if (i is HomeItem.Many) 22.dp else 0.dp).height(214.dp).travels(j.pictureKey().takeIf { i is HomeItem.One }).clip(rounded(32.dp))) {
+            Picture(j.pictureModel(), j.id, Modifier.fillMaxSize(), j.kind(), if (open) w.progress ?: 0f else null, w.tone == Tone.LIVE, label = j.pictureLabel())
+            Shade()
+            Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 22.dp, vertical = 20.dp)) {
+                Text(title(i), color = Night.Ink, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Gap(3.dp)
+                Row(Modifier.fillMaxWidth()) {
+                    Text(w.text, Modifier.weight(1f), w.tone.color, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    speed(j)?.let { Text(it, color = Night.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+                }
+            }
+        }
+    }
+}
+
+/** "1 min left" when it's known, else the speed. */
+fun speed(j: UnifiedJob): String? {
+    if (j.status != "active") return null
+    val eta = j.progress?.eta?.toLong()?.takeIf { it in 1..86_400 }
+    if (eta != null) return if (eta < 60) "$eta s left" else if (eta < 3600) "${(eta + 30) / 60} min left" else "${eta / 3600} h ${(eta % 3600) / 60} min left"
+    return j.progress?.speed?.substringBefore(" · ")?.takeIf { it.isNotBlank() }
+}
+
+/** The edges of the pictures behind the first one. */
+@Composable
+private fun Stack(jobs: List<UnifiedJob>, modifier: Modifier) = Box(modifier) {
+    listOf(36.dp to .4f, 18.dp to .65f).forEachIndexed { n, (inset, a) ->
+        val j = jobs.getOrNull(2 - n) ?: return@forEachIndexed
+        Picture(j.pictureModel(), j.id, Modifier.fillMaxWidth().padding(horizontal = inset).padding(top = (n * 11).dp).height(80.dp).graphicsLayer { alpha = a }.clip(rounded(26.dp)), j.kind())
+    }
+}
+
+@Composable
+private fun NeedsCard(i: HomeItem, onClick: () -> Unit) {
+    val w = words(i)
+    Tap(onClick, Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).clip(rounded(28.dp)).background(if (w.tone == Tone.BAD) Color(0xFF210F0B) else Night.WarnPanel).padding(start = 16.dp, end = 18.dp, top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            StreamMark(w.mark, 50.dp)
+            Column(Modifier.weight(1f)) {
+                Text(title(i), color = Night.Ink, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(w.text, color = w.tone.color, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Ic(R.drawable.ph_caret_right, null, 22.dp, w.tone.color)
+        }
+    }
+}
+
+@Composable
+private fun SmallCard(i: HomeItem, onClick: () -> Unit) {
+    val w = words(i)
+    val j = lead(i)
+    Tap(onClick, Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(156.dp).travels(j.pictureKey().takeIf { i is HomeItem.One }).clip(rounded(26.dp))) {
+            Picture(j.pictureModel(), j.id, Modifier.fillMaxSize(), j.kind(), label = j.pictureLabel())
+            Shade(.8f)
+            Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 15.dp, vertical = 13.dp)) {
+                Text(title(i), color = Night.Ink, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(w.text, color = w.tone.color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+fun ListRow(i: HomeItem, onClick: () -> Unit) {
+    val w = words(i)
+    val j = lead(i)
+    Tap(onClick, Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 76.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Picture(j.pictureModel(), j.id, Modifier.size(96.dp, 66.dp).travels(j.pictureKey().takeIf { i is HomeItem.One }).clip(rounded(18.dp)), j.kind(), if (i.jobs.any { it.status in HomeItem.OPEN }) w.progress ?: 0f else null, w.tone == Tone.LIVE, label = j.pictureLabel())
+            Column(Modifier.weight(1f)) {
+                Text(title(i), color = Night.Ink, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(w.text, color = w.tone.color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            Say(speed(j) ?: SiphonFormatters.formatBytes(i.jobs.sumOf { it.size ?: 0L }.takeIf { it > 0 }), size = 14.sp)
+        }
+    }
+}
