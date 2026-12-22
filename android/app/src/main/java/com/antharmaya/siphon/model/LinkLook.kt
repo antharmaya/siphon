@@ -51,6 +51,9 @@ object LinkLooks {
     /** The most entries a look lists; a channel with more shows the first ones and says so. */
     const val MAX_ENTRIES = 1000
 
+    /** How many the first look lists, so the screen answers in seconds; choosing brings the rest. */
+    const val FIRST = 50
+
     /** Sites that only have sound, by yt-dlp's names; a flat listing doesn't say it any other way. */
     private val SOUND_SITE = Regex("soundcloud|bandcamp|mixcloud|audiomack|podcast|audius|youtubemusic", RegexOption.IGNORE_CASE)
 

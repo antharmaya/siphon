@@ -22,7 +22,8 @@ import java.net.URI
  */
 class EmbedFinder(private val http: OkHttpClient, private val cacheDir: File) {
 
-    fun discover(pageUrl: String): List<String> {
+    /** [videosOnly]: leave out what a site only calls embeddable; many embed a card for any post. */
+    fun discover(pageUrl: String, videosOnly: Boolean = false): List<String> {
         val found = mutableListOf<String>()
         var endpoints = emptyList<String>()
         runCatching {
@@ -44,7 +45,7 @@ class EmbedFinder(private val http: OkHttpClient, private val cacheDir: File) {
         if (found.isEmpty() && endpoints.isEmpty()) {
             endpoints = registryEndpoints(pageUrl, registry())
         }
-        endpoints.take(2).forEach { ep -> fromOembed(ep, pageUrl)?.let { found += resolve(pageUrl, it) } }
+        endpoints.take(2).forEach { ep -> fromOembed(ep, pageUrl, videosOnly)?.let { found += resolve(pageUrl, it) } }
 
         val seen = mutableSetOf(key(pageUrl))
         return found.filter { it.startsWith("http") && seen.add(key(it)) }.take(MAX_EMBEDS)
@@ -53,14 +54,16 @@ class EmbedFinder(private val http: OkHttpClient, private val cacheDir: File) {
     private fun get(url: String) = Request.Builder().url(url)
         .header("User-Agent", UA).header("Accept-Language", "en").build()
 
-    private fun fromOembed(endpoint: String, pageUrl: String): String? = runCatching {
+    private fun fromOembed(endpoint: String, pageUrl: String, videosOnly: Boolean): String? = runCatching {
         val url = if ("url=" in endpoint) endpoint.toHttpUrlOrNull() else
             endpoint.toHttpUrlOrNull()?.newBuilder()
                 ?.addQueryParameter("url", pageUrl)?.addQueryParameter("format", "json")?.build()
         url ?: return null
         http.newCall(get(url.toString())).execute().use { r ->
             if (!r.isSuccessful) return null
-            val html = json.parseToJsonElement(r.body.string()).jsonObject["html"]?.jsonPrimitive?.contentOrNull
+            val card = json.parseToJsonElement(r.body.string()).jsonObject
+            if (videosOnly && card["type"]?.jsonPrimitive?.contentOrNull != "video") return null
+            val html = card["html"]?.jsonPrimitive?.contentOrNull
             iframeSrc(html.orEmpty())
         }
     }.getOrNull()

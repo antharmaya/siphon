@@ -28,6 +28,7 @@ class LiveLinksTest {
     @Test fun aPageWithoutAVideoOffersItsPicture() = listOf("https://www.pinterest.com/pin/99360735500167749/", "https://apod.nasa.gov/apod/ap231224.html").forEach { u ->
         val page = PagePeek().peek(u)
         println("LIVE page: $u -> ${page?.title} ${page?.images}")
+        assertTrue("an embeddable card is not a video", EmbedFinder(http, java.io.File(System.getProperty("java.io.tmpdir")!!)).discover(u, videosOnly = true).isEmpty())
         assertTrue(DirectProber.probe(http, page!!.images.first(), mapOf("Referer" to u))!!.mimeType.startsWith("image/"))
     }
 }

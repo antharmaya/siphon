@@ -176,10 +176,10 @@ class LocalDownloader(
     /**
      * What a link is, before any download (link intake): an X post's pictures and videos, a file
      * (one ranged GET), else what yt-dlp's flat listing says: one video or a collection with its
-     * entries. When yt-dlp knows of no video there, the page's own document or pictures. Never throws;
+     * entries (the first [cap]; a channel can take a minute to list in full). When yt-dlp knows of no video there, the page's own document or pictures. Never throws;
      * [LinkLook.Unknown] means "download as usual". [lookId] lets a newer look cancel this one.
      */
-    fun look(url: String, headers: Map<String, String>, lookId: String): LinkLook {
+    fun look(url: String, headers: Map<String, String>, lookId: String, cap: Int = LinkLooks.FIRST): LinkLook {
         runCatching { xResolver.resolve(url) }.getOrNull()?.let { post ->
             val one = post.media.singleOrNull()?.takeIf { it.kind != "photo" }
             return if (one != null) LinkLook.Single(post.title, one.seconds, "Twitter", one.preview)
@@ -201,12 +201,12 @@ class LocalDownloader(
         // A video address that also names its playlist (watch?v=…&list=…) is the video;
         // "Download entire playlist" still takes the whole list.
         req.addOption("--no-playlist")
-        req.addOption("--playlist-end", LinkLooks.MAX_ENTRIES.toString())
+        req.addOption("--playlist-end", cap.toString())
         withSignIn(url, headers).forEach { (k, v) -> req.addOption("--add-header", "$k:$v") }
         ytDlpLock.readLock().lock()
         return try {
             val out = YoutubeDL.getInstance().execute(req, lookId, null).out
-            LinkLooks.parse(out)
+            LinkLooks.parse(out, cap)
         } catch (e: Exception) {
             if (!NOTHING_PLAYS.containsMatchIn(ytdlpError(e))) LinkLook.Unknown else runCatching { lookAtPage(url) }.getOrDefault(LinkLook.Unknown)
         } finally {
@@ -217,7 +217,7 @@ class LocalDownloader(
     /** yt-dlp knows of no video there: what does the page itself offer? */
     private fun lookAtPage(url: String): LinkLook {
         // An embedded player is still a video; the download finds and plays it.
-        if (embedFinder.discover(url).any { !guard.inward(it, url) }) return LinkLook.Unknown
+        if (embedFinder.discover(url, videosOnly = true).any { !guard.inward(it, url) }) return LinkLook.Unknown
         val asked = Asked(url)
         documentFinder.discover(url) { link, h -> probeDirect(link, h, asked) }?.let { return LinkLook.File(it.filename, it.mimeType, it.contentLength) }
         val page = pagePeek.peek(url) ?: return LinkLook.Unknown

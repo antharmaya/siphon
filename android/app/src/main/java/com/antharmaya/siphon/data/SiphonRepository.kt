@@ -275,8 +275,8 @@ class SiphonRepository(private val context: Context) {
     }
 
     /** What a link is, looked at off the main thread (see [LocalDownloader.look]). */
-    suspend fun look(url: String, headers: Map<String, String>, lookId: String): LinkLook =
-        withContext(Dispatchers.IO) { localDownloader.look(url, headers, lookId) }
+    suspend fun look(url: String, headers: Map<String, String>, lookId: String, cap: Int = com.antharmaya.siphon.model.LinkLooks.FIRST): LinkLook =
+        withContext(Dispatchers.IO) { localDownloader.look(url, headers, lookId, cap) }
 
     fun cancelLook(lookId: String) = localDownloader.cancelLook(lookId)
 
