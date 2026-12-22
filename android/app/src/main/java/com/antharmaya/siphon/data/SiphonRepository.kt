@@ -112,6 +112,9 @@ class SiphonRepository(private val context: Context) {
             )
         }
         publishJobs()
+        // Unfinished files belong to jobs still in the list; anything else is left over.
+        val unfinished = synchronized(localJobsLock) { localJobs.filter { it.status != "done" }.map { it.id }.toSet() }
+        scope.launch { localDownloader.keepOnly(unfinished) }
         scope.launch { faces.state.map { it.faces }.distinctUntilChanged().drop(1).collect { publishJobs() } }
         if (prefs.hasBoxConfig) {
             connectBoxStream()
@@ -211,6 +214,8 @@ class SiphonRepository(private val context: Context) {
             url = options.url,
             title = options.title,
             thumb = options.thumb,
+            pieces = options.pieces,
+            author = options.author,
             status = if (options.reviewFirst) "held" else "pending",
             stage = if (options.reviewFirst) "inspecting" else "queued",
             preset = options.preset.id,
@@ -409,7 +414,7 @@ class SiphonRepository(private val context: Context) {
         if (job.status == "active") {
             DownloadService.pause(context, job.id)
         } else {
-            mutateLocal(job.id) { it.copy(status = "paused", stage = "queued", progress = null) }
+            mutateLocal(job.id) { it.copy(status = "paused", stage = "queued") }
         }
     }
 
@@ -450,6 +455,8 @@ class SiphonRepository(private val context: Context) {
             prefs.saveLocalJobs(localJobs)
         }
         publishJobs()
+        // After the engine has let go of them.
+        scope.launch { kotlinx.coroutines.delay(1_500); localDownloader.forget(job.id) }
     }
 
     fun clearFinishedLocal() {
@@ -700,7 +707,7 @@ class SiphonRepository(private val context: Context) {
             )
         }
         val finished = getLocal(id)
-        if (finished != null) faces.keep(finished.savedFiles.map { it.uri }, finished.url, finished.title.takeIf { finished.savedFiles.size == 1 || finished.chosen?.source in setOf("x", "page") }, finished.thumb)
+        if (finished != null) faces.keep(finished.savedFiles.map { it.uri }, finished.url, finished.title.takeIf { finished.savedFiles.size == 1 || finished.chosen?.source in setOf("x", "page", "gallery") }, finished.thumb)
         if (finished != null && prefs.backupToVault && prefs.hasBoxConfig && hubHasVault) {
             backupToVault(finished)
         }
@@ -778,7 +785,7 @@ class SiphonRepository(private val context: Context) {
         mutateLocal(id) { it.copy(status = "pending", stage = "queued", progress = null) }
 
     fun markLocalPaused(id: String) =
-        mutateLocal(id) { it.copy(status = "paused", stage = "queued", progress = null) }
+        mutateLocal(id) { it.copy(status = "paused", stage = "queued", progress = it.progress?.copy(speed = null, eta = null)) }
 
     private fun getLocal(id: String): LocalJobRecord? = synchronized(localJobsLock) {
         localJobs.firstOrNull { it.id == id }
@@ -846,6 +853,7 @@ class SiphonRepository(private val context: Context) {
         groupTitle = j.groupTitle,
         groupIndex = j.groupIndex,
         thumb = j.thumb ?: faces.state.value.of(j.url)?.image,
+        pieces = j.pieces,
     )
 
     private fun toUnified(j: BoxJob): UnifiedJob {

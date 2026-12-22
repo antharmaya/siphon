@@ -1,0 +1,18 @@
+package com.antharmaya.siphon.model
+
+/**
+ * Which pieces of a post a job is for, written as one format value: "gallery" is all of them,
+ * "gallery:1,3" the first and third. [kind] says which engine listed them.
+ */
+object Picks {
+    const val X = "x-all"
+    const val GALLERY = "gallery"
+    const val PAGE = "page-pictures"
+
+    fun tag(kind: String, chosen: Collection<Int>? = null): String = if (chosen.isNullOrEmpty()) kind else kind + ":" + chosen.sorted().joinToString(",")
+    fun kind(format: String?): String? = format?.substringBefore(':')?.takeIf { it == X || it == GALLERY || it == PAGE }
+    fun chosen(format: String?): List<Int>? = format?.substringAfter(':', "")?.split(',')?.mapNotNull { it.toIntOrNull()?.takeIf { n -> n > 0 } }?.takeIf { it.isNotEmpty() }
+
+    /** The chosen ones of [all], in their own order; all of them when nothing was singled out. */
+    fun <T> of(format: String?, all: List<T>): List<T> = chosen(format)?.let { c -> all.filterIndexed { i, _ -> i + 1 in c } } ?: all
+}

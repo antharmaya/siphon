@@ -3,7 +3,7 @@ package com.antharmaya.siphon.data
 import com.antharmaya.siphon.engine.EscalationRequest
 import com.antharmaya.siphon.engine.EscalationResult
 import com.antharmaya.siphon.engine.Escalator
-import com.antharmaya.siphon.engine.LocalDownloader
+import com.antharmaya.siphon.model.Picks
 import com.antharmaya.siphon.model.CreateJobRequest
 import kotlinx.coroutines.CancellationException
 
@@ -19,7 +19,7 @@ class BoxEscalator(private val box: BoxClient) : Escalator {
                 url = request.url,
                 preset = request.preset,
                 audio = request.audioOnly,
-                format = request.format?.takeUnless { it == "direct" || it == LocalDownloader.X_ALL },
+                format = request.format?.takeUnless { it == "direct" || Picks.kind(it) != null },
                 dest = "box",
                 tags = listOf("from-phone"),
             ),

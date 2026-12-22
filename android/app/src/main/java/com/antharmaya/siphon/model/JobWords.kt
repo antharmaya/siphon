@@ -25,7 +25,7 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
                     else -> JobWords("Looking for it", Tone.LIVE, MarkState.LOOKING, 0f)
                 }
                 "pending" -> if (away) JobWords("Waiting for $name", Tone.QUIET, MarkState.CONTACTING, 0f) else JobWords("Waiting its turn", Tone.QUIET, MarkState.WAITING, 0f)
-                "paused" -> JobWords("Paused", Tone.QUIET, MarkState.PAUSED, p ?: .3f)
+                "paused" -> JobWords(if (p != null && p > 0f) "Paused at ${(p * 100).toInt()}%" else "Paused", Tone.QUIET, MarkState.PAUSED, p ?: .3f)
                 "held" -> when (j.stage) {
                     "inspecting" -> JobWords("Looking at the choices", Tone.LIVE, MarkState.LOOKING, 0f)
                     "failed" -> JobWords("Couldn't look inside", Tone.BAD, MarkState.FAILED)
@@ -38,6 +38,7 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
                 }
                 "done" -> when {
                     j.origin == JobOrigin.BOX && j.savedFiles.isEmpty() -> JobWords("On $name", Tone.GOOD, MarkState.REST)
+                    j.savedFiles.size > 1 -> JobWords("${j.savedFiles.size} ${if (j.savedFiles.all { it.mimeType.startsWith("image/") }) "pictures" else "files"}, saved", Tone.GOOD, MarkState.REST)
                     j.audioOnly -> JobWords("Sound saved", Tone.GOOD, MarkState.REST)
                     else -> JobWords("Saved", Tone.GOOD, MarkState.REST)
                 }

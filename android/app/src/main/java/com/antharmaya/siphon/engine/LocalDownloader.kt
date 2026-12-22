@@ -10,11 +10,12 @@ import com.antharmaya.siphon.model.LinkLook
 import com.antharmaya.siphon.model.LinkLooks
 import com.antharmaya.siphon.model.LocalEngineMode
 import com.antharmaya.siphon.model.LocalJobRecord
+import com.antharmaya.siphon.model.FailureReason
+import com.antharmaya.siphon.model.Picks
 import com.antharmaya.siphon.model.Piece
 import com.antharmaya.siphon.model.SavedFileRef
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.SiphonPreset
-import com.yausername.aria2c.Aria2c
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -61,6 +62,7 @@ class LocalDownloader(
     private val embedFinder = EmbedFinder(httpClient, context.cacheDir)
     private val documentFinder = DocumentFinder(httpClient)
     private val pagePeek = PagePeek(guard = guard)
+    private val gallery = GalleryEngine(context, httpClient)
 
     fun ensureInitialized(): Result<String> = synchronized(initLock) {
         if (initialized.get()) {
@@ -69,7 +71,6 @@ class LocalDownloader(
         return runCatching {
             YoutubeDL.getInstance().init(context)
             runCatching { FFmpeg.getInstance().init(context) }
-            runCatching { Aria2c.getInstance().init(context) }
             initialized.set(true)
             YoutubeDL.getInstance().versionName(context) ?: "ready"
         }
@@ -88,7 +89,8 @@ class LocalDownloader(
         try {
             val status = YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.NIGHTLY)
             val ver = YoutubeDL.getInstance().versionName(context) ?: ""
-            when (status) {
+            val pictures = gallery.update()
+            if (pictures != null) "Updated both engines ($ver, $pictures)" else when (status) {
                 YoutubeDL.UpdateStatus.DONE -> "Updated yt-dlp ($ver)"
                 YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "Already up to date ($ver)"
                 else -> "yt-dlp check finished ($ver)"
@@ -107,8 +109,8 @@ class LocalDownloader(
 
     private fun xFastPathAllowed(job: LocalJobRecord, post: XPost): Boolean {
         if (job.audioOnly) return false
-        if (!job.selectedFormat.isNullOrBlank() && job.selectedFormat != X_ALL) return false
-        if (job.selectedFormat == X_ALL) return true
+        if (Picks.kind(job.selectedFormat) == Picks.X) return true
+        if (!job.selectedFormat.isNullOrBlank()) return false
         if (post.media.any { it.kind == "photo" }) return true // yt-dlp can't fetch photos at all
         return when (SiphonPreset.fromId(job.preset)) {
             SiphonPreset.BEST, SiphonPreset.COMPAT -> true // X serves H.264/AAC mp4 already
@@ -126,15 +128,16 @@ class LocalDownloader(
     ): List<SavedFileRef> {
         val dir = File(context.filesDir, "parts/${job.id}-x").apply { mkdirs() }
         val saved = mutableListOf<SavedFileRef>()
-        post.media.forEachIndexed { i, m ->
+        val media = Picks.of(job.selectedFormat, post.media)
+        media.forEachIndexed { i, m ->
             if (isCancelled()) throw SegmentedDownloader.Paused()
-            onLog("X ${m.kind} ${i + 1}/${post.media.size}: ${m.fileName}")
+            onLog("X ${m.kind} ${i + 1}/${media.size}: ${m.fileName}")
             val part = File(dir, "$i.part")
             segmented.download(m.url, part, emptyMap(), isCancelled) { p ->
                 val itemPct = p.total?.takeIf { it > 0 }?.let { p.done.toDouble() / it } ?: 0.0
                 onProgress(
                     JobProgress(
-                        percent = ((i + itemPct) * 100.0 / post.media.size).coerceIn(0.0, 100.0),
+                        percent = ((i + itemPct) * 100.0 / media.size).coerceIn(0.0, 100.0),
                         speed = speedLabel(p.bytesPerSec, p.connections),
                         done = p.done,
                         total = p.total,
@@ -194,6 +197,20 @@ class LocalDownloader(
             return LinkLook.File(direct.filename, direct.mimeType, direct.contentLength)
         }
         if (ensureInitialized().isFailure) return LinkLook.Unknown
+        // Both engines look at once. A post's pictures win over yt-dlp's answer, which leaves them out.
+        val signed = withSignIn(url, headers)
+        val pictures = java.util.concurrent.FutureTask { gallery.probe(url, signed, "$lookId-g", cap) }.also { Thread(it).start() }
+        val video = lookForVideo(url, signed, lookId, cap)
+        val found = runCatching { pictures.get(if (video is LinkLook.Single || video is LinkLook.Collection) 12 else 50, TimeUnit.SECONDS) }.getOrDefault(GalleryEngine.Found.Nothing)
+        gallery.cancel("$lookId-g")
+        if (found is GalleryEngine.Found.Pieces && found.post.pieces.any { !it.video }) return found.post
+        if (video !is LinkLook.Unknown) return video
+        if (found is GalleryEngine.Found.Pieces) return found.post
+        if (found is GalleryEngine.Found.Locked) return LinkLook.Locked
+        return runCatching { lookAtPage(url) }.getOrDefault(LinkLook.Unknown)
+    }
+
+    private fun lookForVideo(url: String, headers: Map<String, String>, lookId: String, cap: Int): LinkLook {
         val req = YoutubeDLRequest(url)
         req.addOption("--flat-playlist")
         req.addOption("--dump-single-json")
@@ -202,13 +219,12 @@ class LocalDownloader(
         // "Download entire playlist" still takes the whole list.
         req.addOption("--no-playlist")
         req.addOption("--playlist-end", cap.toString())
-        withSignIn(url, headers).forEach { (k, v) -> req.addOption("--add-header", "$k:$v") }
+        headers.forEach { (k, v) -> req.addOption("--add-header", "$k:$v") }
         ytDlpLock.readLock().lock()
         return try {
-            val out = YoutubeDL.getInstance().execute(req, lookId, null).out
-            LinkLooks.parse(out, cap)
+            LinkLooks.parse(YoutubeDL.getInstance().execute(req, lookId, null).out, cap)
         } catch (e: Exception) {
-            if (!NOTHING_PLAYS.containsMatchIn(ytdlpError(e))) LinkLook.Unknown else runCatching { lookAtPage(url) }.getOrDefault(LinkLook.Unknown)
+            if (FailureReason.needsSignIn(ytdlpError(e))) LinkLook.Locked else LinkLook.Unknown
         } finally {
             ytDlpLock.readLock().unlock()
         }
@@ -227,7 +243,7 @@ class LocalDownloader(
     /** Saves the pictures a page declares: only when the person was shown them and said yes. */
     private fun downloadPagePictures(job: LocalJobRecord, headers: Map<String, String>, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
         val page = pagePeek.peek(job.url)
-        val images = page?.images.orEmpty().ifEmpty { throw IOException("The page doesn't show a picture any more") }
+        val images = Picks.of(job.selectedFormat, page?.images.orEmpty()).ifEmpty { throw IOException("The page doesn't show a picture any more") }
         val asked = Asked(job.url)
         val h = headers + ("Referer" to job.url)
         val files = images.mapIndexed { i, link ->
@@ -241,6 +257,7 @@ class LocalDownloader(
 
     fun cancelLook(lookId: String) {
         runCatching { YoutubeDL.getInstance().destroyProcessById(lookId) }
+        gallery.cancel("$lookId-g")
     }
 
     fun inspect(url: String, headers: Map<String, String>, onLog: (String) -> Unit): Pair<List<FoundItem>, String?> {
@@ -344,9 +361,9 @@ class LocalDownloader(
         val engine = LocalEngineMode.entries.firstOrNull { it.id == job.engineMode } ?: LocalEngineMode.AUTO
         val headers = withSignIn(job.url, job.headers)
 
-        if (job.selectedFormat == PAGE_PICTURES) {
-            onStage("downloading")
-            return downloadPagePictures(job, headers, onProgress, onLog, isCancelled)
+        when (Picks.kind(job.selectedFormat)) {
+            Picks.PAGE -> { onStage("downloading"); return downloadPagePictures(job, headers, onProgress, onLog, isCancelled) }
+            Picks.GALLERY -> { onStage("downloading"); return downloadGallery(job, headers, tried, onProgress, onLog, isCancelled) }
         }
 
         if (engine == LocalEngineMode.AUTO && XPostResolver.statusId(job.url) != null) {
@@ -420,6 +437,13 @@ class LocalDownloader(
             if (isCancelled()) throw e
             val why = ytdlpError(e)
             tried += listOf("ytdlp", why.take(110))
+            // No video there, or it wouldn't say: the picture engine may know the post.
+            val post = if (job.audioOnly) null else (gallery.probe(job.url, headers, job.id, 1) as? GalleryEngine.Found.Pieces)?.post
+            if (isCancelled()) throw InterruptedException("Paused or cancelled")
+            if (post != null) {
+                onStage("downloading")
+                return downloadGallery(job.copy(author = post.author, title = job.title ?: post.title), headers, tried, onProgress, onLog, isCancelled)
+            }
             if (NO_VIDEO.containsMatchIn(why)) throw IOException(why)
             // The page refused; its official embed player, asked with the page as Referer, often doesn't.
             onLog("The page refused ($why). Looking for its official embed player...")
@@ -468,6 +492,36 @@ class LocalDownloader(
         }
     }
 
+    /** Every piece of a post, or the ones picked, through the picture engine; each checked before it's saved. */
+    private fun downloadGallery(job: LocalJobRecord, headers: Map<String, String>, tried: MutableList<List<String>>, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
+        val dir = workDir(job.id).apply { mkdirs() }
+        gallery.download(job.url, headers, job.selectedFormat, dir, job.id, { n -> onProgress(JobProgress(percent = job.pieces?.takeIf { it > 0 }?.let { (n * 100.0 / it).coerceAtMost(100.0) })) }, onLog)
+        if (isCancelled()) throw InterruptedException("Paused or cancelled")
+        val by = job.author?.let(SiphonFormatters::sanitizeFilename)?.takeIf { it.isNotBlank() }
+        val (good, bad) = dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(".part") }.sortedWith(compareBy({ it.name.length }, { it.name })).map { f ->
+            f to ContainerNames.followBytes(f.name, f).let { n -> if (by == null || n.contains(by, true)) n else "$by - $n" }
+        }.partition { (f, n) -> OutputCheck.inspect(f, n).ok }
+        bad.forEach { (f, n) -> onLog("Left out, not a real file: $n (${OutputCheck.inspect(f, n).reason})") }
+        if (good.isEmpty()) throw IOException("Not saved, the download isn't valid media: ${bad.firstOrNull()?.let { (f, n) -> OutputCheck.inspect(f, n).reason }}")
+        val saved = good.map { (f, n) -> MediaStoreSaver.saveFileToDownloads(context, f, n) }
+        dir.deleteRecursively()
+        tried += listOf("gallery", "${saved.size} file(s)")
+        return LocalDownloadResult(job.title ?: saved[0].name, saved, saved.sumOf { it.sizeBytes ?: 0L }, tried, JobChoice(source = "gallery", kind = "image", note = "${saved.size} file(s)"))
+    }
+
+    private fun workDir(id: String) = File(context.filesDir, "work/$id")
+
+    /** Unfinished files outlive a pause and a restart, but not their job. */
+    fun forget(id: String) {
+        workDir(id).deleteRecursively()
+        File(context.filesDir, "parts").listFiles { f -> f.name.startsWith(id) }?.forEach { it.deleteRecursively() }
+    }
+
+    fun keepOnly(ids: Set<String>) {
+        File(context.filesDir, "work").listFiles()?.filter { it.name !in ids }?.forEach { it.deleteRecursively() }
+        File(context.filesDir, "parts").listFiles()?.filter { f -> ids.none { f.name.startsWith(it) } }?.forEach { it.deleteRecursively() }
+    }
+
     private fun runYtdlp(
         job: LocalJobRecord,
         target: String,
@@ -478,15 +532,15 @@ class LocalDownloader(
         onProgress: (JobProgress) -> Unit,
         onLog: (String) -> Unit,
     ): LocalDownloadResult {
-        val workDir = File(context.filesDir, "work/${job.id}").apply {
-            deleteRecursively()
-            mkdirs()
-        }
-        try {
+        // What's already here stays: yt-dlp finds its unfinished files and carries on from them.
+        val workDir = workDir(job.id).apply { mkdirs() }
+        run {
             val req = YoutubeDLRequest(target)
             req.addOption("-o", File(workDir, "%(title).120B [%(id)s].%(ext)s").absolutePath)
             req.addOption("--newline")
             req.addOption("--no-mtime")
+            req.addOption("--continue")
+            req.addOption("-N", "4")
             headers.forEach { (k, v) -> req.addOption("--add-header", "$k:$v") }
 
             if (!job.playlist) {
@@ -530,7 +584,9 @@ class LocalDownloader(
             onStage("downloading")
             val tStart = System.currentTimeMillis()
             ytDlpLock.readLock().lock()
+            val parts = PartProgress()
             val response = try { YoutubeDL.getInstance().execute(req, job.id) { progress, etaInSeconds, line ->
+                parts.hear(line)
                 if (line.isNotBlank()) {
                     onLog(line)
                 }
@@ -538,7 +594,7 @@ class LocalDownloader(
                     val speedMatch = Regex("""at\s+([^\s]+/s)""").find(line)?.groupValues?.getOrNull(1)
                     onProgress(
                         JobProgress(
-                            percent = progress.toDouble().coerceIn(0.0, 100.0),
+                            percent = parts.whole(progress.toDouble()),
                             speed = speedMatch,
                             eta = etaInSeconds.takeIf { it > 0L }?.toDouble(),
                         ),
@@ -576,9 +632,7 @@ class LocalDownloader(
                     kind = if (job.audioOnly) "audio" else "video",
                     note = job.preset,
                 ),
-            )
-        } finally {
-            workDir.deleteRecursively()
+            ).also { workDir.deleteRecursively() }
         }
     }
 
@@ -592,6 +646,7 @@ class LocalDownloader(
 
     fun cancelYtdlp(jobId: String) {
         runCatching { YoutubeDL.getInstance().destroyProcessById(jobId) }
+        gallery.cancel(jobId)
     }
 
     private fun downloadDirectResumable(
@@ -637,13 +692,8 @@ class LocalDownloader(
             if (selected.any { it in "[]/+" }) selected else "$selected+bestaudio/best"
 
         /** Format id meaning "every photo and video of the X post". */
-        const val X_ALL = "x-all"
-        /** Format id meaning "the pictures this page declares". */
-        const val PAGE_PICTURES = "page-pictures"
-        private val PSEUDO_FORMATS = setOf("direct", X_ALL, PAGE_PICTURES)
-
-        /** yt-dlp's ways of saying there is no video at a link, as opposed to not being let in. */
-        private val NOTHING_PLAYS = Regex("no video formats found|unsupported url|no video could be found|there'?s no video|there is no video", RegexOption.IGNORE_CASE)
+        const val X_ALL = Picks.X
+        private val PSEUDO_FORMATS = setOf("direct", Picks.X, Picks.PAGE, Picks.GALLERY)
 
         /** The site's extractor says the post has no video: an answer, not a refusal to work around. */
         private val NO_VIDEO = Regex(

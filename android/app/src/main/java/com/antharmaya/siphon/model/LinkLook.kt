@@ -22,9 +22,13 @@ sealed class LinkLook {
      * A post or page made of pictures (and maybe videos). [declared]: not a list from the site
      * itself, only what the page says it shows, which can be fewer than a person sees there.
      */
-    data class Post(val title: String?, val pieces: List<Piece>, val declared: Boolean = false) : LinkLook() {
+    data class Post(
+        val title: String?, val pieces: List<Piece>, val declared: Boolean = false,
+        /** Who made it, when the site says; which engine listed it (see [Picks]); whether there is more than was listed. */
+        val author: String? = null, val engine: String = if (declared) Picks.PAGE else Picks.X, val truncated: Boolean = false,
+    ) : LinkLook() {
         /** The same pieces as something to pick from. */
-        fun choices(page: String) = Collection(title, null, pieces.mapIndexed { i, p -> Entry(i + 1, p.url, "${if (p.video) "Video" else "Picture"} ${i + 1}", null, page, p.picture) }, false, pieces.firstOrNull()?.picture, noun)
+        fun choices(page: String) = Collection(title, null, pieces.mapIndexed { i, p -> Entry(i + 1, p.url, "${if (p.video) "Video" else "Picture"} ${i + 1}", null, page, p.picture) }, truncated, pieces.firstOrNull()?.picture, noun, engine)
         val noun: String get() = when { pieces.all { it.video } -> "videos"; pieces.none { it.video } -> "pictures"; else -> "pieces" }
     }
     data class Collection(
@@ -36,7 +40,11 @@ sealed class LinkLook {
         val thumb: String? = null,
         /** What the entries are: "videos", "tracks", "pictures". */
         val noun: String = "videos",
+        /** Set when the entries are pieces of one post: they stay one download (see [Picks]). */
+        val pieceOf: String? = null,
     ) : LinkLook()
+    /** The site wants a sign-in before it shows anything. */
+    data object Locked : LinkLook()
     /** Nothing was learned (no answer, an error, or a page yt-dlp doesn't know): download as usual. */
     data object Unknown : LinkLook()
 

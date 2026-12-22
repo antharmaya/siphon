@@ -198,6 +198,9 @@ data class LocalJobRecord(
     val groupIndex: Int? = null,
     /** The page's own picture for this link, shown while the file arrives. */
     val thumb: String? = null,
+    /** For a post: how many pieces were asked for, and who made it. */
+    val pieces: Int? = null,
+    val author: String? = null,
 )
 
 data class UnifiedJob(
@@ -229,6 +232,7 @@ data class UnifiedJob(
     val groupTitle: String? = null,
     val groupIndex: Int? = null,
     val thumb: String? = null,
+    val pieces: Int? = null,
 ) {
     /** The title people know: without the "[id]" and extension a saved video's file name carries. */
     val displayTitle: String
@@ -256,6 +260,8 @@ data class GrabOptions(
     val id: String? = null,
     val title: String? = null,
     val thumb: String? = null,
+    val pieces: Int? = null,
+    val author: String? = null,
 )
 
 data class SniffedMedia(
