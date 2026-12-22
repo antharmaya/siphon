@@ -1,14 +1,14 @@
-/* siphon serve: phone-first, one column. Antharmaya tokens; no web fonts (nothing leaves the box). */
+/* siphon serve: phone-first, one column, in the app's colours. No web fonts: nothing leaves the box. */
 :root {
-  --bg: #f3f0eb; --card: #f9f7f4; --fg: #241c17; --muted: #6f655c; --line: #e2dcd3;
-  --accent: #1256b2; --on-accent: #f9f7f4; --ok: #2d6a3e; --bad: #a2362c; --track: #e7e1d8;
+  --bg: #f4f5f7; --card: #ffffff; --fg: #0b0f14; --muted: #5a6577; --line: #dfe3ea;
+  --accent: #0b0f14; --on-accent: #dcf763; --ok: #0b7a55; --bad: #b23a22; --track: #e6e9ef;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0b0a09; --card: #14110e; --fg: #eeece9; --muted: #a39a90; --line: #2a251f;
-    --accent: #6da5f8; --on-accent: #0b0a09; --ok: #7fc795; --bad: #f08a7e; --track: #2a251f;
+    --bg: #000000; --card: #12161f; --fg: #f1f3f5; --muted: #9ba7b9; --line: #262d3b;
+    --accent: #dcf763; --on-accent: #0b0f05; --ok: #35dba6; --bad: #ff8a70; --track: #1c2230;
     color-scheme: dark;
   }
 }

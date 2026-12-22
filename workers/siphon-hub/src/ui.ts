@@ -1,15 +1,17 @@
+import { MARK } from "./mark";
+
 export function renderHubHtml(userEmail: string): string {
 	return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>siphon — vault & funnel</title>
+<title>Siphon, your vault</title>
 <style>
   :root {
-    --bg: #0c1422; --surface: #111c2e; --border: #22314a;
-    --ink: #eeece9; --muted: #9aa7bc; --accent: #6da5f8;
-    --ok: #81c995; --bad: #f08a7e; --warn: #f6c667;
+    --bg: #000; --surface: #12161f; --border: #262d3b;
+    --ink: #f1f3f5; --muted: #9ba7b9; --accent: #dcf763;
+    --ok: #35dba6; --bad: #ff8a70; --warn: #ffc95e;
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
@@ -21,30 +23,30 @@ export function renderHubHtml(userEmail: string): string {
   .dot.on { background: var(--ok); }
   .bar { display: flex; gap: 8px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px; margin-bottom: 16px; }
   input[type=url], input[type=text], select {
-    background: #09101c; color: var(--ink); border: 1px solid var(--border); border-radius: 10px;
+    background: #05070c; color: var(--ink); border: 1px solid var(--border); border-radius: 10px;
     padding: 10px 12px; font-size: 14px; outline: none;
   }
   input[type=url] { flex: 1; min-width: 220px; }
   button {
     border: 0; border-radius: 10px; padding: 10px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
-    background: var(--accent); color: #081426;
+    background: var(--accent); color: #0b0f05;
   }
   button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--border); }
-  button.danger { background: transparent; color: var(--bad); border: 1px solid rgba(240,138,126,.35); }
+  button.danger { background: transparent; color: var(--bad); border: 1px solid rgba(255,138,112,.35); }
   button:disabled { opacity: 0.5; cursor: default; }
   .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
   .tab { background: var(--surface); color: var(--muted); border: 1px solid var(--border); }
-  .tab.active { color: #081426; background: var(--accent); border-color: var(--accent); }
+  .tab.active { color: #0b0f05; background: var(--accent); border-color: var(--accent); }
   .list { display: grid; gap: 10px; }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   .title { font-weight: 600; font-size: 15px; word-break: break-word; }
   .meta { font-size: 12px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .tag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: rgba(109,165,248,.14); color: var(--accent); }
-  .tag.ok { background: rgba(129,201,149,.14); color: var(--ok); }
-  .tag.bad { background: rgba(240,138,126,.14); color: var(--bad); }
-  .tag.warn { background: rgba(246,198,103,.14); color: var(--warn); }
-  .codebox { font-family: ui-monospace, monospace; font-size: 22px; font-weight: 700; letter-spacing: 0.08em; padding: 12px 16px; border-radius: 10px; background: #09101c; border: 1px dashed var(--accent); display: inline-block; }
+  .tag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: rgba(220,247,99,.14); color: var(--accent); }
+  .tag.ok { background: rgba(53,219,166,.14); color: var(--ok); }
+  .tag.bad { background: rgba(255,138,112,.14); color: var(--bad); }
+  .tag.warn { background: rgba(255,201,94,.14); color: var(--warn); }
+  .codebox { font-family: ui-monospace, monospace; font-size: 22px; font-weight: 700; letter-spacing: 0.08em; padding: 12px 16px; border-radius: 10px; background: #05070c; border: 1px dashed var(--accent); display: inline-block; }
   .err { color: var(--bad); font-size: 13px; }
   .hide { display: none; }
 </style>
@@ -53,11 +55,8 @@ export function renderHubHtml(userEmail: string): string {
 <div class="wrap">
   <header>
     <div class="brand">
-      <svg width="28" height="28" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-        <path d="M 39.81 15.46 A 19.2 19.2 0 1 0 51.2 33 A 9.6 9.6 0 0 0 32 33 V 41.5" stroke="#6da5f8" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M 24.5 34.5 L 32 42 L 39.5 34.5" stroke="#eeece9" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <span>siphon</span>
+      ${MARK}
+      <span>Siphon</span>
       <span class="pill">R2 vault</span>
     </div>
     <div class="meta">

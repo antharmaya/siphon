@@ -1,214 +1,238 @@
-"""Build siphon's logo, lockups, app icons, and UI state marks from one geometry.
+"""Draws every Siphon logo, icon and state from one set of numbers: the four streams.
 
-Run: python assets/make.py
+Run: uv run --with shapely python assets/make.py   (PNG files also need rsvg-convert)
 
-The mark is a clean geometric siphon conduit — an open circular intake channel of
-radius R that curves smoothly along a G1 inner arch (radius R/2) straight into a
-centered downward drop arrow.
+The mark is four streams that go round a ring, over an inner bend and out, downhill; the bend passes
+in front of the ring with a thin gap, all inside one circle. The app draws the same numbers live
+(android/.../ui/engine/Streams.kt). The word is Outfit SemiBold (SIL Open Font License), kept as outlines.
 """
 
 from __future__ import annotations
 
 import math
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
+from shapely.affinity import rotate
+from shapely.geometry import LineString, Point
+from shapely.ops import unary_union
+
 HERE = Path(__file__).parent
 ROOT = HERE.parent
 WEB = ROOT / "src/siphon/web"
+RES = ROOT / "android/app/src/main/res/drawable"
 
-PAPER, INK, BLUE, BLUE_DARK, FG_DARK, DRENCH = (
-    "#f9f7f4",
-    "#241c17",
-    "#1256b2",
-    "#6da5f8",
-    "#eeece9",
-    "#0c172a",
-)
-OK, OK_DARK = "#1f6f43", "#81c995"
-BAD, BAD_DARK = "#a2362c", "#f08a7e"
-
-WORD_D = (HERE / "wordmark.path").read_text().strip()
-WORD_ADVANCE, WORD_XHEIGHT = 2968, 525
-WORD_SCALE = 22 / WORD_XHEIGHT  # x-height spans y 24 -> 46
+LAGOON = ("#DCF763", "#35DBA6", "#1A9FE8", "#4338E8")
+CORAL = ("#FFC3B4", "#FF8A70", "#E9543F", "#A32C22")
+INK, PAPER, TILE, MINT, WARM = "#0B0F14", "#F1F3F5", "#05070C", "#35DBA6", "#FF8A70"
+C, OUTER, THICK, TILT, GAP = 32.0, 28.0, 16.4, -70.0, 1.5
+R, Q = OUTER - THICK / 2, (OUTER - THICK / 2) / 2
+WORD_W, WORD = (HERE / "wordmark.path").read_text().split("\n", 1)
+WORD_W, WORD = float(WORD_W), WORD.strip()
 
 
-def theme(mode: str = "auto") -> str:
-    if mode == "light":
-        return f"""
-  .conduit {{ stroke: {BLUE}; }}
-  .tip {{ stroke: {INK}; }}
-  .word {{ fill: {INK}; }}
-  .ok {{ stroke: {OK}; }}
-  .bad {{ stroke: {BAD}; }}
-  .rip {{ stroke: {OK}; }}"""
-    if mode == "dark":
-        return f"""
-  .conduit {{ stroke: {BLUE_DARK}; }}
-  .tip {{ stroke: {FG_DARK}; }}
-  .word {{ fill: {FG_DARK}; }}
-  .ok {{ stroke: {OK_DARK}; }}
-  .bad {{ stroke: {BAD_DARK}; }}
-  .rip {{ stroke: {OK_DARK}; }}"""
-    return theme("light") + f"""
-  @media (prefers-color-scheme: dark) {{{theme('dark')}
-  }}"""
+def arc(cx, cy, r, a0, a1, n=90):
+    return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
 
 
-REDUCED_CSS = """
-  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }"""
+def parts(count=4, hair=0.0):
+    """Each stream as (ring, bend), already cut and tilted."""
+    band = THICK / count
+    disc = Point(C, C).buffer(OUTER, 128)
+    corridor = LineString(arc(C + R - Q, C, Q, 0, -180) + [(C, 70)]).buffer(THICK / 2 + GAP, cap_style="flat", quad_segs=64)
+    out = []
+    for i in range(count):
+        d = THICK / 2 - band * (i + 0.5)
+        half = band / 2 - hair / 2 + (0.03 if not hair else 0)
+        ring = LineString(arc(C, C, R + d, -62, -360, 160)).buffer(half, cap_style="flat", quad_segs=64).difference(corridor)
+        bend = LineString(arc(C, C, R + d, 6, 0, 6) + arc(C + R - Q, C, Q + d, 0, -180)[1:] + [(C - d, 70)]).buffer(half, cap_style="flat", quad_segs=64)
+        out.append(tuple(rotate(x.intersection(disc), TILT, origin=(C, C)).simplify(0.012) for x in (ring, bend)))
+    return out
 
 
-def conduit_path(cx: float = 32.0, cy: float = 33.0, r: float = 19.2, start_deg: float = -66.0) -> str:
-    a0 = math.radians(start_deg)
-    x0 = cx + r * math.cos(a0)
-    y0 = cy + r * math.sin(a0)
-    return (
-        f"M {x0:.2f} {y0:.2f} "
-        f"A {r:.2f} {r:.2f} 0 1 0 {cx + r:.2f} {cy:.2f} "
-        f"A {r / 2:.2f} {r / 2:.2f} 0 0 0 {cx:.2f} {cy:.2f} "
-        f"V {cy + 8.5:.2f}"
-    )
+def streams(count=4, hair=0.0):
+    return [unary_union(p) for p in parts(count, hair)]
 
 
-def mark_body(stroke: float = 5.6, tip_cls: str = "tip", conduit_cls: str = "conduit") -> str:
-    return (
-        f'<path class="{conduit_cls}" d="{conduit_path()}" fill="none" stroke-width="{stroke}" '
-        f'stroke-linecap="round" stroke-linejoin="round"/>'
-        f'<path class="{tip_cls}" d="M 24.5 34.5 L 32 42 L 39.5 34.5" fill="none" stroke-width="{stroke}" '
-        f'stroke-linecap="round" stroke-linejoin="round"/>'
-    )
+def path(shape):
+    d = ""
+    for p in getattr(shape, "geoms", [shape]):
+        if p.geom_type != "Polygon" or p.area < 0.05:
+            continue
+        for ring in (p.exterior, *p.interiors):
+            d += "M" + "L".join(f"{x:.2f},{y:.2f}" for x, y in list(ring.coords)[:-1]) + "Z"
+    return d
 
 
-def svg(w: float, h: int, body: str, css: str, title: str = "siphon") -> str:
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.0f} {h}" '
-        f'width="{w * 4:.0f}" height="{h * 4}" role="img" aria-label="{title}">'
-        f"<title>{title}</title><style>{css}\n</style>{body}</svg>\n"
-    )
+def fills(shapes, colours, extra=""):
+    return "".join(f'<path fill-rule="evenodd" fill="{c}" d="{path(s)}"{extra}/>' for s, c in zip(shapes, colours))
 
 
-def word(x: float) -> str:
-    return f'<path class="word" transform="translate({x:.2f} 46) scale({WORD_SCALE:.6f})" d="{WORD_D}"/>'
+def svg(w, h, body, css="", title="Siphon", scale=4):
+    style = f"<style>{css}@media (prefers-reduced-motion:reduce){{*{{animation:none!important}}}}</style>" if css else ""
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:g} {h:g}" width="{w * scale:.0f}" height="{h * scale:.0f}" role="img" aria-label="{title}">'
+            f"<title>{title}</title>{style}{body}</svg>\n")
 
 
-def states(mode: str = "auto") -> dict[str, str]:
-    """Clean, purposeful state icons derived from the same conduit geometry."""
-    css_base = theme(mode) + REDUCED_CSS
-    conduit = conduit_path()
-    resolving_body = (
-        f'<path class="conduit track" d="{conduit}" fill="none" stroke-width="5.6" '
-        f'stroke-linecap="round" stroke-linejoin="round" opacity="0.28"/>'
-        f'<circle class="conduit spin" cx="32" cy="33" r="19.2" fill="none" stroke-width="5.6" '
-        f'stroke-linecap="round" stroke-dasharray="36 85"/>'
-        f'<path class="tip" d="M 32 25 V 41 M 25.5 35 L 32 41.5 L 38.5 35" fill="none" stroke-width="5.2" '
-        f'stroke-linecap="round" stroke-linejoin="round"/>'
-    )
-    resolving_css = css_base + """
-  .spin { transform-origin: 32px 33px; animation: spin 1.15s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }"""
+def word(x, base, size, colour):
+    return f'<path fill="{colour}" transform="translate({x:g} {base:g}) scale({size / 1000:g})" d="{WORD}"/>'
 
-    downloading_body = (
-        f'<path class="conduit" d="{conduit}" fill="none" stroke-width="5.6" '
-        f'stroke-linecap="round" stroke-linejoin="round"/>'
-        f'<path class="tip pour" d="M 24.5 34.5 L 32 42 L 39.5 34.5" fill="none" stroke-width="5.6" '
-        f'stroke-linecap="round" stroke-linejoin="round"/>'
-    )
-    downloading_css = css_base + """
-  .pour { animation: pour 1.25s cubic-bezier(.4, 0, .2, 1) infinite; }
-  @keyframes pour { 0%, 100% { transform: translateY(-1px); opacity: .88; } 50% { transform: translateY(2px); opacity: 1; } }"""
 
-    done_body = (
-        '<circle class="conduit" cx="32" cy="32" r="19.2" fill="none" stroke-width="5.6" opacity="0.32"/>'
-        '<circle class="rip" cx="32" cy="32" r="19.2" fill="none" stroke-width="3"/>'
-        '<path class="ok check" d="M 22.5 32.5 L 29 39 L 42 25.5" fill="none" stroke-width="5.6" '
-        'stroke-linecap="round" stroke-linejoin="round" pathLength="1"/>'
-    )
-    done_css = css_base + """
-  .check { stroke-dasharray: 1; stroke-dashoffset: 0; animation: draw .38s cubic-bezier(.2, 0, 0, 1); }
-  .rip { transform-origin: 32px 32px; opacity: 0; animation: rip .75s .1s cubic-bezier(.22, 1, .36, 1) forwards; }
-  @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-  @keyframes rip { 0% { opacity: .65; transform: scale(.92); } 100% { opacity: 0; transform: scale(1.22); } }"""
+# ---- the opening, for the top of the README: four lines come in, wind into the mark, and stay
 
-    error_body = (
-        '<circle class="bad" cx="32" cy="32" r="19.2" fill="none" stroke-width="5.6" opacity="0.34"/>'
-        '<path class="bad" d="M 24.5 24.5 L 39.5 39.5 M 39.5 24.5 L 24.5 39.5" fill="none" stroke-width="5.6" '
-        'stroke-linecap="round"/>'
-    )
+def tilt(x, y):
+    a = math.radians(TILT)
+    return C + (x - C) * math.cos(a) - (y - C) * math.sin(a), C + (x - C) * math.sin(a) + (y - C) * math.cos(a)
+
+
+def run_in(i, far):
+    """Stream i's whole way in mark units: from [far] outside, onto its ring, round it, and over the bend."""
+    d = THICK / 2 - THICK / 4 * (i + 0.5)
+    ring = [tilt(*p) for p in arc(C, C, R + d, -62, -360, 160)]
+    # The bend begins a little back along the ring, so no seam shows where they meet.
+    bend = [tilt(*p) for p in arc(C, C, R + d, 6, 0, 6)[:-1] + arc(C + R - Q, C, Q + d, 0, -180, 80) + [(C - d, C + n * 1.2) for n in range(1, 27)]]
+    (x0, y0), (x1, y1) = ring[0], ring[1]
+    n = math.hypot(x1 - x0, y1 - y0)
+    tx, ty = (x1 - x0) / n, (y1 - y0) / n
+    (fx, fy), lead = far, []
+    reach = math.hypot(fx - x0, fy - y0) * 0.5
+    for k in range(60):  # a smooth way from outside to where the ring begins, meeting it in its own direction
+        u = k / 60
+        ax, ay = fx + (32 - fx) * 0.35, fy
+        bx, by = x0 - tx * reach, y0 - ty * reach
+        lead.append(tuple((1 - u) ** 3 * p + 3 * (1 - u) ** 2 * u * q + 3 * (1 - u) * u * u * r + u ** 3 * s for p, q, r, s in ((fx, ax, bx, x0), (fy, ay, by, y0))))
+    return lead + ring, bend
+
+
+def length(pts):
+    return sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+
+
+def hero():
+    w, h, k = 1280, 460, 4.1
+    ox, oy = 640 - 32 * k, 40
+    css, under, over = "", "", ""
+    corridor = rotate(LineString(arc(C + R - Q, C, Q, 0, -180) + [(C, 70)]).buffer(THICK / 2 + GAP, cap_style="flat", quad_segs=64), TILT, origin=(C, C))
+    for i, far in enumerate(((-150, -14), (214, 6), (-150, 62), (214, 78))):
+        a, b = run_in(i, far)
+        la, lb = length(a), length(b)
+        lap = math.radians(6) * (R + THICK / 2 - THICK / 4 * (i + 0.5))
+        body = la - length(a[:60]) + lb  # how much of a stream is on show once it is home
+        start, dur, steps = 0.15 + i * 0.16, 1.75, 26
+        ka = kb = ""
+        for s in range(steps + 1):
+            u = s / steps
+            head = (la + lb - lap) * (1 - (1 - u) ** 2.6)
+            ka += f"{u * 100:.1f}%{{stroke-dashoffset:{body - head:.1f}}}"
+            kb += f"{u * 100:.1f}%{{stroke-dashoffset:{lb - max(0.0, head - la + lap):.1f}}}"
+        css += (f"@keyframes a{i}{{{ka}}}@keyframes b{i}{{{kb}}}"
+                f".a{i}{{stroke-dasharray:{body:.1f} 9999;stroke-dashoffset:{body - la - lb:.1f};animation:a{i} {dur}s {start:.2f}s linear both}}"
+                f".b{i}{{stroke-dasharray:{lb:.1f} 9999;stroke-dashoffset:0;animation:b{i} {dur}s {start:.2f}s linear both}}")
+        line = lambda pts: "M" + "L".join(f"{x:.2f},{y:.2f}" for x, y in pts)  # noqa: E731
+        common = f'fill="none" stroke="{LAGOON[i]}" stroke-width="{THICK / 4 + .12:.2f}" stroke-linejoin="round"'
+        under += f'<path class="a{i}" {common} d="{line(a)}"/>'
+        over += f'<path class="b{i}" {common} d="{line(b)}"/>'
+    css += (".t{animation:up .7s 2.05s cubic-bezier(.2,.7,.2,1) both}.u{animation:up .7s 2.2s cubic-bezier(.2,.7,.2,1) both}"
+            "@keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif}")
+    size = 88
+    body = (f'<defs><mask id="m" maskUnits="userSpaceOnUse" x="-200" y="-60" width="460" height="200"><rect x="-200" y="-60" width="460" height="200" fill="#fff"/>'
+            f'<path fill="#000" d="{path(corridor.intersection(Point(C, C).buffer(OUTER + 0.2, 64)))}"/></mask><clipPath id="c"><circle cx="32" cy="32" r="{OUTER}"/></clipPath>'
+            f'<clipPath id="p"><rect width="{w}" height="{h}" rx="36"/></clipPath></defs>'
+            f'<g clip-path="url(#p)"><rect width="{w}" height="{h}" fill="#000"/><g transform="translate({ox:g} {oy}) scale({k})"><g mask="url(#m)">{under}</g><g clip-path="url(#c)">{over}</g></g>'
+            f'<g class="t">{word(640 - WORD_W * size / 2000, 388, size, PAPER)}</g></g>')
+    return svg(w, h, body, css, "Siphon", 1)
+
+
+# ---- what the browser button and the web page show while something happens
+
+def states():
+    p = parts()
+    rings, bends = [a for a, _ in p], [b for _, b in p]
+    ring_mid = [tilt(*q) for q in arc(C, C, R, -62, -366, 160)]
+    bend_mid = [tilt(*q) for q in arc(C + R - Q, C, Q, 8, -180, 80) + [(C, C + 40)]]
+    line = lambda pts: "M" + "L".join(f"{x:.2f},{y:.2f}" for x, y in pts)  # noqa: E731
+    la, lb = length(ring_mid), length(bend_mid)
+    masks = (f'<defs><mask id="r" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><path class="r" fill="none" stroke="#fff" stroke-width="18" d="{line(ring_mid)}"/></mask>'
+             f'<mask id="b" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><path class="b" fill="none" stroke="#fff" stroke-width="18" d="{line(bend_mid)}"/></mask></defs>')
+    dim = f'<g opacity=".26">{fills(streams(), LAGOON)}</g>'
+    lit = f'<g mask="url(#r)">{fills(rings, LAGOON)}</g><g mask="url(#b)">{fills(bends, LAGOON)}</g>'
+
+    def flow(seen, secs):
+        """A lit stretch, [seen] long, running the whole track again and again."""
+        total, a, b = la + lb + seen, "", ""
+        for s in range(25):
+            head = total * s / 24
+            a += f"{s / 24 * 100:.1f}%{{stroke-dashoffset:{seen - head:.1f}}}"
+            b += f"{s / 24 * 100:.1f}%{{stroke-dashoffset:{seen - head + la:.1f}}}"
+        return (f"@keyframes r{{{a}}}@keyframes b{{{b}}}.r,.b{{stroke-dasharray:{seen:.1f} 9999}}.r{{animation:r {secs}s linear infinite}}.b{{animation:b {secs}s linear infinite}}"
+                f"@media (prefers-reduced-motion:reduce){{.r,.b{{stroke-dasharray:none}}}}")
+
+    tick = f'<circle cx="32" cy="32" r="25" fill="{MINT}"/><path d="M21.5 32.8 28.8 40 43 25.6" fill="none" stroke="{INK}" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>'
+    cross = f'<circle cx="32" cy="32" r="25" fill="{WARM}"/><path d="M24.5 24.5l15 15M39.5 24.5l-15 15" fill="none" stroke="{INK}" stroke-width="5.4" stroke-linecap="round"/>'
+    pop = "svg>g{transform-origin:32px 32px;animation:pop .36s cubic-bezier(.2,1.3,.4,1)}@keyframes pop{from{transform:scale(.7);opacity:0}}"
     return {
-        "resolving": svg(64, 64, resolving_body, resolving_css, "finding"),
-        "downloading": svg(64, 64, downloading_body, downloading_css, "downloading"),
-        "done": svg(64, 64, done_body, done_css, "saved"),
-        "error": svg(64, 64, error_body, css_base, "failed"),
+        "idle": svg(64, 64, fills(streams(), LAGOON)),
+        "resolving": svg(64, 64, masks + dim + lit, flow(46, 1.5), "Finding it"),
+        "downloading": svg(64, 64, masks + dim + lit, flow((la + lb) * 0.9, 2.4), "Arriving"),
+        "done": svg(64, 64, f"<g>{tick}</g>", pop, "Saved"),
+        "error": svg(64, 64, f"<g>{cross}</g>", pop, "Didn't work"),
     }
 
 
-def icon(stroke: float, scale: float) -> str:
-    """App / extension launcher icon with presentation attributes for rasterizers."""
-    inner = (
-        f'<path d="{conduit_path()}" fill="none" stroke="{BLUE_DARK}" stroke-width="{stroke}" '
-        f'stroke-linecap="round" stroke-linejoin="round"/>'
-        f'<path d="M 24.5 34.5 L 32 42 L 39.5 34.5" fill="none" stroke="{FG_DARK}" stroke-width="{stroke}" '
-        f'stroke-linecap="round" stroke-linejoin="round"/>'
-    )
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512" '
-        f'role="img" aria-label="siphon">'
-        f'<rect width="64" height="64" rx="14" fill="{DRENCH}"/>'
-        f'<g transform="translate(32 32) scale({scale}) translate(-32 -33)">{inner}</g></svg>\n'
-    )
+def icon(scale=0.74):
+    return svg(64, 64, f'<rect width="64" height="64" rx="15" fill="{TILE}"/><g transform="translate(32 32) scale({scale}) translate(-32 -32)">{fills(streams(), LAGOON)}</g>', scale=8)
 
 
-def main() -> None:
-    word_x = 74
-    lock_w = word_x + WORD_ADVANCE * WORD_SCALE + 6
-    static_mark = mark_body()
-    out = {
-        "mark.svg": svg(64, 64, static_mark, theme("auto")),
-        "mark-animated.svg": svg(64, 64, static_mark, theme("auto")),
-        "lockup.svg": svg(lock_w, 64, static_mark + word(word_x), theme("auto")),
-        "icon.svg": icon(5.6, 0.94),
-        "icon-small.svg": icon(6.8, 0.94),
-    }
-    for mode in ("light", "dark"):
-        lock = svg(lock_w, 64, static_mark + word(word_x), theme(mode))
-        out[f"lockup-{mode}.svg"] = lock
-        out[f"lockup-animated-{mode}.svg"] = lock
-    for name, text in out.items():
-        (HERE / name).write_text(text)
+def vector(shapes, colours, dp, scale=1.0):
+    t = 32 * (1 - scale)
+    body = "".join(f'        <path android:fillType="evenOdd" android:fillColor="{c}" android:pathData="{path(s)}" />\n' for s, c in zip(shapes, colours))
+    return (f'<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="{dp}dp"\n    android:height="{dp}dp"\n'
+            f'    android:viewportWidth="64"\n    android:viewportHeight="64">\n    <group android:scaleX="{scale}" android:scaleY="{scale}" '
+            f'android:translateX="{t:.2f}" android:translateY="{t:.2f}">\n{body}    </group>\n</vector>\n')
 
-    (HERE / "states").mkdir(exist_ok=True)
-    (WEB / "states").mkdir(parents=True, exist_ok=True)
-    auto_states = states("auto")
-    for name, text in auto_states.items():
-        (HERE / "states" / f"{name}.svg").write_text(text)
-        (WEB / "states" / f"{name}.svg").write_text(text)
-    (WEB / "mark.svg").write_text(out["mark.svg"])
-    (WEB / "lockup.svg").write_text(out["lockup.svg"])
 
-    ext = ROOT / "extension/states"
-    ext.mkdir(exist_ok=True)
-    ext_states = states("dark")
-    ext_states["idle"] = svg(64, 64, static_mark, theme("dark"))
-    for name, text in ext_states.items():
-        (ext / f"{name}.svg").write_text(text)
+def main():
+    mark = svg(64, 64, fills(streams(), LAGOON))
+    size, x = 50, 76
+    w = x + WORD_W * size / 1000 + 4
+
+    def lockup(colour):
+        return svg(w, 64, fills(streams(), LAGOON) + word(x, 49.5, size, colour))
+
+    auto = lockup("currentColor").replace("<title>", "<style>svg{color:" + INK + "}@media (prefers-color-scheme:dark){svg{color:" + PAPER + "}}</style><title>")
+    (HERE / "mark.svg").write_text(mark)
+    (HERE / "icon.svg").write_text(icon())
+    (HERE / "hero.svg").write_text(hero())
+    (HERE / "lockup-light.svg").write_text(lockup(INK))
+    (HERE / "lockup-dark.svg").write_text(lockup(PAPER))
+    (WEB / "mark.svg").write_text(mark)
+    (WEB / "lockup.svg").write_text(auto)
+    for folder, names in ((WEB / "states", ("resolving", "downloading", "done", "error")), (ROOT / "extension/states", ("idle", "resolving", "downloading", "done", "error"))):
+        folder.mkdir(parents=True, exist_ok=True)
+        for n in names:
+            (folder / f"{n}.svg").write_text(states()[n])
+
+    small_mark = re.sub(r' width="\d+" height="\d+"', ' width="28" height="28"', mark).strip()
+    (ROOT / "workers/siphon-hub/src/mark.ts").write_text("// Drawn by assets/make.py.\nexport const MARK =\n\t'" + small_mark + "';\n")
+
+    # The page button draws the mark itself: a page's own rules could block an image.
+    rows = "".join(f'  ["{colour}", "{d}"],\n' for colour, d in re.findall(r'fill="(#\w+)" d="([^"]+)"', mark))
+    (ROOT / "extension/mark.js").write_text("// Drawn by assets/make.py.\nvar SIPHON_MARK = [\n" + rows + "];\n")
+
+    RES.mkdir(parents=True, exist_ok=True)
+    (RES / "ic_launcher_foreground.xml").write_text(vector(streams(), LAGOON, 108, 0.70))
+    (RES / "ic_launcher_monochrome.xml").write_text(vector(streams(3, 1.3), ("#FFFFFF",) * 3, 108, 0.70))
+    (RES / "ic_notification.xml").write_text(vector(streams(3, 1.5), ("#FFFFFF",) * 3, 24))
 
     if rsvg := shutil.which("rsvg-convert"):
-        targets = {
-            ROOT / "extension/icons/16.png": 16,
-            ROOT / "extension/icons/48.png": 48,
-            ROOT / "extension/icons/128.png": 128,
-            ROOT / "store/icon-128.png": 128,
-            HERE / "icon-192.png": 192,
-            HERE / "icon-512.png": 512,
-            WEB / "icon-192.png": 192,
-            WEB / "icon-512.png": 512,
-        }
-        for png, size in targets.items():
-            png.parent.mkdir(parents=True, exist_ok=True)
-            src = HERE / ("icon-small.svg" if size <= 32 else "icon.svg")
-            subprocess.run([rsvg, "-w", str(size), "-h", str(size), str(src), "-o", str(png)], check=True)
+        small = HERE / "icon-small.tmp.svg"
+        small.write_text(icon(0.92))  # fills the tile where there are few pixels
+        for png, px in {ROOT / "extension/icons/16.png": 16, ROOT / "extension/icons/48.png": 48, ROOT / "extension/icons/128.png": 128, ROOT / "store/icon-128.png": 128,
+                        WEB / "icon-192.png": 192, WEB / "icon-512.png": 512}.items():
+            subprocess.run([rsvg, "-w", str(px), "-h", str(px), str(small if px <= 48 else HERE / "icon.svg"), "-o", str(png)], check=True)
+        small.unlink()
 
 
 if __name__ == "__main__":

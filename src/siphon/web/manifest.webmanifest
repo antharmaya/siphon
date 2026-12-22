@@ -1,12 +1,12 @@
 {
-  "name": "siphon",
-  "short_name": "siphon",
+  "name": "Siphon",
+  "short_name": "Siphon",
   "description": "Your private download box.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f9f7f4",
-  "theme_color": "#1256b2",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "icons": [
     {
       "src": "/icon-192.png",

@@ -63,7 +63,6 @@ changes the file's sharing settings, which siphon won't do on its own.
 
 ## The mark
 
-The mark is a clean geometric siphon conduit (`assets/make.py`) — an open circular intake channel
-that curves along a G1 inner arch straight into a centered downward drop arrow. Every icon,
-lockup (`Bricolage Grotesque`), and UI state indicator (`resolving`, `downloading`, `done`, `error`)
-is generated from the same geometry and respects `prefers-reduced-motion`.
+Four streams go round a ring, over an inner bend and out, downhill: many things flowing into one. Lime, mint, sky and
+indigo on black. `assets/make.py` draws every logo, icon and state from one set of numbers, and the Android app draws the same
+numbers live, so the mark itself shows what is happening. The word is Outfit SemiBold (SIL Open Font License).
