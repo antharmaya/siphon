@@ -118,6 +118,29 @@ teaching anything new. Not in CI: live sites change and would make CI flaky.
 12. **Research task:** study how Soul Browser drives adoption and teaches users its features;
     bring back concrete onboarding and learning patterns. Findings go to the owner, not this repo.
 
+## Link intake: identify anything, then let the user choose (owner, 2026-12-22)
+
+The owner's direction for the next big piece, modelled on qBittorrent's "add torrent" dialog.
+The plain-file failures in the base test are the first slice of it.
+
+1. **Identify any link** with one cheap look (HEAD, then a ranged GET and a byte sniff): a file of
+   any type (PDF, zip, APK, ISO, image) · a media file or stream manifest · a page with media
+   (extractor, embed player, browser) · a playlist, channel or album (yt-dlp flat extraction:
+   entries in about a second, nothing downloaded) · a post or gallery (gallery-dl) · a plain page
+   (saved as a page). `Content-Disposition: attachment` or any non-HTML type means "this is the file".
+2. **"What's here" sheet before downloading:** title, source, total size; every item with a
+   checkbox, size and quality; select all / none / invert; filter; where to save (folder or
+   connector) and a name pattern; start now, queue, or hold.
+3. **Smart defaults, user in control:** one obvious file starts at once; playlists, galleries and
+   anything ambiguous open the sheet. Settings: "always ask", or remember per kind of link.
+4. **The picked items become a group** in the job list: pause, retry or cancel the group or any item.
+5. **Same everywhere, phone first:** the phone does it on its own; the box and the hub expose the
+   same thing as an inspect call that returns the items, then one job per pick with a group id
+   (extend `/api/v1` and `docs/api-v1.md`).
+
+Reuse what exists: held jobs and review-first, the box's inspect (`jobs.py`), PR 8's capture sheet
+(select all, qualities), PR 6's base test (add playlist, file and gallery links to measure it).
+
 ## Next, in order
 
 1. **Phone test** (owner's phone, APK from 2026-12-22): share `https://vimeo.com/1251800528`
@@ -125,7 +148,8 @@ teaching anything new. Not in CI: live sites change and would make CI flaky.
    locked; a YouTube link and the Vimeo link to the hub → both jobs `container:cloud`, files in the
    vault. When the hub part passes, retire the laptop relay (disable `siphon-serve.service`, the
    `siphon-box` tunnel and the `box-relay.antharmaya.com` route).
-2. **Plain files** (base test failure 1), then the Wikimedia file page (failure 2), then live.
+2. **Link intake** (section above), starting with plain files (base test failure 1) and playlists;
+   then the Wikimedia file page (failure 2), then live.
 3. Re-run the base test after each fix; grow the corpus where it stops teaching anything new.
 4. Vision phases 2–6 (connectors, Docker self-host compose, auth bridge, organizer, release).
 
