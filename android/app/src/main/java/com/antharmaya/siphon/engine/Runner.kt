@@ -53,10 +53,12 @@ class Runner(private val context: Context, private val http: OkHttpClient) {
     private fun newest(name: String) = home.listFiles { f -> f.name.startsWith("$name-") && File(f, READY).isFile }?.maxByOrNull { it.name }
 
     /** yt-dlp comes as one zip. Unpacked, Python keeps its compiled form and starts it in half the time. */
-    private fun installYtDlp(zip: ByteArray): File {
+    private fun installYtDlp(zip: ByteArray, after: String = ""): File {
         val fresh = File(home, "new-yt-dlp")
         unpack(zip.inputStream(), fresh)
         val version = VERSION.find(File(fresh, "yt_dlp/version.py").readText())?.groupValues?.get(1) ?: throw IOException("That isn't yt-dlp")
+        // An old release is signed as well as a new one, and may have faults that were mended since.
+        if (Signed.older(version, after)) { fresh.deleteRecursively(); throw IOException("The new yt-dlp is older than the one here") }
         val dir = File(home, "yt-dlp-$version").apply { deleteRecursively() }
         if (!fresh.renameTo(dir)) throw IOException("Couldn't put yt-dlp in place")
         // It has to start here, on this phone, before it takes over.
@@ -67,23 +69,22 @@ class Runner(private val context: Context, private val http: OkHttpClient) {
         return dir
     }
 
-    /** Fetches the newest yt-dlp nightly and checks it against the hash published with it. Null when this is it. */
+    /** Fetches the newest yt-dlp nightly and makes sure its authors made it (see [Signed]). Null when this is it. */
     @Synchronized
     fun updateYtDlp(): String? {
         val now = ytDlpVersion()
-        val sums = text("$NIGHTLY/SHA2-256SUMS")
-        val want = sums.lineSequence().firstOrNull { it.trim().endsWith(" yt-dlp") }?.trim()?.substringBefore(' ') ?: throw IOException("No checksum for the new yt-dlp")
+        val want = Signed.checksum(bytes("$NIGHTLY/SHA2-256SUMS"), bytes("$NIGHTLY/SHA2-256SUMS.sig"), "yt-dlp")
         val mark = File(home, "yt-dlp.sha256")
         if (mark.isFile && mark.readText() == want && now.isNotEmpty()) return null
-        val zip = http.newCall(Request.Builder().url("$NIGHTLY/yt-dlp").build()).execute().use { r -> if (!r.isSuccessful) throw IOException("HTTP ${r.code}") else r.body.bytes() }
+        val zip = bytes("$NIGHTLY/yt-dlp")
         val got = MessageDigest.getInstance("SHA-256").digest(zip).joinToString("") { "%02x".format(it) }
         if (got != want) throw IOException("The new yt-dlp isn't the file that was published")
-        val dir = installYtDlp(zip)
+        val dir = installYtDlp(zip, now)
         mark.writeText(want)
         return dir.name.removePrefix("yt-dlp-").takeIf { it != now }
     }
 
-    private fun text(url: String) = http.newCall(Request.Builder().url(url).build()).execute().use { r -> if (!r.isSuccessful) throw IOException("HTTP ${r.code}") else r.body.string() }
+    private fun bytes(url: String) = http.newCall(Request.Builder().url(url).build()).execute().use { r -> if (!r.isSuccessful) throw IOException("HTTP ${r.code}") else r.body.bytes() }
 
     /** yt-dlp with [args]; [onLine] hears each line as it comes. Throws what yt-dlp said when it fails. */
     fun ytDlp(args: List<String>, id: String, onLine: ((String) -> Unit)? = null): Ran {
