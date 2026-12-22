@@ -94,7 +94,7 @@ fun ConnectionsScreen(
                 Machine.None -> Node(R.drawable.ph_desktop_tower, "A computer or server", "Not added. It's optional", Night.Muted, "Add", onPair, joined = false)
                 Machine.Contacting -> Node(R.drawable.ph_hard_drives, "Your other machine", "Getting in touch", Night.Live, mark = MarkState.CONTACTING)
                 is Machine.Ready -> Node(if (vault) R.drawable.place_cloudflare else R.drawable.ph_hard_drives, m.name, "Connected", Night.Good, if (open == "box") "Close" else "Manage", { open = if (open == "box") "" else "box" })
-                is Machine.OutOfReach -> Node(R.drawable.ph_hard_drives, m.name, m.since?.let { "Can't reach it since $it" } ?: "Can't reach it", Night.Warn, "Retry", onRetry)
+                is Machine.OutOfReach -> Node(if (state.boxStatus?.features?.contains("vault") == true) R.drawable.place_cloudflare else R.drawable.ph_hard_drives, m.name, m.since?.let { "Can't reach it since $it" } ?: "Can't reach it", Night.Warn, "Retry", onRetry, joined = false)
             }
             AnimatedVisibility(open == "box" || m is Machine.OutOfReach) {
                 Column(Modifier.padding(start = 64.dp, bottom = 10.dp).fillMaxWidth().clip(rounded(26.dp)).background(Night.Panel).padding(16.dp, 10.dp)) {
@@ -117,8 +117,9 @@ fun ConnectionsScreen(
             Part("Files land in")
             Node(R.drawable.ph_folder_simple, "This phone", "In Downloads, in the Siphon folder", Night.Good)
             if (vault) Node(R.drawable.ph_vault, "Your vault", if (backup) "Keeping a copy of what you save" else "Off", if (backup) Night.Good else Night.Muted, if (backup) "Turn off" else "Turn on", { backup = !backup; prefs.backupToVault = backup }, joined = backup)
-            Places.clouds(state).forEach { c ->
-                Node(Places.icon(c.type, c.name), c.name, "Through ${(m as? Machine.Ready)?.name ?: "your other machine"}", Night.Good)
+            if (state.boxPaired) Places.clouds(state).forEach { c ->
+                val through = (m as? Machine.Ready)?.name ?: (m as? Machine.OutOfReach)?.name ?: "your other machine"
+                Node(Places.icon(c.type, c.name), c.name, if (state.boxConnected) "Through $through" else "Waiting for $through", if (state.boxConnected) Night.Good else Night.Muted, joined = state.boxConnected)
             }
         }
         Gap(24.dp)

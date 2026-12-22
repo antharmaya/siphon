@@ -224,6 +224,11 @@ class ScreenshotTest {
     @Test fun choosePictures() = shoot("choose-pictures", photos = true) { ChooseScreen(sixPictures.choices("https://x.com/a/status/1"), onClose = {}, onGet = {}) }
 
     @Test fun places() = shoot("places") { links(SiphonUiState(boxPaired = true, boxConnected = true, boxStatus = BoxStatus(host = "home-pc", clouds = listOf("drive", "google photos", "dropbox", "onedrive", "r2", "s3", "b2", "box", "mega").map { com.antharmaya.siphon.model.CloudRemote(it, it, it) }))) }
+    /** The same places, their machine out of reach: grey, still there. */
+    @Test fun placesAway() = shoot("places-away") { links(SiphonUiState(boxPaired = true, boxError = "timeout", boxSeenAt = 1_766_370_000_000, boxStatus = BoxStatus(host = "home-pc", clouds = listOf("drive", "dropbox", "onedrive").map { com.antharmaya.siphon.model.CloudRemote(it, it, it) }))) }
+    @Test fun placesAll() = shoot("places-all") {
+        androidx.compose.foundation.layout.Column(Modifier.background(Night.Bg).fillMaxSize().padding(20.dp)) { listOf(Night.Ink, Night.Muted).forEach { t -> com.antharmaya.siphon.ui.app.Places.colours.keys.chunked(5).forEach { r -> androidx.compose.foundation.layout.Row { r.forEach { com.antharmaya.siphon.ui.app.Ic(it, null, 60.dp, t, Modifier.padding(6.dp)) } } } } }
+    }
     @Test fun qualities() = shoot("qualities") { com.antharmaya.siphon.ui.screens.Qualities(saved[0].copy(found = listOf(com.antharmaya.siphon.model.FoundItem(kind = "video", source = "ytdlp", title = "x", details = com.antharmaya.siphon.model.FoundDetails(duration = 280.0, formats = listOf(com.antharmaya.siphon.model.FormatOption(id = "1", ext = "webm", height = 2160, fps = 60.0, vcodec = "vp9", size = 880_000_000), com.antharmaya.siphon.model.FormatOption(id = "2", ext = "mp4", height = 1080, fps = 30.0, vcodec = "avc1.640028", acodec = "mp4a.40.2", size = 210_000_000, approx = true), com.antharmaya.siphon.model.FormatOption(id = "3", ext = "m4a", acodec = "mp4a.40.2", size = 4_000_000))))))) { _, _, _ -> } }
     @Test fun captured() = shoot("captured") {
         val m = com.antharmaya.siphon.model.SniffedMedia(url = "https://a.example/talk.mp4", kind = "mp4", mimeType = "video/mp4", title = "The open movies exhibition", headers = emptyMap())

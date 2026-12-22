@@ -142,8 +142,8 @@ fun rounded(dp: Dp) = RoundedCornerShape(LocalLook.current.round(dp))
 
 @Composable
 fun Ic(@DrawableRes id: Int, label: String?, size: Dp = 24.dp, tint: Color = Night.Ink, modifier: Modifier = Modifier) =
-    // A place keeps its own colours.
-    Icon(painterResource(id), label, modifier.size(size), if (id in Places.icons) Color.Unspecified else tint)
+    // A place has a colour of its own, unless whoever draws it says otherwise (grey for off).
+    Icon(painterResource(id), label, modifier.size(size), if (tint == Night.Ink) Places.colours[id] ?: tint else tint)
 
 /** Gives a little under the finger, and springs back. */
 fun Modifier.press(source: MutableInteractionSource): Modifier = composed {
