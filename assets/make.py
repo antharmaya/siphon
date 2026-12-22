@@ -215,7 +215,8 @@ def main():
             (folder / f"{n}.svg").write_text(states()[n])
 
     small_mark = re.sub(r' width="\d+" height="\d+"', ' width="28" height="28"', mark).strip()
-    (ROOT / "workers/siphon-hub/src/mark.ts").write_text("// Drawn by assets/make.py.\nexport const MARK =\n\t'" + small_mark + "';\n")
+    (ROOT / "workers/siphon-hub/src/mark.ts").write_text(
+        "// Drawn by assets/make.py.\nexport const MARK =\n\t'" + small_mark + "';\nexport const LOCKUP =\n\t'" + lockup("currentColor").strip() + "';\nexport const ICON =\n\t'" + icon().strip() + "';\n")
 
     # The page button draws the mark itself: a page's own rules could block an image.
     rows = "".join(f'  ["{colour}", "{d}"],\n' for colour, d in re.findall(r'fill="(#\w+)" d="([^"]+)"', mark))

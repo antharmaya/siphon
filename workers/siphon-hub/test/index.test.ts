@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vite-plus/test";
 import worker from "../src/index.ts";
 import { normalizePairCode } from "../src/auth.ts";
 import { inferNameFromResponse } from "../src/funnel.ts";
+import { disposition } from "../src/vault.ts";
 import type { Env } from "../src/types.ts";
 
 function createTestCtx(): { ctx: ExecutionContext; flush: () => Promise<void> } {
@@ -308,5 +309,48 @@ describe("siphon-hub auth, pairing, vault, and relay", () => {
 			"content-disposition": 'attachment; filename="hello world.mp4"',
 		});
 		expect(inferNameFromResponse("https://cdn.example/x", headers)).toBe("hello world.mp4");
+	});
+
+	it("serves a page that runs nothing but its own script", async () => {
+		const res = await worker.fetch(
+			new Request("https://siphon.antharmaya.com/"),
+			testEnv(),
+			createTestCtx().ctx,
+		);
+		expect(res.status).toBe(200);
+		const csp = res.headers.get("content-security-policy") || "";
+		const nonce = /script-src 'nonce-([^']+)'/.exec(csp)?.[1];
+		const html = await res.text();
+		expect(nonce).toBeTruthy();
+		expect(html).toContain(`<script nonce="${nonce}">`);
+		expect(html.match(/<script/g)?.length).toBe(1);
+		expect(html.replace(/<script[^]*<\/script>/, "")).not.toMatch(/ on\w+=|vault|relay|R2/i);
+	});
+
+	it("opens files named in any script, and lets none of them run", async () => {
+		expect(disposition("inline", "కళ్యాణి.mp4")).toBe(
+			"inline; filename=\"_______.mp4\"; filename*=UTF-8''%E0%B0%95%E0%B0%B3%E0%B1%8D%E0%B0%AF%E0%B0%BE%E0%B0%A3%E0%B0%BF.mp4",
+		);
+		for (const [id, name, mime, held] of [
+			["v_te", "కళ్యాణి.mp4", "video/mp4", false],
+			["v_html", "page.html", "text/html", true],
+			["v_svg", "art.svg", "image/svg+xml", true],
+		] as const) {
+			await env.VAULT.put(id, "x");
+			await env.DB.prepare(
+				"INSERT INTO vault_items (id, r2_key, name, mime, size, status, created_at, updated_at) VALUES (?1, ?1, ?2, ?3, 1, 'ready', '2026-12-22T00:00:00', '')",
+			)
+				.bind(id, name, mime)
+				.run();
+			const res = await worker.fetch(
+				new Request(`https://siphon.antharmaya.com/api/vault/items/${id}/file`),
+				testEnv(),
+				createTestCtx().ctx,
+			);
+			expect(res.status).toBe(200);
+			expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+			expect((res.headers.get("content-security-policy") || "").startsWith("sandbox")).toBe(held);
+			await res.arrayBuffer();
+		}
 	});
 });

@@ -17,7 +17,7 @@ import {
 } from "./relay.ts";
 import { type Env, type JobRow, errResp, jsonResp, nowIso, randomHex } from "./types.ts";
 import { runMaintenance } from "./maintenance.ts";
-import { renderHubHtml } from "./ui.ts";
+import { renderHubPage } from "./ui.ts";
 import {
 	abortVaultUpload,
 	appendEvent,
@@ -69,10 +69,7 @@ export default {
 		if (method === "GET" && path === "/") {
 			const user = await verifyAccessJwt(req, env);
 			if (!user) return errResp(401, "Sign in with Cloudflare Access at siphon.antharmaya.com");
-			return new Response(renderHubHtml(user.email), {
-				status: 200,
-				headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
-			});
+			return renderHubPage();
 		}
 
 		if (path === "/api/pair/code" && method === "POST") {

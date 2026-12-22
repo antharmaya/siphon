@@ -24,6 +24,16 @@ export function sanitizeFileName(raw: string): string {
 	return cleaned || "file.bin";
 }
 
+/** A header holds only plain letters, and names come in every script: both ways of saying it are sent. */
+export function disposition(kind: "inline" | "attachment", name: string): string {
+	const plain = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "");
+	const whole = encodeURIComponent(name).replace(
+		/['()*]/g,
+		(c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+	);
+	return `${kind}; filename="${plain}"; filename*=UTF-8''${whole}`;
+}
+
 function r2AwsClient(env: Env): AwsClient {
 	if (!env.R2_ACCESS_KEY_ID || !env.R2_SECRET_ACCESS_KEY || !env.R2_ACCOUNT_ID || !env.R2_BUCKET) {
 		throw new Error("R2 S3 credentials are not configured");
@@ -284,7 +294,7 @@ export async function getVaultItemUrl(id: string, env: Env): Promise<Response> {
 		env,
 		"GET",
 		item.r2_key,
-		{ "response-content-disposition": `inline; filename="${item.name.replace(/"/g, "")}"` },
+		{ "response-content-disposition": disposition("inline", item.name) },
 		900,
 	);
 	return jsonResp({
@@ -317,12 +327,17 @@ export async function streamVaultItemFile(id: string, req: Request, env: Env): P
 	if (!headers.get("content-type")) headers.set("content-type", item.mime);
 
 	const download = new URL(req.url).searchParams.get("download") === "1";
-	headers.set(
-		"content-disposition",
-		`${download ? "attachment" : "inline"}; filename="${item.name.replace(/"/g, "")}"`,
-	);
+	headers.set("content-disposition", disposition(download ? "attachment" : "inline", item.name));
+	// A kept file comes from a stranger. Opened here it may be looked at, but it runs nothing and reads nothing of Siphon's.
+	headers.set("x-content-type-options", "nosniff");
+	if (!/^(image\/(?!svg)|video\/|audio\/|application\/pdf$)/.test(item.mime)) {
+		headers.set(
+			"content-security-policy",
+			"sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+		);
+	}
 
-	if (obj.range && "offset" in obj.range && "length" in obj.range) {
+	if (rangeHeader && obj.range && "offset" in obj.range && "length" in obj.range) {
 		const start = obj.range.offset ?? 0;
 		const len = obj.range.length ?? Math.max(0, obj.size - start);
 		const end = Math.max(start, start + len - 1);

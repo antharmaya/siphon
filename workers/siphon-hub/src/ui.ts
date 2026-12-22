@@ -1,269 +1,93 @@
-import { MARK } from "./mark";
+import { ICON, LOCKUP, MARK } from "./mark.ts";
+import { CSS } from "./page.css.ts";
+import { JS } from "./page.js.ts";
 
-export function renderHubHtml(userEmail: string): string {
-	return `<!doctype html>
+const icon = (d: string) =>
+	`<svg class="i" viewBox="0 0 256 256" aria-hidden="true"><path d="${d}"/></svg>`;
+const LOOK = icon(
+	"M229.7 218.3 179.6 168.3a88.2 88.2 0 1 0-11.3 11.3l50 50.1a8 8 0 0 0 11.4-11.4ZM40 112a72 72 0 1 1 72 72 72.1 72.1 0 0 1-72-72Z",
+);
+const PHONE = icon(
+	"M176 16H80a24 24 0 0 0-24 24v176a24 24 0 0 0 24 24h96a24 24 0 0 0 24-24V40a24 24 0 0 0-24-24Zm8 200a8 8 0 0 1-8 8H80a8 8 0 0 1-8-8V40a8 8 0 0 1 8-8h96a8 8 0 0 1 8 8ZM140 60a12 12 0 1 1-12-12 12 12 0 0 1 12 12Z",
+);
+const SHUT = icon(
+	"M205.7 194.3a8 8 0 0 1-11.4 11.4L128 139.3l-66.3 66.4a8 8 0 0 1-11.4-11.4L116.7 128 50.3 61.7a8 8 0 0 1 11.4-11.4L128 116.7l66.3-66.4a8 8 0 0 1 11.4 11.4L139.3 128Z",
+);
+const LEFT = icon(
+	"M165.7 202.3a8 8 0 0 1-11.4 11.4l-80-80a8 8 0 0 1 0-11.4l80-80a8 8 0 0 1 11.4 11.4L91.3 128Z",
+);
+const RIGHT = icon(
+	"m181.7 133.7-80 80a8 8 0 0 1-11.4-11.4L164.7 128 90.3 53.7a8 8 0 0 1 11.4-11.4l80 80a8 8 0 0 1 0 11.4Z",
+);
+
+/** Your Siphon in a browser: a wall of what you kept, and a place to paste a link. */
+export function renderHubPage(): Response {
+	const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+	const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Siphon, your vault</title>
-<style>
-  :root {
-    --bg: #000; --surface: #12161f; --border: #262d3b;
-    --ink: #f1f3f5; --muted: #9ba7b9; --accent: #dcf763;
-    --ok: #35dba6; --bad: #ff8a70; --warn: #ffc95e;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
-  .wrap { max-width: 940px; margin: 0 auto; padding: 20px 16px 64px; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; letter-spacing: -0.02em; }
-  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-  .dot.on { background: var(--ok); }
-  .bar { display: flex; gap: 8px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px; margin-bottom: 16px; }
-  input[type=url], input[type=text], select {
-    background: #05070c; color: var(--ink); border: 1px solid var(--border); border-radius: 10px;
-    padding: 10px 12px; font-size: 14px; outline: none;
-  }
-  input[type=url] { flex: 1; min-width: 220px; }
-  button {
-    border: 0; border-radius: 10px; padding: 10px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
-    background: var(--accent); color: #0b0f05;
-  }
-  button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--border); }
-  button.danger { background: transparent; color: var(--bad); border: 1px solid rgba(255,138,112,.35); }
-  button:disabled { opacity: 0.5; cursor: default; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
-  .tab { background: var(--surface); color: var(--muted); border: 1px solid var(--border); }
-  .tab.active { color: #0b0f05; background: var(--accent); border-color: var(--accent); }
-  .list { display: grid; gap: 10px; }
-  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
-  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  .title { font-weight: 600; font-size: 15px; word-break: break-word; }
-  .meta { font-size: 12px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .tag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: rgba(220,247,99,.14); color: var(--accent); }
-  .tag.ok { background: rgba(53,219,166,.14); color: var(--ok); }
-  .tag.bad { background: rgba(255,138,112,.14); color: var(--bad); }
-  .tag.warn { background: rgba(255,201,94,.14); color: var(--warn); }
-  .codebox { font-family: ui-monospace, monospace; font-size: 22px; font-weight: 700; letter-spacing: 0.08em; padding: 12px 16px; border-radius: 10px; background: #05070c; border: 1px dashed var(--accent); display: inline-block; }
-  .err { color: var(--bad); font-size: 13px; }
-  .hide { display: none; }
-</style>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Siphon</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(ICON)}">
+<style nonce="${nonce}">${CSS}</style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="brand">
-      ${MARK}
-      <span>Siphon</span>
-      <span class="pill">R2 vault</span>
-    </div>
-    <div class="meta">
-      <span class="pill"><span id="relayDot" class="dot"></span><span id="relayText">Relay checking…</span></span>
-      <span class="pill">${userEmail.replace(/</g, "&lt;")}</span>
-    </div>
-  </header>
-
-  <form id="grabForm" class="bar">
-    <input id="urlInput" type="url" required placeholder="Paste URL — tries Edge R2 funnel first, escalates to Box relay if needed…">
-    <select id="presetSel">
-      <option value="best">Best</option>
-      <option value="compat">Compat MP4</option>
-      <option value="small">Small 720p</option>
-      <option value="archive">Archive</option>
-    </select>
-    <label class="pill" style="cursor:pointer"><input id="audioChk" type="checkbox"> Audio</label>
-    <button type="submit">Grab to Vault</button>
-  </form>
-  <div id="formErr" class="err"></div>
-
-  <div class="tabs">
-    <button class="tab active" data-tab="vault">Vault</button>
-    <button class="tab" data-tab="queue">Queue</button>
-    <button class="tab" data-tab="devices">Devices &amp; Relay</button>
-  </div>
-
-  <section id="tab-vault">
-    <div class="row" style="margin-bottom:10px">
-      <input id="vaultSearch" type="text" placeholder="Filter vault items…" style="flex:1;min-width:200px">
-      <button id="refreshVault" class="ghost">Refresh</button>
-    </div>
-    <div id="vaultList" class="list"></div>
-  </section>
-
-  <section id="tab-queue" class="hide">
-    <div id="queueList" class="list"></div>
-  </section>
-
-  <section id="tab-devices" class="hide">
-    <div class="card" style="margin-bottom:12px">
-      <div class="row">
-        <div>
-          <div class="title">Pair Android or CLI</div>
-          <div class="meta">One-time 10-character code (expires in 10 minutes). Paste in Siphon Android → Box URL <b>https://siphon.antharmaya.com</b>.</div>
-        </div>
-        <button id="mintCodeBtn">Generate pairing code</button>
-      </div>
-      <div id="codeOut" class="hide">
-        <div id="codeText" class="codebox"></div>
-        <div id="codeExp" class="meta" style="margin-top:6px"></div>
-      </div>
-    </div>
-    <div class="card" style="margin-bottom:12px">
-      <div class="title">Path A Box Relay (Named Cloudflare Tunnel)</div>
-      <div class="meta">Run on your laptop or home box so hard jobs (yt-dlp, gallery-dl, blob:) land in this R2 vault:</div>
-      <code style="font-size:12px;color:#9bc2fb;word-break:break-all">siphon serve --hub https://siphon.antharmaya.com</code>
-    </div>
-    <div id="deviceList" class="list"></div>
-  </section>
+<header class="top">
+	<div class="brand">${LOCKUP}</div>
+	<form id="paste" class="paste" autocomplete="off">
+		<input id="url" type="text" inputmode="url" enterkeyhint="go" spellcheck="false" autocapitalize="off" placeholder="Paste a link" aria-label="Paste a link">
+		<input id="find" type="search" placeholder="Find something you kept" aria-label="Find something you kept" hidden>
+		<button id="go" class="main" disabled>Get it</button>
+	</form>
+	<div class="acts">
+		<button id="seek" class="round" aria-label="Find" aria-pressed="false">${LOOK}</button>
+		<button id="devs" class="round" aria-label="Your phones">${PHONE}</button>
+	</div>
+</header>
+<div class="how" role="radiogroup" aria-label="What to keep">
+	<label><input type="radio" name="how" value="best" checked><span>Best there is</span></label>
+	<label><input type="radio" name="how" value="small"><span>Smaller</span></label>
+	<label><input type="radio" name="how" value="compat"><span>Plays anywhere</span></label>
+	<label><input type="radio" name="how" value="sound"><span>Just the sound</span></label>
 </div>
-
-<script>
-const $ = (s) => document.querySelector(s);
-const fmtBytes = (b) => {
-  if (!b && b !== 0) return "";
-  if (b < 1024) return b + " B";
-  if (b < 1048576) return (b / 1024).toFixed(0) + " KB";
-  if (b < 1073741824) return (b / 1048576).toFixed(1) + " MB";
-  return (b / 1073741824).toFixed(2) + " GB";
-};
-const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-
-document.querySelectorAll(".tab").forEach((btn) => {
-  btn.onclick = () => {
-    document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    const t = btn.dataset.tab;
-    ["vault", "queue", "devices"].forEach((k) => $("#tab-" + k).classList.toggle("hide", k !== t));
-    if (t === "devices") loadDevices();
-  };
-});
-
-async function api(path, opts = {}) {
-  const res = await fetch(path, { headers: { "x-siphon": "1", ...(opts.headers || {}) }, ...opts });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
-  return data;
-}
-
-async function loadStatus() {
-  try {
-    const st = await api("/api/v1/status");
-    const r = st.relay || {};
-    $("#relayDot").classList.toggle("on", !!r.online);
-    $("#relayText").textContent = r.online ? "Relay: " + (r.host || "online") : "Edge active · Relay standby";
-  } catch {}
-}
-
-async function loadVault() {
-  const q = $("#vaultSearch").value.trim();
-  const data = await api("/api/vault/items" + (q ? "?q=" + encodeURIComponent(q) : ""));
-  const el = $("#vaultList");
-  if (!data.items.length) {
-    el.innerHTML = '<div class="card"><div class="meta">No saved objects in siphon-vault yet. Paste a link above or back up from Android.</div></div>';
-    return;
-  }
-  el.innerHTML = data.items.map((it) => \`
-    <div class="card">
-      <div class="row">
-        <div>
-          <div class="title">\${esc(it.title || it.name)}</div>
-          <div class="meta">
-            <span class="tag ok">\${esc(it.sourceKind || "vault")}</span>
-            <span>\${fmtBytes(it.size)}</span>
-            <span>\${esc(it.mime)}</span>
-            <span>\${esc(it.createdAt)}</span>
-          </div>
-        </div>
-        <div class="row">
-          <a href="/api/vault/items/\${it.id}/file" target="_blank"><button class="ghost">Open</button></a>
-          <a href="/api/vault/items/\${it.id}/file?download=1"><button class="ghost">Save</button></a>
-          <button class="danger" onclick="delVault('\${it.id}')">Delete</button>
-        </div>
-      </div>
-    </div>\`).join("");
-}
-
-async function loadQueue() {
-  const jobs = await api("/api/v1/jobs");
-  const el = $("#queueList");
-  if (!jobs.length) {
-    el.innerHTML = '<div class="card"><div class="meta">Queue is empty.</div></div>';
-    return;
-  }
-  el.innerHTML = jobs.map((j) => {
-    const cls = j.status === "done" ? "ok" : j.status === "error" ? "bad" : j.status === "active" ? "" : "warn";
-    const tried = (j.tried || []).map(([k, v]) => esc(k + ": " + v)).join(" · ");
-    return \`<div class="card">
-      <div class="row">
-        <div>
-          <div class="title">\${esc(j.title || j.url)}</div>
-          <div class="meta">
-            <span class="tag \${cls}">\${esc(j.status)}\${j.stage ? " · " + esc(j.stage) : ""}</span>
-            \${j.size ? "<span>" + fmtBytes(j.size) + "</span>" : ""}
-            \${tried ? "<span>" + tried + "</span>" : ""}
-          </div>
-          \${j.error ? '<div class="err">' + esc(j.error) + "</div>" : ""}
-        </div>
-        <div class="row">
-          \${j.status === "error" ? '<button class="ghost" onclick="retryJob(\\'' + j.id + '\\')">Retry</button>' : ""}
-          <button class="danger" onclick="delJob('\${j.id}')">Remove</button>
-        </div>
-      </div>
-    </div>\`;
-  }).join("");
-}
-
-async function loadDevices() {
-  const list = await api("/api/devices");
-  $("#deviceList").innerHTML = list.map((d) => \`
-    <div class="card">
-      <div class="row">
-        <div>
-          <div class="title">\${esc(d.name)}</div>
-          <div class="meta">\${esc(d.id)} · paired \${esc(d.created_at.slice(0,16))}\${d.revoked_at ? " · REVOKED" : ""}</div>
-        </div>
-        \${d.revoked_at ? "" : '<button class="danger" onclick="revokeDev(\\'' + d.id + '\\')">Revoke</button>'}
-      </div>
-    </div>\`).join("");
-}
-
-window.delVault = async (id) => { await api("/api/vault/items/" + id, { method: "DELETE" }); loadVault(); };
-window.retryJob = async (id) => { await api("/api/v1/jobs/" + id + "/retry", { method: "POST" }); loadQueue(); };
-window.delJob = async (id) => { await api("/api/v1/jobs/" + id, { method: "DELETE" }); loadQueue(); };
-window.revokeDev = async (id) => { await api("/api/devices/" + id, { method: "DELETE" }); loadDevices(); };
-
-$("#grabForm").onsubmit = async (e) => {
-  e.preventDefault();
-  $("#formErr").textContent = "";
-  try {
-    await api("/api/v1/jobs", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ url: $("#urlInput").value.trim(), preset: $("#presetSel").value, audio: $("#audioChk").checked, dest: "r2" }),
-    });
-    $("#urlInput").value = "";
-    loadVault();
-    loadQueue();
-  } catch (err) { $("#formErr").textContent = err.message; }
-};
-
-$("#mintCodeBtn").onclick = async () => {
-  const r = await api("/api/pair/code", { method: "POST" });
-  $("#codeOut").classList.remove("hide");
-  $("#codeText").textContent = r.code;
-  $("#codeExp").textContent = "Expires at " + r.expires_at;
-};
-
-$("#refreshVault").onclick = loadVault;
-$("#vaultSearch").oninput = () => { clearTimeout(window._st); window._st = setTimeout(loadVault, 250); };
-
-loadStatus();
-loadVault();
-loadQueue();
-setInterval(() => { loadStatus(); loadQueue(); }, 6000);
-</script>
+<div id="say" class="say" role="status" aria-live="polite"></div>
+<main>
+	<section id="none" class="empty" hidden>
+		${MARK}
+		<h1>Paste a link, and it's here on everything you own</h1>
+		<p>Videos, pictures, songs and files. Your phone puts things here too.</p>
+		<button id="join" class="soft">Add your phone</button>
+	</section>
+	<section id="wall" class="wall" aria-label="What you kept"></section>
+	<div id="more"></div>
+</main>
+<dialog id="view" aria-labelledby="name">
+	<div id="stage" class="stage"></div>
+	<button id="prev" class="turn" aria-label="The one before"><i>${LEFT}</i></button>
+	<button id="next" class="turn n" aria-label="The next one"><i>${RIGHT}</i></button>
+	<div class="bar t"><button id="shut" class="round" aria-label="Back">${SHUT}</button><h2 id="name"></h2><span id="size"></span></div>
+	<div class="bar b"><a id="save" class="main">Save here</a><a id="from" class="soft" target="_blank" rel="noopener noreferrer"></a><button id="del" class="soft">Delete</button></div>
+</dialog>
+<dialog id="phones" aria-label="Your phones">
+	<h2>Your phones</h2>
+	<p id="hint">What they save can land here, and what's here opens on them.</p>
+	<div id="code" class="code" role="img" hidden></div>
+	<div id="list"></div>
+	<div class="foot"><button id="done" class="soft">Done</button><button id="add" class="main">Add a phone</button></div>
+</dialog>
+<script nonce="${nonce}">${JS}</script>
 </body>
 </html>`;
+	return new Response(html, {
+		headers: {
+			"content-type": "text/html; charset=utf-8",
+			"cache-control": "no-store",
+			// Titles and names come from strangers' pages: nothing but this page's own script runs.
+			"content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; style-src-attr 'unsafe-inline'; img-src 'self' data:; media-src 'self'; frame-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+			"referrer-policy": "no-referrer",
+			"x-content-type-options": "nosniff",
+		},
+	});
 }

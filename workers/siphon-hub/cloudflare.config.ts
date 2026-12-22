@@ -1,7 +1,7 @@
 import { bindings, defineConfig, defineContainer, exports, triggers } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
-// Relay for jobs the edge can't do (full yt-dlp, gallery-dl, ffmpeg). One instance, started on
+// Relay for jobs the edge can't do (full yt-dlp, ffmpeg). One instance, started on
 // demand by RelayContainer (src/container.ts), "basic" size, asleep after 5 idle minutes.
 // The image builds from the repo root so it installs this repo's own siphon package.
 const relayContainer = defineContainer({

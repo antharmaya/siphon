@@ -29,7 +29,7 @@ export async function relayHasWork(db: D1Database, now = Date.now()): Promise<bo
 }
 
 /**
- * Runs the Siphon relay (yt-dlp + gallery-dl + ffmpeg) in a Cloudflare Container, on demand.
+ * Runs the Siphon relay (yt-dlp + ffmpeg) in a Cloudflare Container, on demand.
  *
  * The container pulls work the same way the laptop relay did: it heartbeats, claims jobs from
  * `/api/relay/claim`, downloads, uploads each file straight to the R2 vault and reports

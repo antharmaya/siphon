@@ -1,6 +1,6 @@
 # Siphon relay for Cloudflare Containers.
 # Build context is the repo root (see cloudflare.config.ts), so this installs the repo's own
-# siphon package: yt-dlp, gallery-dl, ffmpeg, and Debian's Chromium for pages that only a browser
+# siphon package: yt-dlp, ffmpeg, and Debian's Chromium for pages that only a browser
 # can resolve (Chromium is freely redistributable, unlike Google Chrome, so this image can be public),
 # and curl_cffi so yt-dlp can impersonate a browser (Vimeo and Cloudflare-fronted sites need it).
 FROM python:3.12-slim-bookworm
