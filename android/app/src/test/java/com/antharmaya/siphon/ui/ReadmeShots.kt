@@ -107,4 +107,7 @@ class ReadmeShots {
     @Test fun bucket() = shoot("bucket") { com.antharmaya.siphon.ui.app.AddPlaceScreen({}, { _, _ -> Result.success(Unit) }, "s3") {} }
     @Test fun connections() = shoot("connections") { com.antharmaya.siphon.ui.app.ConnectionsScreen(prefs, SiphonUiState(ownPlaces = mine), {}, {}, {}, {}, {}, { _, _ -> }) }
     @Test fun sending() = shoot("sending") { JobScreen(cliffs.copy(sendingTo = "Nextcloud", stage = "uploading"), false, { emptyList() }, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+
+    @Test fun licences() = shoot("licences") { com.antharmaya.siphon.ui.app.LicencesScreen {} }
+    @Test fun copied() = shoot("copied") { HomeScreen(HomeFeed.of(feed.drop(1)), null, Night.Good, false, rememberLazyGridState(), null, onPaste = {}, onLibrary = {}, onConnections = {}, onYours = {}, onOpen = {}, pasteLabel = "Paste the link you copied") {} }
 }

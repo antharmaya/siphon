@@ -31,8 +31,8 @@ android {
         applicationId = "com.antharmaya.siphon"
         minSdk = 26
         targetSdk = 36
-        versionCode = 600
-        versionName = "0.6.0"
+        versionCode = 601
+        versionName = "0.6.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -148,6 +148,8 @@ val fetchPictureEngine = tasks.register<FetchPictureEngine>("fetchPictureEngine"
 /** The engines native/build.sh made: programs and libraries for the phone, and what they read. */
 abstract class PlaceEngines : DefaultTask() {
     @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val built: DirectoryProperty
+    /** NOTICE and the licence texts, shown inside the app. */
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val legal: ConfigurableFileCollection
     @get:OutputDirectory abstract val libs: DirectoryProperty
     @get:OutputDirectory abstract val assets: DirectoryProperty
 
@@ -157,9 +159,11 @@ abstract class PlaceEngines : DefaultTask() {
         from.resolve("arm64-v8a").copyRecursively(libs.get().dir("arm64-v8a").asFile, overwrite = true)
         val to = assets.get().dir("engines").asFile.apply { mkdirs() }
         listOf("python.zip", "yt-dlp", "certificates.pem").forEach { from.resolve(it).copyTo(to.resolve(it), overwrite = true) }
+        val words = assets.get().dir("legal").asFile.apply { deleteRecursively(); mkdirs() }
+        legal.files.forEach { it.copyTo(words.resolve(it.name), overwrite = true) }
     }
 }
-val placeEngines = tasks.register<PlaceEngines>("placeEngines") { built.set(layout.projectDirectory.dir("../native/out")) }
+val placeEngines = tasks.register<PlaceEngines>("placeEngines") { built.set(layout.projectDirectory.dir("../native/out")); legal.from(layout.projectDirectory.file("../NOTICE"), fileTree("../licenses")) }
 androidComponents.onVariants { v ->
     v.sources.assets?.addGeneratedSourceDirectory(fetchPictureEngine, FetchPictureEngine::out)
     v.sources.assets?.addGeneratedSourceDirectory(placeEngines, PlaceEngines::assets)

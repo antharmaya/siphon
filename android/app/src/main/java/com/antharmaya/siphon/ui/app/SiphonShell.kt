@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +78,7 @@ sealed class Screen(val key: String) {
     data object Library : Screen("library")
     data object Connections : Screen("connections")
     data object Pair : Screen("pair")
+    data object Licences : Screen("licences")
     data object AddPlace : Screen("add-place")
     data object Yours : Screen("yours")
 }
@@ -103,6 +105,19 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
 
         var sending by remember { mutableStateOf<Triple<List<com.antharmaya.siphon.model.SavedFileRef>, String?, String?>?>(null) }
         var waiting by remember { mutableStateOf<((com.antharmaya.siphon.send.OwnPlace) -> Unit)?>(null) }
+        // A link was copied since the last time: the button says so. Android tells that much without the text being read.
+        var copied by remember { mutableStateOf(false) }
+        var copiedAt by remember { mutableStateOf(0L) }
+        var usedCopy by rememberSaveable { mutableStateOf(0L) }
+        val here = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+        val board = androidx.compose.ui.platform.LocalContext.current.getSystemService(android.content.ClipboardManager::class.java)
+        LaunchedEffect(here) {
+            val d = if (here && android.os.Build.VERSION.SDK_INT >= 31) runCatching { board?.primaryClipDescription }.getOrNull() else null
+            if (d != null && android.os.Build.VERSION.SDK_INT >= 31) {
+                copiedAt = d.timestamp
+                copied = copiedAt != usedCopy && System.currentTimeMillis() - copiedAt < 10 * 60_000 && d.classificationStatus == android.content.ClipDescription.CLASSIFICATION_COMPLETE && d.getConfidenceScore(android.view.textclassifier.TextClassifier.TYPE_URL) > .6f
+            }
+        }
         val browsed = remember { android.os.Bundle() } // where the browser was, while another screen is in front
         var held by remember { mutableStateOf<HomeItem?>(null) }
         var opened by remember { mutableStateOf<((String) -> Unit)?>(null) }
@@ -171,7 +186,8 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     HomeScreen(
                                         feed, moment, when (m) { is Machine.OutOfReach -> Night.Warn; is Machine.Ready -> Night.Good; Machine.Contacting -> Night.Live; Machine.None -> null },
                                         state.boxPaired, homeGrid, start, { o, z -> if (start != null) mark = o to z },
-                                        onPaste = { open(SiphonFormatters.extractUrlFromShareText(clip.getText()?.text).orEmpty()) },
+                                        pasteLabel = if (copied) "Paste the link you copied" else "Paste a link",
+                                        onPaste = { usedCopy = copiedAt; copied = false; open(SiphonFormatters.extractUrlFromShareText(clip.getText()?.text).orEmpty()) },
                                         onLibrary = { go(Screen.Library) }, onConnections = { go(Screen.Connections) }, onYours = { go(Screen.Yours) }, onBrowser = { go(Screen.Browser("https://duckduckgo.com")) },
                                         onOpen = ::openItem, onHold = { held = it }, looking = faces.looking, onRefresh = { repo.connectBoxStream() },
                                     )
@@ -230,7 +246,8 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                 Screen.AddPlace -> AddPlaceScreen(::back, { p, s -> repo.addPlace(p, s) }) { p -> back(); repo.showBanner("${p.name} is connected"); waiting?.invoke(p); waiting = null }
                                 Screen.Pair -> PairScreen(repo.prefs, ::back, { u, c -> repo.pairBox(u, c) }, { u, t -> repo.connectWithToken(u, t) }) { back(); repo.showBanner("Paired") }
                                 Screen.Yours -> SettingsScreen(look, { look = it; it.save(repo.prefs) }, repo.prefs, state.jobs, state.ytDlpVersion.takeIf { it.isNotBlank() }?.let { "yt-dlp $it" }.orEmpty(), state.updatingYtDlp,
-                                    repo::updateYtDlp, repo::clearFinishedLocal, { android.webkit.CookieManager.getInstance().removeAllCookies(null) }, { repo.networkChanged(); repo.carryOn() }, ::back)
+                                    repo::updateYtDlp, repo::clearFinishedLocal, { android.webkit.CookieManager.getInstance().removeAllCookies(null) }, { repo.networkChanged(); repo.carryOn() }, ::back, onLicences = { go(Screen.Licences) })
+                                Screen.Licences -> LicencesScreen(::back)
                                 is Screen.Browser -> BrowserScreen(
                                     kept = browsed,
                                     initialUrl = s.url,

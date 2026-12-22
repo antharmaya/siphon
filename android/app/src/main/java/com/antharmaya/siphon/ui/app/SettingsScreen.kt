@@ -86,7 +86,7 @@ enum class SettingsPart(val label: String) { LOOK("Look"), DOWNLOADS("Downloads"
 @Composable
 fun SettingsScreen(
     look: Look, onLook: (Look) -> Unit, prefs: SiphonPrefs, jobs: List<UnifiedJob>, engines: String, updating: Boolean,
-    onUpdate: () -> Unit, onClearList: () -> Unit, onForgetSignIns: () -> Unit, onChanged: () -> Unit, onBack: () -> Unit, first: SettingsPart = SettingsPart.LOOK,
+    onUpdate: () -> Unit, onClearList: () -> Unit, onForgetSignIns: () -> Unit, onChanged: () -> Unit, onBack: () -> Unit, first: SettingsPart = SettingsPart.LOOK, onLicences: () -> Unit = {},
 ) {
     var part by rememberSaveable { mutableStateOf(first) }
     var c by remember { mutableStateOf(prefs.choices) }
@@ -113,6 +113,7 @@ fun SettingsScreen(
             SettingsPart.FILES -> FilesPart(prefs, c, ::set)
             SettingsPart.ENGINES -> EnginesPart(prefs, engines, updating, onUpdate, onClearList, onForgetSignIns)
         }
+        if (part == SettingsPart.ENGINES) { Gap(18.dp); SmallButton("What Siphon is made of", onLicences, ink = Night.Ink) }
     }
     if (side) Row(Modifier.fillMaxSize().background(Night.Bg).statusBarsPadding().padding(horizontal = 20.dp), Arrangement.spacedBy(24.dp)) {
         preview(Modifier.weight(.42f).fillMaxHeight())

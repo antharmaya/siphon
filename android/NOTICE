@@ -29,5 +29,14 @@ libtorrent (https://libtorrent.org), BSD-3-Clause, Copyright (c) 2003-2020 Arvid
 yt-dlp (The Unlicense), Python (PSF License Agreement, python.org's Android build), OpenSSL (Apache-2.0), SQLite (public domain),
 QuickJS-ng (MIT), certifi's certificate list (MPL-2.0).
 
+Jetpack Compose, AndroidX, WebKit and Media3 (The Android Open Source Project), Kotlin and its libraries (JetBrains), OkHttp and
+Okio (Square), Coil (Coil Contributors): Apache License 2.0.
+
+The browser keeps ads out with EasyList and EasyPrivacy (https://easylist.to). They are not part of Siphon: the phone fetches them
+from their authors when the browser is used, under the authors' own terms.
+
+The word in Siphon's logo is drawn from Outfit, SIL Open Font License 1.1, Copyright 2021 The Outfit Project Authors.
+
 FFmpeg (https://ffmpeg.org), GNU Lesser General Public License version 3, built from the released source by native/build.sh
 without its GPL parts, and shipped as separate shared libraries (libav*.so, libsw*.so) that can be replaced.
+The source is version 8.1.2 as released at https://ffmpeg.org/releases/, and native/build.sh in Siphon's own source says how it is built.

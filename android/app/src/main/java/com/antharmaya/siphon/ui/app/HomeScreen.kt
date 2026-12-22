@@ -110,6 +110,7 @@ fun HomeScreen(
     looking: Set<String> = emptySet(),
     onBrowser: () -> Unit = {},
     onHold: (HomeItem) -> Unit = {},
+    pasteLabel: String = "Paste a link",
     /** False inside the preview in Settings: no room is kept for the phone's own bars. */
     bars: Boolean = true,
     onRefresh: () -> Unit,
@@ -161,9 +162,9 @@ fun HomeScreen(
         ) { Row(Modifier.widthIn(max = 520.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             val beside = @Composable { if (look.beside == Beside.LIBRARY) RoundButton(R.drawable.ph_images_square, "Library", onLibrary, size = 64.dp, bg = Night.PanelHigh) else RoundButton(R.drawable.ph_globe_simple, "Browser", onBrowser, size = 64.dp, bg = Night.PanelHigh) }
             if (look.hand == Hand.LEFT) beside()
-            Tap(onPaste, Modifier.weight(1f), "Paste a link") {
+            Tap(onPaste, Modifier.weight(1f), pasteLabel) {
                 Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(32.dp)).background(LocalLook.current.accent.color).padding(start = 24.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Paste a link", Modifier.weight(1f), Color(0xFF0B0F05), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(pasteLabel, Modifier.weight(1f), Color(0xFF0B0F05), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF0B0F05)), Alignment.Center) { Ic(R.drawable.ph_clipboard_text, null, 24.dp, LocalLook.current.accent.color) }
                 }
             }
