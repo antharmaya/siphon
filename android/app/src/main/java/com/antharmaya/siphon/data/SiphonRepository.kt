@@ -451,6 +451,9 @@ class SiphonRepository(private val context: Context) {
         }
     }
 
+    /** Enough of a live stream: what is here becomes the file. */
+    fun finishJob(job: UnifiedJob) = localDownloader.finish(job.id)
+
     fun resumeJob(job: UnifiedJob) {
         if (job.origin == JobOrigin.BOX) {
             scope.launch { runCatching { boxClient.resumeJob(job.id) }.onFailure { showBanner(it.message ?: "Resume failed") } }

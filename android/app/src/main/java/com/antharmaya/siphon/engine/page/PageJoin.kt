@@ -7,8 +7,8 @@ import java.io.RandomAccessFile
 
 /** One file out of what [PageRecording] left behind: pieces in order, picture and sound together, nothing encoded again. */
 object PageJoin {
-    /** [seconds] of [length] are in it, [missing] of them are not. [args] make [out] with FFmpeg; empty when it is already there. [ending] is what its name ends in. */
-    class Plan(val args: List<String>, val out: File, val ending: String, val seconds: Double, val length: Double, val missing: Double) {
+    /** [seconds] of [length] are in it, [missing] of them are not. [args] make [out] with FFmpeg; empty when it is already there. [ending] is what its name ends in, [from] when it starts on the page's own clock. */
+    class Plan(val args: List<String>, val out: File, val ending: String, val seconds: Double, val length: Double, val missing: Double, val from: Double = 0.0) {
         val complete get() = args.isEmpty() || length > 0 && missing < 1.0
     }
 
@@ -47,7 +47,7 @@ object PageJoin {
         val covered = used.filter { it.map != null }.map { Timeline.covered(it.arranged) }
         val length = lead.length
         val missing = covered.maxOfOrNull { Timeline.missing(it, if (length > 0) length else it.lastOrNull()?.endInclusive ?: 0.0) } ?: 0.0
-        return Plan(args, out, out.extension, if (lead.map == null) length else lead.seconds, length, missing)
+        return Plan(args, out, out.extension, if (lead.map == null) length else lead.seconds, length, missing, zero)
     }
 
     private const val MADE = "made"
@@ -67,6 +67,10 @@ object PageJoin {
     /** FFmpeg's words for one track, placed on the page's own clock so picture and sound stay together. */
     private fun input(dir: File, t: Taken, i: Int, zero: Double): List<String> {
         val map = t.map ?: return listOf("-i", t.raw.path)
+        // Already in order, in one quality, on the right clock, with nothing else in it: it is a file as it stands.
+        if (!map.webm && map.heads.size == 1 && t.arranged.isNotEmpty() && t.marks.all { it.shift == 0.0 } &&
+            (listOf(map.heads[0]) + t.arranged.map { it.span }).fold(0L) { at, s -> if (s.at == at) at + s.size else -1L } == t.raw.length())
+            return listOf("-itsoffset", "%.6f".format(java.util.Locale.ROOT, t.arranged[0].from - zero), "-i", t.raw.path)
         val runs = mutableListOf<MutableList<Fragment>>()
         val heads = Heads(t.raw, map.heads)
         t.arranged.forEach { f -> if (runs.isNotEmpty() && heads.same(runs.last().last().head, f.head)) runs.last() += f else runs += mutableListOf(f) }

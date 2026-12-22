@@ -92,7 +92,7 @@ class SegmentedDownloader(
     }
 
     /** Holds a download to its speed limit: after each read, whoever is ahead of the clock waits a moment. */
-    private class Pace(private val limit: () -> Long) {
+    internal class Pace(private val limit: () -> Long) {
         private var free = System.nanoTime()
 
         fun took(bytes: Int) {

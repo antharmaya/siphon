@@ -125,13 +125,14 @@ object DownloadPump {
         val label = job.title?.takeIf { it.isNotBlank() } ?: job.url.substringAfter("://").take(42)
         show(context, job.id, Showing(label, "Finding it", null))
         try {
-            val word = if (job.sending.isEmpty()) "Arriving" else "Sending"
+            var word = if (job.sending.isEmpty()) "Arriving" else "Sending"
             val run = if (job.sending.isEmpty()) repo.localDownloader::executeJob else repo.sender::run
             val result = run(
                 job,
                 { st ->
                     repo.updateLocalStage(job.id, st)
-                    show(context, job.id, Showing(label, if (st == "downloading" || st == "uploading") word else "Finding it", null))
+                    if (st == "live") word = "Saving it live" else if (word == "Saving it live") word = "Arriving"
+                    show(context, job.id, Showing(label, if (st == "downloading" || st == "uploading" || st == "live") word else "Finding it", null))
                 },
                 { p: JobProgress ->
                     repo.updateLocalProgress(job.id, p)
