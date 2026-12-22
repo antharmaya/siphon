@@ -8,21 +8,17 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,17 +28,14 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Badge
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,9 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.antharmaya.siphon.engine.WebViewSniffer
 import com.antharmaya.siphon.model.SniffedMedia
@@ -70,6 +61,7 @@ fun SnifferSheet(
     initialUrl: String = "https://x.com",
     onDismiss: () -> Unit,
     onPickMedia: (SniffedMedia) -> Unit,
+    onGrab: (List<CapturePick>) -> Unit,
 ) {
     var urlInput by remember { mutableStateOf(initialUrl) }
     var pageTitle by remember { mutableStateOf("") }
@@ -241,90 +233,30 @@ fun SnifferSheet(
     }
 
     if (showCaptured) {
-        ModalBottomSheet(onDismissRequest = { showCaptured = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .navigationBarsPadding()
-                    .padding(bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Captured media", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = {
-                        showCaptured = false
-                        onPickMedia(
-                            SniffedMedia(
-                                url = normalizeWebUrl(urlInput),
-                                kind = "page",
-                                mimeType = "text/html",
-                                title = pageTitle.ifBlank { null },
-                                headers = mapOf("Referer" to urlInput),
-                            ),
-                        )
-                    }) {
-                        Text("Grab current page")
-                    }
-                }
-                if (captured.isEmpty()) {
-                    Text(
-                        "Play the video or audio inside the page above. Detected .mp4, .m3u8, .mpd, and audio streams appear here automatically.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(300.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(captured) { media ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, semantic.subtleBorder),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = media.title ?: media.url.substringAfterLast('/').substringBefore('?').ifBlank { media.kind.uppercase() },
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = "${media.kind.uppercase()} · ${media.url}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                    Button(onClick = {
-                                        showCaptured = false
-                                        onPickMedia(media)
-                                    }) {
-                                        Text("Grab")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        CaptureSheet(
+            captured = captured,
+            onDismiss = { showCaptured = false },
+            onGrabPage = {
+                showCaptured = false
+                onPickMedia(
+                    SniffedMedia(
+                        url = normalizeWebUrl(urlInput),
+                        kind = "page",
+                        mimeType = "text/html",
+                        title = pageTitle.ifBlank { null },
+                        headers = mapOf("Referer" to urlInput),
+                    ),
+                )
+            },
+            onMoreOptions = { media ->
+                showCaptured = false
+                onPickMedia(media)
+            },
+            onGrab = { picks ->
+                showCaptured = false
+                onGrab(picks)
+            },
+        )
     }
 }
 

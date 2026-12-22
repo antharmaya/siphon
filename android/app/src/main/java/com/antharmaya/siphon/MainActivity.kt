@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import com.antharmaya.siphon.model.GrabOptions
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.UnifiedJob
 import com.antharmaya.siphon.ui.screens.BoxSettingsSheet
@@ -125,6 +126,33 @@ class MainActivity : ComponentActivity() {
                             pendingGrabUrl = media.url
                             pendingHeaders = media.headers
                             showGrabSheet = true
+                        },
+                        onGrab = { picks ->
+                            // Straight to the phone: sniffed links carry this browser's session,
+                            // which a box or the cloud doesn't have.
+                            val failed = picks.count { pick ->
+                                runCatching {
+                                    repo.submitGrab(
+                                        GrabOptions(
+                                            url = pick.media.url,
+                                            destination = "device",
+                                            preset = repo.prefs.defaultPreset,
+                                            audioOnly = pick.choice?.audioOnly == true,
+                                            headers = pick.media.headers,
+                                            formatSelector = pick.choice?.formatSelector,
+                                        ),
+                                        rememberChoices = false,
+                                    )
+                                }.isFailure
+                            }
+                            val added = picks.size - failed
+                            repo.showBanner(
+                                when {
+                                    failed > 0 -> "Added $added, $failed couldn't be added"
+                                    added == 1 -> "Added 1 download"
+                                    else -> "Added $added downloads"
+                                },
+                            )
                         },
                     )
                 }

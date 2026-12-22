@@ -417,7 +417,7 @@ class LocalDownloader(
                     req.addOption("-f", job.selectedFormat)
                 }
             } else if (!job.selectedFormat.isNullOrBlank() && job.selectedFormat !in PSEUDO_FORMATS) {
-                req.addOption("-f", "${job.selectedFormat}+bestaudio/best")
+                req.addOption("-f", formatArg(job.selectedFormat))
             } else {
                 when (SiphonPreset.fromId(job.preset)) {
                     SiphonPreset.BEST -> req.addOption("-f", "bv*+ba/b")
@@ -537,6 +537,13 @@ class LocalDownloader(
     }
 
     companion object {
+        /**
+         * A format id from the review sheet gets the best audio added; a whole selector (the
+         * sniffer's quality sheet sends e.g. `bv*[height<=720]+ba/b[height<=720]/b`) goes as is.
+         */
+        fun formatArg(selected: String): String =
+            if (selected.any { it in "[]/+" }) selected else "$selected+bestaudio/best"
+
         /** Format id meaning "every photo and video of the X post". */
         const val X_ALL = "x-all"
         private val PSEUDO_FORMATS = setOf("direct", X_ALL)
