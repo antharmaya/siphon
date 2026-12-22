@@ -5,8 +5,8 @@
 	"scripts": {
 		"dev": "cf dev",
 		"build": "cf build",
-		"deploy": "cf deploy",
-		"check": "cf workers types && vp check",
+		"deploy": "node scripts/check-page.mjs && cf deploy",
+		"check": "cf workers types && vp check && node scripts/check-page.mjs",
 		"format": "vp fmt",
 		"test": "vp test",
 		"typecheck": "cf workers types && vp check --no-fmt --no-lint"

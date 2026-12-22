@@ -1,24 +1,10 @@
+import { ICONS } from "./icons.ts";
 import { ICON, LOCKUP, MARK } from "./mark.ts";
 import { CSS } from "./page.css.ts";
 import { JS } from "./page.js.ts";
 
-const icon = (d: string) =>
-	`<svg class="i" viewBox="0 0 256 256" aria-hidden="true"><path d="${d}"/></svg>`;
-const LOOK = icon(
-	"M229.7 218.3 179.6 168.3a88.2 88.2 0 1 0-11.3 11.3l50 50.1a8 8 0 0 0 11.4-11.4ZM40 112a72 72 0 1 1 72 72 72.1 72.1 0 0 1-72-72Z",
-);
-const PHONE = icon(
-	"M176 16H80a24 24 0 0 0-24 24v176a24 24 0 0 0 24 24h96a24 24 0 0 0 24-24V40a24 24 0 0 0-24-24Zm8 200a8 8 0 0 1-8 8H80a8 8 0 0 1-8-8V40a8 8 0 0 1 8-8h96a8 8 0 0 1 8 8ZM140 60a12 12 0 1 1-12-12 12 12 0 0 1 12 12Z",
-);
-const SHUT = icon(
-	"M205.7 194.3a8 8 0 0 1-11.4 11.4L128 139.3l-66.3 66.4a8 8 0 0 1-11.4-11.4L116.7 128 50.3 61.7a8 8 0 0 1 11.4-11.4L128 116.7l66.3-66.4a8 8 0 0 1 11.4 11.4L139.3 128Z",
-);
-const LEFT = icon(
-	"M165.7 202.3a8 8 0 0 1-11.4 11.4l-80-80a8 8 0 0 1 0-11.4l80-80a8 8 0 0 1 11.4 11.4L91.3 128Z",
-);
-const RIGHT = icon(
-	"m181.7 133.7-80 80a8 8 0 0 1-11.4-11.4L164.7 128 90.3 53.7a8 8 0 0 1 11.4-11.4l80 80a8 8 0 0 1 0 11.4Z",
-);
+const icon = (name: keyof typeof ICONS) =>
+	`<svg class="i" viewBox="0 0 256 256" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
 
 /** Your Siphon in a browser: a wall of what you kept, and a place to paste a link. */
 export function renderHubPage(): Response {
@@ -42,8 +28,8 @@ export function renderHubPage(): Response {
 		<button id="go" class="main" disabled>Get it</button>
 	</form>
 	<div class="acts">
-		<button id="seek" class="round" aria-label="Find" aria-pressed="false">${LOOK}</button>
-		<button id="devs" class="round" aria-label="Your phones">${PHONE}</button>
+		<button id="seek" class="round" aria-label="Find" aria-pressed="false">${icon("find")}</button>
+		<button id="devs" class="round" aria-label="Your phones">${icon("phone")}</button>
 	</div>
 </header>
 <div class="how" role="radiogroup" aria-label="What to keep">
@@ -63,12 +49,37 @@ export function renderHubPage(): Response {
 	<section id="wall" class="wall" aria-label="What you kept"></section>
 	<div id="more"></div>
 </main>
-<dialog id="view" aria-labelledby="name">
+<dialog id="view" aria-label="Viewer">
 	<div id="stage" class="stage"></div>
-	<button id="prev" class="turn" aria-label="The one before"><i>${LEFT}</i></button>
-	<button id="next" class="turn n" aria-label="The next one"><i>${RIGHT}</i></button>
-	<div class="bar t"><button id="shut" class="round" aria-label="Back">${SHUT}</button><h2 id="name"></h2><span id="size"></span></div>
-	<div class="bar b"><a id="save" class="main">Save here</a><a id="from" class="soft" target="_blank" rel="noopener noreferrer"></a><button id="del" class="soft">Delete</button></div>
+	<button id="prev" class="turn" tabindex="-1" aria-label="The one before"><i>${icon("left")}</i></button>
+	<button id="next" class="turn n" tabindex="-1" aria-label="The next one"><i>${icon("right")}</i></button>
+	<div id="held" class="pill top" role="status" hidden></div>
+	<div id="jumped" class="pill side" role="status" hidden></div>
+	<header class="bar">
+		<button id="shut" class="round dark" aria-label="Back">${icon("back")}</button>
+		<div class="who"><h2 class="name"></h2><p class="whence"></p></div>
+		<button id="rate" class="rate">1×</button>
+		<button id="full" class="round dark" aria-label="Fill the screen">${icon("big")}</button>
+	</header>
+	<footer id="deck" class="deck">
+		<div id="pace" class="pace" hidden>
+			<b id="says">1×</b>
+			<canvas id="dial" role="slider" tabindex="0" aria-label="Speed" aria-valuemin="0.2" aria-valuemax="3"></canvas>
+			<canvas id="strip" aria-hidden="true" hidden></canvas>
+			<div class="under"><button id="usual" class="soft">Normal speed</button><button id="swap" class="round"></button></div>
+		</div>
+		<div class="said"><h2 class="name"></h2><p class="whence"></p></div>
+		<div id="facts" class="facts" hidden></div>
+		<div id="plays" class="plays">
+			<div id="line" class="line" role="slider" tabindex="0" aria-label="Where it is" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div>
+			<div class="time"><span id="now">0:00</span><span id="all">0:00</span></div>
+		</div>
+		<div class="keys">
+			<div class="l"><button id="hush" class="round none">${icon("loud")}</button><div id="loud" class="loud" aria-hidden="true"><i></i></div></div>
+			<div class="c"><button id="ago" class="none" aria-label="Back 10 seconds">${icon("ago")}</button><button id="play" class="go">${icon("play")}</button><button id="ahead" class="none" aria-label="Forward 10 seconds">${icon("ahead")}</button></div>
+			<div class="acts"><a id="save" class="act">${icon("save")}<span>Save</span></a><button id="info" class="act">${icon("info")}<span>Details</span></button><button id="del" class="act">${icon("trash")}<span>Delete</span></button></div>
+		</div>
+	</footer>
 </dialog>
 <dialog id="phones" aria-label="Your phones">
 	<h2>Your phones</h2>
@@ -77,7 +88,7 @@ export function renderHubPage(): Response {
 	<div id="list"></div>
 	<div class="foot"><button id="done" class="soft">Done</button><button id="add" class="main">Add a phone</button></div>
 </dialog>
-<script nonce="${nonce}">${JS}</script>
+<script nonce="${nonce}">${JS.replace("/*ICONS*/", () => JSON.stringify(ICONS))}</script>
 </body>
 </html>`;
 	return new Response(html, {
