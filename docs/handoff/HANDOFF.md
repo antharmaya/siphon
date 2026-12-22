@@ -75,9 +75,8 @@ documents 4/4, images 1/2. Still failing, ranked:
 1. **Live** 0/3: one test stream is dead (404, replace the link); an Akamai test stream gives "no
    media found"; a DASH live stream makes ffmpeg exit 183. Live needs its own look.
 2. `Category:Big_Buck_Bunny` passes the 200 MB cap: give the corpus entry a limit (not an engine bug).
-3. The Wikimedia file page passed on the second run through gallery-dl; the first run's failure was
-   labelled `auth_required` although the page is public. Fix the label: "wrote no files" is not
-   "needs sign-in".
+3. The Wikimedia file page passed on the second run through gallery-dl. The first failure is no longer
+   labelled `auth_required`: only gallery-dl's own sign-in exit flag says that now.
 
 Social posts, ad-heavy players and file-host links go in a private corpus outside git
 (`--corpus ~/siphon-corpus.toml` or `SIPHON_CORPUS`). Grow toward 200 once the 21 stop
@@ -126,7 +125,7 @@ The plain-file failures in the base test are the first slice of it.
 2. **"What's here" sheet before downloading:** title, source, total size; every item with a
    checkbox, size and quality; select all / none / invert; filter; where to save (folder or
    connector) and a name pattern; start now, queue, or hold.
-3. **Smart defaults, user in control:** one obvious file starts at once; playlists, galleries and
+3. **Smart defaults, user in control** (built, see below): one obvious file starts at once; playlists, galleries and
    anything ambiguous open the sheet. Settings: "always ask", or remember per kind of link.
 4. **The picked items become a group** in the job list: pause, retry or cancel the group or any item.
 5. **Same everywhere, phone first:** the phone does it on its own; the box and the hub expose the
@@ -156,6 +155,27 @@ Engineering notes for it:
 - **Licences:** Siphon is MIT. Adapt code only from MIT or Apache-2.0 projects, keeping their
   notice; read GPL and AGPL projects for ideas only.
 
+**Smart defaults, as built** (engine `intake.py`, phone `model/Intake.kt`; cases in
+`tests/shared/link_rules.json`, read by both test suites, so change a rule there first):
+- Kinds: file and video start; playlist, gallery and other ask. Each can be changed, "always ask" wins.
+  A live stream and a list too long to count always ask.
+- Phone: only a link the person just shared may start by itself. A link opened from a web page, one
+  Android delivers again after a rotation, text with several links, and a link typed in the app all wait
+  on the sheet. Touching any option also stops it.
+- Engine: `siphon` asks on a terminal only. The API has `"hold": "auto"`; the hub doesn't know it yet
+  (it holds the job, so nothing starts unasked).
+- Not built: "where to save" and a name pattern on the sheet, and picking single photos of a gallery.
+
+## Before the next release
+
+1. Phone test (next section), with a build that has this morning's playlist work and smart defaults.
+2. Base test on the laptop: `scripts/eval_corpus.py`, 17/21 before these changes.
+3. Bump the version in `pyproject.toml`, `src/siphon/__init__.py`, `extension/host/siphon_host.py`,
+   `extension/manifest.json` and `android/app/build.gradle.kts` (`versionCode` too, still 400).
+4. Release-signed APKs from the laptop. The v0.4.0 APK was signed with a debug key, so Android won't
+   update over it: the release notes must say to uninstall 0.4.0 first.
+5. Tag, release and any hub deploy are the owner's call.
+
 ## Next, in order
 
 1. **Phone test** (owner's phone, APK from 2026-12-22): share `https://vimeo.com/1251800528`
@@ -164,7 +184,8 @@ Engineering notes for it:
    vault. When the hub part passes, retire the laptop relay (disable `siphon-serve.service`, the
    `siphon-box` tunnel and the `box-relay.antharmaya.com` route).
 2. **Link intake** (section above). Done: plain files and declared documents, engine and phone.
-   Next: playlists (the "what's here" sheet), then smart defaults, then the inspect API; then live.
+   Done: playlists on the command line and the phone, and smart defaults.
+   Next: the inspect API (`inspectId`, `pick`, a group id), the box and hub half of the sheet; then live.
 3. Re-run the base test after each fix; grow the corpus where it stops teaching anything new.
 4. Vision phases 2–6 (connectors, Docker self-host compose, auth bridge, organizer, release).
 

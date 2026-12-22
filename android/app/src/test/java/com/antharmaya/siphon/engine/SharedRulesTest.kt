@@ -1,5 +1,8 @@
 package com.antharmaya.siphon.engine
 
+import com.antharmaya.siphon.model.Intake
+import com.antharmaya.siphon.model.IntakeRules
+import com.antharmaya.siphon.model.LinkKind
 import com.antharmaya.siphon.model.SiphonFormatters
 import java.io.File
 import java.net.InetAddress
@@ -38,6 +41,21 @@ class SharedRulesTest {
                 if (want.startsWith("*")) assertTrue("${r.str("why")}: $name", name.endsWith(want.drop(1))) else assertEquals(r.str("why"), want, name)
             }
         }
+    }
+
+    @Test
+    fun startOrAsk() {
+        rules.getValue("intake").jsonArray.map { it.jsonObject }.forEach { r ->
+            val kind = LinkKind.fromId(r.str("kind")) ?: LinkKind.OTHER // a kind nobody knows asks
+            val starts = r["kinds"]?.jsonObject.orEmpty().entries.associate { (k, v) -> LinkKind.fromId(k)!! to (v.jsonPrimitive.content == "start") }
+            val got = Intake.starts(
+                kind, IntakeRules(r.str("always_ask") == "true", starts),
+                live = r.str("live") == "true", truncated = r.str("truncated") == "true",
+            )
+            assertEquals(r.str("why"), r.str("do"), if (got) "start" else "ask")
+        }
+        val defaults = rules.getValue("defaults").jsonObject.mapValues { it.value.jsonPrimitive.content }
+        assertEquals(defaults, LinkKind.entries.associate { it.id to if (it.startsByDefault) "start" else "ask" })
     }
 
     @Test

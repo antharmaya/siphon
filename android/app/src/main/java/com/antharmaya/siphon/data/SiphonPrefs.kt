@@ -2,6 +2,8 @@ package com.antharmaya.siphon.data
 
 import android.content.Context
 import androidx.core.content.edit
+import com.antharmaya.siphon.model.IntakeRules
+import com.antharmaya.siphon.model.LinkKind
 import com.antharmaya.siphon.model.LocalEngineMode
 import com.antharmaya.siphon.model.LocalJobRecord
 import com.antharmaya.siphon.model.RunMode
@@ -72,6 +74,18 @@ class SiphonPrefs(private val context: Context) {
     var runMode: RunMode?
         get() = RunMode.fromId(prefs.getString("run_mode", null))
         set(value) = prefs.edit { putString("run_mode", value?.id) }
+
+    /** Which links start at once and which open the sheet first (see [com.antharmaya.siphon.model.Intake]). */
+    var intakeRules: IntakeRules
+        get() = IntakeRules(
+            alwaysAsk = prefs.getBoolean("intake_always_ask", false),
+            starts = LinkKind.entries.filter { prefs.contains("intake_${it.id}") }
+                .associateWith { prefs.getBoolean("intake_${it.id}", it.startsByDefault) },
+        )
+        set(value) = prefs.edit {
+            putBoolean("intake_always_ask", value.alwaysAsk)
+            value.starts.forEach { (kind, starts) -> putBoolean("intake_${kind.id}", starts) }
+        }
 
     var ytDlpVersion: String
         get() = prefs.getString("yt_dlp_version", "") ?: ""

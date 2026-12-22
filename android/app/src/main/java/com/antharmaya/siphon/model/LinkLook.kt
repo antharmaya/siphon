@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
@@ -16,8 +17,10 @@ import kotlinx.serialization.json.longOrNull
  */
 sealed class LinkLook {
     data object Looking : LinkLook()
-    data class File(val name: String, val mimeType: String, val size: Long?) : LinkLook()
-    data class Single(val title: String?, val durationSec: Double?, val site: String?) : LinkLook()
+    data class File(val fileName: String, val mimeType: String, val size: Long?) : LinkLook()
+    data class Single(val title: String?, val durationSec: Double?, val site: String?, val live: Boolean = false) : LinkLook()
+    /** One post with several photos or videos. */
+    data class Gallery(val title: String?, val photos: Int, val videos: Int) : LinkLook()
     data class Collection(
         val title: String?,
         val site: String?,
@@ -29,6 +32,16 @@ sealed class LinkLook {
     data object Unknown : LinkLook()
 
     /** [referer]: the page the entry's media sits on, when its address is the media itself. */
+    /** What to call it in one line, when the look learned a name. */
+    val name: String?
+        get() = when (this) {
+            is File -> fileName
+            is Single -> title
+            is Gallery -> title
+            is Collection -> title
+            Looking, Unknown -> null
+        }
+
     data class Entry(val index: Int, val url: String, val title: String?, val durationSec: Double?, val referer: String? = null)
 }
 
@@ -48,7 +61,8 @@ object LinkLooks {
         val site = root.str("extractor_key") ?: root.str("ie_key")
         val type = root.str("_type") ?: "video"
         if (type != "playlist" && type != "multi_video") {
-            return LinkLook.Single(root.str("title"), root.num("duration"), site)
+            val live = root.str("live_status") == "is_live" || (root["is_live"] as? JsonPrimitive)?.booleanOrNull == true
+            return LinkLook.Single(root.str("title"), root.num("duration"), site, live)
         }
         val flat = mutableListOf<JsonObject>()
         (root["entries"] as? JsonArray).orEmpty().forEach { e ->

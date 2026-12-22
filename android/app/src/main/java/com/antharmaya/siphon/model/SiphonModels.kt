@@ -269,6 +269,8 @@ object SiphonFormatters {
         return match.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '"', '\'')
     }
 
+    fun countUrls(raw: String?): Int = URL_REGEX.findAll(raw.orEmpty()).map { it.value }.distinct().count()
+
     fun urlHostOrRaw(url: String): String {
         val noScheme = url.substringAfter("://", url)
         val host = noScheme.substringBefore("/").substringBefore("?").removePrefix("www.").removePrefix("mobile.")

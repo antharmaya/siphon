@@ -46,6 +46,8 @@ import com.antharmaya.siphon.BuildConfig
 import com.antharmaya.siphon.data.SiphonPrefs
 import com.antharmaya.siphon.data.SiphonUiState
 import com.antharmaya.siphon.model.BoxStatus
+import com.antharmaya.siphon.model.IntakeRules
+import com.antharmaya.siphon.model.LinkKind
 import com.antharmaya.siphon.model.RunMode
 import com.antharmaya.siphon.model.SettingHelp
 import com.antharmaya.siphon.ui.theme.LocalSiphonColors
@@ -247,6 +249,8 @@ fun BoxSettingsSheet(
                 }
             }
 
+            IntakeSettings(prefs)
+
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, semantic.subtleBorder),
@@ -321,6 +325,50 @@ fun BoxSettingsSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+/** Which shared links start at once: one switch for all of them, then one choice per kind. */
+@Composable
+private fun IntakeSettings(prefs: SiphonPrefs) {
+    var rules by remember { mutableStateOf(prefs.intakeRules) }
+    fun change(next: IntakeRules) {
+        rules = next
+        prefs.intakeRules = next
+    }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, LocalSiphonColors.current.subtleBorder),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Shared links", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            HelpLine(SettingHelp.INTAKE)
+            SettingSwitch(
+                title = "Always ask first",
+                subtitle = SettingHelp.ALWAYS_ASK,
+                checked = rules.alwaysAsk,
+                onChange = { change(rules.copy(alwaysAsk = it)) },
+            )
+            // "Anything else" is a link nothing was learned about, so there is nothing to start.
+            LinkKind.entries.filter { it != LinkKind.OTHER }.forEach { kind ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(kind.title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    listOf(true to "Start", false to "Ask").forEach { (starts, label) ->
+                        FilterChip(
+                            selected = rules.startsFor(kind) == starts,
+                            enabled = !rules.alwaysAsk,
+                            onClick = { change(rules.copy(starts = rules.starts + (kind to starts))) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+            }
         }
     }
 }

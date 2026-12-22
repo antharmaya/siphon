@@ -15,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.antharmaya.siphon.model.GrabOptions
+import com.antharmaya.siphon.model.GroupPick
+import com.antharmaya.siphon.model.Intake
 import com.antharmaya.siphon.model.LinkLook
 import com.antharmaya.siphon.model.RunMode
 import com.antharmaya.siphon.model.SiphonFormatters
@@ -33,6 +35,8 @@ class MainActivity : ComponentActivity() {
     private var pendingGrabUrl by mutableStateOf<String?>(null)
     private var pendingHeaders by mutableStateOf<Map<String, String>>(emptyMap())
     private var showGrabSheet by mutableStateOf(false)
+    /** The link on the sheet was just shared by the person, so it may start by itself. */
+    private var pendingMayStart by mutableStateOf(false)
     private var showSniffer by mutableStateOf(false)
     private var showSettings by mutableStateOf(false)
     private var showFirstRun by mutableStateOf(false)
@@ -49,7 +53,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestNotificationsIfNeeded()
-        handleIncomingIntent(intent)
+        handleIncomingIntent(intent, recreated = savedInstanceState != null)
 
         val repo = (application as SiphonApp).repository
         // Ask how they'll run Siphon once, on a plain open. A shared link goes straight to its
@@ -67,6 +71,7 @@ class MainActivity : ComponentActivity() {
                 QueueScreen(
                     state = state,
                     onOpenAdd = {
+                        pendingMayStart = false
                         pendingGrabUrl = ""
                         pendingHeaders = emptyMap()
                         showGrabSheet = true
@@ -113,6 +118,23 @@ class MainActivity : ComponentActivity() {
                             showGrabSheet = false
                             pendingGrabUrl = null
                             pendingHeaders = emptyMap()
+                        },
+                        mayStart = pendingMayStart,
+                        onAutoStart = { options, look ->
+                            pendingMayStart = false
+                            showGrabSheet = false
+                            pendingGrabUrl = null
+                            setIntent(Intent(this, MainActivity::class.java)) // so a rotation doesn't bring the link back
+                            runCatching {
+                                if (look is LinkLook.Collection) {
+                                    val title = look.title?.takeIf { it.isNotBlank() } ?: "Playlist"
+                                    val n = repo.submitGroup(options, GroupPick(title, look.entries), rememberChoices = false)
+                                    "Queued $n from $title"
+                                } else {
+                                    repo.submitGrab(options, rememberChoices = false)
+                                    "Downloading ${look.name ?: SiphonFormatters.urlHostOrRaw(options.url)}"
+                                }
+                            }.onSuccess { repo.showBanner(it) }.onFailure { repo.showBanner(it.message ?: "Failed") }
                         },
                     )
                 }
@@ -163,6 +185,7 @@ class MainActivity : ComponentActivity() {
                         onDismiss = { showSniffer = false },
                         onPickMedia = { media ->
                             showSniffer = false
+                            pendingMayStart = false
                             pendingGrabUrl = media.url
                             pendingHeaders = media.headers
                             showGrabSheet = true
@@ -240,8 +263,13 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
     }
 
-    private fun handleIncomingIntent(intent: Intent?) {
+    private fun handleIncomingIntent(intent: Intent?, recreated: Boolean = false) {
         if (intent == null) return
+        pendingMayStart = Intake.mayStart(
+            shared = intent.action == Intent.ACTION_SEND,
+            redelivered = recreated || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0,
+            text = intent.getStringExtra(Intent.EXTRA_TEXT),
+        )
         val extracted = when (intent.action) {
             Intent.ACTION_SEND -> SiphonFormatters.extractUrlFromShareText(intent.getStringExtra(Intent.EXTRA_TEXT))
             Intent.ACTION_VIEW -> intent.dataString?.let { SiphonFormatters.extractUrlFromShareText(it) ?: it }

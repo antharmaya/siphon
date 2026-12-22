@@ -66,7 +66,9 @@ import com.antharmaya.siphon.data.SiphonUiState
 import com.antharmaya.siphon.model.FailureReason
 import com.antharmaya.siphon.model.FormatOption
 import com.antharmaya.siphon.model.GrabOptions
+import com.antharmaya.siphon.model.Intake
 import com.antharmaya.siphon.model.JobOrigin
+import com.antharmaya.siphon.model.LinkKind
 import com.antharmaya.siphon.model.LinkLook
 import com.antharmaya.siphon.model.LinkLooks
 import com.antharmaya.siphon.model.LocalEngineMode
@@ -91,6 +93,9 @@ fun GrabSheet(
     onCancelLook: (String) -> Unit = {},
     /** A playlist, channel or album: open the pick sheet with these options. */
     onChoose: (GrabOptions, LinkLook.Collection) -> Unit = { _, _ -> },
+    /** The link was just shared, so it may start by itself when it is one obvious thing (see [Intake]). */
+    mayStart: Boolean = false,
+    onAutoStart: (GrabOptions, LinkLook) -> Unit = { _, _ -> },
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboard = LocalClipboardManager.current
@@ -141,6 +146,14 @@ fun GrabSheet(
         headers = initialHeaders,
         engineMode = engineMode,
     )
+    // Touching any option means the person wants a say, so nothing starts by itself after that.
+    val asOpened = remember(initialUrl) { options() }
+    var rules by remember { mutableStateOf(prefs.intakeRules) }
+    LaunchedEffect(look) {
+        val found = look ?: return@LaunchedEffect
+        val untouched = !showMore && options() == asOpened
+        if (mayStart && untouched && !reviewFirst && Intake.starts(found, prefs.intakeRules)) onAutoStart(options(), found)
+    }
     val collection = (look as? LinkLook.Collection)?.takeIf { it.entries.isNotEmpty() && !playlist && !reviewFirst }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
@@ -180,6 +193,14 @@ fun GrabSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
             look?.let { LookLine(it) { c -> onChoose(options(), c) } }
+            // Offered only where the rule is what made it ask, so turning it on changes the next one.
+            val kind = look?.takeIf { it != LinkLook.Looking }?.let(Intake::kindOf)
+            if (kind != null && kind != LinkKind.OTHER && !kind.startsByDefault && !rules.alwaysAsk) {
+                HelpSwitch("Don't ask about links like this", SettingHelp.START_KIND, rules.startsFor(kind)) {
+                    rules = rules.copy(starts = rules.starts + (kind to it))
+                    prefs.intakeRules = rules
+                }
+            }
 
             Text("Save to", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             Row(
@@ -604,11 +625,19 @@ private fun LookLine(look: LinkLook, onChoose: (LinkLook.Collection) -> Unit) {
             Text("Looking at the link…", style = MaterialTheme.typography.bodySmall, color = muted)
         }
         is LinkLook.File -> Text(
-            listOfNotNull("File", look.name, look.size?.let { SiphonFormatters.formatBytes(it) }).joinToString(" · "),
+            listOfNotNull("File", look.fileName, look.size?.let { SiphonFormatters.formatBytes(it) }).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        is LinkLook.Gallery -> Text(
+            listOfNotNull(
+                "Post", look.title,
+                look.photos.takeIf { it > 0 }?.let { "$it photo${if (it > 1) "s" else ""}" },
+                look.videos.takeIf { it > 0 }?.let { "$it video${if (it > 1) "s" else ""}" },
+            ).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         is LinkLook.Single -> Text(
-            listOfNotNull("Video", look.title, LinkLooks.formatDuration(look.durationSec).takeIf { it.isNotEmpty() }).joinToString(" · "),
+            listOfNotNull(if (look.live) "Live" else "Video", look.title, LinkLooks.formatDuration(look.durationSec).takeIf { it.isNotEmpty() }).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         is LinkLook.Collection -> Row(verticalAlignment = Alignment.CenterVertically) {

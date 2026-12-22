@@ -177,6 +177,9 @@ class LocalDownloader(
      * [LinkLook.Unknown] means "download as usual". [lookId] lets a newer look cancel this one.
      */
     fun look(url: String, headers: Map<String, String>, lookId: String): LinkLook {
+        if (XPostResolver.statusId(url) != null) {
+            runCatching { xResolver.resolve(url) }.getOrNull()?.let { return lookOf(it) }
+        }
         val direct = try {
             probeDirect(url, headers)
         } catch (e: LocalNetworkRefused) {
@@ -204,6 +207,12 @@ class LocalDownloader(
         } finally {
             ytDlpLock.readLock().unlock()
         }
+    }
+
+    private fun lookOf(post: XPost): LinkLook {
+        val photos = post.media.count { it.kind == "photo" }
+        val only = post.media.singleOrNull() ?: return LinkLook.Gallery(post.title, photos, post.media.size - photos)
+        return if (photos == 1) LinkLook.File(only.fileName, only.mimeType, null) else LinkLook.Single(post.title, null, "X")
     }
 
     fun cancelLook(lookId: String) {

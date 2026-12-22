@@ -55,6 +55,9 @@ object SettingHelp {
     const val PAIRING = "Optional: a computer, server or Cloudflare hub that downloads for this phone."
     const val UPDATE_YTDLP = "Gets the newest yt-dlp, which fixes sites that changed."
     const val CLEAR_LIST = "Removes finished and failed jobs from the list, and keeps your files."
+    const val ALWAYS_ASK = "Opens the options for every link you share, even a single file."
+    const val START_KIND = "Starts links like this one as soon as you share them."
+    const val INTAKE = "What happens when you share a link to Siphon; a live stream always asks."
     const val NEEDS_PAIRING = "Pair a machine above to use this."
 
     fun preset(p: SiphonPreset): String = when (p) {
@@ -69,5 +72,6 @@ object SettingHelp {
         get() = listOf(
             AUDIO_ONLY, REVIEW_FIRST, SECTION, SPONSORBLOCK, PLAYLIST, RESOLVER, SIGN_IN, HAND_OFF,
             VAULT, AUTO_PULL, BOX_PARALLEL, PAIRING, UPDATE_YTDLP, CLEAR_LIST, NEEDS_PAIRING,
+            ALWAYS_ASK, START_KIND, INTAKE,
         ) + SiphonPreset.entries.map(::preset) + RunMode.entries.flatMap { listOfNotNull(it.line, it.setupHint) }
 }
