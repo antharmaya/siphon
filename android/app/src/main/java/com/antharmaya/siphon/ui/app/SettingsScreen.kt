@@ -1,7 +1,6 @@
 package com.antharmaya.siphon.ui.app
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -24,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,6 +77,14 @@ import com.antharmaya.siphon.ui.theme.Look
 import com.antharmaya.siphon.ui.theme.Motion
 import com.antharmaya.siphon.ui.theme.Night
 import java.time.LocalDate
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import com.antharmaya.siphon.ui.engine.rememberStill
+import kotlinx.coroutines.launch
 
 enum class SettingsPart(val label: String) { LOOK("Look"), DOWNLOADS("Downloads"), FILES("Files"), ENGINES("Engines") }
 
@@ -87,17 +96,18 @@ enum class SettingsPart(val label: String) { LOOK("Look"), DOWNLOADS("Downloads"
 fun SettingsScreen(
     look: Look, onLook: (Look) -> Unit, prefs: SiphonPrefs, jobs: List<UnifiedJob>, engines: String, updating: Boolean,
     onUpdate: () -> Unit, onClearList: () -> Unit, onForgetSignIns: () -> Unit, onChanged: () -> Unit, onBack: () -> Unit, first: SettingsPart = SettingsPart.LOOK, onLicences: () -> Unit = {},
+    /** There is a vault to keep copies in. */
+    vault: Boolean = false,
 ) {
-    var part by rememberSaveable { mutableStateOf(first) }
+    val pager = rememberPagerState(first.ordinal) { SettingsPart.entries.size }
+    val scope = rememberCoroutineScope()
+    val still = rememberStill()
     var c by remember { mutableStateOf(prefs.choices) }
     fun set(n: Choices) { c = n; prefs.choices = n; onChanged() }
     val side = sideways()
-    val head = @Composable {
-        Row(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { RoundButton(R.drawable.ph_arrow_left, "Back", onBack); Big("Settings", 26.sp) }
-        SegBar(SettingsPart.entries.map { it to it.label }, part, { part = it })
-    }
-    val preview = @Composable { m: Modifier ->
-        AnimatedContent(part, m, transitionSpec = { fadeIn(tween(look.ms(260))) togetherWith fadeOut(tween(look.ms(160))) }, label = "preview", contentAlignment = Alignment.Center) { p ->
+    val scrolls = SettingsPart.entries.map { rememberScrollState() }
+    val preview = @Composable { p: SettingsPart, m: Modifier ->
+        Box(m, Alignment.Center) {
             when (p) {
                 SettingsPart.LOOK -> SmallHome(look, jobs)
                 SettingsPart.DOWNLOADS -> Lanes(c)
@@ -106,23 +116,33 @@ fun SettingsScreen(
             }
         }
     }
-    val controls = @Composable {
-        when (part) {
+    val controls = @Composable { p: SettingsPart ->
+        when (p) {
             SettingsPart.LOOK -> LookPart(look, onLook)
             SettingsPart.DOWNLOADS -> DownloadsPart(prefs, c, ::set)
-            SettingsPart.FILES -> FilesPart(prefs, c, ::set)
-            SettingsPart.ENGINES -> EnginesPart(prefs, engines, updating, onUpdate, onClearList, onForgetSignIns)
+            SettingsPart.FILES -> FilesPart(prefs, vault, c, ::set)
+            SettingsPart.ENGINES -> { EnginesPart(prefs, engines, updating, onUpdate, onClearList, onForgetSignIns); Gap(18.dp); SmallButton("What Siphon is made of", onLicences, ink = Night.Ink) }
         }
-        if (part == SettingsPart.ENGINES) { Gap(18.dp); SmallButton("What Siphon is made of", onLicences, ink = Night.Ink) }
     }
-    if (side) Row(Modifier.fillMaxSize().background(Night.Bg).statusBarsPadding().padding(horizontal = 20.dp), Arrangement.spacedBy(24.dp)) {
-        preview(Modifier.weight(.42f).fillMaxHeight())
-        Column(Modifier.weight(.58f).verticalScroll(rememberScrollState())) { head(); controls(); Gap(24.dp) }
-    } else Column(Modifier.fillMaxSize().background(Night.Bg).statusBarsPadding().padding(horizontal = 20.dp)) {
-        head()
-        // The preview stays put while the choices scroll under it.
-        preview(Modifier.fillMaxWidth().padding(vertical = 14.dp).height(286.dp))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).animateContentSize()) { controls(); Gap(28.dp); Box(Modifier.navigationBarsPadding()) }
+    Column(Modifier.fillMaxSize().background(Night.Bg).statusBarsPadding()) {
+        Row(Modifier.padding(20.dp, 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { RoundButton(R.drawable.ph_arrow_left, "Back", onBack); Big("Settings", 26.sp) }
+        SegBar(
+            SettingsPart.entries.map { it to it.label }, SettingsPart.entries[pager.targetPage], { p -> scope.launch { if (still) pager.scrollToPage(p.ordinal) else pager.animateScrollToPage(p.ordinal) } },
+            Modifier.padding(horizontal = 20.dp), at = { pager.currentPage + pager.currentPageOffsetFraction },
+        )
+        HorizontalPager(pager, Modifier.weight(1f).fadesUnder { scrolls[pager.currentPage].canScrollBackward }, key = { it }) { n ->
+            val p = SettingsPart.entries[n]
+            // Sideways there is room for both; upright the preview goes up with the page, so nothing slides under it.
+            if (side) Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), Arrangement.spacedBy(24.dp)) {
+                preview(p, Modifier.weight(.42f).fillMaxHeight().padding(vertical = 14.dp))
+                Column(Modifier.weight(.58f).verticalScroll(scrolls[n]).grows()) { controls(p); Gap(28.dp); Box(Modifier.navigationBarsPadding()) }
+            } else Column(Modifier.fillMaxSize().verticalScroll(scrolls[n]).padding(horizontal = 20.dp).grows()) {
+                preview(p, Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp).height(286.dp))
+                controls(p)
+                Gap(28.dp)
+                Box(Modifier.navigationBarsPadding())
+            }
+        }
     }
 }
 
@@ -139,7 +159,7 @@ private fun LookPart(look: Look, onLook: (Look) -> Unit) = Column {
     Label("Colour", look.accent.label)
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
         Accent.entries.forEach { a ->
-            Tap({ onLook(look.copy(accent = a)) }, label = a.label) {
+            Tap({ onLook(look.copy(accent = a)) }, Modifier.semantics { contentDescription = a.label; selected = a == look.accent; role = Role.RadioButton }) {
                 Box(Modifier.size(54.dp).clip(CircleShape).then(if (a == look.accent) Modifier.border(4.dp, Night.Ink, CircleShape) else Modifier).padding(if (a == look.accent) 8.dp else 4.dp).clip(CircleShape).background(a.color))
             }
         }
@@ -232,15 +252,15 @@ private fun Lanes(c: Choices) {
 // ---- files
 
 @Composable
-private fun FilesPart(prefs: SiphonPrefs, c: Choices, set: (Choices) -> Unit) = Column {
+private fun FilesPart(prefs: SiphonPrefs, hasVault: Boolean, c: Choices, set: (Choices) -> Unit) = Column {
     Label("Folders")
     SegBar(Choices.Folders.entries.map { it to it.label }, c.folders, { set(c.copy(folders = it)) })
     Say(when (c.folders) { Choices.Folders.ONE -> "Everything in Downloads, Siphon."; Choices.Folders.KIND -> "Videos, Sound, Pictures and Files each get their own."; Choices.Folders.SITE -> "One folder for each site." }, size = 14.5.sp, modifier = Modifier.padding(6.dp, 8.dp))
     Label("Names")
     SegBar(Choices.Names.entries.map { it to it.label }, c.names, { set(c.copy(names = it)) })
-    Say(if (c.names == Choices.Names.MAKER) "Who made it, then the title, when the site says who." else "The title, as the site gives it.", size = 14.5.sp, modifier = Modifier.padding(6.dp, 8.dp))
+    Say(if (c.names == Choices.Names.MAKER) "Who made it, then the title, when the site says who." else "The title, as the site gives it. Files that come with a name of their own keep it.", size = 14.5.sp, modifier = Modifier.padding(6.dp, 8.dp))
     Say("Files already saved stay where they are.", size = 14.5.sp, modifier = Modifier.padding(6.dp, 0.dp))
-    if (prefs.hasBoxConfig) {
+    if (hasVault) {
         var vault by remember { mutableStateOf(prefs.backupToVault) }
         Gap(10.dp)
         Toggle("Keep a copy in your vault", SettingHelp.VAULT, vault) { vault = it; prefs.backupToVault = it }
@@ -293,7 +313,7 @@ private fun EnginesPart(prefs: SiphonPrefs, engines: String, updating: Boolean, 
 @Composable
 private fun Together() = Column(Modifier.fillMaxSize().clip(rounded(30.dp)).background(Night.Panel).padding(22.dp), Arrangement.SpaceEvenly) {
     listOf(
-        "The link itself" to "Plain files, on several connections", "Video and sound" to "yt-dlp, about 1,200 sites", "Pictures and posts" to "Whole galleries, full size", "Your browser" to "What no engine knows, as you play it",
+        "The link itself" to "Files, projects, clouds and torrents", "Video and sound" to "yt-dlp, more than a thousand sites", "Pictures and posts" to "At full size, by who made them", "Siphon's browser" to "What no engine knows, as you play it",
     ).forEachIndexed { i, (name, line) ->
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(14.dp).clip(CircleShape).background(rgb(Streams.LAGOON[i])))

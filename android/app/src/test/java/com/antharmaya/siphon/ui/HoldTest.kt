@@ -38,6 +38,9 @@ import org.robolectric.annotation.Config
 class HoldTest {
     @get:Rule val ui = createComposeRule()
 
+    @OptIn(coil3.annotation.DelicateCoilApi::class)
+    @org.junit.After fun forgetPictures() = coil3.SingletonImageLoader.reset() // the next test makes its own
+
     private val items = List(9) { LibraryItem("content://x/$it", "song $it.mp3", "audio/mpeg", 1_000_000, 1_790_000_000_000 - it, "Song $it", "a.example", url = "https://a.example/$it") }
     private var opened = 0
     private val done = mutableListOf<Pair<LibraryDeed, Int>>()

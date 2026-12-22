@@ -3,6 +3,7 @@ package com.antharmaya.siphon.ui
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -110,4 +111,14 @@ class ReadmeShots {
 
     @Test fun licences() = shoot("licences") { com.antharmaya.siphon.ui.app.LicencesScreen {} }
     @Test fun copied() = shoot("copied") { HomeScreen(HomeFeed.of(feed.drop(1)), null, Night.Good, false, rememberLazyGridState(), null, onPaste = {}, onLibrary = {}, onConnections = {}, onYours = {}, onOpen = {}, pasteLabel = "Paste copied link") {} }
+
+    private fun square(name: String, content: @Composable () -> Unit) = captureRoboImage("build/readme/$name.png") {
+        val look = Look(motion = Motion.STILL, corners = com.antharmaya.siphon.ui.theme.Corners.SQUARE, accent = com.antharmaya.siphon.ui.theme.Accent.MINT)
+        CompositionLocalProvider(LocalFrozenTime provides .9f) { SiphonTheme(look) { Box(Modifier.fillMaxSize()) { content() } } }
+    }
+    @Test fun squareSettings() = square("square-settings") { SettingsScreen(Look(motion = Motion.STILL, corners = com.antharmaya.siphon.ui.theme.Corners.SQUARE), {}, prefs, feed, "yt-dlp 2026.12.18", false, {}, {}, {}, {}, {}, SettingsPart.ENGINES) }
+    @Test fun squareHome() = square("square-home") { HomeScreen(HomeFeed.of(feed), null, Night.Good, false, rememberLazyGridState(), null, onPaste = {}, onLibrary = {}, onConnections = {}, onYours = {}, onOpen = {}) {} }
+    @Test fun looking2() = shoot("viewer-photo") { com.antharmaya.siphon.ui.app.ViewerScreen(items.filter { it.name == "marble2.jpg" }, 0, {}, {}, {}, {}) }
+
+    @Test fun speed() = shoot("speed") { Box(Modifier.fillMaxSize().padding(20.dp)) { com.antharmaya.siphon.ui.app.SpeedWheel(13, {}) } }
 }

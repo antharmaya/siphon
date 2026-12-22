@@ -5,7 +5,6 @@ import com.antharmaya.siphon.engine.PhoneFit
 import com.antharmaya.siphon.model.Quality
 import com.antharmaya.siphon.model.Phone
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -40,8 +39,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -71,6 +70,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -226,11 +228,11 @@ fun LookScreen(
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
             Row(Modifier.padding(top = 12.dp).fillMaxWidth(if (side) .4f else 1f), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 RoundButton(R.drawable.ph_x, "Close", onClose, bg = Color.Black.copy(alpha = .72f))
-                if (pieces.size > 1) Text("${slides.currentPage + 1} of ${pieces.size}", Modifier.clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = .72f)).padding(16.dp, 10.dp), Night.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                if (pieces.size > 1) Text("${slides.currentPage + 1} of ${pieces.size}", Modifier.clip(rounded(20.dp)).background(Color.Black.copy(alpha = .72f)).padding(16.dp, 10.dp), Night.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
             // The words sit at the bottom and scroll when they need to; the button never leaves the screen.
             Column((if (side) Modifier.align(Alignment.End).fillMaxWidth(.55f) else Modifier.fillMaxWidth()).weight(1f), Arrangement.Bottom) {
-                Column(Modifier.fillMaxWidth().weight(1f, fill = false).animateContentSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.fillMaxWidth().weight(1f, fill = false).grows().verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
                     if (url == null) {
                         Big("Where is it?")
                         Field(typed, { typed = it }, "Paste or type the link", focus = true, keyboard = KeyboardType.Uri)
@@ -239,7 +241,7 @@ fun LookScreen(
                         Column {
                             Big(facts.title ?: SiphonFormatters.host(url), if (side) 24.sp else 30.sp)
                             Gap(6.dp)
-                            Say(facts.line, size = 17.sp, modifier = Modifier.animateContentSize().semantics { liveRegion = LiveRegionMode.Polite })
+                            Say(facts.line, size = 17.sp, modifier = Modifier.grows().semantics { liveRegion = LiveRegionMode.Polite })
                         }
                         if (offer != null) Offers(offer.options, taken) { taken = it; panel = "" }
                         if (clip) SegBar(listOf(false to "Video", true to "Just the sound"), audio, { audio = it })
@@ -325,7 +327,7 @@ private fun Middle(facts: LinkFacts, pieces: List<Piece>, slides: PagerState, jo
     androidx.compose.animation.AnimatedVisibility(badge != null, Modifier.offset(y = size / 2), scaleIn(spring(.6f, 420f)) + fadeIn(), fadeOut()) {
         var last by remember { mutableStateOf("") }
         if (badge != null) last = badge
-        Text(last, Modifier.clip(RoundedCornerShape(20.dp)).background(Night.Ink).padding(16.dp, 7.dp), Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(last, Modifier.clip(rounded(20.dp)).background(Night.Ink).padding(16.dp, 7.dp), Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -335,7 +337,7 @@ private fun Offers(options: List<Option>, taken: Int, onPick: (Int) -> Unit) = C
     val accent = LocalLook.current.accent.color
     options.forEachIndexed { i, o ->
         val on = i == taken
-        Tap({ onPick(i) }, Modifier.fillMaxWidth()) {
+        Tap({ onPick(i) }, Modifier.fillMaxWidth().semantics { selected = on; role = Role.RadioButton }) {
             Row(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(if (on) Night.PanelHigh else Night.Panel).then(if (on) Modifier.border(2.dp, accent, rounded(24.dp)) else Modifier).padding(16.dp, 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Ic(when (o.kind) { Option.Kind.PROJECT -> R.drawable.ph_folder_simple; Option.Kind.APP -> R.drawable.ph_package; Option.Kind.FILES -> R.drawable.ph_files; Option.Kind.FILE -> R.drawable.ph_file; Option.Kind.PICTURES -> R.drawable.ph_images_square; Option.Kind.VIDEO -> R.drawable.ph_play }, null, 26.dp, if (on) accent else Night.Muted)
                 Column(Modifier.weight(1f)) {
@@ -412,7 +414,7 @@ fun Qualities(selected: SiphonPreset, phone: Phone, onPick: (SiphonPreset) -> Un
     SiphonPreset.entries.forEach { p ->
         val on = p == selected
         val accent = LocalLook.current.accent.color
-        Tap({ onPick(p) }, Modifier.fillMaxWidth()) {
+        Tap({ onPick(p) }, Modifier.fillMaxWidth().semantics { this.selected = on; role = Role.RadioButton }) {
             Row(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(if (on) Night.PanelHigh else Night.Panel).then(if (on) Modifier.border(2.dp, accent, rounded(24.dp)) else Modifier).padding(18.dp, 13.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                     Text(Quality.name(p), color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -432,7 +434,7 @@ fun <T> Choice(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit)
             row.forEach { (v, label) ->
                 val on = v == selected
                 Tap({ onPick(v) }, Modifier.weight(1f)) {
-                    Box(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(27.dp)).background(if (on) Night.Ink else Night.PanelHigh), Alignment.Center) { Text(label, color = if (on) Color.Black else Night.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                    Box(Modifier.fillMaxWidth().height(54.dp).clip(rounded(27.dp)).background(if (on) Night.Ink else Night.PanelHigh), Alignment.Center) { Text(label, color = if (on) Color.Black else Night.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
         }
@@ -440,9 +442,10 @@ fun <T> Choice(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit)
 }
 
 @Composable
-fun Toggle(title: String, help: String, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+fun Toggle(title: String, help: String, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange).padding(vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    // The whole row switches it, and is read as one thing.
     Column(Modifier.weight(1f)) { Text(title, color = if (enabled) Night.Ink else Night.Muted, fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Say(help, size = 14.5.sp) }
-    Switch(on, onChange, enabled = enabled)
+    Switch(on, null, enabled = enabled)
 }
 
 @Composable
@@ -527,10 +530,10 @@ fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), wher
                     RangeSlider(r, { r = it; picked = Selection.range(all, emptySet(), it.start.roundToInt(), it.endInclusive.roundToInt()) }, valueRange = 1f..all.size.toFloat())
                 }
             }
-            LazyVerticalGrid(GridCells.Fixed(if (rows) (if (side) 2 else 1) else if (side) 6 else 3), Modifier.weight(1f), grid, contentPadding = PaddingValues(bottom = 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyVerticalGrid(GridCells.Fixed(if (rows) (if (side) 2 else 1) else if (side) 6 else 3), Modifier.weight(1f).fadesUnder { grid.canScrollBackward }, grid, contentPadding = PaddingValues(bottom = 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(shown, { it.index }) { e ->
                     val on = e.index in picked
-                    Tap({ haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); picked = if (on) picked - e.index else picked + e.index }, Modifier.animateItem()) {
+                    Tap({ haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); picked = if (on) picked - e.index else picked + e.index }, slides()) {
                         val dim by animateFloatAsState(if (on) 1f else .62f, label = "dim")
                         val edge by animateDpAsState(if (on) 3.dp else 0.dp, label = "edge")
                         val accent = LocalLook.current.accent.color

@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -232,7 +231,7 @@ fun BrowserScreen(
         Row(Modifier.fillMaxWidth().padding(16.dp, 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             RoundButton(R.drawable.ph_x, "Close the browser", onDismiss)
             BasicTextField(
-                urlInput, { urlInput = it }, Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Night.Panel).semantics { contentDescription = "Address" },
+                urlInput, { urlInput = it }, Modifier.weight(1f).height(48.dp).clip(rounded(24.dp)).background(Night.Panel).semantics { contentDescription = "Address" },
                 textStyle = TextStyle(color = Night.Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium), singleLine = true, cursorBrush = SolidColor(LocalLook.current.accent.color),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { stop(keep = true); normalizeWebUrl(urlInput).let { urlInput = it; webViewRef?.loadUrl(it) }; focus.clearFocus() }),
@@ -268,8 +267,7 @@ fun BrowserScreen(
                     settings.setSupportMultipleWindows(true) // so a new window is asked for, not just opened
                     // Many sites, sign-ins above all, turn away a page shown inside an app; this is the phone's own Chrome.
                     settings.userAgentString = settings.userAgentString.replace("; wv)", ")").replace(Regex(" Version/[0-9.]+"), "")
-                    val hears: PageBridge = bridge
-                    addJavascriptInterface(hears, PageBridge.NAME)
+                    hear(bridge)
                     // From the page's first moment, in every frame; older phones get it a little later.
                     val early = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
                     if (early) WebViewCompat.addDocumentStartJavaScript(this, listener, setOf("*"))
@@ -384,6 +382,9 @@ fun BrowserScreen(
         ), { touched = null }) { if (t.picture != null) Picture(listOf(t.picture), t.picture, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Night.PanelHigh), Alignment.Center) { Ic(R.drawable.ph_globe_simple, null, 32.dp) } }
     }
 }
+
+/** Lets pages tell the app what [PageBridge] allows, and nothing else. */
+private fun WebView.hear(bridge: PageBridge) = addJavascriptInterface(bridge, PageBridge.NAME)
 
 private fun normalizeWebUrl(raw: String): String {
     val t = raw.trim()

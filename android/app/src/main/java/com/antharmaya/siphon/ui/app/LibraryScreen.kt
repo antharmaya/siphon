@@ -2,7 +2,9 @@ package com.antharmaya.siphon.ui.app
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -23,6 +25,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -49,7 +52,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -86,6 +88,9 @@ import com.antharmaya.siphon.ui.theme.Night
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
+/** From one picture across to five. */
+private val COLUMNS = 1..5
+
 private val KINDS = listOf(null to "All", LibraryItem.Kind.VIDEO to "Video", LibraryItem.Kind.SOUND to "Sound", LibraryItem.Kind.PHOTO to "Photos", LibraryItem.Kind.FILE to "Files")
 
 /**
@@ -108,7 +113,7 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
     val pager = rememberPagerState { KINDS.size }
     val scope = rememberCoroutineScope()
     val still = LocalLook.current.motion == Motion.STILL
-    fun set(n: Int) { val v = n.coerceIn(2, 5); if (v != cols) { cols = v; prefs.libraryColumns = v } }
+    fun set(n: Int) { val v = n.coerceIn(COLUMNS); if (v != cols) { cols = v; prefs.libraryColumns = v } }
     Column(Modifier.fillMaxSize().background(Night.Bg).statusBarsPadding(), Arrangement.spacedBy(14.dp)) {
         val side = sideways()
         Row(Modifier.padding(20.dp, 12.dp, 20.dp, 0.dp).fillMaxWidth().height(52.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -118,8 +123,8 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
                 val kind = KINDS[pager.currentPage].first
                 SmallButton("All", { pick(picked + items.orEmpty().filter { (kind == null || it.kind == kind) && (query.isBlank() || it.title.contains(query.trim(), true) || it.source.orEmpty().contains(query.trim(), true)) }.map { it.uri }) }, ink = Night.Ink)
             } else RoundButton(R.drawable.ph_magnifying_glass, "Search your library", { find = !find; query = "" })
-            RoundButton(R.drawable.ph_minus, "Smaller pictures", { set(cols + 1) })
-            RoundButton(R.drawable.ph_plus, "Bigger pictures", { set(cols - 1) })
+            RoundButton(R.drawable.ph_minus, "Smaller pictures", { set(cols + 1) }, tint = if (cols < COLUMNS.last) Night.Ink else Night.Muted)
+            RoundButton(R.drawable.ph_plus, "Bigger pictures", { set(cols - 1) }, tint = if (cols > COLUMNS.first) Night.Ink else Night.Muted)
         }
         if (!side) Big(if (picking) pickedLine(chosen) else "Everything you kept", modifier = Modifier.padding(horizontal = 20.dp))
         AnimatedVisibility(find) { Field(query, { query = it }, "A title or a site", Modifier.padding(horizontal = 20.dp), focus = true) }
@@ -160,11 +165,11 @@ private fun PickBar(chosen: List<LibraryItem>, sure: Boolean, onDo: (LibraryDeed
         Deed(R.drawable.ph_trash, if (sure) "Delete ${chosen.size}?" else "Delete", if (sure) Color.Black else Night.Ink) { onDo(LibraryDeed.DELETE) },
     )
     Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg.copy(alpha = .94f), Night.Bg))).navigationBarsPadding().padding(20.dp, 36.dp, 20.dp, 16.dp), Alignment.Center) {
-        Row(Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(34.dp)).background(Night.PanelHigh).padding(6.dp), Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(rounded(34.dp)).background(Night.PanelHigh).padding(6.dp), Arrangement.spacedBy(4.dp)) {
             deeds.forEach { d ->
                 val hot = sure && d.icon == R.drawable.ph_trash
                 Tap(d.act, Modifier.weight(1f)) {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(if (hot) Night.Bad else Color.Transparent).padding(vertical = 10.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+                    Column(Modifier.fillMaxWidth().clip(rounded(28.dp)).background(if (hot) Night.Bad else Color.Transparent).padding(vertical = 10.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
                         Ic(d.icon, null, 24.dp, if (hot) Color.Black else Night.Ink)
                         Text(d.name, color = d.tint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
@@ -179,6 +184,10 @@ private fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Uni
     val picking = picked.isNotEmpty()
     val now by rememberUpdatedState(picked)
     val haptic = LocalHapticFeedback.current
+    val squeeze = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    val wide by rememberUpdatedState(cols)
+    val resize by rememberUpdatedState(set)
     var pull by remember { mutableFloatStateOf(0f) } // near an edge while dragging, the wall moves along
     LaunchedEffect(pull != 0f) { while (pull != 0f) { grid.scrollBy(pull); withFrameNanos { } } }
     val days = remember(shown) { LocalDate.now().let { t -> shown.groupBy { HomeFeed.dayName(it.day, t) }.toList() } }
@@ -186,15 +195,27 @@ private fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Uni
     val room = with(LocalDensity.current) { 25.sp.toDp() } + 9.dp
     LazyVerticalGrid(
         GridCells.Fixed(if (side) cols * 2 else cols),
-        Modifier.fillMaxSize().pointerInput(cols) {
+        Modifier.fillMaxSize().fadesUnder { grid.canScrollBackward }.graphicsLayer { scaleX = squeeze.value; scaleY = squeeze.value }.pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false)
                 var z = 1f
+                var used = false
                 do {
                     val e = awaitPointerEvent(PointerEventPass.Initial)
-                    if (e.changes.size > 1) { z *= e.calculateZoom(); e.changes.forEach { it.consume() } }
+                    if (e.changes.count { it.pressed } > 1) {
+                        used = true
+                        z *= e.calculateZoom()
+                        // Each step is taken as soon as the fingers have earned it, and the next one starts from there.
+                        val step = if (z > 1.3f) -1 else if (z < .77f) 1 else 0
+                        if (step != 0) {
+                            z = 1f
+                            if (wide + step in COLUMNS) { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); resize(wide + step) }
+                        }
+                        scope.launch { squeeze.snapTo(1 + (z - 1) * .32f) }
+                    }
+                    if (used) e.changes.forEach { it.consume() }
                 } while (e.changes.any { it.pressed })
-                if (z > 1.22f) set(cols - 1) else if (z < .82f) set(cols + 1)
+                if (used) scope.launch { squeeze.animateTo(1f, spring(.8f, 500f)) }
             }
         }.pointerInput(shown) {
             val order = shown.mapIndexed { n, i -> i.key to n }.toMap()
@@ -231,10 +252,10 @@ private fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Uni
         grid, PaddingValues(20.dp, 0.dp, 20.dp, if (picking) 130.dp else 40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (coming.isNotEmpty()) {
-            item("coming", { GridItemSpan(maxLineSpan) }) { Section("On the way", Modifier.animateItem().padding(top = 2.dp, bottom = 4.dp)) }
+            item("coming", { GridItemSpan(maxLineSpan) }) { Section("On the way", slides().padding(top = 2.dp, bottom = 4.dp)) }
             items(coming, { "job:${it.key}" }) { j ->
                 val w = JobWords.of(j)
-                Tap({ onJob(j) }, Modifier.animateItem(), j.displayTitle, onHold = { onHoldJob(j) }, holdLabel = "What you can do with it") {
+                Tap({ onJob(j) }, slides(), j.displayTitle, onHold = { onHoldJob(j) }, holdLabel = "What you can do with it") {
                     Box(Modifier.fillMaxWidth().aspectRatio(1f).travels(j.pictureKey().takeIf { travels }).clip(rounded(if (cols > 3) 12.dp else 20.dp))) {
                         Picture(j.pictures(), j.id, Modifier.fillMaxSize(), j.kind(), w.progress ?: 0f, w.tone == Tone.LIVE, label = j.pictureLabel(), loading = j.url in looking)
                         Shade(.85f)
@@ -254,7 +275,7 @@ private fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Uni
                 val on = i.uri in picked
                 val shrink by animateFloatAsState(if (on) .9f else 1f, label = "picked")
                 val accent = LocalLook.current.accent.color
-                Tap({ if (picking) onPick(if (on) picked - i.uri else picked + i.uri) else onOpen(i) }, Modifier.animateItem().semantics { if (picking) selected = on; onLongClick("Pick several") { onPick(picked + i.uri); true } }, i.title) {
+                Tap({ if (picking) onPick(if (on) picked - i.uri else picked + i.uri) else onOpen(i) }, slides().semantics { contentDescription = i.title + ", " + when (i.kind) { LibraryItem.Kind.VIDEO -> "video"; LibraryItem.Kind.SOUND -> "sound"; LibraryItem.Kind.PHOTO -> "photo"; else -> "file" }; if (picking) selected = on; onLongClick("Pick several") { onPick(picked + i.uri); true } }, i.title) {
                     Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 2.03f else 1f).graphicsLayer { scaleX = shrink; scaleY = shrink }.travels("pic:${i.uri}".takeIf { travels && !picking }).clip(rounded(if (cols > 3) 12.dp else 20.dp)).then(if (on) Modifier.border(3.dp, accent, rounded(if (cols > 3) 12.dp else 20.dp)) else Modifier)) {
                         Picture(i.pictures, i.name, Modifier.fillMaxSize(), i.kind, label = extension(i.name).takeIf { i.kind == LibraryItem.Kind.FILE }, loading = i.url != null && i.url in looking)
                         val note = i.durationMs?.let { LinkLooks.formatDuration(it / 1000.0) } ?: ""
@@ -262,7 +283,7 @@ private fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Uni
                             Shade(.9f)
                             if (cols < 5) Text(i.title, Modifier.align(Alignment.BottomStart).padding(9.dp, 9.dp, 9.dp, if (note.isEmpty()) 9.dp else room), Night.Ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = if (cols > 2 && LocalDensity.current.fontScale > 1.25f) 1 else 2, overflow = TextOverflow.Ellipsis)
                         }
-                        if (note.isNotEmpty() && cols < 5) Text(note, Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = .74f)).padding(horizontal = 8.dp, vertical = 2.dp), Night.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        if (note.isNotEmpty() && cols < 5) Text(note, Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(rounded(10.dp)).background(Color.Black.copy(alpha = .74f)).padding(horizontal = 8.dp, vertical = 2.dp), Night.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         if (picking) Box(Modifier.align(Alignment.TopEnd).padding(if (cols > 3) 6.dp else 10.dp).size(if (cols > 3) 20.dp else 26.dp).clip(CircleShape).background(if (on) accent else Color.Black.copy(alpha = .5f)).then(if (on) Modifier else Modifier.border(2.dp, Night.Ink.copy(alpha = .8f), CircleShape)), Alignment.Center) { if (on) Ic(R.drawable.ph_check_bold, null, if (cols > 3) 12.dp else 15.dp, Color.Black) }
                     }
                 }

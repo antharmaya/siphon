@@ -24,6 +24,13 @@ data class Choices(
     /** yt-dlp's name for a video: its title, or who made it and then the title. A maker it doesn't know is left out. */
     val template: String get() = (if (names == Names.MAKER) "%(uploader,channel,artist&{} - |)s" else "") + "%(title).120B [%(id)s].%(ext)s"
 
+    /** One of a post's pieces: its title, or who made it and then the title, numbered when there are several. [own]: the name it came with, used when the post has no title. */
+    fun pieceName(own: String, title: String?, maker: String?, n: Int, of: Int): String {
+        val ext = own.substringAfterLast('.', "").let { if (it.length in 1..5) ".$it" else "" }
+        val called = title?.let(SiphonFormatters::cleanTitle)?.let(SiphonFormatters::sanitizeFilename)?.trim()?.take(100)?.trim()?.takeIf { it.isNotEmpty() } ?: return if (names == Names.MAKER && !maker.isNullOrBlank() && !own.contains(maker, true)) "$maker - $own" else own
+        return (if (names == Names.MAKER && !maker.isNullOrBlank()) "$maker - " else "") + called + (if (of > 1) " $n" else "") + ext
+    }
+
     companion object {
         const val MOST_AT_ONCE = 5
 

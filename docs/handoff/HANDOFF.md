@@ -176,6 +176,12 @@ quality review sheet.
   along the drawn streams while one is on its way.
 - **Say where it runs.** A new link always starts on "This phone"; anything else is named on the
   button and the card ("Get it on siphon-hub", "Storing it on siphon-hub").
+- **0.6.2: looking and choosing.** `ui/app/Zoom.kt` holds the zoom (size and place change together, tested without a phone);
+  photos and videos share it. In the viewer a tap only ever shows or hides the controls; the outer edge turns the page, a double
+  tap on a video's side jumps 10 s, pinching small puts it away. Holding a video plays it at 2x, and sliding meanwhile changes
+  that. Speed is a wheel (`Speed.kt`), in exact tenths, not a slider: his wish. Settings: every page scrolls whole under the tabs; corners go
+  through `rounded()` everywhere (never `RoundedCornerShape` with a number); a choice made for one download no longer changes the
+  default; names and the speed limit hold for posts and for yt-dlp's parallel pieces too.
 - **0.6.1 and 0.6.2: the browser.** `BrowserScreen` reads the page as it stands after its scripts have run (`PageContents` on the live
   DOM), so script-made galleries give their pictures; `GrabOptions.links` keeps exactly what was shown. `Blocker` keeps whole hosts from
   EasyList and EasyPrivacy, fetched by the phone. Windows open only on a tap and never to an ad; a page can't start other apps.

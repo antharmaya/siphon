@@ -3,6 +3,7 @@
 package com.antharmaya.siphon.ui.app
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -142,6 +143,19 @@ fun Ic(@DrawableRes id: Int, label: String?, size: Dp = 24.dp, tint: Color = Nig
     // A place has a colour of its own, unless whoever draws it says otherwise (grey for off).
     Icon(painterResource(id), label, modifier.size(size), if (tint == Night.Ink) Places.colours[id] ?: tint else tint)
 
+/** Things slide to their new place in a list, unless nothing should move. */
+@Composable
+fun androidx.compose.foundation.lazy.grid.LazyGridItemScope.slides(): Modifier = if (com.antharmaya.siphon.ui.engine.rememberStill()) Modifier else Modifier.animateItem()
+
+@Composable
+fun Modifier.grows(): Modifier = if (com.antharmaya.siphon.ui.engine.rememberStill()) this else animateContentSize()
+
+/** What scrolls under a part that stays goes dark at the edge instead of being cut. [under]: something is hidden there. */
+fun Modifier.fadesUnder(under: () -> Boolean): Modifier = drawWithContent {
+    drawContent()
+    if (under()) drawRect(Brush.verticalGradient(listOf(Night.Bg, Color.Transparent), endY = 26.dp.toPx()), size = Size(size.width, 26.dp.toPx()))
+}
+
 /** Gives a little under the finger, and springs back. */
 fun Modifier.press(source: MutableInteractionSource): Modifier = composed {
     val down by source.collectIsPressedAsState()
@@ -187,7 +201,7 @@ fun Deeds(title: String, line: String, deeds: List<Deed>, onDismiss: () -> Unit,
 @Composable
 fun RoundButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, bg: Color = Night.Panel, tint: Color = Night.Ink, dot: Color? = null, size: Dp = 48.dp) =
     Tap(onClick, modifier.size(size)) {
-        Box(Modifier.fillMaxSize().clip(CircleShape).background(bg), Alignment.Center) { Ic(icon, label, size * .5f, tint) }
+        Box(Modifier.fillMaxSize().clip(rounded(size / 2)).background(bg), Alignment.Center) { Ic(icon, label, size * .5f, tint) }
         if (dot != null) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(14.dp).clip(CircleShape).background(bg).padding(2.dp).clip(CircleShape).background(dot))
     }
 
@@ -209,7 +223,7 @@ fun Section(text: String, modifier: Modifier = Modifier) = Text(text, modifier.s
 fun MainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, enabled: Boolean = true, bg: Color = LocalLook.current.accent.color, ink: Color = Color(0xFF0B0F05)) =
     Tap(onClick, modifier.fillMaxWidth(), enabled = enabled) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(30.dp)).background(if (enabled) bg else Night.PanelHigh).padding(horizontal = 18.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(rounded(30.dp)).background(if (enabled) bg else Night.PanelHigh).padding(horizontal = 18.dp, vertical = 12.dp),
             Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
         ) {
             val c = if (enabled) ink else Night.Muted
@@ -225,7 +239,7 @@ fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
 @Composable
 fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, ink: Color = LocalLook.current.accent.color, enabled: Boolean = true) =
     Tap(onClick, modifier, enabled = enabled) {
-        Text(text, Modifier.clip(RoundedCornerShape(24.dp)).background(Night.Panel).heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 13.dp), if (enabled) ink else Night.Muted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(text, Modifier.clip(rounded(24.dp)).background(Night.Panel).heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 13.dp), if (enabled) ink else Night.Muted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 
 /**
@@ -242,7 +256,7 @@ fun <T> SegBar(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit,
     val now by rememberUpdatedState(index)
     val own by animateFloatAsState(index.toFloat(), if (still) tween(0) else spring(dampingRatio = .81f, stiffness = Spring.StiffnessMediumLow), label = "seg")
     BoxWithConstraints(
-        modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(28.dp)).background(Night.Panel).padding(4.dp).pointerInput(options) {
+        modifier.fillMaxWidth().height(56.dp).clip(rounded(28.dp)).background(Night.Panel).padding(4.dp).pointerInput(options) {
             detectHorizontalDragGestures { change, _ ->
                 change.consume()
                 val to = (change.position.x / (size.width / options.size)).toInt().coerceIn(0, options.lastIndex)
@@ -253,7 +267,7 @@ fun <T> SegBar(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit,
         val w = maxWidth / options.size
         // Large text grows only as far as the longest word still fits its share.
         val text = with(LocalDensity.current) { minOf((if (options.size > 3) 15.sp else 16.sp).toDp(), (w - 10.dp) / (options.maxOf { it.second.length } * .56f)).toSp() }
-        Box(Modifier.width(w).fillMaxHeight().graphicsLayer { translationX = (at?.invoke() ?: own) * w.toPx() }.clip(RoundedCornerShape(24.dp)).background(Night.Ink))
+        Box(Modifier.width(w).fillMaxHeight().graphicsLayer { translationX = (at?.invoke() ?: own) * w.toPx() }.clip(rounded(24.dp)).background(Night.Ink))
         Row {
             options.forEachIndexed { i, (v, label) ->
                 val c by animateColorAsState(if (i == index) Color.Black else Night.Ink, tween(180), label = "segText")

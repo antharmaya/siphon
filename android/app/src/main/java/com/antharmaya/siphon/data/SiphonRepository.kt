@@ -179,14 +179,6 @@ class SiphonRepository(private val context: Context) {
 
     /** [rememberChoices] saves these options as the Grab sheet's defaults; quick grabs pass false. */
     fun submitGrab(options: GrabOptions, rememberChoices: Boolean = true): String {
-        if (rememberChoices) {
-            prefs.defaultPreset = options.preset
-            prefs.defaultAudioOnly = options.audioOnly
-            prefs.defaultReviewFirst = options.reviewFirst
-            prefs.defaultSponsorBlock = options.sponsorBlock
-            prefs.defaultEngineMode = options.engineMode
-        }
-
         faces.learn(mapOf(options.url to Face(options.title, options.thumb)))
         if (options.thumb == null) faces.want(listOf(options.url))
         val place = ownPlace(options.destination)
@@ -317,12 +309,6 @@ class SiphonRepository(private val context: Context) {
         if (pick.entries.isEmpty()) return 0
         faces.learn(pick.entries.associate { it.url to Face(it.title, it.thumb) })
         faces.want(pick.entries.filter { it.referer == null }.map { it.url })
-        if (rememberChoices) {
-            prefs.defaultPreset = options.preset
-            prefs.defaultAudioOnly = options.audioOnly
-            prefs.defaultSponsorBlock = options.sponsorBlock
-            prefs.defaultEngineMode = options.engineMode
-        }
         val place = ownPlace(options.destination)
         if (place == null && options.destination != "device") {
             if (!prefs.hasBoxConfig) throw IllegalStateException("Connect a Siphon Box in Settings first")

@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -139,12 +138,12 @@ fun HomeScreen(
                 item("top", wide) { Header(onLibrary.takeIf { look.beside == Beside.BROWSER }, feed, moment, { pull.distanceFraction }, refreshing, connectionDot, rising == null, onMark, onConnections, onYours) }
                 if (feed.isEmpty) item("empty", wide) { Box(lift) { Empty(onConnections) } } else {
                     item("headline", wide) { Big(feed.headline, modifier = lift.padding(top = 2.dp, bottom = 6.dp)) }
-                    items(feed.moving, { it.key }, { GridItemSpan(if (tight) 1 else maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { if (tight) SmallCard(i, false, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } else if (pictures && i.live) WideCard(i, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } else ListRow(i, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } } }
-                    items(feed.needs, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { NeedsCard(i, { onHold(i) }) { onOpen(i) } } }
+                    items(feed.moving, { it.key }, { GridItemSpan(if (tight) 1 else maxLineSpan - half) }) { i -> Box(slides().then(lift)) { if (tight) SmallCard(i, false, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } else if (pictures && i.live) WideCard(i, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } else ListRow(i, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } } }
+                    items(feed.needs, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(slides().then(lift)) { NeedsCard(i, { onHold(i) }) { onOpen(i) } } }
                     feed.days.forEach { (day, list) ->
-                        item("day:$day", wide) { Section(day, Modifier.animateItem().then(lift).padding(top = 14.dp, bottom = 2.dp)) }
-                        if (pictures) items(list, { it.key }, { GridItemSpan(if (list.size == 1 && !tight) maxLineSpan - half else 1) }) { i -> Box(Modifier.animateItem().then(lift)) { SmallCard(i, list.size == 1 && !tight, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } } }
-                        else items(list, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { ListRow(i, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } } }
+                        item("day:$day", wide) { Section(day, slides().then(lift).padding(top = 14.dp, bottom = 2.dp)) }
+                        if (pictures) items(list, { it.key }, { GridItemSpan(if (list.size == 1 && !tight) maxLineSpan - half else 1) }) { i -> Box(slides().then(lift)) { SmallCard(i, list.size == 1 && !tight, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } } }
+                        else items(list, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(slides().then(lift)) { ListRow(i, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } } }
                     }
                 }
             }
@@ -163,9 +162,9 @@ fun HomeScreen(
             val beside = @Composable { if (look.beside == Beside.LIBRARY) RoundButton(R.drawable.ph_images_square, "Library", onLibrary, size = 64.dp, bg = Night.PanelHigh) else RoundButton(R.drawable.ph_globe_simple, "Browser", onBrowser, size = 64.dp, bg = Night.PanelHigh) }
             if (look.hand == Hand.LEFT) beside()
             Tap(onPaste, Modifier.weight(1f), pasteLabel) {
-                Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(32.dp)).background(LocalLook.current.accent.color).padding(start = 24.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(64.dp).clip(rounded(32.dp)).background(LocalLook.current.accent.color).padding(start = 24.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(pasteLabel, Modifier.weight(1f), Color(0xFF0B0F05), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF0B0F05)), Alignment.Center) { Ic(R.drawable.ph_clipboard_text, null, 24.dp, LocalLook.current.accent.color) }
+                    Box(Modifier.size(48.dp).clip(rounded(24.dp)).background(Color(0xFF0B0F05)), Alignment.Center) { Ic(R.drawable.ph_clipboard_text, null, 24.dp, LocalLook.current.accent.color) }
                 }
             }
             if (look.hand == Hand.RIGHT) beside()

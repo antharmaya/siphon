@@ -156,7 +156,7 @@ class LocalDownloader(
                 )
             }
             requireMedia(part, m.fileName)
-            saved += save(part, m.fileName, m.mimeType, job.url)
+            saved += save(part, choices().pieceName(m.fileName, job.title ?: post.title, post.author, i + 1, media.size), m.mimeType, job.url)
             part.delete()
         }
         dir.deleteRecursively()
@@ -608,14 +608,14 @@ class LocalDownloader(
             onProgress(JobProgress(percent = ((i + here) * 100 / pieces.size).coerceIn(0.0, 100.0), speed = speedLabel(p.bytesPerSec, p.connections), done = p.done, total = p.total))
         }
         if (gone > 0) tried += listOf("open", "$gone of ${pieces.size} no longer there")
-        return saveAll(job.copy(title = job.title ?: post.title, author = null), dir, "open", tried, onLog)
+        return saveAll(job.copy(title = job.title ?: post.title, author = post.author), dir, "open", tried, onLog, named = post.via in setOf("mediawiki", "iiif"))
     }
 
     /** What a post left in [dir]: each file checked, then saved under a name that says who made it. */
-    private fun saveAll(job: LocalJobRecord, dir: File, source: String, tried: MutableList<List<String>>, onLog: (String) -> Unit): LocalDownloadResult {
+    private fun saveAll(job: LocalJobRecord, dir: File, source: String, tried: MutableList<List<String>>, onLog: (String) -> Unit, /** Each piece has a good name of its own, as a page of a book does. */ named: Boolean = false): LocalDownloadResult {
         val by = job.author?.let(SiphonFormatters::sanitizeFilename)?.takeIf { it.isNotBlank() }
-        val (good, bad) = dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".part.json") }.sortedWith(if (source == "open") compareBy { it.name } else compareBy({ it.name.length }, { it.name })).map { f ->
-            f to ContainerNames.followBytes(if (source == "open") OpenFetch.nameOf(f) else f.name, f).let { n -> if (by == null || n.contains(by, true)) n else "$by - $n" }
+        val (good, bad) = dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".part.json") }.sortedWith(if (source == "open") compareBy { it.name } else compareBy({ it.name.length }, { it.name })).let { all ->
+            all.mapIndexed { i, f -> f to ContainerNames.followBytes(if (source == "open") OpenFetch.nameOf(f) else f.name, f).let { n -> if (named) n else choices().pieceName(n, job.title, by, i + 1, all.size) } }
         }.partition { (f, n) -> OutputCheck.inspect(f, n).ok }
         bad.forEach { (f, n) -> onLog("Left out, not a real file: $n (${OutputCheck.inspect(f, n).reason})") }
         if (good.isEmpty()) throw IOException("Not saved, the download isn't valid media: ${bad.firstOrNull()?.let { (f, n) -> OutputCheck.inspect(f, n).reason }}")
@@ -665,7 +665,8 @@ class LocalDownloader(
             args += listOf("--newline")
             args += listOf("--no-mtime")
             args += listOf("--continue")
-            args += listOf("-N", "4")
+            // Each connection would keep to the limit by itself, so with a limit there is one.
+            args += listOf("-N", if (choice.limitKb > 0) "1" else "4")
             headers.forEach { (k, v) -> args += listOf("--add-header", "$k:$v") }
 
             if (!job.playlist) {

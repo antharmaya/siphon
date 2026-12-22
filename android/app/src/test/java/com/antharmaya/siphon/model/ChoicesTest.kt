@@ -50,4 +50,13 @@ class ChoicesTest {
         assertTrue("plays too" in Quality.good(SiphonPreset.BEST, Phone(1080, plays4k = true)))
         assertTrue(Quality.good(SiphonPreset.FIT, Phone(1440)).startsWith("1440p"))
     }
+
+    @Test fun aPostsPiecesAreNamedAsChosen() {
+        val title = Choices()
+        val maker = Choices(names = Choices.Names.MAKER)
+        assertEquals("Five skills 2.jpg", title.pieceName("ana_213_2.jpg", "Five skills", "ana", 2, 6))
+        assertEquals("ana - Five skills.jpg", maker.pieceName("ana_213_1.jpg", "Five skills", "ana", 1, 1))
+        assertEquals("without a title it keeps its own name", "ana_213_1.jpg", title.pieceName("ana_213_1.jpg", null, "ana", 1, 6))
+        assertEquals("ana - 7.png", maker.pieceName("7.png", " ", "ana", 1, 1))
+    }
 }

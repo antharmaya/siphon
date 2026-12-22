@@ -1,19 +1,19 @@
 package com.antharmaya.siphon.ui.app
 
 import android.app.Activity
+import android.content.Context
 import android.content.pm.ActivityInfo
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -26,10 +26,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Slider
@@ -38,25 +38,47 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.LongState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -73,22 +95,26 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import com.antharmaya.siphon.R
 import com.antharmaya.siphon.data.LibraryItem
 import com.antharmaya.siphon.model.LinkLooks
 import com.antharmaya.siphon.model.SiphonFormatters
-import com.antharmaya.siphon.ui.engine.MarkState
-import com.antharmaya.siphon.ui.engine.StreamMark
+import com.antharmaya.siphon.ui.engine.rememberStill
 import com.antharmaya.siphon.ui.theme.LocalLook
 import com.antharmaya.siphon.ui.theme.Night
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * One saved thing, large. Swipe sideways for the next, pull down to put it back where it came from.
- * Videos and sound play here; pictures zoom; anything else opens in the app that knows it.
+ * One saved thing, large. A tap shows or hides everything around it and never stops it; swipe, or tap the
+ * outer edge, for the next; pull down or pinch small to put it back. Pictures and videos both zoom. While a video plays the
+ * controls leave by themselves, except for someone using a screen reader, who would lose them.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -96,8 +122,12 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     if (items.isEmpty()) { LaunchedEffect(Unit) { onBack() }; return }
     val ctx = LocalContext.current
     val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val still = rememberStill()
+    val spoken = remember { ctx.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true }
     val pager = rememberPagerState(start.coerceIn(0, items.lastIndex)) { items.size }
     val item = items[pager.currentPage.coerceIn(0, items.lastIndex)]
+    val looks = item.kind == LibraryItem.Kind.PHOTO || item.kind == LibraryItem.Kind.VIDEO
     val player = remember {
         ExoPlayer.Builder(ctx).setHandleAudioBecomingNoisy(true)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true).build()
@@ -106,79 +136,119 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     var ready by remember { mutableStateOf(false) }
     var aspect by remember { mutableFloatStateOf(16f / 9) }
     var broken by remember { mutableStateOf<String?>(null) }
-    var at by remember { mutableLongStateOf(0L) }
-    var length by remember { mutableLongStateOf(0L) }
-    var speed by remember { mutableFloatStateOf(1f) }
+    // Read only where they are shown, so the time ticking on redraws the clock and nothing else.
+    val at = remember { mutableLongStateOf(0L) }
+    val length = remember { mutableLongStateOf(0L) }
+    var speed by remember { mutableIntStateOf(Speed.NORMAL) } // in tenths
+    var pacing by remember { mutableStateOf(false) } // the speed panel is open
+    var held by remember { mutableStateOf<Int?>(null) } // the speed while a finger holds the video
+    val haptic = LocalHapticFeedback.current
     var filled by remember { mutableStateOf(false) }
     val side = sideways()
     // Turning the phone fills the screen with a video, and turning it back leaves.
     val full = filled || (side && item.kind == LibraryItem.Kind.VIDEO)
-    val beside = side && item.kind != LibraryItem.Kind.VIDEO && item.kind != LibraryItem.Kind.PHOTO
+    val beside = side && !looks
     var bars by remember { mutableStateOf(true) }
-    var zoomed by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
     var sure by remember(item.uri) { mutableStateOf(false) }
+    var jumped by remember { mutableStateOf<Pair<Int, Int>?>(null) } // which way, and how often in a row
+    val zooms = remember { mutableStateMapOf<String, ZoomState>() }
+    fun zoom(i: LibraryItem) = zooms.getOrPut(i.uri) { ZoomState() }
+    val shown = bars || !looks || spoken
 
     DisposableEffect(Unit) {
         val l = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; view.keepScreenOn = isPlaying }
+            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) bars = true }
             override fun onRenderedFirstFrame() { ready = true }
             override fun onVideoSizeChanged(v: VideoSize) { if (v.width > 0 && v.height > 0) aspect = v.width * v.pixelWidthHeightRatio / v.height }
-            override fun onPlayerError(error: PlaybackException) { broken = "This one is more than this phone can play." }
+            override fun onPlayerError(error: PlaybackException) { broken = "This one is more than this phone can play."; bars = true }
         }
         player.addListener(l)
         onDispose { view.keepScreenOn = false; player.removeListener(l); player.release() }
     }
     LaunchedEffect(pager.settledPage, items) {
         val i = items.getOrNull(pager.settledPage) ?: return@LaunchedEffect
-        ready = false; broken = null; at = 0; length = i.durationMs ?: 0; details = false; zoomed = false; aspect = 16f / 9
+        ready = false; broken = null; at.longValue = 0; length.longValue = i.durationMs ?: 0; details = false; pacing = false; aspect = 16f / 9
+        zooms.keys.filter { it != i.uri }.forEach(zooms::remove)
         player.stop(); player.clearMediaItems()
         if (i.kind == LibraryItem.Kind.VIDEO || i.kind == LibraryItem.Kind.SOUND) { player.setMediaItem(MediaItem.fromUri(i.uri)); player.prepare(); player.play() }
     }
-    LaunchedEffect(playing) { while (true) { at = player.currentPosition; if (player.duration > 0) length = player.duration; if (!playing) break; delay(200) } }
-    LaunchedEffect(full) { if (!full) bars = true }
-    LaunchedEffect(full, bars, playing) { if (full && bars && playing) { delay(2600); bars = false } }
+    LaunchedEffect(playing) { while (true) { at.longValue = player.currentPosition; if (player.duration > 0) length.longValue = player.duration; if (!playing) break; delay(200) } }
+    LaunchedEffect(bars, playing, details, sure, pacing, speed, item.uri) { if (bars && playing && !details && !sure && !pacing && !spoken && item.kind == LibraryItem.Kind.VIDEO) { delay(3200); bars = false } }
+    LaunchedEffect(speed, held) { player.setPlaybackSpeed((held ?: speed) / 10f) }
+    LaunchedEffect(jumped) { if (jumped != null) { delay(700); jumped = null } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
 
     val act = ctx as? Activity
-    DisposableEffect(full, filled) {
-        val c = act?.window?.let { WindowCompat.getInsetsController(it, view) }
-        if (full) {
-            if (filled && aspect > 1f) act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            c?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            c?.hide(WindowInsetsCompat.Type.systemBars())
-        }
-        onDispose { act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED; c?.show(WindowInsetsCompat.Type.systemBars()) }
+    val window = remember(act) { act?.window?.let { WindowCompat.getInsetsController(it, view) } }
+    DisposableEffect(filled) {
+        if (filled && aspect > 1f) act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose { act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
-    BackHandler(filled) { filled = false }
+    DisposableEffect(full || !shown) {
+        if (full || !shown) { window?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; window?.hide(WindowInsetsCompat.Type.systemBars()) }
+        onDispose { window?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+    BackHandler(filled || pacing || zooms[item.uri]?.zoomed == true) { if (pacing) pacing = false else if (zooms[item.uri]?.zoomed == true) zoom(item).go(scope, 1f, null, still) else filled = false }
 
     val pull = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    val away = (abs(pull.value) / 900f).coerceIn(0f, 1f)
+    fun away() = (abs(pull.value) / 900f).coerceIn(0f, 1f)
+    val resting by remember { derivedStateOf { away() < .04f } }
     val toggle = { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); if (player.isPlaying) player.pause() else player.play() }
+    /** To the one before (-1) or after (1); false when there is none. */
+    fun turn(way: Int): Boolean {
+        val to = pager.currentPage + way
+        if (to !in items.indices || full) return false
+        scope.launch { if (still) pager.scrollToPage(to) else pager.animateScrollToPage(to, animationSpec = tween(320)) }
+        return true
+    }
+    fun jump(way: Int) {
+        val to = (player.currentPosition + way * 10_000L).coerceIn(0, if (player.duration > 0) player.duration else Long.MAX_VALUE)
+        player.seekTo(to); at.longValue = to
+        jumped = way to (jumped?.takeIf { it.first == way }?.second ?: 0) + 1
+    }
 
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 1 - away * .9f))) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed && !full, key = { items[it].key }, beyondViewportPageCount = 0) { p ->
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = 1 - away() * .9f)) }) {
+        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !full, key = { items[it].key }, beyondViewportPageCount = 1) { p ->
             val i = items[p]
             val here = p == pager.currentPage
+            val drags by rememberUpdatedState(!full)
             Box(
-                Modifier.fillMaxSize().then(if (zoomed || full) Modifier else Modifier.pointerInput(i.uri) {
+                Modifier.fillMaxSize().pointerInput(i.uri) {
                     detectVerticalDragGestures(
                         onDragEnd = { if (pull.value > 130.dp.toPx()) onBack() else scope.launch { pull.animateTo(0f, spring(.75f, 420f)) } },
                         onDragCancel = { scope.launch { pull.animateTo(0f) } },
-                    ) { change, dy -> change.consume(); scope.launch { pull.snapTo((pull.value + dy).coerceAtLeast(0f)) } }
-                }),
+                    ) { change, dy -> if (drags) { change.consume(); scope.launch { pull.snapTo((pull.value + dy).coerceAtLeast(0f)) } } }
+                },
                 if (beside) Alignment.CenterStart else Alignment.Center,
             ) {
-                val size = if (beside) Modifier.sides().fillMaxWidth(.44f) else if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().padding(bottom = if (i.kind == LibraryItem.Kind.PHOTO) 0.dp else 210.dp)
-                Box(size.offset { IntOffset(0, if (here) pull.value.roundToInt() else 0) }.graphicsLayer { if (here) { scaleX = 1 - away * .34f; scaleY = scaleX } }, Alignment.Center) {
+                // With the controls gone the video moves to the middle of the screen.
+                val low by animateDpAsState(if (i.kind == LibraryItem.Kind.PHOTO || full || (i.kind == LibraryItem.Kind.VIDEO && !shown)) 0.dp else 250.dp, tween(LocalLook.current.ms(260)), label = "room")
+                val size = if (beside) Modifier.sides().fillMaxWidth(.44f) else if (looks) Modifier.fillMaxSize().padding(bottom = low) else Modifier.fillMaxWidth().padding(bottom = low)
+                Box(size.graphicsLayer { if (here) { translationY = pull.value; scaleX = 1 - away() * .34f; scaleY = scaleX } }, Alignment.Center) {
                     when (i.kind) {
-                        LibraryItem.Kind.PHOTO -> Zoom(i, here, onZoom = { zoomed = it }, onTap = { bars = !bars })
-                        LibraryItem.Kind.VIDEO -> Box((if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).pointerInput(Unit) { detectTapGestures(onTap = { if (full) bars = !bars else toggle() }, onDoubleTap = { o -> player.seekTo((player.currentPosition + if (o.x > this.size.width / 2) 10_000 else -10_000).coerceAtLeast(0)) }) }, Alignment.Center) {
-                            Box(Modifier.aspectRatio(if (here) aspect else 16f / 9, matchHeightConstraintsFirst = full && aspect < 1.9f).heightIn(max = 620.dp).travels(if (here) "pic:${i.uri}" else null).clip(rounded(if (full) 0.dp else (away * 40).dp))) {
-                                if (here && pager.settledPage == p) AndroidView({ TextureView(it).also(player::setVideoTextureView) }, Modifier.fillMaxSize(), onRelease = { player.clearVideoTextureView(it) })
-                                val a by animateFloatAsState(if (here && ready) 0f else 1f, label = "poster")
-                                if (a > 0f) Picture(i.pictures, i.name, Modifier.fillMaxSize().graphicsLayer { alpha = a }, i.kind)
+                        LibraryItem.Kind.PHOTO, LibraryItem.Kind.VIDEO -> {
+                            val film = i.kind == LibraryItem.Kind.VIDEO
+                            Stage(
+                                i, zoom(i), if (film) (if (here) aspect else 16f / 9) else 0f, still, bars = shown,
+                                onTap = { if (pacing) pacing = false else bars = !bars }, onEdge = ::turn, onAway = onBack,
+                                onSide = if (film && here) ::jump else null,
+                                deeds = if (film && here) listOf("Play or pause" to toggle, "Forward 10 seconds" to { jump(1) }, "Back 10 seconds" to { jump(-1) }) else emptyList(),
+                                onHold = if (film && here) ({ on -> if (on) haptic.performHapticFeedback(HapticFeedbackType.LongPress); held = if (on) Speed.HELD else null }) else null,
+                                onSlide = { n -> if (held != null) { val v = (Speed.HELD + n).coerceIn(Speed.ALL); if (v != held) { held = v; haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) } } },
+                                mayHold = { player.isPlaying },
+                                next = p < items.lastIndex, before = p > 0,
+                            ) { close ->
+                                if (film) Box(Modifier.fillMaxSize().travels(if (here) "pic:${i.uri}" else null).graphicsLayer { clip = pull.value > 0f; shape = androidx.compose.foundation.shape.RoundedCornerShape((away() * 40).dp) }) {
+                                    if (here && pager.settledPage == p) AndroidView({ TextureView(it).also(player::setVideoTextureView) }, Modifier.fillMaxSize(), onRelease = { player.clearVideoTextureView(it) })
+                                    val a by animateFloatAsState(if (here && ready) 0f else 1f, label = "poster")
+                                    if (a > 0f) Picture(i.pictures, i.name, Modifier.fillMaxSize().graphicsLayer { alpha = a }, i.kind)
+                                } else {
+                                    Picture(i.pictures, i.name, Modifier.fillMaxSize().travels(if (here) "pic:${i.uri}" else null), i.kind, scale = ContentScale.Fit)
+                                    // The screen's size is enough until someone looks closer; then its own sharpness is fetched.
+                                    if (close) AsyncImage(remember(i.uri) { ImageRequest.Builder(ctx).data(i.uri).size(4096).build() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                                }
                             }
                         }
                         else -> Box((if (beside) Modifier.fillMaxHeight(.72f) else Modifier.fillMaxWidth(.82f)).aspectRatio(1f, matchHeightConstraintsFirst = beside).travels(if (here) "pic:${i.uri}" else null).clip(rounded(40.dp))) {
@@ -190,22 +260,39 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
             }
         }
 
-        val shown = (if (full) bars else true) && away < .04f
-        val a by animateFloatAsState(if (shown) 1f else 0f, label = "controls")
-        if (a > .01f) Box(Modifier.fillMaxSize().sides().graphicsLayer { alpha = a }) {
+        held?.let { v ->
+            Row(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 18.dp).clip(rounded(24.dp)).background(Color.Black.copy(alpha = .72f)).padding(18.dp, 11.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Text(Speed.words(v), color = Night.Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold); Text("while you hold", color = Night.Ink, fontSize = 15.sp)
+            }
+        }
+        jumped?.let { (way, times) ->
+            Row(Modifier.align(if (way > 0) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 34.dp).clip(rounded(24.dp)).background(Color.Black.copy(alpha = .72f)).padding(18.dp, 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Ic(if (way > 0) R.drawable.ph_arrow_clockwise else R.drawable.ph_arrow_counter_clockwise, null, 22.dp)
+                Text("${times * 10} s", color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        val a by animateFloatAsState(if (shown && resting && held == null) 1f else 0f, tween(LocalLook.current.ms(200)), label = "controls")
+        // Gone, they take no touches either.
+        if (shown || a > .01f) Box(Modifier.fillMaxSize().sides().graphicsLayer { alpha = a }) {
+            val plays = broken == null && (item.kind == LibraryItem.Kind.VIDEO || item.kind == LibraryItem.Kind.SOUND)
             Row(Modifier.statusBarsPadding().padding(20.dp, 12.dp).fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 RoundButton(R.drawable.ph_arrow_left, "Back", { if (filled) filled = false else onBack() }, bg = Color.Black.copy(alpha = .72f))
                 if (!full && item.kind == LibraryItem.Kind.PHOTO) Column(Modifier.weight(1f)) { Say(item.title, Night.Ink, 16.sp, FontWeight.SemiBold, maxLines = 1); Say(whence(item), size = 14.sp, maxLines = 1) } else Box(Modifier.weight(1f))
-                if (item.kind == LibraryItem.Kind.VIDEO && (filled || !side)) RoundButton(if (full) R.drawable.ph_corners_in else R.drawable.ph_corners_out, if (full) "Leave full screen" else "Fill the screen", { filled = !filled; bars = true }, bg = Color.Black.copy(alpha = .72f))
+                if (plays) Tap({ pacing = !pacing }, Modifier.semantics { contentDescription = "Speed, ${Speed.words(speed).dropLast(1)} times" }, if (pacing) "Close" else "Change it") {
+                    Box(Modifier.heightIn(min = 48.dp).widthIn(min = 56.dp).clip(rounded(24.dp)).background(if (pacing || speed != Speed.NORMAL) Night.Ink else Color.Black.copy(alpha = .72f)).padding(horizontal = 14.dp), Alignment.Center) { Text(Speed.words(speed), Modifier.clearAndSetSemantics { }, if (pacing || speed != Speed.NORMAL) Color.Black else Night.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                }
+                if (zooms[item.uri]?.zoomed == true) RoundButton(R.drawable.ph_corners_in, "Fit the screen", { zoom(item).go(scope, 1f, null, still) }, bg = Color.Black.copy(alpha = .72f))
+                else if (item.kind == LibraryItem.Kind.VIDEO && (filled || !side)) RoundButton(if (full) R.drawable.ph_corners_in else R.drawable.ph_corners_out, if (full) "Leave full screen" else "Fill the screen", { filled = !filled; bars = true }, bg = Color.Black.copy(alpha = .72f))
             }
-            Column((if (beside) Modifier.align(Alignment.BottomEnd).fillMaxWidth(.54f) else Modifier.align(Alignment.BottomCenter).fillMaxWidth()).navigationBarsPadding().padding(20.dp, 0.dp, 20.dp, 16.dp), Arrangement.spacedBy(12.dp)) {
+            Column((if (beside) Modifier.align(Alignment.BottomEnd).fillMaxWidth(.54f) else Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .8f))))).navigationBarsPadding().padding(20.dp, 24.dp, 20.dp, 16.dp), Arrangement.spacedBy(12.dp)) {
+                // The wheel takes the place of what the thumb was at, and gives it back.
+                if (pacing && plays) { SpeedWheel(speed, { speed = it }, Modifier.align(Alignment.CenterHorizontally)); return@Column }
                 if (!full && item.kind != LibraryItem.Kind.PHOTO) Column { Big(item.title, 24.sp, maxLines = 2); Gap(4.dp); Say(broken ?: whence(item), if (broken != null) Night.Warn else Night.Muted) }
                 if (details) Column(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(Night.Panel).padding(16.dp), Arrangement.spacedBy(4.dp)) {
                     Say(item.name, Night.Ink, 15.sp); Say("In Downloads, in the Siphon folder", size = 15.sp)
-                    if (length > 0) Say("${LinkLooks.formatDuration(length / 1000.0)} long", size = 15.sp)
+                    if (length.longValue > 0) Say("${LinkLooks.formatDuration(length.longValue / 1000.0)} long", size = 15.sp)
                 }
-                if (broken == null && (item.kind == LibraryItem.Kind.VIDEO || item.kind == LibraryItem.Kind.SOUND)) Controls(playing, at, length, speed, toggle,
-                    { player.seekTo(it); at = it }, { speed = when (speed) { 1f -> 1.25f; 1.25f -> 1.5f; 1.5f -> 2f; 2f -> .75f; else -> 1f }; player.setPlaybackSpeed(speed) })
+                if (broken == null && (item.kind == LibraryItem.Kind.VIDEO || item.kind == LibraryItem.Kind.SOUND)) Controls(playing, at, length, toggle, { player.seekTo(it); at.longValue = it }, ::jump)
                 val fit = onFit?.takeIf { broken != null && item.kind == LibraryItem.Kind.VIDEO && item.url != null }
                 if (fit != null) MainButton("Get one that fits", { fit(item) }, icon = R.drawable.ph_download_simple)
                 if (fit != null) QuietButton("Open with another app", { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
@@ -220,6 +307,67 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     }
 }
 
+/**
+ * Where a picture or video is looked at: it fits, and can be brought closer. [onSide]: what a double tap
+ * on the left (-1) or right (1) does; without it a double tap anywhere zooms. [deeds] are offered to screen readers too.
+ */
+@Composable
+private fun Stage(i: LibraryItem, z: ZoomState, shape: Float, still: Boolean, bars: Boolean, onTap: () -> Unit, onEdge: (Int) -> Boolean, onAway: () -> Unit, onSide: ((Int) -> Unit)?, deeds: List<Pair<String, () -> Unit>>, next: Boolean, before: Boolean, onHold: ((Boolean) -> Unit)?, onSlide: (Int) -> Unit, mayHold: () -> Boolean, content: @Composable (close: Boolean) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    val tap by rememberUpdatedState(onTap)
+    val edge by rememberUpdatedState(onEdge)
+    val away by rememberUpdatedState(onAway)
+    val sideways by rememberUpdatedState(onSide)
+    val calm by rememberUpdatedState(still)
+    val hold by rememberUpdatedState(onHold)
+    val slide by rememberUpdatedState(onSlide)
+    val may by rememberUpdatedState(mayHold)
+    if (shape > 0f) SideEffect { z.shape = shape } else LaunchedEffect(i.uri) { if (z.shape == 0f) z.shape = withContext(Dispatchers.IO) { photoShape(ctx, i.uri) } }
+    val close by remember(z) { derivedStateOf { z.scale > 1.4f } }
+    var sharp by remember(z) { mutableStateOf(false) }
+    if (close) SideEffect { sharp = true }
+    Box(
+        Modifier.fillMaxSize().onSizeChanged { z.room = Size(it.width.toFloat(), it.height.toFloat()) }
+            .semantics {
+                contentDescription = "${i.title}, ${if (i.kind == LibraryItem.Kind.VIDEO) "video" else "photo"}"
+                if (z.zoomed) stateDescription = "${(z.scale * 10).roundToInt() / 10f} times larger"
+                onClick(if (bars) "Hide the controls" else "Show the controls") { tap(); true }
+                customActions = listOfNotNull(("Next" to { edge(1); Unit }).takeIf { next }, ("Previous" to { edge(-1); Unit }).takeIf { before }).plus(deeds).map { (n, f) -> CustomAccessibilityAction(n) { f(); true } } + CustomAccessibilityAction(if (z.zoomed) "Fit the screen" else "Zoom in") { z.toggle(scope, null, calm); true }
+            }
+            .pointerInput(z) {
+                detectTapGestures(onTap = { o ->
+                    // The outer edge turns to the next one, as in a book; anywhere else, and past the last one, it is the controls.
+                    val rim = minOf(size.width * .17f, 84.dp.toPx())
+                    val way = if (o.x < rim) -1 else if (o.x > size.width - rim) 1 else 0
+                    if (way == 0 || z.zoomed || !edge(way)) tap()
+                }, onDoubleTap = { o ->
+                    val third = size.width / 3f
+                    val s = sideways
+                    if (s != null && !z.zoomed && (o.x < third || o.x > third * 2)) s(if (o.x < third) -1 else 1) else z.toggle(scope, o, calm)
+                })
+            }
+            .pointerInput(z) { zooms(z, scope, { calm }) { away() } }
+            .pointerInput(z) { holds({ hold != null && may() }, { hold?.invoke(it) }, { slide(it) }) },
+        Alignment.Center,
+    ) {
+        val fit = if (shape > 0f) Modifier.layout { m, c ->
+            val f = if (c.maxWidth.toFloat() / c.maxHeight > shape) IntSize((c.maxHeight * shape).roundToInt(), c.maxHeight) else IntSize(c.maxWidth, (c.maxWidth / shape).roundToInt())
+            val p = m.measure(Constraints.fixed(f.width, f.height)); layout(p.width, p.height) { p.place(0, 0) }
+        } else Modifier.fillMaxSize()
+        Box(Modifier.zoomed(z).then(fit)) { content(sharp) }
+    }
+}
+
+/** Width over height as it is shown, read from the first bytes; 0 when the file doesn't say. */
+private fun photoShape(ctx: Context, uri: String): Float = runCatching {
+    val u = Uri.parse(uri)
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    ctx.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, o) }
+    val turned = runCatching { ctx.contentResolver.openInputStream(u)?.use { android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1) in 5..8 } }.getOrNull() == true
+    if (o.outWidth <= 0 || o.outHeight <= 0) 0f else if (turned) o.outHeight.toFloat() / o.outWidth else o.outWidth.toFloat() / o.outHeight
+}.getOrDefault(0f)
+
 private fun whence(i: LibraryItem) = listOfNotNull(i.source?.let { "From $it" }, SiphonFormatters.formatBytes(i.size).takeIf { it.isNotEmpty() }).joinToString(", ")
 
 @Composable
@@ -230,58 +378,25 @@ private fun Act(icon: Int, label: String, modifier: Modifier, tint: Color = Nigh
 }
 
 @Composable
-private fun Controls(playing: Boolean, at: Long, length: Long, speed: Float, onToggle: () -> Unit, onSeek: (Long) -> Unit, onSpeed: () -> Unit) = Column {
-    var held by remember { mutableStateOf<Float?>(null) }
-    val now = held?.toLong() ?: at
-    val c = LocalLook.current.accent.color
-    Slider(now.toFloat().coerceIn(0f, length.coerceAtLeast(1).toFloat()), { held = it }, valueRange = 0f..length.coerceAtLeast(1).toFloat(), onValueChangeFinished = { held?.let { onSeek(it.toLong()) }; held = null },
-        colors = SliderDefaults.colors(thumbColor = Night.Ink, activeTrackColor = c, inactiveTrackColor = Night.PanelHigh))
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Say(clock(now), size = 14.sp, weight = FontWeight.SemiBold); Say(clock(length), size = 14.sp, weight = FontWeight.SemiBold) }
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Tap(onSpeed, Modifier.size(56.dp), "Speed") { Text("${speed.toString().removeSuffix(".0")}×", Modifier.align(Alignment.Center), Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
-        RoundButton(R.drawable.ph_arrow_counter_clockwise, "Back 10 seconds", { onSeek((at - 10_000).coerceAtLeast(0)) }, size = 60.dp, bg = Color.Transparent)
+private fun Controls(playing: Boolean, at: LongState, length: LongState, onToggle: () -> Unit, onSeek: (Long) -> Unit, onJump: (Int) -> Unit) = Column {
+    Timeline(at, length, onSeek)
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(26.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        RoundButton(R.drawable.ph_arrow_counter_clockwise, "Back 10 seconds", { onJump(-1) }, size = 60.dp, bg = Color.Transparent)
         RoundButton(if (playing) R.drawable.ph_pause_fill else R.drawable.ph_play_fill, if (playing) "Pause" else "Play", onToggle, size = 78.dp, bg = Night.Ink, tint = Color.Black)
-        RoundButton(R.drawable.ph_arrow_clockwise, "Forward 10 seconds", { onSeek(at + 10_000) }, size = 60.dp, bg = Color.Transparent)
-        Box(Modifier.size(56.dp))
+        RoundButton(R.drawable.ph_arrow_clockwise, "Forward 10 seconds", { onJump(1) }, size = 60.dp, bg = Color.Transparent)
     }
 }
 
-private fun clock(ms: Long): String = LinkLooks.formatDuration(ms / 1000.0).ifEmpty { "0:00" }.let { if (it.contains("h")) SiphonFormatters.formatDuration(ms / 1000.0) else it }
-
-/** Pinch or double-tap to zoom, drag to look around. */
+/** The only part that is drawn again as time passes. */
 @Composable
-private fun Zoom(i: LibraryItem, here: Boolean, onZoom: (Boolean) -> Unit, onTap: () -> Unit) {
-    val z = remember { Animatable(1f) }
-    var move by remember { mutableStateOf(Offset.Zero) }
-    val scope = rememberCoroutineScope()
-    fun hold(o: Offset, s: Float, w: Int, h: Int) = Offset(o.x.coerceIn(-w * (s - 1) / 2, w * (s - 1) / 2), o.y.coerceIn(-h * (s - 1) / 2, h * (s - 1) / 2))
-    Picture(i.pictures, i.name, Modifier.fillMaxSize().travels(if (here) "pic:${i.uri}" else null)
-        .pointerInput(i.uri) {
-            detectTapGestures(onTap = { onTap() }, onDoubleTap = { o ->
-                val to = if (z.value > 1.1f) 1f else 2.6f
-                move = if (to == 1f) Offset.Zero else hold(Offset((size.width / 2 - o.x) * (to - 1), (size.height / 2 - o.y) * (to - 1)), to, size.width, size.height)
-                onZoom(to > 1f)
-                scope.launch { z.animateTo(to, spring(.85f, 380f)) }
-            })
-        }
-        .pointerInput(i.uri) {
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
-                do {
-                    val e = awaitPointerEvent()
-                    if (e.changes.count { it.pressed } > 1 || z.value > 1.02f) {
-                        val s = (z.value * e.calculateZoom()).coerceIn(1f, 6f)
-                        val c = e.calculateCentroid(useCurrent = false)
-                        val f = if (c.isSpecified()) Offset(c.x - size.width / 2, c.y - size.height / 2) else Offset.Zero
-                        move = hold((move - f) * (s / z.value) + f + e.calculatePan(), s, size.width, size.height)
-                        scope.launch { z.snapTo(s) }
-                        onZoom(s > 1.02f)
-                        e.changes.forEach { it.consume() }
-                    }
-                } while (e.changes.any { it.pressed })
-            }
-        }
-        .graphicsLayer { scaleX = z.value; scaleY = z.value; translationX = move.x; translationY = move.y }, i.kind, scale = ContentScale.Fit)
+private fun Timeline(at: LongState, length: LongState, onSeek: (Long) -> Unit) {
+    var held by remember { mutableStateOf<Float?>(null) }
+    val now = held?.toLong() ?: at.longValue
+    val all = length.longValue
+    val c = LocalLook.current.accent.color
+    Slider(now.toFloat().coerceIn(0f, all.coerceAtLeast(1).toFloat()), { held = it }, Modifier.semantics { contentDescription = "Where it is"; stateDescription = "${clock(now)} of ${clock(all)}" }, valueRange = 0f..all.coerceAtLeast(1).toFloat(), onValueChangeFinished = { held?.let { onSeek(it.toLong()) }; held = null },
+        colors = SliderDefaults.colors(thumbColor = Night.Ink, activeTrackColor = c, inactiveTrackColor = Night.PanelHigh))
+    Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, Arrangement.SpaceBetween) { Say(clock(now), size = 14.sp, weight = FontWeight.SemiBold); Say(clock(all), size = 14.sp, weight = FontWeight.SemiBold) }
 }
 
-private fun Offset.isSpecified() = this != Offset.Unspecified
+private fun clock(ms: Long): String = LinkLooks.formatDuration(ms / 1000.0).ifEmpty { "0:00" }.let { if (it.contains("h")) SiphonFormatters.formatDuration(ms / 1000.0) else it }

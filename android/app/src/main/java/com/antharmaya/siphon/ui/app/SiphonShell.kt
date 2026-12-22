@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -246,7 +245,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                 Screen.AddPlace -> AddPlaceScreen(::back, { p, s -> repo.addPlace(p, s) }) { p -> back(); repo.showBanner("${p.name} is connected"); waiting?.invoke(p); waiting = null }
                                 Screen.Pair -> PairScreen(repo.prefs, ::back, { u, c -> repo.pairBox(u, c) }, { u, t -> repo.connectWithToken(u, t) }) { back(); repo.showBanner("Paired") }
                                 Screen.Yours -> SettingsScreen(look, { look = it; it.save(repo.prefs) }, repo.prefs, state.jobs, state.ytDlpVersion.takeIf { it.isNotBlank() }?.let { "yt-dlp $it" }.orEmpty(), state.updatingYtDlp,
-                                    repo::updateYtDlp, repo::clearFinishedLocal, { android.webkit.CookieManager.getInstance().removeAllCookies(null) }, { repo.networkChanged(); repo.carryOn() }, ::back, onLicences = { go(Screen.Licences) })
+                                    repo::updateYtDlp, repo::clearFinishedLocal, { android.webkit.CookieManager.getInstance().removeAllCookies(null) }, { repo.networkChanged(); repo.carryOn() }, ::back, onLicences = { go(Screen.Licences) }, vault = Places.isHub(state))
                                 Screen.Licences -> LicencesScreen(::back)
                                 is Screen.Browser -> BrowserScreen(
                                     kept = browsed,
@@ -328,6 +327,6 @@ private fun Said(text: String?, onDone: () -> Unit, modifier: Modifier) {
     val still = LocalLook.current.motion == Motion.STILL
     AnimatedVisibility(text != null, modifier.navigationBarsPadding().padding(20.dp, 0.dp, 20.dp, 96.dp),
         enter = if (still) fadeIn(tween(0)) else slideInVertically { it / 2 } + fadeIn(), exit = if (still) fadeOut(tween(0)) else slideOutVertically { it / 2 } + fadeOut()) {
-        Text(last, Modifier.clip(RoundedCornerShape(24.dp)).background(Night.Ink).padding(20.dp, 13.dp).semantics { liveRegion = LiveRegionMode.Polite }, androidx.compose.ui.graphics.Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(last, Modifier.clip(rounded(24.dp)).background(Night.Ink).padding(20.dp, 13.dp).semantics { liveRegion = LiveRegionMode.Polite }, androidx.compose.ui.graphics.Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
