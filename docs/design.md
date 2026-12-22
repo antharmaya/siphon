@@ -63,7 +63,28 @@ changes the file's sharing settings, which siphon won't do on its own.
 
 ## The mark
 
-The mark is a clean geometric siphon conduit (`assets/make.py`) — an open circular intake channel
-that curves along a G1 inner arch straight into a centered downward drop arrow. Every icon,
-lockup (`Bricolage Grotesque`), and UI state indicator (`resolving`, `downloading`, `done`, `error`)
-is generated from the same geometry and respects `prefers-reduced-motion`.
+Four ribbons run once round a circle, turn into a smaller loop and leave through the right side. The
+app draws it from one set of numbers (`android/.../ui/components/RibbonGeometry.kt`), and the
+launcher icons use the same ones. Below about 32 dp four ribbons blur, so the notification and
+one-color icons have two. The web page, the extension and the desktop icons still use the older
+mark from `assets/make.py`.
+
+In the app the mark sits in the bottom bar and shows what the queue is doing. `DockState` turns the
+queue into words and `SiphonMark` draws the same state, so color never carries it alone:
+
+| State | The mark | The words |
+|---|---|---|
+| Ready | full color, still | Paste a link, or Get copied link |
+| Looking | short pieces run along the ribbons | Looking |
+| Arriving | color runs along the ribbons to the real percentage | 2 arriving, 43% |
+| Needs you | amber | Choose a format |
+| Didn't work | coral, and the ribbons fall back | Didn't work, for a moment |
+| Saved | a drop leaves it for the saved button | Saved, for a moment |
+
+**Colors.** Lime is for the one main button, green for progress and saved, blue for links and
+choices, amber for "needs you" and nothing else. Indigo stays inside the mark: on black it is too
+dark to read. The ribbons are too pale for a light page, so there the mark sits on a dark disc.
+
+**Motion.** The mark is the only thing that loops, and only while it is looking or files are arriving.
+With animations off on the phone, or battery saver on, nothing loops or travels and every change is
+a cut. Motion is read while drawing, so a moving mark never recomposes the screen.
