@@ -17,7 +17,7 @@ phone (`android/.../engine/open/`), held to the same cases in `tests/shared/open
 
 ## Rules
 
-- It asks as a visitor. A sign-in goes only to the site it belongs to.
+- It asks as a visitor, always: no sign-in is sent. A post that needs one is left to the next step.
 - Everything a site sends is read as data: capped in size, parsed, never run. An address on a more local
   network than the page is dropped.
 - A post that is only a video goes on to the video engine, except where the file itself is published.

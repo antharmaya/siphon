@@ -90,7 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-playlist", action="store_true", help="only the video, not the whole playlist")
     p.add_argument("--entries", action="store_true", help="list what's in a playlist, channel or album, without downloading")
     p.add_argument("--items", metavar="LIST", help="from a playlist, only these entries, e.g. 1,3,5-7 (numbers from --entries)")
-    p.add_argument("--no-gallery", action="store_true", help="don't use gallery-dl for image posts (tweets, IG, ...)")
+    p.add_argument("--no-gallery", action="store_true", help="don't look for image posts (tweets, IG, ...): video only")
     p.add_argument("--gallery-all", action="store_true", help="for a profile/feed URL, download the whole thing (can be huge)")
     p.add_argument("--live-duration", type=float, metavar="SECONDS",
                    help="for live streams: record this many seconds (default: until the stream ends or Ctrl+C)")
@@ -430,7 +430,7 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
 
 
 def _expects_images(c: Candidate) -> bool:
-    """An image post: gallery-dl found photos. (A gallery that is only a video expects none.)"""
+    """An image post: photos were found. (A gallery that is only a video expects none.)"""
     if c.kind != "gallery" or not c.info:
         return False
     return (c.info.get("count", 0) - c.info.get("videos", 0)) > 0
