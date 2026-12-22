@@ -148,7 +148,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     onGet = { o -> runCatching { repo.submitGrab(o) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") } },
                                     onChoose = { o, c -> go(Screen.Choose(c, o)) },
                                 )
-                                is Screen.Choose -> ChooseScreen(s.look, faces, places(state).firstOrNull { it.id == s.options.destination && it.id != "device" }?.on, repo.faces::want, ::back) { pick ->
+                                is Screen.Choose -> ChooseScreen(s.look, faces, places(state).firstOrNull { it.id == s.options.destination && it.id != "device" }?.on, repo.faces::want, { val id = "rest-${System.nanoTime() % 1_000_000_000}"; var done = false; try { repo.look(s.options.url, s.options.headers, id, com.antharmaya.siphon.model.LinkLooks.MAX_ENTRIES).also { done = true } } finally { if (!done) repo.cancelLook(id) } }, ::back) { pick ->
                                     runCatching { repo.submitGroup(s.options, pick) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") }
                                 }
                                 is Screen.Job -> {

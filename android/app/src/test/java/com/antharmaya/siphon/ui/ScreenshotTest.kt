@@ -141,7 +141,7 @@ class ScreenshotTest {
     @Test fun chooseLoading() = shoot("choose-loading", photos = true) {
         val names = listOf("FOLLOWING", "South of Bix", "Second Date.mp4") + (1..11).map { "The Non-Essentials - Episode $it: ${listOf("Keys", "Milk", "The Van")[it % 3]}" }
         val l = LinkLook.Collection("Foxy Muskrat/Briana Pozner", "Vimeo", names.mapIndexed { i, n -> LinkLook.Entry(i + 1, "https://vimeo.com/$i", n, null) }, false)
-        ChooseScreen(l, FaceState(mapOf("https://vimeo.com/0" to Face("x", photo(0)), "https://vimeo.com/1" to Face("x", photo(1)), "https://vimeo.com/4" to Face("x", photo(2))), looking = (0..13).map { "https://vimeo.com/$it" }.toSet()), "on siphon-hub", {}, {}, {})
+        ChooseScreen(l, FaceState(mapOf("https://vimeo.com/0" to Face("x", photo(0)), "https://vimeo.com/1" to Face("x", photo(1)), "https://vimeo.com/4" to Face("x", photo(2))), looking = (0..13).map { "https://vimeo.com/$it" }.toSet()), "on siphon-hub", {}, null, {}, {})
     }
 
     private fun hub(id: String, title: String?, status: String, stage: String, p: Double? = null) = job(id, title.orEmpty(), status, stage, progress = p?.let { JobProgress(it) }).copy(origin = JobOrigin.BOX, title = title, subtitleSource = "Box · siphon-hub")
@@ -220,6 +220,9 @@ class ScreenshotTest {
 
     private val sixPictures get() = LinkLook.Post("5 UI skills by actual design engineers every vibe coder should install.", (0..5).map { com.antharmaya.siphon.model.Piece("https://x/$it", photo(it)) })
     @Test fun lookPictures() = shoot("look-pictures", photos = true) { look(sixPictures) }
+    /** The rings flowing, then closing: frames of one second, to look at the light's ends. */
+    @Test fun ringsFlow() = listOf(.4f, 1.1f, 1.8f, 2.5f, 3.2f).forEach { t -> shoot("rings-$t", t) { look(LinkLook.Looking) } }
+    @Test fun lookTrack() = shoot("look-track") { look(LinkLook.Single("Flickermood", 213.0, "Soundcloud", null, sound = true)) }
     @Test fun lookUnknown() = shoot("look-unknown") { look(LinkLook.Unknown) }
     @Test fun choosePictures() = shoot("choose-pictures", photos = true) { ChooseScreen(sixPictures.choices("https://x.com/a/status/1"), onClose = {}, onGet = {}) }
 

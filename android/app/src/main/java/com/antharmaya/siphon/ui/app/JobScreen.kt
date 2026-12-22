@@ -110,7 +110,7 @@ fun JobScreen(
     Box(Modifier.fillMaxSize().background(Night.Bg)) {
         Box((if (side) Modifier.fillMaxWidth(.42f).fillMaxHeight() else Modifier.fillMaxWidth().height(400.dp)).travels(job.pictureKey())) {
             Picture(job.pictures(), job.id, Modifier.fillMaxSize(), job.kind(), when { open -> w.progress ?: 0f; job.status == "error" -> 0f; else -> null }, w.tone == Tone.LIVE, label = job.pictureLabel())
-            Box(Modifier.matchParentSize().background(if (side) Brush.horizontalGradient(.6f to Color.Transparent, 1f to Night.Bg) else Brush.verticalGradient(0f to Color.Black.copy(alpha = .4f), .28f to Color.Transparent, .6f to Color.Black.copy(alpha = .5f), 1f to Night.Bg)))
+            Box(Modifier.matchParentSize().background(if (side) Brush.horizontalGradient(.6f to Color.Transparent, 1f to Night.Bg) else Brush.verticalGradient(0f to Color.Black.copy(alpha = .72f), .26f to Color.Transparent, .6f to Color.Black.copy(alpha = .5f), 1f to Night.Bg)))
         }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
             Row(Modifier.padding(top = 12.dp).fillMaxWidth(), Arrangement.SpaceBetween) {

@@ -64,11 +64,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -98,11 +95,9 @@ import com.antharmaya.siphon.model.Tone
 import com.antharmaya.siphon.ui.engine.Streams
 import com.antharmaya.siphon.ui.engine.rememberClock
 import com.antharmaya.siphon.ui.engine.rgb
-import com.antharmaya.siphon.ui.engine.trace
 import com.antharmaya.siphon.ui.theme.LocalLook
 import com.antharmaya.siphon.ui.theme.Motion
 import com.antharmaya.siphon.ui.theme.Night
-import kotlin.math.PI
 import kotlin.math.sin
 
 /** Lets a picture travel between screens: the shell provides both; without them it simply stays put. */
@@ -326,24 +321,19 @@ private fun BoxScope.Drawn(seed: String, kind: LibraryItem.Kind, grey: Boolean, 
             drawLine(tint((i + (h and 3)) % 4, .85f), Offset(x, size.height * (.46f - k / 2.4f)), Offset(x, size.height * (.46f + k / 2.4f)), w, StrokeCap.Round)
         }
     } else {
+        // A close-up of the rings, off to one side, each thing from its own angle.
         val s = maxOf(size.width, size.height) / 64f * 1.75f
-        translate(size.width * (-.25f - (h and 7) * .05f), size.height * (-.35f - (h shr 3 and 7) * .05f)) {
-            rotate((h shr 6 and 3) * 90f, Offset(32 * s, 32 * s)) {
-                scale(s, s, Offset.Zero) {
-                    Streams.tracks.forEachIndexed { i, tr ->
-                        drawPath(trace(tr.points, 0f, tr.length, 0), tint(i, if (clock != null) .36f else .62f), style = Stroke(Streams.BAND.toFloat() - .5f))
-                        // Something is on its way: a light runs each stream, one behind the other.
-                        if (clock != null) {
-                            val at = ((clock.value * .62f + i * .11f + (h and 15) * .05f) % 1.25f) * tr.ring
-                            drawPath(trace(tr.points, (at - tr.ring * .3f).coerceAtLeast(0f), at, 0), tint(i, if (grey) 1.6f else .95f), style = Stroke(Streams.BAND.toFloat() - .5f, cap = StrokeCap.Round))
-                        }
-                    }
-                }
-            }
-        }
+        val middle = Offset(size.width * (.16f + (h and 7) * .1f), size.height * (.14f + (h shr 3 and 7) * .09f))
+        for (i in 0..3) ring(
+            middle, ((Streams.R + Streams.offset(i)) * s).toFloat(), ((Streams.BAND - .5) * s).toFloat(), i, (clock?.value ?: 0f) + (h and 15) * .37f, if (clock != null) 0f else 1f,
+            tint(i, .36f), tint(i, if (grey) 1.6f else .95f), tint(i, .62f),
+        )
     }
 }
 }
+
+/** A stream's colour over the app's dark, [k] strong. */
+internal fun streamTint(i: Int, k: Float) = rgb(Streams.mix(0x0A0D14, Streams.LAGOON[i], k))
 
 /** Keeps words readable on any picture. */
 @Composable

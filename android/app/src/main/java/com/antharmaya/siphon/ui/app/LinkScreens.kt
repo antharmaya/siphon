@@ -4,6 +4,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +33,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -51,12 +56,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -65,7 +72,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.antharmaya.siphon.R
 import com.antharmaya.siphon.data.FaceState
@@ -79,6 +88,7 @@ import com.antharmaya.siphon.model.GroupPick
 import com.antharmaya.siphon.model.LinkLook
 import com.antharmaya.siphon.model.LinkLooks
 import com.antharmaya.siphon.model.LocalEngineMode
+import com.antharmaya.siphon.model.Piece
 import com.antharmaya.siphon.model.Selection
 import com.antharmaya.siphon.model.SettingHelp
 import com.antharmaya.siphon.model.SiphonFormatters
@@ -88,6 +98,7 @@ import com.antharmaya.siphon.ui.engine.MarkState
 import com.antharmaya.siphon.ui.engine.StreamMark
 import com.antharmaya.siphon.ui.theme.LocalLook
 import com.antharmaya.siphon.ui.theme.Night
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -179,10 +190,9 @@ fun LookScreen(
 
     val slides = rememberPagerState { pieces.size.coerceAtLeast(1) }
     Box(Modifier.fillMaxSize().background(Night.Bg)) {
-        if (url != null) Box((if (side) Modifier.fillMaxWidth(.42f).fillMaxHeight() else Modifier.fillMaxWidth().height(440.dp)).travels("pic:job:$jobId")) {
-            if (pieces.size > 1) HorizontalPager(slides, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { p -> Picture(listOfNotNull(pieces[p].picture), "$jobId$p", Modifier.fillMaxSize()) }
-            else Picture(listOfNotNull(facts.picture), jobId, Modifier.fillMaxSize(), if (audio && clip) LibraryItem.Kind.SOUND else facts.kind, label = facts.title?.takeIf { facts.kind == LibraryItem.Kind.FILE }?.let(::extension), loading = facts.looking && facts.picture == null)
-            Box(Modifier.matchParentSize().background(if (side) Brush.horizontalGradient(.6f to Color.Transparent, 1f to Night.Bg) else Brush.verticalGradient(0f to Color.Black.copy(alpha = .35f), .3f to Color.Transparent, .62f to Color.Black.copy(alpha = .55f), 1f to Night.Bg)))
+        if (url != null) Box((if (side) Modifier.fillMaxWidth(.42f).fillMaxHeight() else Modifier.fillMaxWidth().height(450.dp)).clipToBounds()) {
+            Middle(facts, pieces, slides, jobId, if (side) 152.dp else 196.dp, if (audio && clip) LibraryItem.Kind.SOUND else facts.kind, facts.badge(look, audio && clip), Modifier.fillMaxWidth().fillMaxHeight(if (side) 1f else .96f))
+            Box(Modifier.matchParentSize().background(if (side) Brush.horizontalGradient(.72f to Color.Transparent, 1f to Night.Bg) else Brush.verticalGradient(0f to Color.Black.copy(alpha = .5f), .2f to Color.Transparent, .7f to Color.Transparent, 1f to Night.Bg)))
         }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
             Row(Modifier.padding(top = 12.dp).fillMaxWidth(if (side) .4f else 1f), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -241,6 +251,43 @@ fun LookScreen(
                 Gap(10.dp)
             }
         }
+    }
+}
+
+/** One short word for what it is, under its picture. Null while that isn't known. */
+private fun LinkFacts.badge(look: LinkLook?, audio: Boolean): String? = when (look) {
+    is LinkLook.Single -> if (look.live) "Live" else if (look.sound) "Track" else if (audio) "Sound" else "Video"
+    is LinkLook.Collection -> "${look.entries.size}${if (look.truncated) "+" else ""} ${look.noun}"
+    is LinkLook.Post -> if (look.pieces.size == 1) "Picture" else "${look.pieces.size} ${look.noun}"
+    else -> null
+}
+
+/**
+ * What the link holds, in the middle of the rings: its picture, or its file type. The rings flow
+ * while Siphon is looking and close when it knows. Several pictures slide through the middle.
+ */
+@Composable
+private fun Middle(facts: LinkFacts, pieces: List<Piece>, slides: PagerState, jobId: String, size: Dp, kind: LibraryItem.Kind, badge: String?, modifier: Modifier) = Box(modifier, Alignment.Center) {
+    Rings(size / 2, facts.looking, Modifier.matchParentSize())
+    if (pieces.size > 1) HorizontalPager(slides, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { p ->
+        Box(Modifier.fillMaxSize(), Alignment.Center) {
+            Box(Modifier.size(size).graphicsLayer {
+                val far = abs(slides.currentPage - p + slides.currentPageOffsetFraction).coerceIn(0f, 1f)
+                scaleX = 1 - far * .3f; scaleY = scaleX; alpha = 1 - far * .5f
+            }.then(if (p == 0) Modifier.travels("pic:job:$jobId") else Modifier).clip(CircleShape)) { Picture(listOfNotNull(pieces[p].picture), "$jobId$p", Modifier.fillMaxSize()) }
+        }
+    } else Box(Modifier.size(size).travels("pic:job:$jobId").clip(CircleShape).background(Night.Panel), Alignment.Center) {
+        val type = facts.title?.takeIf { facts.kind == LibraryItem.Kind.FILE }?.let(::extension)
+        when {
+            type != null -> Text(type, color = Night.Ink, fontSize = with(LocalDensity.current) { (size / (type.length + 1f) * 1.25f).coerceAtMost(size * .34f).toSp() }, fontWeight = FontWeight.Bold, letterSpacing = (-.02).em, maxLines = 1)
+            facts.picture != null || kind == LibraryItem.Kind.SOUND -> Picture(listOfNotNull(facts.picture), jobId, Modifier.fillMaxSize(), kind)
+            else -> Ic(if (badge == null) R.drawable.ph_globe_simple else R.drawable.ph_play, null, size * .3f, Night.Muted)
+        }
+    }
+    androidx.compose.animation.AnimatedVisibility(badge != null, Modifier.offset(y = size / 2), scaleIn(spring(.6f, 420f)) + fadeIn(), fadeOut()) {
+        var last by remember { mutableStateOf("") }
+        if (badge != null) last = badge
+        Text(last, Modifier.clip(RoundedCornerShape(20.dp)).background(Night.Ink).padding(16.dp, 7.dp), Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -329,8 +376,16 @@ fun SmallLink(text: String, onClick: () -> Unit) = Tap(onClick, Modifier.fillMax
 
 /** Pick from a playlist by touching the pictures; the ones left out go grey. */
 @Composable
-fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), where: String? = null, onWant: (List<String>) -> Unit = {}, onClose: () -> Unit, onGet: (GroupPick) -> Unit) {
-    val all = look.entries
+fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), where: String? = null, onWant: (List<String>) -> Unit = {}, onRest: (suspend () -> LinkLook)? = null, onClose: () -> Unit, onGet: (GroupPick) -> Unit) {
+    // The first look stops early so it can answer fast; the rest of a long list arrives while you choose.
+    var whole by remember(look) { mutableStateOf(look) }
+    var coming by remember(look) { mutableStateOf(look.truncated && onRest != null) }
+    LaunchedEffect(look) {
+        if (!coming) return@LaunchedEffect
+        (onRest?.invoke() as? LinkLook.Collection)?.takeIf { it.entries.size > look.entries.size }?.let { whole = it }
+        coming = false
+    }
+    val all = whole.entries
     var picked by remember(look) { mutableStateOf(if (all.size <= 12) Selection.all(all) else emptySet()) }
     var query by rememberSaveable { mutableStateOf("") }
     var panel by rememberSaveable { mutableStateOf("") }
@@ -338,13 +393,13 @@ fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), wher
     val shown = Selection.filter(all, query)
     val chosen = all.filter { it.index in picked }
     val length = LinkLooks.formatDuration(chosen.sumOf { it.durationSec ?: 0.0 })
-    val names = remember(look) { Titles.short(all.map { it.title }).zip(all) { n, e -> e.index to n }.toMap() }
+    val names = remember(whole) { Titles.short(all.map { it.title }).zip(all) { n, e -> e.index to n }.toMap() }
     val grid = rememberLazyGridState()
     val side = sideways()
-    val about = look.title?.let { "$it, ${all.size}${if (look.truncated) " or more" else ""} ${look.noun}" }
+    val about = look.title?.let { "$it, ${all.size} ${look.noun}" + if (coming) ", more on the way" else if (whole.truncated) " or more" else "" }
     // Fetch the pictures a listing came without: what's picked first, then what's on screen.
-    LaunchedEffect(look, picked) { onWant(all.filter { it.index in picked && it.thumb == null && it.referer == null }.take(60).map { it.url }) }
-    LaunchedEffect(look, shown) {
+    LaunchedEffect(whole, picked) { onWant(all.filter { it.index in picked && it.thumb == null && it.referer == null }.take(60).map { it.url }) }
+    LaunchedEffect(whole, shown) {
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.map { it.index } }.distinctUntilChanged().collect { seen ->
             onWant(seen.mapNotNull(shown::getOrNull).filter { it.thumb == null && it.referer == null }.map { it.url })
         }

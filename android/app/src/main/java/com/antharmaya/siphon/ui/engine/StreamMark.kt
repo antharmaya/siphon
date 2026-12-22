@@ -55,8 +55,9 @@ fun rememberClock(key: Any?, live: Boolean, seconds: Float = 0f): State<Float> {
     val t = remember(key) { mutableFloatStateOf(frozen ?: if (still) (if (live) .9f else seconds) else 0f) }
     LaunchedEffect(key, live, still, frozen) {
         if (frozen != null || still) return@LaunchedEffect
-        val from = withFrameNanos { it }
-        while (live || t.floatValue < seconds) withFrameNanos { t.floatValue = (it - from) / 1e9f }
+        var last = withFrameNanos { it }
+        // After a slow frame it carries on from where it was, instead of leaping to catch up.
+        while (live || t.floatValue < seconds) withFrameNanos { t.floatValue += ((it - last) / 1e9f).coerceAtMost(.05f); last = it }
     }
     return t
 }

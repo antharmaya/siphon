@@ -176,6 +176,11 @@ quality review sheet.
   along the drawn streams while one is on its way.
 - **Say where it runs.** A new link always starts on "This phone"; anything else is named on the
   button and the card ("Get it on siphon-hub", "Storing it on siphon-hub").
+- **0.5.5: first build checked on a live Android 10 phone (Xiaomi, MIUI 12).** Found there and nowhere else: MIUI's own
+  dark mode repaints dark text (opted out in the themes and `MainActivity`); a relative `m` after `z` in a vector path is
+  drawn wrong on old Android (`DrawablesTest` guards it). A first look lists 50 entries and the choosing screen brings
+  the rest. An embeddable card counts as a video only when its oEmbed says so. The look screen is `Rings` with the
+  picture or file type in the middle. Play Protect refused the first by-hand install until it was turned off.
 - **0.5.4: the look screen assumes nothing.** `LinkLook` now also knows a `Post` (pictures and videos of one post),
   sound-only pages and live streams; the video choices show only once a video is found. X closed its embed
   endpoint (403 for every post, 2026-12-22), so `XPostResolver` asks as a signed-out visitor (guest token, the
