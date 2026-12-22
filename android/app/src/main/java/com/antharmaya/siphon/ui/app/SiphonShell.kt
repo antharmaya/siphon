@@ -224,6 +224,12 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     },
                                     onPickMedia = { m -> back(); open(m.url, m.headers) },
                                     onGrab = { picks -> repo.showBanner(grab(repo, picks)) },
+                                    newRecording = { repo.localDownloader.recording(repo.newJobId()) },
+                                    onRecorded = { r, m ->
+                                        runCatching { repo.submitGrab(GrabOptions(m.url, "device", headers = m.headers, formatSelector = Picks.RECORDED, id = r.dir.name, title = m.title), rememberChoices = false) }
+                                            .onSuccess { repo.showBanner("Putting it together") }.onFailure { r.dir.deleteRecursively(); repo.showBanner(it.message ?: "That couldn't be saved") }
+                                    },
+                                    onSay = repo::showBanner,
                                     signIn = s.signIn,
                                 )
                             } }

@@ -23,32 +23,6 @@ object WebViewSniffer {
         ".mp3", ".m4a", ".aac", ".opus", ".ogg", ".flac",
     )
 
-    const val MSE_HOOK_JS = """
-        (function() {
-          if (window.__siphonHooked) return;
-          window.__siphonHooked = true;
-          const origCreate = URL.createObjectURL;
-          URL.createObjectURL = function(obj) {
-            const url = origCreate.apply(this, arguments);
-            try {
-              if (obj && (obj instanceof MediaSource || (obj.type && obj.type.startsWith('video')))) {
-                window.SiphonBridge && window.SiphonBridge.onBlobDetected(url, document.title || '');
-              }
-            } catch (_) {}
-            return url;
-          };
-          if (window.MediaSource && MediaSource.prototype.addSourceBuffer) {
-            const origAdd = MediaSource.prototype.addSourceBuffer;
-            MediaSource.prototype.addSourceBuffer = function(mime) {
-              try {
-                window.SiphonBridge && window.SiphonBridge.onMediaSourceMime(String(mime), location.href, document.title || '');
-              } catch (_) {}
-              return origAdd.apply(this, arguments);
-            };
-          }
-        })();
-    """
-
     fun isBlockedAdHost(host: String?): Boolean {
         if (host.isNullOrBlank()) return false
         val lower = host.lowercase()

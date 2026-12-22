@@ -251,6 +251,17 @@ class ScreenshotTest {
         com.antharmaya.siphon.ui.screens.CaptureChoices(listOf(m, m.copy(url = "https://a.example/b.m3u8", title = "A second one, still being looked at")), mapOf(m.url to com.antharmaya.siphon.engine.CaptureInspector.Details(m, "MP4", 280.0, 24_000_000, emptyList())), {}, {})
     }
 
+    /** The browser's actions in each of their states, one under the other. */
+    @Test fun browserActions() = shoot("browser-actions") {
+        @androidx.compose.runtime.Composable fun row(found: Int = 0, memory: Boolean = false, locked: Boolean = false, saving: com.antharmaya.siphon.ui.screens.Written? = null) =
+            com.antharmaya.siphon.ui.screens.BrowserActions(found, memory, locked, saving, false, {}, {}, {}, {}, {})
+        androidx.compose.foundation.layout.Column(Modifier.background(Night.Bg).fillMaxSize()) {
+            row(); row(memory = true); row(found = 2, memory = true); row(locked = true)
+            row(saving = com.antharmaya.siphon.ui.screens.Written(0, null))
+            row(saving = com.antharmaya.siphon.ui.screens.Written(24_000_000, com.antharmaya.siphon.engine.page.PageRecording.Place(130.0, 724.0, false)))
+        }
+    }
+
     /** Every state side by side, at header size and large. */
     @Test fun marks() = shoot("marks", 1.3f) {
         androidx.compose.foundation.layout.Column { MarkState.entries.chunked(3).forEach { row -> androidx.compose.foundation.layout.Row { row.forEach { s -> Box(Modifier.padding(12.dp)) { StreamMark(s, 100.dp, progress = .64f, perStream = listOf(.9f, .6f, .35f, .1f)) } } } } }

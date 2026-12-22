@@ -106,19 +106,31 @@ class Runner(private val context: Context, private val http: OkHttpClient) {
     }
 
     /** Runs Python with [args], [path] first among the places it imports from. */
-    fun run(args: List<String>, path: List<File>, id: String, seconds: Long? = null, onLine: ((String) -> Unit)? = null): Ran {
+    fun run(args: List<String>, path: List<File>, id: String, seconds: Long? = null, onLine: ((String) -> Unit)? = null): Ran =
+        start("libsiphonpy.so", args, id, seconds, onLine) {
+            put("PYTHONHOME", python.path)
+            put("PYTHONPATH", path.joinToString(":"))
+            put("PYTHONUNBUFFERED", "1")
+            put("PYTHONUTF8", "1")
+            put("SSL_CERT_FILE", certificates.path)
+            put("HOME", cache.path)
+            put("PATH", "${tools().path}:${System.getenv("PATH")}")
+        }
+
+    /** Runs FFmpeg with [args]. Throws what it said when it fails. */
+    fun ffmpeg(args: List<String>, id: String) {
+        val r = start("libffmpeg.so", args, id)
+        if (r.stopped) throw InterruptedException("Stopped")
+        if (r.code != 0) throw IOException(r.err.trim().takeLast(400).ifBlank { "FFmpeg ended with ${r.code}" })
+    }
+
+    private fun start(program: String, args: List<String>, id: String, seconds: Long? = null, onLine: ((String) -> Unit)? = null, own: MutableMap<String, String>.() -> Unit = {}): Ran {
         cache.mkdirs()
-        val p = ProcessBuilder(listOf("$bin/libsiphonpy.so") + args).apply {
+        val p = ProcessBuilder(listOf("$bin/$program") + args).apply {
             environment().apply {
                 put("LD_LIBRARY_PATH", bin)
-                put("PYTHONHOME", python.path)
-                put("PYTHONPATH", path.joinToString(":"))
-                put("PYTHONUNBUFFERED", "1")
-                put("PYTHONUTF8", "1")
-                put("SSL_CERT_FILE", certificates.path)
-                put("HOME", cache.path)
-                put("PATH", "${tools().path}:${System.getenv("PATH")}")
                 put("TMPDIR", context.cacheDir.path)
+                own()
             }
         }.start()
         running[id] = p
