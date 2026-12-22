@@ -4,7 +4,8 @@ One request, no browser, no extractor. Runs first because it costs ~100ms and
 short-circuits every paste of a raw .mp4/.m3u8 link, and of any plain file: a PDF, an
 archive, an app, an image. The rule is the one a browser uses: an HTML page is a page
 (left to the extractors and the browser); anything else, or a response that says
-`Content-Disposition: attachment`, is the file itself.
+`Content-Disposition: attachment`, is the file itself. Two exceptions, told by the first bytes because
+servers mislabel them: a stream manifest is a stream, and a feed is left to yt-dlp, which lists it.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import re
 import httpx
 
 from .. import netcheck
-from ..media import classify, disposition_filename, ext_for_mime, is_attachment, is_page, url_filename
+from ..media import classify, file_name, is_attachment, is_page, stream_or_listing
 from ..models import Candidate
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
@@ -45,6 +46,10 @@ def probe(url: str, headers: dict[str, str] | None = None, proxy: str | None = N
                 elif r.status_code == 200 and r.headers.get("content-length", "").isdigit():
                     size = int(r.headers["content-length"])
                 kind = classify(str(r.url), ct)
+                if kind is None and not is_attachment(disposition) and (what := stream_or_listing(head)):
+                    if what == "listing":
+                        return None
+                    kind = what
                 if kind is None or (kind == "file" and is_attachment(disposition)):
                     return _plain_file(url, str(r.url), ct, disposition, head, size, headers)
                 if kind == "file" and head.lstrip()[:1] == b"<":
@@ -63,9 +68,7 @@ def _plain_file(asked: str, final: str, ct: str, disposition: str | None, head: 
     if not head or (is_page(ct, head) and not is_attachment(disposition)):
         return None
     mime = ct.split(";")[0].strip().lower() or None
-    name = disposition_filename(disposition) or url_filename(final) or url_filename(asked)
-    if "." not in name.strip("."):
-        name = f"{name or 'download'}.{ext_for_mime(mime) or 'bin'}"
+    name = file_name(disposition, mime, final, asked)
     # Keep the address that was asked for: a redirect's target is often signed and short-lived
     # (release assets, cloud storage), and every ranged request re-follows the redirect.
     return Candidate(url=asked, kind="file", source="direct", page_url=asked, mime=mime, size=size,

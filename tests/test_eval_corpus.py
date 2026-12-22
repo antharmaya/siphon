@@ -159,3 +159,17 @@ def test_status_never_starts_the_browser(tmp_path, monkeypatch):
     monkeypatch.setattr(cdp, "probe_codecs", lambda exe, timeout=20: calls.append(exe))
     assert cdp.has_proprietary_codecs(_fake_browser(tmp_path / "chromium", "true")) is False
     assert calls == []
+
+
+@pytest.mark.parametrize("exit_code,outcome", [(16, "auth_required"), (4, "extractor_broken"), (0, "extractor_broken")])
+def test_a_gallery_that_gave_nothing_is_only_a_sign_in_when_gallery_dl_says_so(tmp_path, monkeypatch, exit_code, outcome):
+    # A public Wikimedia page that gave no files once was reported as needing a sign-in.
+    from gallery_dl import job
+
+    from siphon.models import Candidate
+    from siphon.resolve import gallery
+
+    monkeypatch.setattr(job, "DownloadJob", lambda url: type("J", (), {"run": lambda self: exit_code})())
+    with pytest.raises(RuntimeError) as e:
+        gallery.download(Candidate(url="https://example.org/File:a.jpg", kind="gallery", source="gallery"), tmp_path)
+    assert ev.classify_error(str(e.value)) == outcome

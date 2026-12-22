@@ -69,27 +69,29 @@ class SegmentedDownloader(
         part: File,
         headers: Map<String, String> = emptyMap(),
         isCancelled: () -> Boolean = { false },
+        /** What someone asked for: no redirect may lead to a more local network than it (see [NetGuard]). */
+        asked: Asked = Asked(url),
         onProgress: (Progress) -> Unit = {},
     ): Outcome {
         val clean = cleanHeaders(headers)
         part.parentFile?.mkdirs()
-        val probe = probe(url, clean)
+        val probe = probe(url, clean, asked)
         val useMulti = probe.ranges && probe.size != null && probe.size > minSplit && maxConnections > 1
         if (useMulti) {
             try {
-                return multi(probe, part, clean, isCancelled, onProgress)
+                return multi(probe, part, clean, asked, isCancelled, onProgress)
             } catch (_: RangeUnsupported) {
                 stateFile(part).delete()
                 part.delete()
             }
         }
-        return single(probe, part, clean, isCancelled, onProgress)
+        return single(probe, part, clean, asked, isCancelled, onProgress)
     }
 
     // ------------------------------------------------------------------ probing
 
-    fun probe(url: String, headers: Map<String, String>): Probe {
-        val req = Request.Builder().url(url).get().apply {
+    fun probe(url: String, headers: Map<String, String>, asked: Asked = Asked(url)): Probe {
+        val req = Request.Builder().url(url).asked(asked).get().apply {
             headers.forEach { (k, v) -> header(k, v) }
             header("Range", "bytes=0-0")
         }.build()
@@ -114,6 +116,7 @@ class SegmentedDownloader(
         probe: Probe,
         part: File,
         headers: Map<String, String>,
+        asked: Asked,
         isCancelled: () -> Boolean,
         onProgress: (Progress) -> Unit,
     ): Outcome {
@@ -136,7 +139,7 @@ class SegmentedDownloader(
                     while (!stopFlag.get()) {
                         val seg = plan.claim() ?: break
                         try {
-                            fetchSegment(probe.url, headers, seg, plan, channel, calls) { stopFlag.get() }
+                            fetchSegment(probe.url, headers, asked, seg, plan, channel, calls) { stopFlag.get() }
                         } finally {
                             plan.release(seg)
                         }
@@ -221,6 +224,7 @@ class SegmentedDownloader(
     private fun fetchSegment(
         url: String,
         headers: Map<String, String>,
+        asked: Asked,
         seg: SegmentPlan.Segment,
         plan: SegmentPlan,
         channel: FileChannel,
@@ -232,7 +236,7 @@ class SegmentedDownloader(
         while (plan.remaining(seg) > 0 && !stopped()) {
             val (from, to) = plan.window(seg)
             val call = client.newCall(
-                Request.Builder().url(url).get().apply {
+                Request.Builder().url(url).asked(asked).get().apply {
                     headers.forEach { (k, v) -> header(k, v) }
                     header("Range", "bytes=$from-$to")
                 }.build(),
@@ -254,6 +258,8 @@ class SegmentedDownloader(
                 }
             } catch (e: RangeUnsupported) {
                 throw e
+            } catch (e: LocalNetworkRefused) {
+                throw e
             } catch (e: IOException) {
                 if (stopped()) return
                 attempt++
@@ -272,6 +278,7 @@ class SegmentedDownloader(
         probe: Probe,
         part: File,
         headers: Map<String, String>,
+        asked: Asked,
         isCancelled: () -> Boolean,
         onProgress: (Progress) -> Unit,
     ): Outcome {
@@ -281,7 +288,7 @@ class SegmentedDownloader(
         var attempt = 0
         val buf = ByteArray(64 * 1024)
         while (true) {
-            val req = Request.Builder().url(probe.url).get().apply {
+            val req = Request.Builder().url(probe.url).asked(asked).get().apply {
                 headers.forEach { (k, v) -> header(k, v) }
                 if (have > 0) header("Range", "bytes=$have-")
             }.build()
@@ -312,6 +319,8 @@ class SegmentedDownloader(
                 }
                 break
             } catch (e: Paused) {
+                throw e
+            } catch (e: LocalNetworkRefused) {
                 throw e
             } catch (e: IOException) {
                 attempt++

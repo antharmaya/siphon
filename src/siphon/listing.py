@@ -1,7 +1,8 @@
 """What's in a link, before downloading: one video, or a collection and its entries.
 
 The engine half of link intake's pick step. The phone's `model/LinkLook.kt` follows the same
-rules, except that it numbers the entries it shows 1..n (it queues addresses, not `--items`). yt-dlp's flat extraction lists a playlist, channel or album without opening each video.
+rules, except that it numbers the entries it shows 1..n (it queues addresses, not `--items`).
+yt-dlp's flat extraction lists a playlist, channel or album without opening each video.
 """
 
 from __future__ import annotations
@@ -41,13 +42,18 @@ def parse(info: dict[str, Any], cap: int = MAX_ENTRIES) -> dict[str, Any]:
             flat.append((n, e))
     entries: list[dict[str, Any]] = []
     seen: set[str] = set()
+    page = info.get("webpage_url")
     for n, e in flat:
-        url = next((u for u in (e.get("webpage_url"), e.get("url"), e.get("original_url"))
-                    if isinstance(u, str) and u.startswith(("http://", "https://"))), None)
+        # Several videos on one ordinary page all carry that page as their webpage_url, so it can't tell
+        # them apart. Their own media address does, and it needs the page as Referer.
+        shared = page is not None and e.get("webpage_url") == page
+        own = (e.get("url"), e.get("manifest_url")) if shared else (e.get("webpage_url"), e.get("url"), e.get("original_url"))
+        url = next((u for u in own if isinstance(u, str) and u.startswith(("http://", "https://"))), None)
         if url is None or url in seen:
             continue
         seen.add(url)
-        entries.append({"index": n, "url": url, "title": _text(e.get("title")), "duration": e.get("duration")})
+        entries.append({"index": n, "url": url, "title": _text(e.get("title")), "duration": e.get("duration"),
+                        **({"referer": page} if shared else {})})
     # With a cap yt-dlp often gives no total: a full page means there may be more.
     total = info.get("playlist_count")
     truncated = total > len(flat) if isinstance(total, int) else len(flat) >= cap

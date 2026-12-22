@@ -85,9 +85,30 @@ _MIME_EXT = {
     "application/x-msdownload": "exe", "application/x-debian-package": "deb",
     "application/epub+zip": "epub", "application/json": "json", "text/plain": "txt",
     "text/csv": "csv", "image/jpeg": "jpg", "image/svg+xml": "svg", "audio/mpeg": "mp3",
-    "audio/mp4": "m4a", "video/quicktime": "mov",
+    "audio/mp4": "m4a", "video/quicktime": "mov", "application/pdf": "pdf",
+    "application/xml": "xml", "text/xml": "xml", "application/rss+xml": "xml", "application/atom+xml": "xml",
 }
+# A server-side script's address names the script, not what it sends: download.php can answer with a PDF.
+SCRIPT_EXTS = {"php", "php5", "phtml", "asp", "aspx", "ashx", "jsp", "jspx", "cgi", "cfm", "do", "action"}
 _DISP_PARAM = re.compile(r"""(?:^|;)\s*([\w*-]+)\s*=\s*("(?:[^"\\]|\\.)*"|[^;]*)""")
+
+
+_XML_ROOT = re.compile(rb"^(?:\xef\xbb\xbf)?(?:\s+|<\?.*?\?>|<!--.*?-->|<!DOCTYPE[^>]*>)*+<([\w:.-]+)", re.S | re.I)
+_LISTING_ROOTS = {"rss", "smil", "playlist", "smoothstreamingmedia"}  # the documents yt-dlp reads as lists or streams
+
+
+def stream_or_listing(head: bytes) -> str | None:
+    """"hls", "dash" or "listing" (a feed or playlist document) by a body's first bytes, else None.
+
+    Servers send these as text/plain or application/xml, so the type can't be trusted: without this
+    look, a podcast's address saves its XML instead of offering the episodes."""
+    if head.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"#EXTM3U"):
+        return "hls"
+    m = _XML_ROOT.match(head)
+    root = m.group(1).decode("ascii", "replace").lower() if m else ""
+    if root == "mpd":
+        return "dash"
+    return "listing" if root in _LISTING_ROOTS else None
 
 
 def is_page(content_type: str | None, head: bytes = b"") -> bool:
@@ -145,6 +166,21 @@ def ext_for_mime(mime: str | None) -> str:
 def url_filename(url: str) -> str:
     """The last part of a URL's path, percent-decoded ('' for a bare host or a trailing slash)."""
     return unquote(urlsplit(url).path.rsplit("/", 1)[-1])
+
+
+def file_name(disposition: str | None, mime: str | None, *urls: str) -> str:
+    """What to call a plain file: the server's own name, else the first address that has one, else the
+    type. An address ending in a script (download.php) gives its stem and the type's extension."""
+    name = disposition_filename(disposition)
+    if not name:
+        name = next((n for n in map(url_filename, urls) if n), "")
+        stem, _, ext = name.rpartition(".")
+        m = (mime or "").split(";")[0].strip().lower()
+        if stem and ext.lower() in SCRIPT_EXTS and not m.startswith("text/") and ext_for_mime(m):
+            name = f"{stem}.{ext_for_mime(m)}"
+    if "." not in name.strip("."):
+        name = f"{name or 'download'}.{ext_for_mime(mime) or 'bin'}"
+    return name
 
 
 def is_segment(url: str, content_type: str | None = None) -> bool:

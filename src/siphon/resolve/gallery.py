@@ -211,10 +211,20 @@ def download(cand: Candidate, outdir: Path, cookies_browser: str | None = None, 
             shutil.move(str(src), dest)
             out.append(dest)
         if not out:
-            raise RuntimeError("gallery-dl wrote no files (auth needed? try --cookies-from-browser)")
+            raise RuntimeError(_why_nothing(rc or 0))
         return out
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def _why_nothing(rc: int) -> str:
+    """gallery-dl's exit code is a set of flags, one per kind of failure (gallery_dl.exception). Only
+    its sign-in flag may be reported as needing one: a public page also gives nothing when it is busy."""
+    if rc & 16:
+        return "this post needs a sign-in (try --cookies-from-browser)"
+    if rc & (4 | 8 | 128):
+        return "gallery-dl wrote no files: the site didn't answer as expected. It may work on a retry"
+    return "gallery-dl wrote no files: it found nothing to save here"
 
 
 def _unique(path: Path) -> Path:
