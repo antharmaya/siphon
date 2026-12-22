@@ -87,9 +87,10 @@ fun PlaylistSheet(
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(onClick = { picked = Selection.all(entries) }, label = { Text("All") })
-                AssistChip(onClick = { picked = emptySet() }, label = { Text("None") })
-                AssistChip(onClick = { picked = Selection.invert(entries, picked) }, label = { Text("Invert") })
+                // With a filter typed, these act on what it shows and leave the rest as it was.
+                AssistChip(onClick = { picked = picked + Selection.all(shown) }, label = { Text("All") })
+                AssistChip(onClick = { picked = picked - Selection.all(shown) }, label = { Text("None") })
+                AssistChip(onClick = { picked = Selection.invert(shown, picked) }, label = { Text("Invert") })
             }
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

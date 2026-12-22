@@ -24,6 +24,20 @@ class LinkLookTest {
         assertTrue("3 on the site, 2 usable", look.truncated)
     }
 
+    /** Shape seen from yt-dlp's generic extractor: every video carries the page's own address. */
+    @Test
+    fun videosOnOnePageStayApart() {
+        val page = "https://blog.example/post"
+        val look = LinkLooks.parse("""{"_type":"playlist","title":"Post","webpage_url":"$page","entries":[
+            {"webpage_url":"$page","url":"https://cdn.example/1.mp4"},{"webpage_url":"$page","url":"https://cdn.example/2.mp4"},
+            {"webpage_url":"$page","manifest_url":"https://cdn.example/3.m3u8"},{"webpage_url":"https://blog.example/other"}]}""") as LinkLook.Collection
+        assertEquals(
+            listOf("https://cdn.example/1.mp4" to page, "https://cdn.example/2.mp4" to page, "https://cdn.example/3.m3u8" to page, "https://blog.example/other" to null),
+            look.entries.map { it.url to it.referer },
+        )
+        assertEquals(listOf(1, 2, 3, 4), look.entries.map { it.index })
+    }
+
     @Test
     fun flattensAChannelsTabsOneLevel() {
         val channel = """{"_type":"playlist","title":"A channel","entries":[
@@ -83,6 +97,8 @@ class LinkLookTest {
     fun selectionRules() {
         assertEquals(setOf(1, 2, 3, 4, 5, 6), Selection.all(es))
         assertEquals(setOf(2, 4, 6), Selection.invert(es, setOf(1, 3, 5)))
+        val live = Selection.filter(es, "live")
+        assertEquals("only what the filter shows flips", setOf(1, 4, 6), Selection.invert(live, setOf(1, 2)))
         assertEquals(setOf(2, 3, 4), Selection.range(es, emptySet(), 4, 2))
         assertEquals(setOf(1, 5, 6), Selection.range(es, setOf(1), 5, 99))
         assertEquals(listOf(2, 4, 6), Selection.filter(es, " LIVE ").map { it.index })
