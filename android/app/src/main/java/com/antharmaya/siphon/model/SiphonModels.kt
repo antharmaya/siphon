@@ -325,7 +325,7 @@ object SiphonFormatters {
         }
         val cleanPath = url.substringBefore("?").substringBefore("#").substringAfterLast("/", "")
         val decoded = com.antharmaya.siphon.engine.FileKind.percentDecode(cleanPath)
-        val sanitized = sanitizeFilename(decoded)
+        val sanitized = com.antharmaya.siphon.engine.FileKind.withoutScriptExt(sanitizeFilename(decoded), mimeType)
         if (sanitized.isNotBlank() && sanitized.trim('.').contains('.')) return sanitized
         val ext = com.antharmaya.siphon.engine.FileKind.extForMime(mimeType).ifEmpty { "bin" }
         val base = sanitized.ifBlank { "siphon_${System.currentTimeMillis()}" }

@@ -314,7 +314,7 @@ class SiphonRepository(private val context: Context) {
                 playlist = false,
                 engineMode = options.engineMode.id,
                 category = options.category?.takeIf { it.isNotBlank() },
-                headers = options.headers,
+                headers = options.headers + listOfNotNull(e.referer?.let { "Referer" to it }),
                 added = now,
                 groupId = groupId,
                 groupTitle = pick.groupTitle,

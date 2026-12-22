@@ -1,0 +1,27 @@
+{
+  "about": "Rules the engine and the phone app must both follow. tests/test_shared_rules.py and SharedRulesTest.kt read this one file, so a rule changed on one side only fails a test.",
+  "responses": [
+    {"why": "a page", "url": "https://a.example/watch", "type": "text/html; charset=utf-8", "head": "<html>", "is": "page"},
+    {"why": "a sign-in page sent as a PDF", "url": "https://a.example/x.pdf", "type": "application/pdf", "head": "<!DOCTYPE html><html>Sign in", "is": "page"},
+    {"why": "a page the server says to save", "url": "https://a.example/x", "type": "text/html", "disposition": "attachment; filename=page.html", "head": "<html>", "is": "file", "name": "page.html"},
+    {"why": "a PDF from a script", "url": "https://a.example/download.php?id=3", "type": "application/pdf", "head": "%PDF-1.4", "is": "file", "name": "download.pdf"},
+    {"why": "a script's own source stays a script", "url": "https://a.example/raw/index.php", "type": "text/plain", "head": "<?php echo 1;", "is": "file", "name": "index.php"},
+    {"why": "a script sending an unknown type keeps its name", "url": "https://a.example/get.aspx", "type": "application/octet-stream", "head": "\u0001\u0002", "is": "file", "name": "get.aspx"},
+    {"why": "the server's name wins over the script's", "url": "https://a.example/download.php", "type": "application/zip", "disposition": "attachment; filename=\"set 1.zip\"", "head": "PK", "is": "file", "name": "set 1.zip"},
+    {"why": "no name anywhere", "url": "https://a.example/", "type": "application/pdf", "head": "%PDF-1.4", "is": "file", "name": "*.pdf"},
+    {"why": "plain XML is a file", "url": "https://a.example/data", "type": "application/xml", "head": "<?xml version=\"1.0\"?><invoice/>", "is": "file", "name": "data.xml"},
+    {"why": "an Android manifest is a file", "url": "https://a.example/AndroidManifest.xml", "type": "text/xml", "head": "<?xml version=\"1.0\"?><manifest package=\"a\">", "is": "file", "name": "AndroidManifest.xml"},
+    {"why": "a podcast feed lists episodes", "url": "https://a.example/feed", "type": "application/rss+xml", "head": "<?xml version=\"1.0\"?><rss version=\"2.0\">", "is": "listing"},
+    {"why": "a feed after a comment", "url": "https://a.example/feed.xml", "type": "text/xml", "head": "<?xml version=\"1.0\"?>\n<!-- made by x -->\n<rss>", "is": "listing"},
+    {"why": "a feed the server says to save", "url": "https://a.example/feed", "type": "application/rss+xml", "disposition": "attachment; filename=feed.xml", "head": "<rss>", "is": "file", "name": "feed.xml"},
+    {"why": "an HLS playlist sent as text", "url": "https://a.example/live", "type": "text/plain", "head": "#EXTM3U\n#EXTINF:2,", "is": "stream"},
+    {"why": "text after a long run of spaces is a file, told at once", "url": "https://a.example/notes.txt", "type": "text/plain", "head": "                                                            CHAPTER ONE", "is": "file", "name": "notes.txt"},
+    {"why": "a page with many comments and no tag yet, told at once", "url": "https://a.example/", "type": "text/html", "head": "<!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- a -->\n    <!-- cut", "is": "page"},
+    {"why": "a DASH manifest sent as XML", "url": "https://a.example/live", "type": "application/xml", "head": "<?xml version=\"1.0\"?><MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\">", "is": "stream"}
+  ],
+  "network_scopes": {
+    "93.184.215.14": 0, "2606:2800:21f:cb07:6820:80da:af6b:8b2c": 0, "64:ff9b::5db8:d70e": 0,
+    "10.0.0.1": 1, "172.16.4.4": 1, "192.168.1.1": 1, "100.64.0.9": 1, "fd00::1": 1,
+    "127.0.0.1": 2, "0.0.0.0": 2, "169.254.169.254": 2, "::1": 2, "fe80::1": 2, "::ffff:127.0.0.1": 2
+  }
+}

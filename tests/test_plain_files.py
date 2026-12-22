@@ -47,6 +47,10 @@ def test_probe_finds_plain_files(site):
     assert direct.probe(f"{b}/files/app.apk").filename == "app.apk"
     assert direct.probe(f"{b}/files/notes.txt").filename == "notes.txt"
     assert direct.probe(f"{b}/dl/report").filename == "résumé + 2026.pdf"
+    assert direct.probe(f"{b}/files/download.php?id=3").filename == "download.pdf"
+    # Mislabelled streams are streams, and a feed is left for yt-dlp to list.
+    assert direct.probe(f"{b}/files/live").kind == "hls"
+    assert direct.probe(f"{b}/files/podcast") is None
     # A login page claiming to be a PDF, and a real page, are not files.
     assert direct.probe(f"{b}/files/locked.pdf") is None
     assert direct.probe(f"{b}/paper.html") is None

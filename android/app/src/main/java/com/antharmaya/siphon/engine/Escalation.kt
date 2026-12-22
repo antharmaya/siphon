@@ -37,7 +37,7 @@ object EscalationRules {
     fun shouldEscalate(enabled: Boolean, boxConfigured: Boolean, error: String?): Boolean {
         if (!enabled || !boxConfigured) return false
         val e = error?.lowercase() ?: return true
-        val pointless = listOf("http 404", "http 410", "not a valid url", "unsupported url scheme")
+        val pointless = listOf("http 404", "http 410", "not a valid url", "unsupported url scheme", "more local network")
         return pointless.none { it in e }
     }
 

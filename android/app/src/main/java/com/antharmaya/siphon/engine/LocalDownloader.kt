@@ -33,15 +33,6 @@ data class LocalDownloadResult(
     val chosen: JobChoice,
 )
 
-data class DirectProbe(
-    val isDirectDownload: Boolean,
-    val filename: String,
-    val mimeType: String,
-    val contentLength: Long?,
-    val acceptsRanges: Boolean,
-    val finalUrl: String,
-)
-
 class LocalDownloader(
     private val context: Context,
     /** Whether to send the user's own in-app browser sign-in with downloads (off by default). */
@@ -53,11 +44,15 @@ class LocalDownloader(
     /** Jobs hold the read side while yt-dlp runs; an update needs the write side. */
     private val ytDlpLock = ReentrantReadWriteLock()
 
+    /** Every request below goes through it, so a public link can't lead into the local network. */
+    private val guard = NetGuard()
+
     private val httpClient = OkHttpClient.Builder()
         .followRedirects(true)
         .followSslRedirects(true)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        .addNetworkInterceptor(guard)
         .build()
 
     private val segmented = SegmentedDownloader(httpClient)
@@ -169,7 +164,12 @@ class LocalDownloader(
         YoutubeDL.getInstance().versionName(context) ?: ""
     }.getOrDefault("")
 
-    fun probeDirect(url: String, headers: Map<String, String>): DirectProbe? = DirectProber.probe(httpClient, url, headers)
+    fun probeDirect(url: String, headers: Map<String, String>, asked: Asked = askedFor(url, headers)): DirectProbe? =
+        DirectProber.probe(httpClient, url, headers, asked)
+
+    /** A link picked in the in-app browser was named by the page it was found on, which its Referer says. */
+    private fun askedFor(url: String, headers: Map<String, String>): Asked =
+        Asked(page = headers.entries.firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value ?: url, url = url)
 
     /**
      * What a link is, before any download (link intake): a file (one ranged GET), else what
@@ -177,7 +177,11 @@ class LocalDownloader(
      * [LinkLook.Unknown] means "download as usual". [lookId] lets a newer look cancel this one.
      */
     fun look(url: String, headers: Map<String, String>, lookId: String): LinkLook {
-        val direct = runCatching { probeDirect(url, headers) }.getOrNull()
+        val direct = try {
+            probeDirect(url, headers)
+        } catch (e: LocalNetworkRefused) {
+            return LinkLook.Unknown // yt-dlp would follow the same redirect; the job says why it's refused
+        }
         if (direct != null && direct.isDirectDownload) {
             return LinkLook.File(direct.filename, direct.mimeType, direct.contentLength)
         }
@@ -348,6 +352,7 @@ class LocalDownloader(
                     jobId = job.id,
                     probe = probe,
                     headers = headers,
+                    asked = askedFor(job.url, headers),
                     onProgress = onProgress,
                     isCancelled = isCancelled,
                 )
@@ -381,6 +386,7 @@ class LocalDownloader(
             // The page refused; its official embed player, asked with the page as Referer, often doesn't.
             onLog("The page refused ($why). Looking for its official embed player...")
             val players = runCatching { embedFinder.discover(job.url) }.getOrDefault(emptyList())
+                .filterNot { guard.inward(it, job.url) }
             if (players.isEmpty()) tried += listOf("embed", "no embed player found")
             for (player in players) {
                 if (isCancelled()) throw InterruptedException("Paused or cancelled")
@@ -395,7 +401,10 @@ class LocalDownloader(
             }
             // Nothing plays: a paper's landing page or a repository record still declares its file.
             if (isCancelled()) throw InterruptedException("Paused or cancelled")
-            val doc = runCatching { documentFinder.discover(job.url, ::probeDirect) }.getOrNull()
+            val asked = Asked(job.url)
+            val doc = runCatching {
+                documentFinder.discover(job.url) { link, h -> probeDirect(link, h, asked) }
+            }.getOrNull()
             if (doc == null) {
                 tried += listOf("document", "no declared document")
                 throw IOException(why)
@@ -407,6 +416,7 @@ class LocalDownloader(
                 jobId = job.id,
                 probe = doc,
                 headers = headers + ("Referer" to job.url),
+                asked = asked,
                 onProgress = onProgress,
                 isCancelled = isCancelled,
             )
@@ -550,6 +560,7 @@ class LocalDownloader(
         jobId: String,
         probe: DirectProbe,
         headers: Map<String, String>,
+        asked: Asked,
         onProgress: (JobProgress) -> Unit,
         isCancelled: () -> Boolean,
     ): SavedFileRef {
@@ -557,7 +568,7 @@ class LocalDownloader(
         val partFile = File(partsDir, "$jobId.part")
         // Adaptive multi-connection with work-stealing; checkpoints to <part>.json so a pause
         // (or the app being killed) resumes every segment where it stopped.
-        segmented.download(probe.finalUrl, partFile, headers, isCancelled) { p ->
+        segmented.download(probe.finalUrl, partFile, headers, isCancelled, asked) { p ->
             val pct = p.total?.takeIf { it > 0L }?.let { (p.done * 100.0 / it).coerceIn(0.0, 100.0) }
             val eta = if (p.total != null && p.bytesPerSec > 0) (p.total - p.done).toDouble() / p.bytesPerSec else null
             onProgress(

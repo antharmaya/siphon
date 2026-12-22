@@ -295,9 +295,10 @@ fun ChooseScreen(look: LinkLook.Collection, onClose: () -> Unit, onGet: (GroupPi
             Column { Big("Which ones do you want?"); look.title?.let { Gap(6.dp); Say("$it, ${all.size}${if (look.truncated) " or more" else ""} videos", maxLines = 1) } }
             AnimatedVisibility(panel == "find") { Field(query, { query = it }, "Part of the title", focus = true) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallButton("All", { picked = Selection.all(all) }, ink = Night.Ink)
-                SmallButton("None", { picked = emptySet() }, ink = Night.Ink)
-                SmallButton("Swap", { picked = Selection.invert(all, picked) }, ink = Night.Ink)
+                // With a title typed, these act on what it shows and leave the rest as it was.
+                SmallButton("All", { picked = picked + Selection.all(shown) }, ink = Night.Ink)
+                SmallButton("None", { picked = picked - Selection.all(shown) }, ink = Night.Ink)
+                SmallButton("Swap", { picked = Selection.invert(shown, picked) }, ink = Night.Ink)
                 if (all.size > 3) SmallButton("From, to", { panel = if (panel == "range") "" else "range" }, ink = Night.Ink)
             }
             AnimatedVisibility(panel == "range") {

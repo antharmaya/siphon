@@ -85,6 +85,16 @@ class HomeFeedTest {
     }
 
     @Test
+    fun aPublicPageCannotPointThePhoneInward() {
+        com.antharmaya.siphon.engine.TestHttpServer(ByteArray(0), contentType = "text/html").use { srv ->
+            srv.handle("/page") { com.antharmaya.siphon.engine.TestHttpServer.Reply(200, """<meta property="og:title" content="T"><meta property="og:image" content="http://inside.example/i.jpg">""", mapOf("Content-Type" to "text/html")) }
+            val inside = com.antharmaya.siphon.engine.NetGuard { h -> listOf(java.net.InetAddress.getByName(if (h == "inside.example") "192.168.1.1" else "93.184.216.34")) }
+            val p = PagePeek(guard = inside).peek(srv.url("/page"))!!
+            assertEquals("T" to null, p.title to p.image)
+        }
+    }
+
+    @Test
     fun theEngineDrawsEveryStateAndTheOpeningEndsAsTheMark() {
         MarkState.entries.forEach { s -> listOf(0f, .3f, 1f, 2.7f, 9f).forEach { t -> assertEquals(4, Streams.frame(s, t, .5f, listOf(.2f)).lit.size) } }
         Opening.runs.forEachIndexed { i, r ->

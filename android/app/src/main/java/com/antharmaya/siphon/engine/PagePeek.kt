@@ -11,8 +11,11 @@ import java.util.concurrent.TimeUnit
  * It answers in well under a second, so a link has a face before yt-dlp has started.
  */
 class PagePeek(
-    private val http: OkHttpClient = OkHttpClient.Builder().connectTimeout(6, TimeUnit.SECONDS).callTimeout(8, TimeUnit.SECONDS).build(),
+    http: OkHttpClient = OkHttpClient.Builder().connectTimeout(6, TimeUnit.SECONDS).callTimeout(8, TimeUnit.SECONDS).build(),
+    private val guard: NetGuard = NetGuard(),
 ) {
+    private val http = http.guarded(guard)
+
     data class Peek(val title: String?, val image: String?, val site: String?)
 
     /** Null when the link isn't a page, or doesn't answer in time. Never throws. */
@@ -24,7 +27,10 @@ class PagePeek(
                 src.request(MAX_PAGE)
                 src.buffer.readUtf8(minOf(src.buffer.size, MAX_PAGE))
             }
-            parse(r.request.url.toString(), html).takeIf { it.title != null || it.image != null }
+            parse(r.request.url.toString(), html)
+                // A public page doesn't get to point the phone at something on its own network.
+                .let { p -> if (p.image != null && guard.inward(p.image, url)) p.copy(image = null) else p }
+                .takeIf { it.title != null || it.image != null }
         }
     }.getOrNull()
 

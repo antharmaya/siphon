@@ -29,7 +29,8 @@ sealed class LinkLook {
     /** Nothing was learned (no answer, an error, or a page yt-dlp doesn't know): download as usual. */
     data object Unknown : LinkLook()
 
-    data class Entry(val index: Int, val url: String, val title: String?, val durationSec: Double?, val thumb: String? = null)
+    /** [referer]: the page the entry's media sits on, when its address is the media itself. */
+    data class Entry(val index: Int, val url: String, val title: String?, val durationSec: Double?, val referer: String? = null, val thumb: String? = null)
 }
 
 object LinkLooks {
@@ -56,14 +57,17 @@ object LinkLooks {
             val inner = o["entries"] as? JsonArray
             if (inner != null) inner.forEach { (it as? JsonObject)?.let(flat::add) } else flat += o
         }
+        val page = root.str("webpage_url")
         val entries = flat.mapNotNull { o ->
-            val url = listOfNotNull(o.str("webpage_url"), o.str("url"), o.str("original_url"))
+            // Several videos on one ordinary page all carry that page as their webpage_url, so it can't
+            // tell them apart. Their own media address does, and it needs the page as Referer.
+            val shared = page != null && o.str("webpage_url") == page
+            val own = if (shared) listOf("url", "manifest_url") else listOf("webpage_url", "url", "original_url")
+            val url = own.mapNotNull { o.str(it) }
                 .firstOrNull { it.startsWith("http://") || it.startsWith("https://") }
                 ?: return@mapNotNull null
-            url to o
-        }.distinctBy { it.first }.take(cap).mapIndexed { i, (url, o) ->
-            LinkLook.Entry(i + 1, url, o.str("title")?.let(::unescapeHtml), o.num("duration"), thumb(o))
-        }
+            LinkLook.Entry(0, url, o.str("title")?.let(::unescapeHtml), o.num("duration"), page.takeIf { shared }, thumb(o))
+        }.distinctBy { it.url }.take(cap).mapIndexed { i, e -> e.copy(index = i + 1) }
         // With --playlist-end yt-dlp leaves playlist_count empty: a full page means there may be more.
         val total = root.num("playlist_count")?.toInt()
         val truncated = if (total != null) total > entries.size else flat.size >= cap
@@ -120,7 +124,8 @@ data class GroupPick(val groupTitle: String, val entries: List<LinkLook.Entry>)
 /** Selection rules for the playlist sheet, kept pure so they're tested without Compose. */
 object Selection {
     fun all(entries: List<LinkLook.Entry>): Set<Int> = entries.map { it.index }.toSet()
-    fun invert(entries: List<LinkLook.Entry>, picked: Set<Int>): Set<Int> = all(entries) - picked
+    /** Flips [entries]; picks outside them (hidden by a filter) stay as they are. */
+    fun invert(entries: List<LinkLook.Entry>, picked: Set<Int>): Set<Int> = (picked - all(entries)) + (all(entries) - picked)
 
     /** Adds the inclusive range [from]..[to] (1-based, either order, clamped) to [picked]. */
     fun range(entries: List<LinkLook.Entry>, picked: Set<Int>, from: Int, to: Int): Set<Int> {

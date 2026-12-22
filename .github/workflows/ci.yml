@@ -22,3 +22,18 @@ jobs:
       # the runner image ships Google Chrome; the sniffer and blob-capture tests drive it
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg rclone
       - run: uv run --python ${{ matrix.python }} pytest -q
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      # debug only: a release build needs the owner's key and fails here on purpose
+      - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug

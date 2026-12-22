@@ -22,6 +22,17 @@ def test_parse_collection_keeps_item_numbers():
     assert d["entries"][0]["title"] == "Arc'teryx"
 
 
+def test_videos_on_one_page_stay_apart():
+    # yt-dlp gives every video on an ordinary page that page's address; the three used to become one.
+    page = "https://blog.example/post"
+    d = listing.parse({"_type": "playlist", "webpage_url": page, "entries": [
+        {"webpage_url": page, "url": "https://cdn.example/1.mp4"}, {"webpage_url": page, "url": "https://cdn.example/2.mp4"},
+        {"webpage_url": page, "manifest_url": "https://cdn.example/3.m3u8"}, {"webpage_url": "https://blog.example/other"}]})
+    assert [(e["index"], e["url"], e.get("referer")) for e in d["entries"]] == [
+        (1, "https://cdn.example/1.mp4", page), (2, "https://cdn.example/2.mp4", page),
+        (3, "https://cdn.example/3.m3u8", page), (4, "https://blog.example/other", None)]
+
+
 def test_parse_channel_tabs_cap_and_single():
     tabs = {"_type": "playlist", "entries": [
         {"_type": "playlist", "entries": [{"url": "https://v.example/1"}, {"url": "https://v.example/2"}]},
