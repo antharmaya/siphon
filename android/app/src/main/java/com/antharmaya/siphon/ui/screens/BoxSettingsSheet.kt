@@ -46,6 +46,8 @@ import com.antharmaya.siphon.BuildConfig
 import com.antharmaya.siphon.data.SiphonPrefs
 import com.antharmaya.siphon.data.SiphonUiState
 import com.antharmaya.siphon.model.BoxStatus
+import com.antharmaya.siphon.model.RunMode
+import com.antharmaya.siphon.model.SettingHelp
 import com.antharmaya.siphon.ui.theme.LocalSiphonColors
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -61,6 +63,7 @@ fun BoxSettingsSheet(
     onUpdateBoxSettings: (concurrency: Int, rateLimit: Long?) -> Unit,
     onUpdateYtDlp: () -> Unit,
     onClearCompleted: () -> Unit,
+    onChangeRunMode: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -92,7 +95,20 @@ fun BoxSettingsSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Siphon Box & Engine", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+
+            val runMode = prefs.runMode ?: RunMode.PHONE
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(runMode.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    HelpLine(runMode.line)
+                }
+                TextButton(onClick = onChangeRunMode) { Text("Change") }
+            }
 
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -105,8 +121,8 @@ fun BoxSettingsSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column {
-                            Text("Siphon Box (siphon serve)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Paired machine", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text(
                                 if (state.boxConnected) {
                                     "Connected · ${state.boxStatus?.host ?: ""} (v${state.boxStatus?.version ?: "?"})"
@@ -120,6 +136,10 @@ fun BoxSettingsSheet(
                         if (state.boxConnected) {
                             TextButton(onClick = onDisconnectBox) { Text("Disconnect") }
                         }
+                    }
+
+                    if (!state.boxConnected) {
+                        HelpLine(runMode.setupHint ?: SettingHelp.PAIRING)
                     }
 
                     OutlinedTextField(
@@ -201,8 +221,8 @@ fun BoxSettingsSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Auto-pull finished Box downloads", style = MaterialTheme.typography.bodyMedium)
-                                Text("Copies finished files to Downloads/Siphon", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Bring finished downloads to this phone", style = MaterialTheme.typography.bodyMedium)
+                                HelpLine(SettingHelp.AUTO_PULL)
                             }
                             Switch(
                                 checked = autoPull,
@@ -212,7 +232,8 @@ fun BoxSettingsSheet(
                                 },
                             )
                         }
-                        Text("Box parallel downloads: ${concurrency.roundToInt()}", style = MaterialTheme.typography.labelLarge)
+                        Text("Downloads at once: ${concurrency.roundToInt()}", style = MaterialTheme.typography.labelLarge)
+                        HelpLine(SettingHelp.BOX_PARALLEL)
                         Slider(
                             value = concurrency,
                             onValueChange = { concurrency = it },
@@ -232,7 +253,7 @@ fun BoxSettingsSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("On-device Engine", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("On this phone", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(
                         "Direct HTTP + bundled yt-dlp / FFmpeg / aria2c${if (state.ytDlpVersion.isNotBlank()) " (${state.ytDlpVersion})" else ""}",
                         style = MaterialTheme.typography.bodySmall,
@@ -240,39 +261,39 @@ fun BoxSettingsSheet(
                     )
                     SettingSwitch(
                         title = "Use my in-app sign-in",
-                        subtitle = "For posts that need your login",
+                        subtitle = SettingHelp.SIGN_IN,
                         checked = useSignIn,
                         onChange = { useSignIn = it; prefs.useInAppSignIn = it },
                     )
                     SettingSwitch(
                         title = "Hand off if the phone fails",
-                        subtitle = if (state.boxConnected) "Hub or Box retries it" else "Pair with the hub first",
+                        subtitle = if (state.boxConnected) SettingHelp.HAND_OFF else "${SettingHelp.HAND_OFF} ${SettingHelp.NEEDS_PAIRING}",
                         checked = sendToBox,
                         enabled = state.boxConnected || sendToBox,
                         onChange = { sendToBox = it; prefs.sendToBoxOnFailure = it },
                     )
                     SettingSwitch(
                         title = "Back up to vault",
-                        subtitle = if (hasVault) "Copies each download to your vault" else "Pair with the hub first",
+                        subtitle = if (hasVault) SettingHelp.VAULT else "${SettingHelp.VAULT} ${SettingHelp.NEEDS_PAIRING}",
                         checked = backupVault,
                         enabled = hasVault || backupVault,
                         onChange = { backupVault = it; prefs.backupToVault = it },
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = onUpdateYtDlp,
-                            enabled = !state.updatingYtDlp,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(if (state.updatingYtDlp) "Updating..." else "Update yt-dlp")
-                        }
-                        OutlinedButton(
-                            onClick = onClearCompleted,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text("Clear saved list")
-                        }
+                    OutlinedButton(
+                        onClick = onUpdateYtDlp,
+                        enabled = !state.updatingYtDlp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (state.updatingYtDlp) "Updating..." else "Update yt-dlp")
                     }
+                    HelpLine(SettingHelp.UPDATE_YTDLP)
+                    OutlinedButton(
+                        onClick = onClearCompleted,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Clear saved list")
+                    }
+                    HelpLine(SettingHelp.CLEAR_LIST)
                 }
             }
 

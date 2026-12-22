@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import com.antharmaya.siphon.model.LocalEngineMode
 import com.antharmaya.siphon.model.LocalJobRecord
+import com.antharmaya.siphon.model.RunMode
 import com.antharmaya.siphon.model.SiphonPreset
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -66,6 +67,11 @@ class SiphonPrefs(private val context: Context) {
             it.id == prefs.getString("default_engine_mode", "auto")
         } ?: LocalEngineMode.AUTO
         set(value) = prefs.edit { putString("default_engine_mode", value.id) }
+
+    /** How the person runs Siphon, from the first-run question; null until they answer it. */
+    var runMode: RunMode?
+        get() = RunMode.fromId(prefs.getString("run_mode", null))
+        set(value) = prefs.edit { putString("run_mode", value?.id) }
 
     var ytDlpVersion: String
         get() = prefs.getString("yt_dlp_version", "") ?: ""
