@@ -35,7 +35,7 @@ from rich.prompt import Prompt
 from rich.table import Table
 
 from . import __version__, events, netcheck, paths, validate
-from .download import DrmProtected, download
+from .download import DrmProtected, LocalNetworkRefused, download
 from .listing import ITEMS_RE, look
 from .models import Candidate, human_size
 from .resolve import resolve
@@ -195,6 +195,10 @@ def main(argv: list[str] | None = None) -> int:
             ok, data = run_one(url, args, ydl, outdir, log)
             all_json.extend(data)
             failures += 0 if ok else 1
+        except LocalNetworkRefused as e:  # the link itself redirects inward: no other resolver may follow it
+            events.emit("error", message=str(e))
+            err.print(f"[red]✗ refused:[/] {esc(str(e))}")
+            failures += 1
         except KeyboardInterrupt:
             err.print("[yellow]interrupted[/] — rerun the same command to resume")
             events.emit("error", message="interrupted")

@@ -18,6 +18,7 @@ from urllib.parse import urljoin
 
 import httpx
 
+from .. import netcheck
 from ..models import Candidate
 from . import direct
 
@@ -52,7 +53,8 @@ def discover(url: str, proxy: str | None = None, timeout: float = 15) -> Candida
     """The document a page declares, as a file Candidate, or None. Never raises."""
     try:
         with httpx.Client(follow_redirects=True, timeout=timeout, proxy=proxy,
-                          headers={"User-Agent": direct.UA}) as c:
+                          headers={"User-Agent": direct.UA},
+                          event_hooks={"request": [netcheck.hop_guard(url)]}) as c:
             with c.stream("GET", url) as r:
                 if r.status_code >= 400 or "html" not in r.headers.get("content-type", "").lower():
                     return None
@@ -63,10 +65,13 @@ def discover(url: str, proxy: str | None = None, timeout: float = 15) -> Candida
                         break
                 page = str(r.url)
         html = body.decode(errors="replace")
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, ValueError, netcheck.LocalNetworkRefused):
         return None
     for link in links(page, html)[:3]:
-        cand = direct.probe(link, headers={"Referer": page}, proxy=proxy, timeout=timeout)
+        try:
+            cand = direct.probe(link, headers={"Referer": page}, proxy=proxy, timeout=timeout, page=url)
+        except netcheck.LocalNetworkRefused:
+            continue
         if cand is not None and cand.kind == "file":
             cand.page_url = url
             cand.source = "document"

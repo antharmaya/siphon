@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import tarfile
 
+import pytest
+
 from siphon.cli import main
 from siphon.media import disposition_filename, ext_for_mime, is_page
 from siphon.resolve import direct, document
@@ -85,3 +87,51 @@ def test_cli_landing_page_saves_its_paper(site, tmp_path):
     out = tmp_path / "out"
     assert main([f"{site['base']}/paper.html", "-o", str(out), "-q"]) == 0
     assert (out / "42v2.pdf").read_bytes().startswith(b"%PDF-")
+
+
+@pytest.fixture
+def public_localhost(monkeypatch):
+    """Pretend "localhost" is a public host, so the test site's 127.0.0.1 is more local than it."""
+    from siphon import netcheck
+
+    real = netcheck.scope
+    monkeypatch.setattr(netcheck, "scope", lambda h: 0 if h == "localhost" else real(h))
+
+
+def test_a_plain_file_redirect_to_a_more_local_network_is_never_requested(site, tmp_path, public_localhost):
+    # A plain file keeps the address that was asked for, so comparing the two addresses can't see where
+    # the redirect went: every hop has to be checked before it is sent.
+    from siphon.download import LocalNetworkRefused, download
+    from siphon.models import Candidate
+    from siphon.resolve import direct, document
+
+    port, seen = site["base"].rsplit(":", 1)[1], site["server"].RequestHandlerClass.seen
+    inner = "/files/notes.txt?probe=inward"
+    link = f"http://localhost:{port}/redir?to={site['base']}{inner}"
+    with pytest.raises(LocalNetworkRefused, match="more local"):
+        direct.probe(link)
+    # The same link at download time: refused, and not handed to yt-dlp (ydl=None would fail the test).
+    c = Candidate(url=link, kind="file", source="direct", page_url=link, filename="notes.txt")
+    with pytest.raises(LocalNetworkRefused, match="more local"):
+        download(c, tmp_path, None, 4, None)
+    assert document.discover(link) is None
+    assert any(s.startswith("/redir") for s in seen), "the first hop should have been made"
+    assert inner not in seen
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_command_refuses_such_a_link_in_one_line(site, tmp_path, public_localhost, capsys):
+    port = site["base"].rsplit(":", 1)[1]
+    link = f"http://localhost:{port}/redir?to={site['base']}/files/notes.txt?probe=cli"
+    assert main(["-o", str(tmp_path), link]) == 1
+    assert "more local network" in " ".join(capsys.readouterr().err.split())
+    assert "/files/notes.txt?probe=cli" not in site["server"].RequestHandlerClass.seen
+
+
+def test_a_redirect_on_the_same_network_still_downloads(site, tmp_path):
+    from siphon.download import download
+    from siphon.resolve import direct
+
+    c = direct.probe(f"{site['base']}/redir?to={site['base']}/files/notes.txt")
+    assert c is not None
+    assert download(c, tmp_path, None, 4, None)[0].read_bytes() == (site["root"] / "plain/notes.txt").read_bytes()

@@ -37,7 +37,8 @@ loopback and link-local addresses (including cloud metadata at 169.254.169.254) 
 The media a page points at is the page author's choice, not the client's, so it is held to a
 second line (`netcheck.inward`): never on a more local network than the page itself. A public page
 can't get siphon to fetch 127.0.0.1, a router or the metadata service and save the reply where the
-phone can download it; a NAS page can still serve its own LAN media.
+phone can download it; a NAS page can still serve its own LAN media. siphon's own requests check it before
+every hop of a redirect (`netcheck.hop_guard`), so a public link can't lead inward by redirecting either.
 
 **Defence in depth on the HTTP side.** It binds to 127.0.0.1 by default. A Host-header allowlist
 blocks DNS rebinding (a web page pointing its own hostname at your machine). Devices pair with a
