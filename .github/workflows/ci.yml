@@ -25,7 +25,9 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env:
+      NDK_VERSION: 28.2.13676358  # the one native/build.sh is written for
     defaults:
       run:
         working-directory: android
@@ -35,5 +37,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # The engines inside the app aren't in git. build.sh makes them from pinned sources in about ten
+      # minutes, so they are kept until that script changes.
+      - uses: actions/cache@v4
+        id: engines
+        with:
+          path: android/native/out
+          key: engines-arm64-${{ hashFiles('android/native/build.sh') }}
+      - if: steps.engines.outputs.cache-hit != 'true'
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          NDK="$ANDROID_HOME/ndk/$NDK_VERSION" J="$(nproc)" native/build.sh
       # debug only: a release build needs the owner's key and fails here on purpose
       - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
