@@ -40,8 +40,8 @@ from these files against Compose for desktop 1.6.2 with small stand-ins for the 
 drawn at 390 and 360 dp, in the dark and light themes. The mark was laid over a frame of the design
 video: 0.5% of pixels differ, all on the edges. The `model/` tests ran the same way.
 
-Still to do on a machine with the SDK: `./gradlew testDebugUnitTest lintDebug assembleDebug`, then a
-look on a phone, at the copied-link label, the vibration, and frame times while files arrive.
+The Android build, lint and unit tests run in CI on the pull request. Still to do by hand: a look on a
+phone, at the copied-link label, the vibration, and frame times while files arrive.
 
 ## For later
 
