@@ -39,6 +39,7 @@ class YtdlpConfig:
     proxy: str | None = None
     impersonate: str | None = None
     no_playlist: bool = False
+    items: str | None = None  # playlist entries to take, e.g. "1,3,5-7"; None = all of them
     gallery_all: bool = False
     preset: str = "best"
     sponsorblock: list[str] = field(default_factory=list)  # categories to cut (e.g. ["sponsor"])
@@ -167,6 +168,8 @@ class YtdlpEngine:
             p["force_keyframes_at_cuts"] = True  # clean cuts at the exact timestamps
         if c.rate_limit:
             p["ratelimit"] = yt_dlp.utils.parse_bytes(c.rate_limit)
+        if c.items:
+            p["playlist_items"] = c.items
         if c.archive:
             p["download_archive"] = c.archive
         if c.preset == "archive":

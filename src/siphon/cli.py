@@ -36,6 +36,7 @@ from rich.table import Table
 
 from . import __version__, events, netcheck, paths, validate
 from .download import DrmProtected, download
+from .listing import ITEMS_RE, look
 from .models import Candidate, human_size
 from .resolve import resolve
 from .resolve.sniff import PROFILE_DIR, SniffOptions
@@ -87,6 +88,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-r", "--rate-limit", metavar="RATE", help="cap download speed, e.g. 2M or 500K")
     p.add_argument("--archive", metavar="FILE", help="download-archive file: skip anything already recorded in it")
     p.add_argument("--no-playlist", action="store_true", help="only the video, not the whole playlist")
+    p.add_argument("--entries", action="store_true", help="list what's in a playlist, channel or album, without downloading")
+    p.add_argument("--items", metavar="LIST", help="from a playlist, only these entries, e.g. 1,3,5-7 (numbers from --entries)")
     p.add_argument("--no-gallery", action="store_true", help="don't use gallery-dl for image posts (tweets, IG, ...)")
     p.add_argument("--gallery-all", action="store_true", help="for a profile/feed URL, download the whole thing (can be huge)")
     p.add_argument("--live-duration", type=float, metavar="SECONDS",
@@ -138,6 +141,9 @@ def main(argv: list[str] | None = None) -> int:
         build_parser().print_help()
         return 2
 
+    if args.items and not ITEMS_RE.fullmatch(args.items):
+        err.print("[red]✗ --items must look like 1,3,5-7[/]")
+        return 2
     if args.progress_json:
         events.enable()
     if signal.getsignal(signal.SIGTERM) is signal.SIG_DFL:
@@ -156,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     outdir = Path(args.output).expanduser()
     sweep_stale_captures(outdir)
     log = (lambda m: None) if args.quiet or args.json else (lambda m: err.print(f"[dim]·[/] {esc(m)}"))
-    if not (args.json or args.list):
+    if not (args.json or args.list or args.entries):
         from .setup import offer_core
         offer_core(sys.stdin.isatty() and not args.quiet and not args.progress_json, log)
     if args.cookies_optional and args.cookies_from_browser:
@@ -172,11 +178,14 @@ def main(argv: list[str] | None = None) -> int:
     ydl = YtdlpEngine(YtdlpConfig(
         outdir=outdir, template=args.template, format=args.format, connections=args.connections,
         cookies_file=args.cookies, cookies_from_browser=args.cookies_from_browser, proxy=args.proxy,
-        impersonate=args.impersonate, no_playlist=args.no_playlist, gallery_all=args.gallery_all, live_duration=args.live_duration, preset=args.preset,
+        impersonate=args.impersonate, no_playlist=args.no_playlist, items=args.items, gallery_all=args.gallery_all, live_duration=args.live_duration, preset=args.preset,
         sponsorblock=[c.strip() for c in (args.sponsorblock or "").split(",") if c.strip()],
         section=args.section, rate_limit=args.rate_limit, archive=args.archive, audio_only=args.audio, subs=args.subs,
         quiet=args.quiet or args.json, verbose=args.verbose,
     ))
+
+    if args.entries:
+        return show_entries(urls, args, ydl)
 
     args.proxy_base = args.proxy
     failures = 0
@@ -193,6 +202,33 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps(all_json, indent=2))
     events.emit("done", ok=not failures)
+    return 1 if failures else 0
+
+
+def show_entries(urls: list[str], args, ydl: YtdlpEngine) -> int:
+    """`--entries`: numbered titles and lengths, or the whole listing with --json."""
+    looks, failures = [], 0
+    for url in urls:
+        try:
+            d = look(url, ydl)
+        except Exception as e:
+            failures += 1
+            err.print(f"[red]✗ {esc(str(e)[:300])}[/]")
+            continue
+        looks.append(d)
+        if args.json:
+            continue
+        if d["kind"] == "single":
+            print(f"one video: {d['title'] or url}")
+            continue
+        more = " (more on the site)" if d["truncated"] else ""
+        print(f"{d['title'] or url}: {len(d['entries'])} entries{more}")
+        for e in d["entries"]:
+            s = int(e["duration"] or 0)
+            length = f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s else ""
+            print(f"{e['index'] or '-':>5}  {length:>8}  {e['title'] or e['url']}")
+    if args.json:
+        print(json.dumps(looks, indent=2))
     return 1 if failures else 0
 
 
