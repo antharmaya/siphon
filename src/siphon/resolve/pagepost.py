@@ -20,6 +20,7 @@ from .. import netcheck
 from ..media import safe_filename
 from ..models import Candidate
 from .cdp import Browser, Session, find_chrome, setup_target, ua_override
+from .sniff import NO_WINDOWS_JS
 
 MOST = 300
 POST = re.compile(r"/(p|post|posts|photo|photos|pin|artwork|art|gallery|shots|status|comments|album|a|image|view|illust|artworks)/[^/]+|/\d{5,}(/|$)")
@@ -273,8 +274,13 @@ async def look(url: str, *, cookies: list[dict] | None = None, proxy: str | None
             b.sessions[s.id] = s
             if s.type != "page" or main.done():
                 await s.send("Runtime.runIfWaitingForDebugger", timeout=5)
+                if s.type == "page":  # a window the page opened: nobody here asked for it
+                    try:
+                        await b.send("Target.closeTarget", {"targetId": s.target_id}, timeout=5)
+                    except Exception:  # noqa: BLE001  already gone
+                        pass
                 return
-            await setup_target(s, init_scripts=[], bindings=[], blocked=[], user_agent=agent)
+            await setup_target(s, init_scripts=[NO_WINDOWS_JS], bindings=[], blocked=[], user_agent=agent)
             if not main.done():
                 main.set_result(s)
 

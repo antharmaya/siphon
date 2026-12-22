@@ -174,6 +174,7 @@ fun BrowserScreen(
         PageBridge(
             onPlays = { webViewRef?.let { v -> v.post { addCaptured(onPageNow(IN_MEMORY)) } } },
             onLocked = { webViewRef?.let { v -> v.post { locked = true; quiet(); captured.removeAll { it.kind == IN_MEMORY } } } },
+            onShut = { webViewRef?.let { v -> v.post { onSay("Kept an ad window shut") } } },
         )
     }
     /** From the beginning: a player is handed each piece only once, so the page starts again with someone listening. */
