@@ -176,8 +176,9 @@ quality review sheet.
   along the drawn streams while one is on its way.
 - **Say where it runs.** A new link always starts on "This phone"; anything else is named on the
   button and the card ("Get it on siphon-hub", "Storing it on siphon-hub").
-- **The opening is one path** (`ui/engine/OpeningOverlay.kt`, `Journey`): in from the edges, the big mark,
-  out of the outlet, back along the top getting thinner, the header's mark. Nothing fades or swaps.
+- **The opening is one path** (`ui/engine/OpeningOverlay.kt`, `Journey`): each stream in from its own edge,
+  the big mark, out of the outlet as one, back as one straight down from the top, wound into the
+  header's mark. The squeeze is one smooth rate, on the screen and off. Nothing fades or swaps.
 - **Never contradict the live state.** Headlines come from `HomeFeed.headline` and `Machine.headline`.
 - **Look before shipping.** `ScreenshotTest` draws the real screens to
   `android/app/build/screens/` without a phone; `WalkTest` drives the real app through them.

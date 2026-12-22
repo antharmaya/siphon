@@ -24,17 +24,19 @@ import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * The opening, on a cold start only, as one unbroken journey. Four streams snake in and wrap into
- * the big mark. They run on: out through the outlet, off the right edge, back in along the top
- * getting thinner as they travel, and wrap into the small mark in Home's header. The same four
- * lines from first to last; nothing fades and nothing is swapped.
+ * The opening, on a cold start only, as one unbroken journey. Four streams snake in, each from its
+ * own edge, and wrap into the big mark. They leave by the outlet as one, and come back as one:
+ * side by side, straight down from the top, winding into the small mark in Home's header. They
+ * squeeze by the same rate the whole way, on the screen and off it. The same four lines from first
+ * to last; nothing fades and nothing is swapped.
  */
 class Journey(val size: Size, home: Offset, homeSize: Float) {
     private class At(val x: Float, val y: Float, val half: Float, val at: Float, val part: Int)
-    private class Line(val points: List<At>, val body: Float, val wrapped: Float, val end: Float, val bigBend: Float, val smallBend: Float)
+    private class Line(val points: List<At>, val body: Float, val wrapped: Float, val enter: Float, val end: Float, val bigBend: Float, val smallBend: Float)
 
     private val big = size.width * .56f / 64f
     private val small = homeSize / 64f
@@ -63,52 +65,62 @@ class Journey(val size: Size, home: Offset, homeSize: Float) {
             mark(p, mid, big, p.part)
             wrapped = at
         }
-        // Out through the outlet, straight on past the edge.
-        val a = pts[pts.lastIndex - 1]
-        val b = pts.last()
-        val d = hypot(b.x - a.x, b.y - a.y)
-        val ux = (b.x - a.x) / d
-        val uy = (b.y - a.y) / d
-        val past = size.width + Streams.THICK.toFloat() * big
-        while (pts.last().x < past) pts.last().let { put(it.x + ux * 14, it.y + uy * 14, big, 1) }
-        // Around the corner, out of sight, the pipe narrows; then back in along the top.
-        val lane = (Streams.R + Streams.offset(i)).toFloat()
-        val first = small + (big - small) * .5f
-        val from = size.width + Streams.THICK.toFloat() * first
-        put(from, home.y - lane * first, first, 2)
-        at = pts[pts.lastIndex - 1].at + 14f
-        pts[pts.lastIndex] = At(from, home.y - lane * first, first * Streams.BAND.toFloat() / 2, at, 2)
-        val span = from - home.x
-        var x = from
-        while (x > home.x + 3) {
-            val k = (from - x) / span
-            val s = small + (first - small) * (1 - k) * (1 - k)
-            put(x, home.y - lane * s, s, 2)
-            x -= 5
+        // Out through the outlet, straight on. From here the scale falls by the same factor every
+        // step until the small mark, so the squeeze never jumps, seen or unseen.
+        val d = Streams.offset(i).toFloat()
+        val axis = Streams.turn(32.0, 64.0).let { Offset(mid.x + (it.first.toFloat() - 32) * big, mid.y + (it.second.toFloat() - 32) * big) }
+        val along = Streams.turn(32.0, 33.0).let { Offset(it.first.toFloat() - 32, it.second.toFloat() - 32) }
+        val across = Streams.turn(31.0, 32.0).let { Offset(it.first.toFloat() - 32, it.second.toFloat() - 32) }
+        val out = (size.width - axis.x) / along.x + Streams.THICK.toFloat() * big / 2
+        val unseen = size.width * .34f
+        val top = -size.width * .06f
+        val drop = home.y - top
+        val whole = out + unseen + drop
+        // It begins gently, so the lines leave the outlet without a bend in them.
+        fun scale(gone: Float) = (gone / whole).coerceIn(0f, 1f).let { f -> big * (small / big).pow(f * f / (f + .14f) * 1.14f) }
+        var gone = 4f
+        while (gone < out) {
+            val z = scale(gone)
+            put(axis.x + along.x * gone + across.x * d * z, axis.y + along.y * gone + across.y * d * z, z, 1)
+            gone += 6f
         }
-        // It meets the small ring at its top, already running the right way.
+        // Around the corner, out of sight: only the distance counts.
+        at += unseen / scale(out + unseen / 2)
+        val enter = at
+        val lane = (Streams.R + Streams.offset(i)).toFloat()
+        fun fall(y: Float) = scale(out + unseen + (y - top)).let { z -> At(home.x - lane * z, y, z * Streams.BAND.toFloat() / 2, at, 2) }
+        pts += fall(top)
+        var y = top + 4f
+        while (y < home.y) { fall(y).let { put(it.x, it.y, it.half * 2 / Streams.BAND.toFloat(), 2) }; y += 4f }
+        // Straight down is the way the ring already runs on its left side. Once round, then home.
         val b2 = Streams.TrackBuilder()
-        b2.ringFrom(i, -20)
+        b2.ringFrom(i, 250)
         b2.bend(i, 64.0)
         var smallBend = 0f
         var rest = 0f
         b2.points.forEachIndexed { n, p ->
             if (p.part == 1 && smallBend == 0f) smallBend = at
             mark(p, home, small, p.part + 3)
-            if (n == 21) rest = at // 42 degrees on: where the finished mark's tail sits
+            if (n == 156) rest = at // at -62 degrees: where the finished mark's tail sits
         }
-        Line(pts, at - rest, wrapped, at, bend, smallBend)
+        Line(pts, at - rest, wrapped, enter, at, bend, smallBend)
     }
 
-    /** Head distance of stream [i]: in, a breath as the mark is whole, then on without stopping short. */
+    /**
+     * Head distance of stream [i]: in on its own, a breath as the mark is whole, then on as one
+     * group. The inner lanes are shorter, so distance is shared out to keep all four level.
+     */
     private fun head(i: Int, t: Float): Float {
         val l = lines[i]
-        val whole = Opening.head(i, t) * l.wrapped
-        val u = Streams.phase(t, LEAVE + i * .03f, HOME - .09f + i * .03f)
-        if (u <= 0f) return whole
-        // Gathers speed as it falls, eases as it curls up.
-        val e = if (u < .5f) 2f * u * u else 1 - (1 - u) * (1 - u) * 2f
-        return l.wrapped + (l.end - l.wrapped) * e
+        val u = Streams.phase(t, LEAVE, HOME - .05f)
+        if (u <= 0f) return Opening.head(i, t) * l.wrapped
+        // Gathers speed as it falls, eases as it winds up.
+        val e = if (u < .42f) u * u * 1.4f else 1 - (1 - u).pow(1.75f) * ((1 - .42f * .42f * 1.4f) / .58f.pow(1.75f))
+        val lead = lines[0]
+        val far = (lead.end - lead.wrapped) * e
+        val half = lead.enter - lead.wrapped
+        return if (far <= half) l.wrapped + (l.enter - l.wrapped) * far / half
+        else l.enter + (l.end - l.enter) * (far - half) / (lead.end - lead.enter)
     }
 
     fun DrawScope.draw(t: Float) {
@@ -123,7 +135,8 @@ class Journey(val size: Size, home: Offset, homeSize: Float) {
             val left = ArrayList<Offset>()
             val right = ArrayList<Offset>()
             // One point back on each side of a join, so no seam shows between the parts.
-            var k = (n - 1).coerceAtLeast(1)
+            // The drop is the exception: what comes before it is out of sight, and must not be joined up.
+            var k = if (part == 2) n + 1 else (n - 1).coerceAtLeast(1)
             while (k < l.points.size && l.points[k - 1].at < h && l.points[k].part <= part) {
                 val p = l.points[k - 1]
                 val q = l.points[k]
@@ -183,7 +196,7 @@ class Journey(val size: Size, home: Offset, homeSize: Float) {
 
     companion object {
         const val LEAVE = 1.36f
-        const val HOME = 2.55f
+        const val HOME = 2.6f
         /** How far Home has risen, 0..1: it comes up as the big mark lets go. */
         fun rise(t: Float) = Streams.glide(Streams.phase(t, LEAVE + .22f, LEAVE + .95f))
     }
