@@ -67,6 +67,7 @@ import com.antharmaya.siphon.model.GrabOptions
 import com.antharmaya.siphon.model.JobOrigin
 import com.antharmaya.siphon.model.LocalEngineMode
 import com.antharmaya.siphon.model.SiphonFormatters
+import com.antharmaya.siphon.model.SettingHelp
 import com.antharmaya.siphon.model.SiphonPreset
 import com.antharmaya.siphon.model.UnifiedJob
 import com.antharmaya.siphon.ui.theme.LocalSiphonColors
@@ -176,6 +177,7 @@ fun GrabSheet(
                     )
                 }
             }
+            HelpLine(SettingHelp.preset(preset))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -184,7 +186,7 @@ fun GrabSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Audio only", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    Text("Extract clean M4A/AAC track", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(SettingHelp.AUDIO_ONLY, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = audioOnly, onCheckedChange = { audioOnly = it })
             }
@@ -196,7 +198,7 @@ fun GrabSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Review formats first", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    Text("Inspect sizes & codecs before downloading", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(SettingHelp.REVIEW_FIRST, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = reviewFirst, onCheckedChange = { reviewFirst = it })
             }
@@ -229,24 +231,11 @@ fun GrabSheet(
                         label = { Text("Time section (optional)") },
                         placeholder = { Text("0:30-1:45") },
                         singleLine = true,
+                        supportingText = { Text(SettingHelp.SECTION) },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Remove SponsorBlock segments", style = MaterialTheme.typography.bodyMedium)
-                        Switch(checked = sponsorBlock, onCheckedChange = { sponsorBlock = it })
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Download entire playlist", style = MaterialTheme.typography.bodyMedium)
-                        Switch(checked = playlist, onCheckedChange = { playlist = it })
-                    }
+                    HelpSwitch("Remove SponsorBlock segments", SettingHelp.SPONSORBLOCK, sponsorBlock) { sponsorBlock = it }
+                    HelpSwitch("Download entire playlist", SettingHelp.PLAYLIST, playlist) { playlist = it }
                     if (destination == "device") {
                         Text("On-device resolver", style = MaterialTheme.typography.labelMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -258,6 +247,7 @@ fun GrabSheet(
                                 )
                             }
                         }
+                        HelpLine(SettingHelp.RESOLVER)
                     }
                 }
             }
@@ -563,5 +553,26 @@ fun JobDetailSheet(
                 }
             }
         }
+    }
+}
+
+/** The one plain sentence under a control that says what it does. */
+@Composable
+internal fun HelpLine(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun HelpSwitch(title: String, help: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            HelpLine(help)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

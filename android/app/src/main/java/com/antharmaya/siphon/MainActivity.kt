@@ -15,9 +15,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.antharmaya.siphon.model.GrabOptions
+import com.antharmaya.siphon.model.RunMode
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.UnifiedJob
 import com.antharmaya.siphon.ui.screens.BoxSettingsSheet
+import com.antharmaya.siphon.ui.screens.FirstRunSheet
 import com.antharmaya.siphon.ui.screens.GrabSheet
 import com.antharmaya.siphon.ui.screens.JobDetailSheet
 import com.antharmaya.siphon.ui.screens.QueueScreen
@@ -31,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private var showGrabSheet by mutableStateOf(false)
     private var showSniffer by mutableStateOf(false)
     private var showSettings by mutableStateOf(false)
+    private var showFirstRun by mutableStateOf(false)
     private var reviewJobKey by mutableStateOf<String?>(null)
     private var detailJobKey by mutableStateOf<String?>(null)
 
@@ -45,6 +48,11 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
 
         val repo = (application as SiphonApp).repository
+        // Ask how they'll run Siphon once, on a plain open. A shared link goes straight to its
+        // download first; the question waits for the next open.
+        if (savedInstanceState == null && repo.prefs.runMode == null && !repo.prefs.hasBoxConfig && !showGrabSheet) {
+            showFirstRun = true
+        }
 
         setContent {
             SiphonTheme {
@@ -167,7 +175,27 @@ class MainActivity : ComponentActivity() {
                         onUpdateBoxSettings = { c, rl -> repo.updateBoxSettings(c, rl) },
                         onUpdateYtDlp = { repo.updateYtDlp() },
                         onClearCompleted = { repo.clearFinishedLocal() },
+                        onChangeRunMode = {
+                            showSettings = false
+                            showFirstRun = true
+                        },
                         onDismiss = { showSettings = false },
+                    )
+                }
+
+                if (showFirstRun) {
+                    FirstRunSheet(
+                        current = repo.prefs.runMode,
+                        onChoose = { mode ->
+                            repo.prefs.runMode = mode
+                            showFirstRun = false
+                            if (mode.needsPairing && !state.boxConnected) showSettings = true
+                        },
+                        onDismiss = {
+                            // Closing it counts as the default, so it isn't asked again.
+                            if (repo.prefs.runMode == null) repo.prefs.runMode = RunMode.PHONE
+                            showFirstRun = false
+                        },
                     )
                 }
             }
