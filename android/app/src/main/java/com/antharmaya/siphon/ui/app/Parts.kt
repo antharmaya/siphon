@@ -8,13 +8,13 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -23,15 +23,20 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,8 +70,13 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -119,12 +130,20 @@ val Tone.color: Color get() = when (this) {
     Tone.QUIET -> Night.Muted
 }
 
+/** A phone on its side: wide and short. Screens put the picture beside the words instead of above them. */
+@Composable
+fun sideways(): Boolean = LocalWindowInfo.current.containerSize.let { it.width > it.height && it.height / LocalDensity.current.density < 560 }
+
+/** Keeps clear of a camera cutout or a side navigation bar. */
+fun Modifier.sides(): Modifier = composed { windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) }
+
 @Composable
 fun rounded(dp: Dp) = RoundedCornerShape(LocalLook.current.round(dp))
 
 @Composable
 fun Ic(@DrawableRes id: Int, label: String?, size: Dp = 24.dp, tint: Color = Night.Ink, modifier: Modifier = Modifier) =
-    Icon(painterResource(id), label, modifier.size(size), tint)
+    // A place keeps its own colours.
+    Icon(painterResource(id), label, modifier.size(size), if (id in Places.icons) Color.Unspecified else tint)
 
 /** Gives a little under the finger, and springs back. */
 fun Modifier.press(source: MutableInteractionSource): Modifier = composed {
@@ -184,20 +203,37 @@ fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
         Text(text, Modifier.clip(RoundedCornerShape(24.dp)).background(Night.Panel).heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 13.dp), if (enabled) ink else Night.Muted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 
-/** Every choice in view at once; the light slides to the one picked. */
+/**
+ * Every choice in view at once; the light slides to the one picked. It can be tapped, or slid with
+ * a finger. [at] is where a pager is right now (1.4 = on the way from the second to the third), so
+ * the light moves with the page instead of after it.
+ */
 @Composable
-fun <T> SegBar(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, modifier: Modifier = Modifier) {
-    val at = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    BoxWithConstraints(modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(28.dp)).background(Night.Panel).padding(4.dp)) {
+fun <T> SegBar(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, modifier: Modifier = Modifier, at: (() -> Float)? = null) {
+    val index = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val still = LocalLook.current.motion == Motion.STILL
+    val haptic = LocalHapticFeedback.current
+    val pick by rememberUpdatedState(onPick)
+    val now by rememberUpdatedState(index)
+    val own by animateFloatAsState(index.toFloat(), if (still) tween(0) else spring(dampingRatio = .81f, stiffness = Spring.StiffnessMediumLow), label = "seg")
+    BoxWithConstraints(
+        modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(28.dp)).background(Night.Panel).padding(4.dp).pointerInput(options) {
+            detectHorizontalDragGestures { change, _ ->
+                change.consume()
+                val to = (change.position.x / (size.width / options.size)).toInt().coerceIn(0, options.lastIndex)
+                if (to != now) { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); pick(options[to].first) }
+            }
+        },
+    ) {
         val w = maxWidth / options.size
-        val still = LocalLook.current.motion == Motion.STILL
-        val x by animateDpAsState(w * at, if (still) tween(0) else spring(dampingRatio = .81f, stiffness = Spring.StiffnessMediumLow), label = "seg")
-        Box(Modifier.offset(x = x).width(w).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(Night.Ink))
+        // Large text grows only as far as the longest word still fits its share.
+        val text = with(LocalDensity.current) { minOf((if (options.size > 3) 15.sp else 16.sp).toDp(), (w - 10.dp) / (options.maxOf { it.second.length } * .56f)).toSp() }
+        Box(Modifier.width(w).fillMaxHeight().graphicsLayer { translationX = (at?.invoke() ?: own) * w.toPx() }.clip(RoundedCornerShape(24.dp)).background(Night.Ink))
         Row {
             options.forEachIndexed { i, (v, label) ->
-                val c by animateColorAsState(if (i == at) Color.Black else Night.Ink, tween(180), label = "segText")
-                Box(Modifier.width(w).fillMaxHeight().selectable(i == at, remember { MutableInteractionSource() }, null, role = Role.Tab) { onPick(v) }, Alignment.Center) {
-                    Text(label, color = c, fontSize = if (options.size > 3) 15.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                val c by animateColorAsState(if (i == index) Color.Black else Night.Ink, tween(180), label = "segText")
+                Box(Modifier.width(w).fillMaxHeight().selectable(i == index, remember { MutableInteractionSource() }, null, role = Role.Tab) { onPick(v) }, Alignment.Center) {
+                    Text(label, color = c, fontSize = text, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
         }
@@ -283,7 +319,9 @@ private fun BoxScope.Drawn(seed: String, kind: LibraryItem.Kind, grey: Boolean, 
         val n = 15
         val w = size.width / (n * 1.9f)
         repeat(n) { i ->
-            val k = .18f + .62f * kotlin.math.abs(sin((i * 1.7f + (h and 63)) * .9f) * sin(i * .55f + (h shr 6 and 15)))
+            val rest = .18f + .62f * kotlin.math.abs(sin((i * 1.7f + (h and 63)) * .9f) * sin(i * .55f + (h shr 6 and 15)))
+            // Playing, or on its way: the bars breathe, each at its own pace.
+            val k = if (clock == null) rest else (rest * (.72f + .42f * sin(clock.value * (3.1f + i % 4 * .8f) + i * 1.3f))).coerceIn(.08f, .86f)
             val x = size.width * (i + .95f) / (n + .9f)
             drawLine(tint((i + (h and 3)) % 4, .85f), Offset(x, size.height * (.46f - k / 2.4f)), Offset(x, size.height * (.46f + k / 2.4f)), w, StrokeCap.Round)
         }

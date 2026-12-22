@@ -71,20 +71,6 @@ val LocalLook = staticCompositionLocalOf { Look() }
 /** Freezes the live mark at this many seconds; screenshots use it so a frame never changes. */
 val LocalFrozenTime = staticCompositionLocalOf<Float?> { null }
 
-data class SiphonSemanticColors(
-    val accent: Color,
-    val ok: Color,
-    val bad: Color,
-    val warn: Color,
-    val subtleBorder: Color,
-    val pillBg: Color,
-    val drench: Color,
-)
-
-private fun semantic(look: Look) = SiphonSemanticColors(look.accent.color, Night.Good, Night.Bad, Night.Warn, Night.Line, Night.Panel, Night.Panel)
-
-val LocalSiphonColors = staticCompositionLocalOf { semantic(Look()) }
-
 private fun scheme(look: Look) = darkColorScheme(
     primary = look.accent.color, onPrimary = Color(0xFF0B0F05),
     primaryContainer = Night.PanelHigh, onPrimaryContainer = Night.Ink,
@@ -105,9 +91,7 @@ private val type = Typography().let { t ->
 
 @Composable
 fun SiphonTheme(look: Look = Look(), content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalLook provides look, LocalSiphonColors provides semantic(look)) {
+    CompositionLocalProvider(LocalLook provides look) {
         MaterialTheme(colorScheme = scheme(look), typography = type, content = content)
     }
 }
-
-val CardRound = 30.dp

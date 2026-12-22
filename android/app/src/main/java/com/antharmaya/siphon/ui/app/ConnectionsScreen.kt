@@ -69,7 +69,7 @@ fun ConnectionsScreen(
     onMachineSettings: (Int, Long?) -> Unit,
 ) {
     val m = Machine.of(state)
-    val vault = state.boxConnected && state.boxStatus?.features?.contains("vault") == true
+    val vault = Places.isHub(state)
     var open by rememberSaveable { mutableStateOf("") }
     var backup by remember { mutableStateOf(prefs.backupToVault) }
     var sure by remember { mutableStateOf(false) }
@@ -93,7 +93,7 @@ fun ConnectionsScreen(
             when (m) {
                 Machine.None -> Node(R.drawable.ph_desktop_tower, "A computer or server", "Not added. It's optional", Night.Muted, "Add", onPair, joined = false)
                 Machine.Contacting -> Node(R.drawable.ph_hard_drives, "Your other machine", "Getting in touch", Night.Live, mark = MarkState.CONTACTING)
-                is Machine.Ready -> Node(R.drawable.ph_hard_drives, m.name, "Connected", Night.Good, if (open == "box") "Close" else "Manage", { open = if (open == "box") "" else "box" })
+                is Machine.Ready -> Node(if (vault) R.drawable.place_cloudflare else R.drawable.ph_hard_drives, m.name, "Connected", Night.Good, if (open == "box") "Close" else "Manage", { open = if (open == "box") "" else "box" })
                 is Machine.OutOfReach -> Node(R.drawable.ph_hard_drives, m.name, m.since?.let { "Can't reach it since $it" } ?: "Can't reach it", Night.Warn, "Retry", onRetry)
             }
             AnimatedVisibility(open == "box" || m is Machine.OutOfReach) {
@@ -117,8 +117,8 @@ fun ConnectionsScreen(
             Part("Files land in")
             Node(R.drawable.ph_folder_simple, "This phone", "In Downloads, in the Siphon folder", Night.Good)
             if (vault) Node(R.drawable.ph_vault, "Your vault", if (backup) "Keeping a copy of what you save" else "Off", if (backup) Night.Good else Night.Muted, if (backup) "Turn off" else "Turn on", { backup = !backup; prefs.backupToVault = backup }, joined = backup)
-            state.boxStatus?.clouds?.takeIf { state.boxConnected }.orEmpty().forEach { c ->
-                Node(if (c.type == "drive") R.drawable.ph_google_drive_logo else R.drawable.ph_cloud, c.name, "Through ${(m as? Machine.Ready)?.name ?: "your other machine"}", Night.Good)
+            Places.clouds(state).forEach { c ->
+                Node(Places.icon(c.type, c.name), c.name, "Through ${(m as? Machine.Ready)?.name ?: "your other machine"}", Night.Good)
             }
         }
         Gap(24.dp)
@@ -135,7 +135,7 @@ private fun Node(icon: Int, title: String, sub: String, tone: Color, action: Str
             if (mark != null) StreamMark(mark, 34.dp) else Ic(icon, null, 24.dp, if (joined) Night.Ink else Night.Muted)
         }
         Column(Modifier.weight(1f)) {
-            Text(title, color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = Night.Ink, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(sub, color = tone, fontSize = 15.sp, lineHeight = 20.sp)
         }
         if (action != null) SmallButton(action, onAction)
@@ -176,7 +176,7 @@ fun PairScreen(
                 Triple(RunMode.HOME, R.drawable.ph_house_line, "At home, on the same Wi-Fi"),
                 Triple(RunMode.COMPUTER, R.drawable.ph_desktop_tower, "My computer, from anywhere"),
                 Triple(RunMode.SERVER, R.drawable.ph_hard_drives, "My server or NAS"),
-                Triple(RunMode.CLOUD, R.drawable.ph_cloud, "My Cloudflare hub"),
+                Triple(RunMode.CLOUD, R.drawable.place_cloudflare, "My Cloudflare hub"),
             ).forEach { (mode, icon, name) ->
                 Tap({ where = mode }, Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().clip(rounded(28.dp)).background(Night.Panel).padding(18.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {

@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.antharmaya.siphon.MainActivity
@@ -71,6 +73,10 @@ class WalkTest {
         button("Library").tap()
         text("Everything you kept").assertIsDisplayed()
         text("Sound").tap()
+        text("Everything you kept").assertIsDisplayed()
+        ui.onNode(androidx.compose.ui.test.hasScrollToIndexAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("What you download shows up here, with its picture.")), useUnmergedTree = true).performTouchInput { swipeLeft() }
+        pass()
+        ui.onNode(androidx.compose.ui.test.hasText("Photos") and androidx.compose.ui.test.isSelected()).assertExists("a swipe moves to the next kind")
         button("Smaller pictures").tap()
         button("Back").tap()
         button("Make it yours").tap()
@@ -112,10 +118,10 @@ class WalkTest {
         val share = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Look at this http://127.0.0.1:9/film")
         launch(intent = share) {
             text("Get it").assertIsDisplayed()
-            text("Just the sound").tap()
             text("More").tap()
+            text("Just the sound").tap()
             text("Skip sponsors").performScrollTo().assertIsDisplayed()
-            text("Get it").performScrollTo().tap()
+            text("Get it").tap()
             text("Paste a link").assertIsDisplayed()
         }
     }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -80,10 +81,10 @@ import com.antharmaya.siphon.ui.engine.MarkState
 import com.antharmaya.siphon.ui.engine.StreamMark
 import com.antharmaya.siphon.ui.theme.LocalLook
 import com.antharmaya.siphon.ui.theme.Night
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * One saved thing, large. Swipe sideways for the next, pull down to put it back where it came from.
@@ -108,7 +109,11 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     var at by remember { mutableLongStateOf(0L) }
     var length by remember { mutableLongStateOf(0L) }
     var speed by remember { mutableFloatStateOf(1f) }
-    var full by remember { mutableStateOf(false) }
+    var filled by remember { mutableStateOf(false) }
+    val side = sideways()
+    // Turning the phone fills the screen with a video, and turning it back leaves.
+    val full = filled || (side && item.kind == LibraryItem.Kind.VIDEO)
+    val beside = side && item.kind != LibraryItem.Kind.VIDEO && item.kind != LibraryItem.Kind.PHOTO
     var bars by remember { mutableStateOf(true) }
     var zoomed by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
@@ -131,20 +136,21 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
         if (i.kind == LibraryItem.Kind.VIDEO || i.kind == LibraryItem.Kind.SOUND) { player.setMediaItem(MediaItem.fromUri(i.uri)); player.prepare(); player.play() }
     }
     LaunchedEffect(playing) { while (true) { at = player.currentPosition; if (player.duration > 0) length = player.duration; if (!playing) break; delay(200) } }
+    LaunchedEffect(full) { if (!full) bars = true }
     LaunchedEffect(full, bars, playing) { if (full && bars && playing) { delay(2600); bars = false } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
 
     val act = ctx as? Activity
-    DisposableEffect(full) {
+    DisposableEffect(full, filled) {
         val c = act?.window?.let { WindowCompat.getInsetsController(it, view) }
         if (full) {
-            if (aspect > 1f) act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            if (filled && aspect > 1f) act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             c?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             c?.hide(WindowInsetsCompat.Type.systemBars())
         }
         onDispose { act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED; c?.show(WindowInsetsCompat.Type.systemBars()) }
     }
-    BackHandler(full) { full = false }
+    BackHandler(filled) { filled = false }
 
     val pull = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -162,9 +168,9 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                         onDragCancel = { scope.launch { pull.animateTo(0f) } },
                     ) { change, dy -> change.consume(); scope.launch { pull.snapTo((pull.value + dy).coerceAtLeast(0f)) } }
                 }),
-                Alignment.Center,
+                if (beside) Alignment.CenterStart else Alignment.Center,
             ) {
-                val size = if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().padding(bottom = if (i.kind == LibraryItem.Kind.PHOTO) 0.dp else 210.dp)
+                val size = if (beside) Modifier.sides().fillMaxWidth(.44f) else if (full) Modifier.fillMaxSize() else Modifier.fillMaxWidth().padding(bottom = if (i.kind == LibraryItem.Kind.PHOTO) 0.dp else 210.dp)
                 Box(size.offset { IntOffset(0, if (here) pull.value.roundToInt() else 0) }.graphicsLayer { if (here) { scaleX = 1 - away * .34f; scaleY = scaleX } }, Alignment.Center) {
                     when (i.kind) {
                         LibraryItem.Kind.PHOTO -> Zoom(i, here, onZoom = { zoomed = it }, onTap = { bars = !bars })
@@ -175,10 +181,9 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                                 if (a > 0f) Picture(i.pictures, i.name, Modifier.fillMaxSize().graphicsLayer { alpha = a }, i.kind)
                             }
                         }
-                        else -> Box(Modifier.fillMaxWidth(.82f).aspectRatio(1f).travels(if (here) "pic:${i.uri}" else null).clip(rounded(40.dp))) {
-                            Picture(i.pictures, i.name, Modifier.fillMaxSize(), i.kind)
-                            if (i.kind == LibraryItem.Kind.SOUND) Box(Modifier.align(Alignment.Center)) { StreamMark(if (playing) MarkState.CONTACTING else MarkState.REST, 116.dp) }
-                            else { Shade(); Text(i.name.substringAfterLast('.', "").uppercase(), Modifier.align(Alignment.Center), Night.Ink, fontSize = 54.sp, fontWeight = FontWeight.Bold) }
+                        else -> Box((if (beside) Modifier.fillMaxHeight(.72f) else Modifier.fillMaxWidth(.82f)).aspectRatio(1f, matchHeightConstraintsFirst = beside).travels(if (here) "pic:${i.uri}" else null).clip(rounded(40.dp))) {
+                            Picture(i.pictures, i.name, Modifier.fillMaxSize(), i.kind, loading = i.kind == LibraryItem.Kind.SOUND && playing && here)
+                            if (i.kind != LibraryItem.Kind.SOUND) { Shade(); Text(i.name.substringAfterLast('.', "").uppercase(), Modifier.align(Alignment.Center), Night.Ink, fontSize = 54.sp, fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
@@ -187,13 +192,13 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
 
         val shown = (if (full) bars else true) && away < .04f
         val a by animateFloatAsState(if (shown) 1f else 0f, label = "controls")
-        if (a > .01f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = a }) {
+        if (a > .01f) Box(Modifier.fillMaxSize().sides().graphicsLayer { alpha = a }) {
             Row(Modifier.statusBarsPadding().padding(20.dp, 12.dp).fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                RoundButton(R.drawable.ph_arrow_left, "Back", { if (full) full = false else onBack() }, bg = Color.Black.copy(alpha = .72f))
+                RoundButton(R.drawable.ph_arrow_left, "Back", { if (filled) filled = false else onBack() }, bg = Color.Black.copy(alpha = .72f))
                 if (!full && item.kind == LibraryItem.Kind.PHOTO) Column(Modifier.weight(1f)) { Say(item.title, Night.Ink, 16.sp, FontWeight.SemiBold, maxLines = 1); Say(whence(item), size = 14.sp, maxLines = 1) } else Box(Modifier.weight(1f))
-                if (item.kind == LibraryItem.Kind.VIDEO) RoundButton(if (full) R.drawable.ph_corners_in else R.drawable.ph_corners_out, if (full) "Leave full screen" else "Fill the screen", { full = !full; bars = true }, bg = Color.Black.copy(alpha = .72f))
+                if (item.kind == LibraryItem.Kind.VIDEO && (filled || !side)) RoundButton(if (full) R.drawable.ph_corners_in else R.drawable.ph_corners_out, if (full) "Leave full screen" else "Fill the screen", { filled = !filled; bars = true }, bg = Color.Black.copy(alpha = .72f))
             }
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(20.dp, 0.dp, 20.dp, 16.dp), Arrangement.spacedBy(12.dp)) {
+            Column((if (beside) Modifier.align(Alignment.BottomEnd).fillMaxWidth(.54f) else Modifier.align(Alignment.BottomCenter).fillMaxWidth()).navigationBarsPadding().padding(20.dp, 0.dp, 20.dp, 16.dp), Arrangement.spacedBy(12.dp)) {
                 if (!full && item.kind != LibraryItem.Kind.PHOTO) Column { Big(item.title, 24.sp, maxLines = 2); Gap(4.dp); Say(broken ?: whence(item), if (broken != null) Night.Warn else Night.Muted) }
                 if (details) Column(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(Night.Panel).padding(16.dp), Arrangement.spacedBy(4.dp)) {
                     Say(item.name, Night.Ink, 15.sp); Say("In Downloads, in the Siphon folder", size = 15.sp)

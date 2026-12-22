@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +28,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,6 +58,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -66,6 +72,7 @@ import com.antharmaya.siphon.data.FaceState
 import com.antharmaya.siphon.data.LibraryItem
 import com.antharmaya.siphon.data.SiphonPrefs
 import com.antharmaya.siphon.data.SiphonUiState
+import com.antharmaya.siphon.engine.LocalDownloader
 import com.antharmaya.siphon.engine.PagePeek
 import com.antharmaya.siphon.model.GrabOptions
 import com.antharmaya.siphon.model.GroupPick
@@ -81,10 +88,10 @@ import com.antharmaya.siphon.ui.engine.MarkState
 import com.antharmaya.siphon.ui.engine.StreamMark
 import com.antharmaya.siphon.ui.theme.LocalLook
 import com.antharmaya.siphon.ui.theme.Night
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlin.math.roundToInt
 
 /** What a link turned out to be, as the look screen shows it. */
 data class LinkFacts(val title: String?, val picture: String?, val line: String, val kind: LibraryItem.Kind, val looking: Boolean)
@@ -93,11 +100,27 @@ fun linkFacts(url: String, look: LinkLook?, peek: PagePeek.Peek?): LinkFacts {
     val host = SiphonFormatters.host(url)
     val busy = look == null || look == LinkLook.Looking
     return when (look) {
-        is LinkLook.File -> LinkFacts(look.name, null, listOfNotNull("A file", look.size?.let(SiphonFormatters::formatBytes)).joinToString(", ") + ", from $host", LibraryItem.kindOf(look.mimeType, look.name), false)
-        is LinkLook.Single -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, listOf("One video", LinkLooks.formatDuration(look.durationSec)).filter { it.isNotEmpty() }.joinToString(", ") + ", from $host", LibraryItem.Kind.VIDEO, false)
-        is LinkLook.Collection -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, "${look.entries.size}${if (look.truncated) " or more" else ""} videos, from $host", LibraryItem.Kind.VIDEO, false)
-        else -> LinkFacts(peek?.title, peek?.image, if (busy) "Looking at $host" else "From $host", LibraryItem.Kind.VIDEO, busy)
+        is LinkLook.File -> LinkFacts(look.name, null, listOfNotNull(fileWord(look), look.size?.let(SiphonFormatters::formatBytes)).joinToString(", ") + ", from $host", LibraryItem.kindOf(look.mimeType, look.name), false)
+        is LinkLook.Single -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, listOf(if (look.live) "Live now" else if (look.sound) "One track" else "One video", LinkLooks.formatDuration(look.durationSec)).filter { it.isNotEmpty() }.joinToString(", ") + ", from $host", if (look.sound) LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
+        is LinkLook.Post -> LinkFacts(look.title ?: peek?.title, look.pieces.firstOrNull()?.picture, postLine(look) + ", from $host", LibraryItem.Kind.PHOTO, false)
+        is LinkLook.Collection -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, "${look.entries.size}${if (look.truncated) " or more" else ""} ${look.noun}, from $host", if (look.noun == "tracks") LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
+        else -> LinkFacts(peek?.title, peek?.image, if (busy) "Looking at $host" else "From $host. What's in it shows once it starts", LibraryItem.Kind.VIDEO, busy)
     }
+}
+
+/** "6 pictures", "2 pictures and a video"; a page that only shows some says so. */
+fun postLine(p: LinkLook.Post): String {
+    fun n(k: Int, word: String) = if (k == 0) null else if (k == 1) "a $word" else "$k ${word}s"
+    val pics = p.pieces.count { !it.video }
+    if (p.declared) return if (pics == 1) "The picture this page shows" else "The $pics pictures this page shows"
+    return listOfNotNull(n(pics, "picture"), n(p.pieces.size - pics, "video")).joinToString(" and ").replaceFirstChar { it.uppercase() }.replace(Regex("^A "), "One ")
+}
+
+private fun fileWord(f: LinkLook.File): String = when (LibraryItem.kindOf(f.mimeType, f.name)) {
+    LibraryItem.Kind.PHOTO -> "A picture"
+    LibraryItem.Kind.VIDEO -> "A video file"
+    LibraryItem.Kind.SOUND -> "A sound file"
+    LibraryItem.Kind.FILE -> when (extension(f.name)) { "PDF" -> "A PDF"; "APK" -> "An Android app"; "ZIP", "GZ", "RAR", "7Z", "TAR", "XZ" -> "An archive"; "EPUB" -> "A book"; else -> "A file" }
 }
 
 @Composable
@@ -141,59 +164,80 @@ fun LookScreen(
 
     val facts = linkFacts(url.orEmpty(), look, peek)
     val many = (look as? LinkLook.Collection)?.takeIf { it.entries.isNotEmpty() }
-    val file = look is LinkLook.File
+    val post = look as? LinkLook.Post
+    val pieces = post?.pieces.orEmpty()
+    // Offer only what fits what was found. Until that's known, nothing is assumed.
+    val single = look as? LinkLook.Single
+    val clip = (single != null && !single.sound) || (many != null && many.noun == "videos")
+    val plays = clip || single != null || many != null || look == LinkLook.Unknown
+    val side = sideways()
     fun options() = GrabOptions(
-        url = url.orEmpty(), destination = dest, preset = preset, audioOnly = audio && !file, reviewFirst = review && !file, sponsorBlock = sponsor,
-        section = section.trim().takeIf { it.isNotBlank() }, headers = headers, engineMode = engine, id = jobId, title = facts.title, thumb = facts.picture,
+        url = url.orEmpty(), destination = dest, preset = preset, audioOnly = audio && (clip || look == LinkLook.Unknown), reviewFirst = review && plays, sponsorBlock = sponsor && plays,
+        section = section.trim().takeIf { it.isNotBlank() && plays }, headers = headers, engineMode = engine, id = jobId, title = facts.title, thumb = facts.picture,
+        formatSelector = LocalDownloader.PAGE_PICTURES.takeIf { post?.declared == true && dest == "device" },
     )
 
+    val slides = rememberPagerState { pieces.size.coerceAtLeast(1) }
     Box(Modifier.fillMaxSize().background(Night.Bg)) {
-        if (url != null) Box(Modifier.fillMaxWidth().height(440.dp).travels("pic:job:$jobId")) {
-            Picture(listOfNotNull(facts.picture), jobId, Modifier.fillMaxSize(), if (audio && !file) LibraryItem.Kind.SOUND else facts.kind, label = facts.title?.takeIf { facts.kind == LibraryItem.Kind.FILE }?.let(::extension), loading = facts.looking && facts.picture == null)
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .35f), .3f to Color.Transparent, .62f to Color.Black.copy(alpha = .55f), 1f to Night.Bg)))
+        if (url != null) Box((if (side) Modifier.fillMaxWidth(.42f).fillMaxHeight() else Modifier.fillMaxWidth().height(440.dp)).travels("pic:job:$jobId")) {
+            if (pieces.size > 1) HorizontalPager(slides, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { p -> Picture(listOfNotNull(pieces[p].picture), "$jobId$p", Modifier.fillMaxSize()) }
+            else Picture(listOfNotNull(facts.picture), jobId, Modifier.fillMaxSize(), if (audio && clip) LibraryItem.Kind.SOUND else facts.kind, label = facts.title?.takeIf { facts.kind == LibraryItem.Kind.FILE }?.let(::extension), loading = facts.looking && facts.picture == null)
+            Box(Modifier.matchParentSize().background(if (side) Brush.horizontalGradient(.6f to Color.Transparent, 1f to Night.Bg) else Brush.verticalGradient(0f to Color.Black.copy(alpha = .35f), .3f to Color.Transparent, .62f to Color.Black.copy(alpha = .55f), 1f to Night.Bg)))
         }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp)) {
-            Gap(12.dp)
-            RoundButton(R.drawable.ph_x, "Close", onClose, bg = Color.Black.copy(alpha = .72f))
-            Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-                androidx.compose.animation.AnimatedVisibility(url != null && facts.looking) { StreamMark(MarkState.LOOKING, 112.dp, label = "Looking at the link") }
+            Row(Modifier.padding(top = 12.dp).fillMaxWidth(if (side) .4f else 1f), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                RoundButton(R.drawable.ph_x, "Close", onClose, bg = Color.Black.copy(alpha = .72f))
+                if (pieces.size > 1) Text("${slides.currentPage + 1} of ${pieces.size}", Modifier.clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = .72f)).padding(16.dp, 10.dp), Night.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
-            Column(Modifier.fillMaxWidth().animateContentSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
-                if (url == null) {
-                    Big("Where is it?")
-                    Field(typed, { typed = it }, "Paste or type the link", focus = true, keyboard = KeyboardType.Uri)
-                } else {
-                    Column {
-                        Big(facts.title ?: SiphonFormatters.host(url), 30.sp)
-                        Gap(6.dp)
-                        Say(facts.line, size = 17.sp, modifier = Modifier.animateContentSize())
-                    }
-                    if (!file) SegBar(listOf(false to "Video", true to "Just the sound"), audio, { audio = it })
-                    Column {
-                        if (!file && !audio) {
-                            Line(R.drawable.ph_sliders_horizontal, "${name(preset)} quality", SettingHelp.preset(preset), panel == "quality") { panel = if (panel == "quality") "" else "quality" }
-                            Panel(panel == "quality") { Choice(SiphonPreset.entries.map { it to name(it) }, preset) { preset = it; panel = "" } }
+            // The words sit at the bottom and scroll when they need to; the button never leaves the screen.
+            Column((if (side) Modifier.align(Alignment.End).fillMaxWidth(.55f) else Modifier.fillMaxWidth()).weight(1f), Arrangement.Bottom) {
+                Column(Modifier.fillMaxWidth().weight(1f, fill = false).animateContentSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
+                    if (url == null) {
+                        Big("Where is it?")
+                        Field(typed, { typed = it }, "Paste or type the link", focus = true, keyboard = KeyboardType.Uri)
+                    } else {
+                        Column {
+                            Big(facts.title ?: SiphonFormatters.host(url), if (side) 24.sp else 30.sp)
+                            Gap(6.dp)
+                            Say(facts.line, size = 17.sp, modifier = Modifier.animateContentSize().semantics { liveRegion = LiveRegionMode.Polite })
                         }
-                        val places = places(state)
-                        val place = places.firstOrNull { it.id == dest } ?: places[0]
-                        Line(place.icon, "Lands ${place.on}", place.line, panel == "place") { panel = if (panel == "place") "" else "place" }
-                        Panel(panel == "place") { Tiles(places, dest) { dest = it; panel = "" } }
-                        Line(R.drawable.ph_gear_six, "More", moreLine(review, sponsor, section, engine), panel == "more") { panel = if (panel == "more") "" else "more" }
-                        Panel(panel == "more") {
-                            Toggle("Pick the exact quality", SettingHelp.REVIEW_FIRST, review) { review = it }
-                            Toggle("Skip sponsors", SettingHelp.SPONSORBLOCK, sponsor) { sponsor = it }
-                            Gap(8.dp)
-                            Field(section, { section = it }, "Only a part, like 0:30-1:45")
-                            if (dest == "device") { Gap(12.dp); Say(SettingHelp.RESOLVER, size = 14.sp); Gap(6.dp); SegBar(listOf(LocalEngineMode.AUTO to "Auto", LocalEngineMode.YTDLP to "yt-dlp", LocalEngineMode.DIRECT to "Direct"), engine, { engine = it }) }
+                        if (clip) SegBar(listOf(false to "Video", true to "Just the sound"), audio, { audio = it })
+                        Column {
+                            if (clip && !audio) {
+                                Line(R.drawable.ph_sliders_horizontal, "${name(preset)} quality", SettingHelp.preset(preset), panel == "quality") { panel = if (panel == "quality") "" else "quality" }
+                                Panel(panel == "quality") { Choice(SiphonPreset.entries.map { it to name(it) }, preset) { preset = it; panel = "" } }
+                            }
+                            val places = places(state)
+                            val place = places.firstOrNull { it.id == dest } ?: places[0]
+                            Line(place.icon, "Lands ${place.on}", place.line, panel == "place") { panel = if (panel == "place") "" else "place" }
+                            Panel(panel == "place") { Tiles(places, dest) { dest = it; panel = "" } }
+                            if (plays) {
+                                Line(R.drawable.ph_gear_six, "More", moreLine(review, sponsor, section, engine), panel == "more") { panel = if (panel == "more") "" else "more" }
+                                Panel(panel == "more") {
+                                    if (look == LinkLook.Unknown) Toggle("Just the sound", "Keep only the sound, if it turns out to be a video.", audio) { audio = it }
+                                    Toggle("Pick the exact quality", SettingHelp.REVIEW_FIRST, review) { review = it }
+                                    Toggle("Skip sponsors", SettingHelp.SPONSORBLOCK, sponsor) { sponsor = it }
+                                    Gap(8.dp)
+                                    Field(section, { section = it }, "Only a part, like 0:30-1:45")
+                                    if (dest == "device") { Gap(12.dp); Say(SettingHelp.RESOLVER, size = 14.sp); Gap(6.dp); SegBar(listOf(LocalEngineMode.AUTO to "Auto", LocalEngineMode.YTDLP to "yt-dlp", LocalEngineMode.DIRECT to "Direct"), engine, { engine = it }) }
+                                }
+                            }
                         }
                     }
                 }
-                val ok = url != null
+                Gap(12.dp)
                 MainButton(
-                    when { many != null -> "Choose from ${many.entries.size}"; review && !file -> "See the qualities"; dest != "device" -> "Get it ${places(state).firstOrNull { it.id == dest }?.on.orEmpty()}"; else -> "Get it" },
-                    { haptic.performHapticFeedback(HapticFeedbackType.Confirm); if (many != null) onChoose(options(), many) else onGet(options()) }, enabled = ok,
+                    when {
+                        many != null -> "Choose from ${many.entries.size}"
+                        pieces.size > 1 -> "Get all ${pieces.size}"
+                        review && plays -> "See the qualities"
+                        dest != "device" -> "Get it ${places(state).firstOrNull { it.id == dest }?.on.orEmpty()}"
+                        else -> "Get it"
+                    },
+                    { haptic.performHapticFeedback(HapticFeedbackType.Confirm); if (many != null) onChoose(options(), many) else onGet(options()) }, enabled = url != null,
                 )
                 if (many != null) SmallLink("Get all ${many.entries.size}") { onGet(options().copy(playlist = true)) }
+                if (post != null && pieces.size > 1) SmallLink("Choose which") { onChoose(options().copy(formatSelector = null), post.choices(url.orEmpty())) }
                 Gap(10.dp)
             }
         }
@@ -213,8 +257,8 @@ fun places(state: SiphonUiState): List<Place> = buildList {
     add(Place("device", "This phone", "on this phone", "In Downloads, in the Siphon folder", R.drawable.ph_device_mobile))
     if (state.boxConnected) {
         val host = state.boxStatus?.host?.takeIf { it.isNotBlank() } ?: "Your other machine"
-        add(Place("box", host, "on $host", "Stays there until you bring it here", R.drawable.ph_hard_drives))
-        state.boxStatus?.clouds.orEmpty().forEach { c -> add(Place(c.id, c.name, "in ${c.name}", "Sent there by $host", if (c.type == "drive") R.drawable.ph_google_drive_logo else R.drawable.ph_cloud)) }
+        add(Place("box", host, "on $host", "Stays there until you bring it here", if (Places.isHub(state)) R.drawable.place_cloudflare else R.drawable.ph_hard_drives))
+        Places.clouds(state).forEach { c -> add(Place(c.id, c.name, "in ${c.name}", "Sent there by $host", Places.icon(c.type, c.name))) }
     }
 }
 
@@ -242,7 +286,7 @@ fun Line(icon: Int, title: String, sub: String, open: Boolean, onClick: () -> Un
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Ic(icon, null, 26.dp, Night.Live)
         Column(Modifier.weight(1f)) {
-            Text(title, color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = Night.Ink, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Say(sub, size = 14.5.sp, maxLines = 2)
         }
         Text(if (open) "Close" else "Change", color = LocalLook.current.accent.color, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -296,6 +340,8 @@ fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), wher
     val length = LinkLooks.formatDuration(chosen.sumOf { it.durationSec ?: 0.0 })
     val names = remember(look) { Titles.short(all.map { it.title }).zip(all) { n, e -> e.index to n }.toMap() }
     val grid = rememberLazyGridState()
+    val side = sideways()
+    val about = look.title?.let { "$it, ${all.size}${if (look.truncated) " or more" else ""} ${look.noun}" }
     // Fetch the pictures a listing came without: what's picked first, then what's on screen.
     LaunchedEffect(look, picked) { onWant(all.filter { it.index in picked && it.thumb == null && it.referer == null }.take(60).map { it.url }) }
     LaunchedEffect(look, shown) {
@@ -307,16 +353,17 @@ fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), wher
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp), Arrangement.spacedBy(14.dp)) {
             Row(Modifier.padding(top = 12.dp).fillMaxWidth(), Arrangement.SpaceBetween) {
                 RoundButton(R.drawable.ph_x, "Close", onClose)
+                if (side) Column(Modifier.weight(1f).padding(horizontal = 16.dp)) { Big("Which ones do you want?", 22.sp, maxLines = 1); about?.let { Say(it, size = 14.sp, maxLines = 1) } }
                 RoundButton(R.drawable.ph_magnifying_glass, "Find by title", { panel = if (panel == "find") "" else "find"; query = "" })
             }
-            Column { Big("Which ones do you want?"); look.title?.let { Gap(6.dp); Say("$it, ${all.size}${if (look.truncated) " or more" else ""} videos", maxLines = 1) } }
+            if (!side) Column { Big("Which ones do you want?"); about?.let { Gap(6.dp); Say(it, maxLines = 1) } }
             AnimatedVisibility(panel == "find") { Field(query, { query = it }, "Part of the title", focus = true) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // With a title typed, these act on what it shows and leave the rest as it was.
                 SmallButton("All", { picked = picked + Selection.all(shown) }, ink = Night.Ink)
                 SmallButton("None", { picked = picked - Selection.all(shown) }, ink = Night.Ink)
                 SmallButton("Swap", { picked = Selection.invert(shown, picked) }, ink = Night.Ink)
-                if (all.size > 3) SmallButton("From, to", { panel = if (panel == "range") "" else "range" }, ink = Night.Ink)
+                if (all.size > 3 && look.noun != "pictures") SmallButton("From, to", { panel = if (panel == "range") "" else "range" }, ink = Night.Ink)
             }
             AnimatedVisibility(panel == "range") {
                 var r by remember { mutableStateOf(1f..all.size.toFloat()) }
@@ -325,7 +372,7 @@ fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), wher
                     RangeSlider(r, { r = it; picked = Selection.range(all, emptySet(), it.start.roundToInt(), it.endInclusive.roundToInt()) }, valueRange = 1f..all.size.toFloat())
                 }
             }
-            LazyVerticalGrid(GridCells.Fixed(3), Modifier.weight(1f), grid, contentPadding = PaddingValues(bottom = 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyVerticalGrid(GridCells.Fixed(if (side) 6 else 3), Modifier.weight(1f), grid, contentPadding = PaddingValues(bottom = 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(shown, { it.index }) { e ->
                     val on = e.index in picked
                     Tap({ haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); picked = if (on) picked - e.index else picked + e.index }, Modifier.animateItem()) {
@@ -335,7 +382,7 @@ fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), wher
                         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(rounded(22.dp)).then(if (edge > 0.dp) Modifier.border(edge, accent, rounded(22.dp)) else Modifier)) {
                             Picture(listOfNotNull(e.thumb ?: faces.of(e.url)?.image), e.url, Modifier.fillMaxSize().graphicsLayer { alpha = dim }, loading = e.url in faces.looking)
                             Shade(.85f)
-                            Text(names[e.index]?.ifBlank { null } ?: "Video ${e.index}", Modifier.align(Alignment.BottomStart).padding(10.dp), if (on) Night.Ink else Color(0xFFC9D2DF), fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(names[e.index]?.ifBlank { null } ?: "Number ${e.index}", Modifier.align(Alignment.BottomStart).padding(10.dp), if (on) Night.Ink else Color(0xFFC9D2DF), fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             androidx.compose.animation.AnimatedVisibility(on, Modifier.align(Alignment.TopEnd).padding(8.dp), androidx.compose.animation.scaleIn(), androidx.compose.animation.scaleOut()) {
                                 Box(Modifier.size(26.dp).clip(CircleShape).background(LocalLook.current.accent.color), Alignment.Center) { Ic(R.drawable.ph_check_bold, "Picked", 15.dp, Color.Black) }
                             }

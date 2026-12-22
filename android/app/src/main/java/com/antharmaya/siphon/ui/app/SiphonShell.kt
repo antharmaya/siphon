@@ -15,11 +15,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -39,14 +37,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.antharmaya.siphon.data.LibraryItem
@@ -103,6 +98,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         var library by remember { mutableStateOf<List<LibraryItem>?>(null) }
         var review by remember { mutableStateOf<String?>(null) }
         var start by remember { mutableStateOf(if (opening) 0f else null) }
+        var mark by remember { mutableStateOf<Pair<Offset, Float>?>(null) }
 
         fun go(s: Screen) { if (stack.last().key != s.key) stack.add(s) }
         fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
@@ -136,12 +132,12 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                         transitionSpec = { (fadeIn(tween(ms, ms / 4)) togetherWith fadeOut(tween(ms * 2 / 3))) },
                     ) { s ->
                         CompositionLocalProvider(LocalVisibility provides this) {
-                            when (s) {
+                            Box(if (s is Screen.Viewer) Modifier.fillMaxSize() else Modifier.fillMaxSize().sides()) { when (s) {
                                 Screen.Home -> {
                                     val m = Machine.of(state)
                                     HomeScreen(
                                         feed, moment, when (m) { is Machine.OutOfReach -> Night.Warn; is Machine.Ready -> Night.Good; Machine.Contacting -> Night.Live; Machine.None -> null },
-                                        state.boxPaired, homeGrid, start,
+                                        state.boxPaired, homeGrid, start, { o, z -> if (start != null) mark = o to z },
                                         onPaste = { open(SiphonFormatters.extractUrlFromShareText(clip.getText()?.text).orEmpty()) },
                                         onLibrary = { go(Screen.Library) }, onConnections = { go(Screen.Connections) }, onYours = { go(Screen.Yours) },
                                         onOpen = ::openItem, looking = faces.looking, onRefresh = { repo.connectBoxStream() },
@@ -191,8 +187,9 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     },
                                     onPickMedia = { m -> back(); open(m.url, m.headers) },
                                     onGrab = { picks -> repo.showBanner(grab(repo, picks)) },
+                                    signIn = s.signInFor != null,
                                 )
-                            }
+                            } }
                         }
                     }
                 }
@@ -201,13 +198,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                 ReviewSheet(j, { review = null }) { p, a, f -> repo.startHeldJob(j, p, a, f); review = null }
             }
             Said(state.bannerMessage, repo::clearBanner, Modifier.align(Alignment.BottomCenter))
-            if (start != null) {
-                val d = LocalDensity.current
-                val top = WindowInsets.statusBars.getTop(d)
-                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                // The header's mark: 50 dp, in a 52 dp row, 20 dp in and 12 dp under the status bar.
-                OpeningOverlay({ s -> with(d) { Offset(if (rtl) s.width - 45.dp.toPx() else 45.dp.toPx(), top + 38.dp.toPx()) } }, with(d) { 50.dp.toPx() }, { if (start != null) start = it }) { start = null }
-            }
+            if (start != null) OpeningOverlay(mark, { if (start != null) start = it }) { start = null }
         }
     }
 }

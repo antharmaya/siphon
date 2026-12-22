@@ -111,7 +111,8 @@ object Streams {
 
     private fun each(f: (Int) -> List<Lit>) = List(4, f)
     private fun full(c: IntArray) = each { listOf(Lit(0f, FULL, c[it])) }
-    private fun bare() = each { listOf(Lit(0f, FULL, TRACK)) }
+    /** The part not lit yet: the same streams, asleep. Never a hole in the mark. */
+    private fun bare(c: IntArray = LAGOON) = each { listOf(Lit(0f, FULL, mix(TRACK, c[it], .24f))) }
     private operator fun List<List<Lit>>.plus(o: List<List<Lit>>) = List(4) { this[it].toList() + o[it] }
     private const val FULL = 1.25f
 
@@ -177,16 +178,16 @@ object Streams {
             val p = max(.08f, progress) * 1.02f
             Frame(bare() + each { listOf(Lit(0f, p, mix(LAGOON[it], 0, .45f * dim))) } + running(LAGOON, p, run).map { l -> l.map { Lit(it.from, it.to, it.rgb, it.width, .9f - .5f * dim, true) } })
         }
-        MarkState.WAITING -> Frame(bare() + each { listOf(Lit(0f, .3f + .03f * it + .13f * sin(t * PI.toFloat() / 2), GREY[it])) })
+        MarkState.WAITING -> Frame(bare(GREY) + each { listOf(Lit(0f, .3f + .03f * it + .13f * sin(t * PI.toFloat() / 2), GREY[it])) })
         MarkState.NEEDS_YOU -> {
             // Nudges twice when it appears, then holds still: asking once is enough.
             val j = if (t < 2.2f) sin(phase(t % 1.1f, .2f, .75f) * 2 * PI.toFloat()) * (1 - phase(t % 1.1f, .2f, .75f)) * 3.2f else 0f
-            Frame(bare() + each { listOf(Lit(0f, .8f - .035f * it, mix(LAGOON[it], AMBER[it], phase(t, 0f, .4f)))) }, nudge = j)
+            Frame(bare(AMBER) + each { listOf(Lit(0f, .8f - .035f * it, mix(LAGOON[it], AMBER[it], phase(t, 0f, .4f)))) }, nudge = j)
         }
         MarkState.FAILED -> {
             val p = .66f + (.16f - .66f) * easeInOut(phase(t, .15f, .9f))
             val shake = if (t < .55f) sin(t * 42) * (.55f - t) * 5 else 0f
-            Frame(bare() + each { listOf(Lit(0f, p + .02f * it, mix(LAGOON[it], RED[it], phase(t, 0f, .2f)))) }, nudge = shake)
+            Frame(bare(RED) + each { listOf(Lit(0f, p + .02f * it, mix(LAGOON[it], RED[it], phase(t, 0f, .2f)))) }, nudge = shake)
         }
         MarkState.ASLEEP -> Frame(each { listOf(Lit(0f, FULL, mix(ASLEEP[it], 0x0A0D18, .32f + .22f * sin(t * PI.toFloat() * .6f)))) })
         MarkState.BACKING_UP -> Frame(full(VAULT) + running(VAULT, 1.05f, t, forward = false))

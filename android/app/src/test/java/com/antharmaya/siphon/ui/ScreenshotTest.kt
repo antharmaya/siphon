@@ -4,9 +4,14 @@ import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -40,6 +45,8 @@ import com.antharmaya.siphon.ui.app.PairScreen
 import com.antharmaya.siphon.ui.app.ViewerScreen
 import com.antharmaya.siphon.ui.app.YoursScreen
 import com.antharmaya.siphon.ui.engine.Journey
+import com.antharmaya.siphon.ui.engine.MarkState
+import com.antharmaya.siphon.ui.engine.StreamMark
 import com.antharmaya.siphon.ui.engine.Streams
 import com.antharmaya.siphon.ui.theme.LocalFrozenTime
 import com.antharmaya.siphon.ui.theme.Look
@@ -105,7 +112,7 @@ class ScreenshotTest {
     )
 
     @Composable
-    private fun home(jobs: List<UnifiedJob>, rising: Float? = null, looking: Set<String> = emptySet()) = HomeScreen(HomeFeed.of(jobs), null, Night.Good, false, rememberLazyGridState(), rising, {}, {}, {}, {}, {}, looking) {}
+    private fun home(jobs: List<UnifiedJob>, rising: Float? = null, looking: Set<String> = emptySet(), onMark: (Offset, Float) -> Unit = { _, _ -> }) = HomeScreen(HomeFeed.of(jobs), null, Night.Good, false, rememberLazyGridState(), rising, onMark, {}, {}, {}, {}, {}, looking) {}
 
     @Test fun home() = shoot("home") { home(listOf(arriving, locked) + saved) }
     @Test fun homeGroup() = shoot("home-group") { home(group + job("p", "Paused one", "paused", progress = JobProgress(40.0)) + job("x", "Gone", "error", error = "HTTP Error 404: Not Found") + saved) }
@@ -169,8 +176,67 @@ class ScreenshotTest {
     @Test fun viewerSound() = shoot("viewer-sound", photos = true) { ViewerScreen(items, 1, {}, {}, {}, {}) }
     @Test fun viewerFile() = shoot("viewer-file") { ViewerScreen(items, 2, {}, {}, {}, {}) }
 
+    /** The last frame of the opening and the first of Home must be the same mark in the same place, whatever sits above it. */
+    @Test fun theOpeningLandsOnTheMark() {
+        listOf("landing-a" to Journey.HOME - .001f, "landing-b" to null).forEach { (name, t) ->
+            shoot(name, photos = true) {
+                var at by remember { mutableStateOf<Pair<Offset, Float>?>(null) }
+                Box(Modifier.fillMaxSize().padding(top = 37.dp)) { home(saved, t?.let(Journey::rise), onMark = { o, z -> at = o to z }) }
+                at?.takeIf { t != null }?.let { (o, z) ->
+                    Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache { val j = Journey(size, o, z); onDrawBehind { with(j) { draw(t!!) } } })
+                }
+            }
+        }
+        val (a, b) = listOf("landing-a", "landing-b").map { javax.imageio.ImageIO.read(java.io.File("build/screens/$it.png")) }
+        var off = 0
+        for (x in 30..150) for (y in 90..210) {
+            val p = java.awt.Color(a.getRGB(x, y))
+            val q = java.awt.Color(b.getRGB(x, y))
+            if (maxOf(kotlin.math.abs(p.red - q.red), kotlin.math.abs(p.green - q.green), kotlin.math.abs(p.blue - q.blue)) > 60) off++
+        }
+        org.junit.Assert.assertTrue("$off of 14641 pixels differ where the mark lands", off < 220)
+    }
+
+    private fun big(name: String, content: @Composable () -> Unit) = shoot(name, photos = true) {
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(2f, 1.6f)) { content() }
+    }
+    @Test fun bigText() {
+        big("big-home") { home((listOf(arriving, locked) + saved).withPictures()) }
+        big("big-job") { job(arriving.copy(thumb = photo(0))) }
+        big("big-look") { look(LinkLook.Single("The open movies exhibition", 280.0, "Youtube", photo(0))) }
+        big("big-links") { links(SiphonUiState(boxPaired = true, boxConnected = true, boxStatus = BoxStatus(host = "siphon-hub", features = listOf("vault")))) }
+        big("big-library") { LibraryScreen(items, prefs, rememberLazyGridState(), {}, {}) { _, _ -> } }
+        big("big-viewer") { ViewerScreen(items, 1, {}, {}, {}, {}) }
+    }
+
+    @Test @Config(qualifiers = "w844dp-h390dp-land-xhdpi") fun sideways() {
+        shoot("land-home", photos = true) { home((listOf(arriving, locked) + saved).withPictures()) }
+        shoot("land-job", photos = true) { job(arriving.copy(thumb = photo(0))) }
+        shoot("land-look", photos = true) { look(LinkLook.Single("The open movies exhibition", 280.0, "Youtube", photo(0))) }
+        shoot("land-library", photos = true) { LibraryScreen(items, prefs, rememberLazyGridState(), {}, {}) { _, _ -> } }
+        shoot("land-viewer") { ViewerScreen(items, 1, {}, {}, {}, {}) }
+        shoot("land-choose") { ChooseScreen(list, onClose = {}, onGet = {}) }
+    }
+
+    private val sixPictures get() = LinkLook.Post("5 UI skills by actual design engineers every vibe coder should install.", (0..5).map { com.antharmaya.siphon.model.Piece("https://x/$it", photo(it)) })
+    @Test fun lookPictures() = shoot("look-pictures", photos = true) { look(sixPictures) }
+    @Test fun lookUnknown() = shoot("look-unknown") { look(LinkLook.Unknown) }
+    @Test fun choosePictures() = shoot("choose-pictures", photos = true) { ChooseScreen(sixPictures.choices("https://x.com/a/status/1"), onClose = {}, onGet = {}) }
+
+    @Test fun places() = shoot("places") { links(SiphonUiState(boxPaired = true, boxConnected = true, boxStatus = BoxStatus(host = "home-pc", clouds = listOf("drive", "google photos", "dropbox", "onedrive", "r2", "s3", "b2", "box", "mega").map { com.antharmaya.siphon.model.CloudRemote(it, it, it) }))) }
+    @Test fun qualities() = shoot("qualities") { com.antharmaya.siphon.ui.screens.Qualities(saved[0].copy(found = listOf(com.antharmaya.siphon.model.FoundItem(kind = "video", source = "ytdlp", title = "x", details = com.antharmaya.siphon.model.FoundDetails(duration = 280.0, formats = listOf(com.antharmaya.siphon.model.FormatOption(id = "1", ext = "webm", height = 2160, fps = 60.0, vcodec = "vp9", size = 880_000_000), com.antharmaya.siphon.model.FormatOption(id = "2", ext = "mp4", height = 1080, fps = 30.0, vcodec = "avc1.640028", acodec = "mp4a.40.2", size = 210_000_000, approx = true), com.antharmaya.siphon.model.FormatOption(id = "3", ext = "m4a", acodec = "mp4a.40.2", size = 4_000_000))))))) { _, _, _ -> } }
+    @Test fun captured() = shoot("captured") {
+        val m = com.antharmaya.siphon.model.SniffedMedia(url = "https://a.example/talk.mp4", kind = "mp4", mimeType = "video/mp4", title = "The open movies exhibition", headers = emptyMap())
+        com.antharmaya.siphon.ui.screens.CaptureChoices(listOf(m, m.copy(url = "https://a.example/b.m3u8", title = "A second one, still being looked at")), mapOf(m.url to com.antharmaya.siphon.engine.CaptureInspector.Details(m, "MP4", 280.0, 24_000_000, emptyList())), {}, {})
+    }
+
+    /** Every state side by side, at header size and large. */
+    @Test fun marks() = shoot("marks", 1.3f) {
+        androidx.compose.foundation.layout.Column { MarkState.entries.chunked(3).forEach { row -> androidx.compose.foundation.layout.Row { row.forEach { s -> Box(Modifier.padding(12.dp)) { StreamMark(s, 100.dp, progress = .64f, perStream = listOf(.9f, .6f, .35f, .1f)) } } } } }
+    }
+
     /** The opening as it plays: one unbroken run from the edges, through the big mark, to the header. */
-    @Test fun opening() = (System.getenv("OPENING_EVERY")?.toFloat()?.let { step -> generateSequence(0f) { it + step }.takeWhile { it < 2.8f }.toList() } ?: listOf(.45f, .9f, 1.35f, 1.7f, 1.85f, 2f, 2.15f, 2.35f, 2.55f)).forEach { t ->
+    @Test fun opening() = (System.getenv("OPENING_EVERY")?.toFloat()?.let { step -> generateSequence(0f) { it + step }.takeWhile { it < 2.9f }.toList() } ?: listOf(.45f, .9f, 1.35f, 1.7f, 1.85f, 2f, 2.15f, 2.35f, 2.55f)).forEach { t ->
         shoot("opening-%.3f".format(t), photos = true) {
             home((listOf(arriving, locked) + saved).withPictures(), if (t < Journey.HOME) Journey.rise(t) else null)
             if (t < Journey.HOME) Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1 - Streams.phase(t, Journey.LEAVE + .12f, Journey.LEAVE + .4f) }.background(Night.Bg))

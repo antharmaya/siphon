@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -40,9 +41,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,6 +95,8 @@ fun HomeScreen(
     grid: LazyGridState,
     /** 0..1 while the opening plays and Home rises under it; null once it is over. */
     rising: Float?,
+    /** Where the header's mark really is (centre and size, pixels): the opening lands exactly on it. */
+    onMark: (Offset, Float) -> Unit = { _, _ -> },
     onPaste: () -> Unit,
     onLibrary: () -> Unit,
     onConnections: () -> Unit,
@@ -108,21 +114,25 @@ fun HomeScreen(
 
     Box(Modifier.fillMaxSize().background(Night.Bg).graphicsLayer { rising?.let { alpha = (it * 1.6f).coerceAtMost(1f) } }) {
         val body = @Composable {
+            // Everything below the header rises into place; the header stays, so the mark has a fixed spot to land on.
+            val lift = Modifier.graphicsLayer { rising?.let { translationY = (1 - it) * 54.dp.toPx() } }
+            val side = sideways()
+            val half = if (side) 2 else 0 // sideways, what takes a whole row upright takes half of one
             LazyVerticalGrid(
-                GridCells.Fixed(2), Modifier.fillMaxSize().graphicsLayer { rising?.let { translationY = (1 - it) * 54.dp.toPx() } }, grid,
+                GridCells.Fixed(if (side) 4 else 2), Modifier.fillMaxSize(), grid,
                 contentPadding = PaddingValues(20.dp, top + 12.dp, 20.dp, bottom + 124.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 val wide: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
-                item("top", wide) { Header(feed, moment, connectionDot, rising == null, onConnections, onYours) }
-                if (feed.isEmpty) item("empty", wide) { Empty(onConnections) } else {
-                    item("headline", wide) { Big(feed.headline, modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)) }
-                    items(feed.moving, { it.key }, { GridItemSpan(maxLineSpan) }) { i -> Box(Modifier.animateItem()) { if (pictures && i.live) WideCard(i, i.jobs.any { it.url in looking }) { onOpen(i) } else ListRow(i, i.jobs.any { it.url in looking }) { onOpen(i) } } }
-                    items(feed.needs, { it.key }, { GridItemSpan(maxLineSpan) }) { i -> Box(Modifier.animateItem()) { NeedsCard(i) { onOpen(i) } } }
+                item("top", wide) { Header(feed, moment, connectionDot, rising == null, onMark, onConnections, onYours) }
+                if (feed.isEmpty) item("empty", wide) { Box(lift) { Empty(onConnections) } } else {
+                    item("headline", wide) { Big(feed.headline, modifier = lift.padding(top = 2.dp, bottom = 6.dp)) }
+                    items(feed.moving, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { if (pictures && i.live) WideCard(i, i.jobs.any { it.url in looking }) { onOpen(i) } else ListRow(i, i.jobs.any { it.url in looking }) { onOpen(i) } } }
+                    items(feed.needs, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { NeedsCard(i) { onOpen(i) } } }
                     feed.days.forEach { (day, list) ->
-                        item("day:$day", wide) { Section(day, Modifier.padding(top = 14.dp, bottom = 2.dp).animateItem()) }
-                        if (pictures) items(list, { it.key }, { GridItemSpan(if (list.size == 1) maxLineSpan else 1) }) { i -> Box(Modifier.animateItem()) { SmallCard(i, list.size == 1, i.jobs.any { it.url in looking }) { onOpen(i) } } }
-                        else items(list, { it.key }, { GridItemSpan(maxLineSpan) }) { i -> Box(Modifier.animateItem()) { ListRow(i, i.jobs.any { it.url in looking }) { onOpen(i) } } }
+                        item("day:$day", wide) { Section(day, Modifier.animateItem().then(lift).padding(top = 14.dp, bottom = 2.dp)) }
+                        if (pictures) items(list, { it.key }, { GridItemSpan(if (list.size == 1) maxLineSpan - half else 1) }) { i -> Box(Modifier.animateItem().then(lift)) { SmallCard(i, list.size == 1, i.jobs.any { it.url in looking }) { onOpen(i) } } }
+                        else items(list, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(Modifier.animateItem().then(lift)) { ListRow(i, i.jobs.any { it.url in looking }) { onOpen(i) } } }
                     }
                 }
             }
@@ -144,12 +154,12 @@ fun HomeScreen(
             },
         ) { Box(Modifier.graphicsLayer { translationY = 76.dp.toPx() * pull.distanceFraction.coerceIn(0f, 1.3f) }) { body() } } else body()
 
-        Row(
+        Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg.copy(alpha = .92f), Night.Bg)))
                 .navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 44.dp, bottom = 18.dp),
-            Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
-        ) {
+            Alignment.Center,
+        ) { Row(Modifier.widthIn(max = 520.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Tap(onPaste, Modifier.weight(1f), "Paste a link") {
                 Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(32.dp)).background(LocalLook.current.accent.color).padding(start = 24.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Paste a link", Modifier.weight(1f), Color(0xFF0B0F05), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -157,14 +167,14 @@ fun HomeScreen(
                 }
             }
             RoundButton(R.drawable.ph_images_square, "Library", onLibrary, size = 64.dp, bg = Night.PanelHigh)
-        }
+        } }
     }
 }
 
 @Composable
-private fun Header(feed: HomeFeed, moment: MarkState?, dot: Color?, showMark: Boolean, onConnections: () -> Unit, onYours: () -> Unit) =
+private fun Header(feed: HomeFeed, moment: MarkState?, dot: Color?, showMark: Boolean, onMark: (Offset, Float) -> Unit, onConnections: () -> Unit, onYours: () -> Unit) =
     Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(50.dp)) {
+        Box(Modifier.size(50.dp).onGloballyPositioned { c -> onMark(c.positionInRoot() + Offset(c.size.width / 2f, c.size.height / 2f), c.size.width.toFloat()) }) {
             if (showMark) {
                 val e = remember(feed) { feed.engine() }
                 val each = feed.moving.flatMap { it.jobs }.filter { it.status == "active" }.take(4).map { ((it.progress?.percent ?: 0.0) / 100).toFloat() }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -104,20 +105,23 @@ fun JobScreen(
     var log by rememberSaveable { mutableStateOf(false) }
     var sure by remember { mutableStateOf(false) }
     val open = job.status in HomeItem.OPEN
+    val side = sideways()
     if (log) { LogView(job, fetchLog) { log = false }; return }
     Box(Modifier.fillMaxSize().background(Night.Bg)) {
-        Box(Modifier.fillMaxWidth().height(400.dp).travels(job.pictureKey())) {
+        Box((if (side) Modifier.fillMaxWidth(.42f).fillMaxHeight() else Modifier.fillMaxWidth().height(400.dp)).travels(job.pictureKey())) {
             Picture(job.pictures(), job.id, Modifier.fillMaxSize(), job.kind(), when { open -> w.progress ?: 0f; job.status == "error" -> 0f; else -> null }, w.tone == Tone.LIVE, label = job.pictureLabel())
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .4f), .28f to Color.Transparent, .6f to Color.Black.copy(alpha = .5f), 1f to Night.Bg)))
+            Box(Modifier.matchParentSize().background(if (side) Brush.horizontalGradient(.6f to Color.Transparent, 1f to Night.Bg) else Brush.verticalGradient(0f to Color.Black.copy(alpha = .4f), .28f to Color.Transparent, .6f to Color.Black.copy(alpha = .5f), 1f to Night.Bg)))
         }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
             Row(Modifier.padding(top = 12.dp).fillMaxWidth(), Arrangement.SpaceBetween) {
                 RoundButton(R.drawable.ph_arrow_left, "Back", onBack, bg = Color.Black.copy(alpha = .72f))
                 RoundButton(R.drawable.ph_list_bullets, "See the log", { log = true }, bg = Color.Black.copy(alpha = .72f))
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 172.dp), Arrangement.spacedBy(18.dp)) {
+            val column = if (side) Modifier.align(Alignment.End).fillMaxWidth(.55f) else Modifier.fillMaxWidth()
+            Column(column.weight(1f).verticalScroll(rememberScrollState()).padding(top = if (side) 0.dp else 172.dp), Arrangement.spacedBy(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    if (job.status != "done") StreamMark(w.mark, 72.dp, progress = w.progress ?: 0f)
+                    // One moving thing at a time: while the picture itself is filling, it says it all.
+                    if (job.status != "done" && w.tone != Tone.LIVE) StreamMark(w.mark, 72.dp, progress = w.progress ?: 0f)
                     Column(Modifier.weight(1f)) {
                         Big(job.displayTitle, 26.sp)
                         Gap(4.dp)
@@ -135,22 +139,26 @@ fun JobScreen(
                 }
                 Gap(8.dp)
             }
-            Column(Modifier.padding(vertical = 14.dp), Arrangement.spacedBy(10.dp)) {
+            val main = @Composable { m: Modifier ->
                 when {
-                    job.status == "error" && FailureReason.needsSignIn(job.error) && job.origin == JobOrigin.LOCAL -> MainButton("Sign in to ${SiphonFormatters.host(job.url)}", onSignIn, icon = R.drawable.ph_sign_in, bg = Night.Warn, ink = Color(0xFF2A1F05))
-                    job.status == "error" -> MainButton("Try again", onRetry, icon = R.drawable.ph_arrow_clockwise)
-                    job.status == "held" && job.stage == "ready" -> MainButton("Pick a quality", onReview)
-                    job.status == "held" && job.stage == "failed" -> MainButton("Try again", onRetry, icon = R.drawable.ph_arrow_clockwise)
-                    job.status == "paused" -> MainButton("Carry on", onResume, icon = R.drawable.ph_play)
-                    job.status == "active" || job.status == "pending" -> MainButton("Pause", onPause, icon = R.drawable.ph_pause, bg = Night.Ink, ink = Color.Black)
-                    job.status == "done" && job.savedFiles.isNotEmpty() -> MainButton("Open", onOpenFiles)
-                    job.status == "done" && job.boxFiles.isNotEmpty() -> MainButton(if (pulling) "Bringing it here" else "Bring it to this phone", onBring, icon = R.drawable.ph_download_simple, enabled = !pulling)
+                    job.status == "error" && FailureReason.needsSignIn(job.error) && job.origin == JobOrigin.LOCAL -> MainButton("Sign in to ${SiphonFormatters.host(job.url)}", onSignIn, m, icon = R.drawable.ph_sign_in, bg = Night.Warn, ink = Color(0xFF2A1F05))
+                    job.status == "error" -> MainButton("Try again", onRetry, m, icon = R.drawable.ph_arrow_clockwise)
+                    job.status == "held" && job.stage == "ready" -> MainButton("Pick a quality", onReview, m)
+                    job.status == "held" && job.stage == "failed" -> MainButton("Try again", onRetry, m, icon = R.drawable.ph_arrow_clockwise)
+                    job.status == "paused" -> MainButton("Carry on", onResume, m, icon = R.drawable.ph_play)
+                    job.status == "active" || job.status == "pending" -> MainButton("Pause", onPause, m, icon = R.drawable.ph_pause, bg = Night.Ink, ink = Color.Black)
+                    job.status == "done" && job.savedFiles.isNotEmpty() -> MainButton("Open", onOpenFiles, m)
+                    job.status == "done" && job.boxFiles.isNotEmpty() -> MainButton(if (pulling) "Bringing it here" else "Bring it to this phone", onBring, m, icon = R.drawable.ph_download_simple, enabled = !pulling)
                 }
+            }
+            val drop = @Composable { m: Modifier ->
                 QuietButton(
                     if (!sure) (if (open) "Stop and remove" else "Remove from this list") else if (open) "Yes, stop it" else "Yes, remove it. Files stay",
-                    { if (sure) onRemove() else sure = true }, ink = if (sure) Night.Bad else Night.Ink,
+                    { if (sure) onRemove() else sure = true }, m, ink = if (sure) Night.Bad else Night.Ink,
                 )
             }
+            if (side) Row(column.padding(vertical = 12.dp), Arrangement.spacedBy(10.dp)) { main(Modifier.weight(1f)); drop(Modifier.weight(1f)) }
+            else Column(Modifier.padding(vertical = 14.dp), Arrangement.spacedBy(10.dp)) { main(Modifier); drop(Modifier) }
         }
     }
 }
