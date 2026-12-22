@@ -95,23 +95,17 @@ object DownloadPump {
         val stop = AtomicReference<Stop?>(null)
         stops[job.id] = stop
         val label = job.title?.takeIf { it.isNotBlank() } ?: job.url.substringAfter("://").take(42)
-        host.progress(job.id, label, "Resolving...", null)
+        host.progress(job.id, label, "Finding it", null)
         try {
             val result = repo.localDownloader.executeJob(
                 job = job,
                 onStage = { st ->
                     repo.updateLocalStage(job.id, st)
-                    host.progress(job.id, label, if (st == "downloading") "Downloading..." else "Resolving...", null)
+                    host.progress(job.id, label, if (st == "downloading") "Arriving" else "Finding it", null)
                 },
                 onProgress = { p: JobProgress ->
                     repo.updateLocalProgress(job.id, p)
-                    val detail = buildString {
-                        p.percent?.let { append("${it.toInt()}%") }
-                        if (!p.speed.isNullOrBlank()) {
-                            if (isNotEmpty()) append(" · ")
-                            append(p.speed)
-                        }
-                    }.ifBlank { "Downloading..." }
+                    val detail = listOfNotNull("Arriving", p.percent?.let { "${it.toInt()}%" }, p.speed?.substringBefore(" · ")?.takeIf { it.isNotBlank() }).joinToString(", ")
                     host.progress(job.id, label, detail, p.percent?.toInt())
                 },
                 onLog = { line -> repo.appendLocalLog(job.id, line) },
