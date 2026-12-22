@@ -1,4 +1,4 @@
-"""The main window: a dense transfers table in the qBittorrent mould, driven entirely by the engine API."""
+"""The main window: a dense table of transfers, driven entirely by the engine API."""
 
 from __future__ import annotations
 
@@ -666,7 +666,7 @@ class MainWindow(QMainWindow):
         m.addAction("Open", self.open_file).setEnabled(bool(sel[0].get("files")))
         m.addAction("Open destination folder", self.open_folder)
         m.addSeparator()
-        # Category and priority one click deep (qBittorrent users objected when this took 5 clicks).
+        # Category and priority one click deep.
         cats = m.addMenu("Category")
         for c in self._categories():
             cats.addAction(c, lambda c=c: self._label(category=c))
