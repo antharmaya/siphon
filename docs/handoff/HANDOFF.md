@@ -7,10 +7,10 @@ session or the laptop). Rules and checks: `AGENTS.md`. Direction: `docs/vision-a
 
 | Piece | State |
 |---|---|
-| Hub `siphon.antharmaya.com` | Worker version `a5aa474a` (2026-12-21). D1 migrations 0001–0003 applied. `RELAY_MODE=container` |
-| Cloud relay (Cloudflare Container) | Runs jobs; reports as `container:cloud` (older heartbeat rows show a hash host). Has Chromium + deno. **Not yet deployed:** commit `3151d87` (curl_cffi impersonation) — needs a hub deploy |
+| Hub `siphon.antharmaya.com` | Worker version `96479385` (2026-12-22). D1 migrations 0001–0003 applied, none pending. `RELAY_MODE=container` |
+| Cloud relay (Cloudflare Container) | Runs jobs; reports as `container:cloud`. Has Chromium, deno and curl_cffi (deployed 2026-12-22) |
 | Laptop relay `siphon-serve.service` | Stopped, still enabled. Retire (disable it, the `siphon-box` tunnel, the `box-relay.antharmaya.com` route) once the cloud relay passes the phone test |
-| Android app | 0.4.0, release-signed (new release key), installed on the owner's OnePlus 8T (Android 14) and paired with the hub |
+| Android app | 0.4.0 at master `2a343f1` (PRs 4–9 merged), release-signed; APK sent to the owner 2026-12-22 for the phone test |
 
 ## Done this session (all on `master`)
 
@@ -68,6 +68,22 @@ Run it where sites are reachable (the laptop or the container, not the cloud age
 
     uv run python scripts/eval_corpus.py --report eval/reports/$(date +%F).json
 
+**First run, 2026-12-22 on the laptop: 13/21 pass.** Video platforms 3/3, embeds and streaming
+masters 3/3, audio 3/3, media inside pages 3/3. Failures, ranked by what they block:
+
+1. **Plain files aren't saved** (documents 1/4): `arxiv.org/pdf/1706.03762` → "expected a PDF, none
+   was saved"; `github.com/.../releases/latest/download/yt-dlp.tar.gz` and `arxiv.org/abs/...` → "no
+   media found". The direct step treats any non-audio/video response as a page. The promise is
+   "any downloadable file": a response with `Content-Disposition: attachment`, or a non-HTML
+   type (`application/pdf`, `application/gzip`, `application/zip`, ...), is the file. Fix the class
+   in the engine's `resolve/direct.py` and the phone's `probeDirect`, with fixtures for each.
+2. **Wikimedia file page** (`File:The_Earth_seen_from_Apollo_17.jpg`): gallery-dl wrote nothing and
+   the report says `auth_required`, which is wrong (it's public). A file page links its original
+   (`og:image`, `.fullImageLink a`); fetch that. Also fix the report: "no files" is not "needs sign-in".
+3. **Live** 0/3: one test stream is dead (404, replace the link); an Akamai test stream gives "no media
+   found"; a DASH live stream makes ffmpeg exit 183. Live needs its own look.
+4. `Category:Big_Buck_Bunny` passes the 200 MB cap: give the corpus entry a limit (not an engine bug).
+
 Social posts, ad-heavy players and file-host links go in a private corpus outside git
 (`--corpus ~/siphon-corpus.toml` or `SIPHON_CORPUS`). Grow toward 200 once the 21 stop
 teaching anything new. Not in CI: live sites change and would make CI flaky.
@@ -104,14 +120,13 @@ teaching anything new. Not in CI: live sites change and would make CI flaky.
 
 ## Next, in order
 
-1. **Phone test over adb** (owner's phone): install the arm64 release (laptop only, needs the key)
-   or a debug build; share `https://vimeo.com/1251800528` on-device → expect `embed` in `tried`
-   and a playable file; run a >10 min download and lock the phone; share a YouTube link to the hub.
-2. **Wire validation** (vision phase 1): `validate_output_against_intent()` in `cli.py`, `download/`,
-   `hub_relay.py`; Kotlin mirror in `LocalDownloader.kt` before `completeLocalJob`.
-3. **Deploy the hub** for the curl_cffi image (owner runs `cd workers/siphon-hub && npx cf deploy
-   --secrets-file .dev.vars`; on the laptop it needs a temporary `DOCKER_CONFIG` with
-   `{"auths":{}}` because Docker's `desktop` credential store fails there).
+1. **Phone test** (owner's phone, APK from 2026-12-22): share `https://vimeo.com/1251800528`
+   on-device → expect `embed` in `tried` and a playable file; a >10 min download with the phone
+   locked; a YouTube link and the Vimeo link to the hub → both jobs `container:cloud`, files in the
+   vault. When the hub part passes, retire the laptop relay (disable `siphon-serve.service`, the
+   `siphon-box` tunnel and the `box-relay.antharmaya.com` route).
+2. **Plain files** (base test failure 1), then the Wikimedia file page (failure 2), then live.
+3. Re-run the base test after each fix; grow the corpus where it stops teaching anything new.
 4. Vision phases 2–6 (connectors, Docker self-host compose, auth bridge, organizer, release).
 
 ## Gotchas
@@ -119,5 +134,8 @@ teaching anything new. Not in CI: live sites change and would make CI flaky.
 - `cf` CLI: use its own login; a stray `CLOUDFLARE_API_TOKEN` for another account gives 403 on D1.
 - D1 queries: `npx cf d1 query <db-id> --sql "..."`. Pair codes: 10 chars from
   `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, stored as sha256 hex, minted via Access at `/api/pair/code`.
-- Gradle on the laptop: cap memory (`systemd-run --user --scope -p MemoryMax=5G`) and
-  `--max-workers=1`; at 4 GB the release build's daemon was killed.
+- Gradle on the laptop: cap memory (`systemd-run --user --scope -p MemoryMax=6G`),
+  `--max-workers=1`, and build releases with `./gradlew --stop` first and `--no-daemon`: a daemon
+  left from the test run got the release build killed twice.
+- Hub deploy from the laptop needs a temporary `DOCKER_CONFIG` holding `{"auths":{}}` (plus the
+  `cli-plugins` and `buildx` folders linked in): Docker's `desktop` credential store fails there.
