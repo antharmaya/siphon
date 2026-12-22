@@ -68,21 +68,16 @@ Run it where sites are reachable (the laptop or the container, not the cloud age
 
     uv run python scripts/eval_corpus.py --report eval/reports/$(date +%F).json
 
-**First run, 2026-12-22 on the laptop: 13/21 pass.** Video platforms 3/3, embeds and streaming
-masters 3/3, audio 3/3, media inside pages 3/3. Failures, ranked by what they block:
+**2026-12-22 on the laptop: 13/21, then 17/21** after plain files (`4b920aa`, phone `51ebfb9`).
+Video platforms 3/3, embeds and streaming masters 3/3, audio 3/3, media inside pages 3/3,
+documents 4/4, images 1/2. Still failing, ranked:
 
-1. **Plain files aren't saved** (documents 1/4): `arxiv.org/pdf/1706.03762` → "expected a PDF, none
-   was saved"; `github.com/.../releases/latest/download/yt-dlp.tar.gz` and `arxiv.org/abs/...` → "no
-   media found". The direct step treats any non-audio/video response as a page. The promise is
-   "any downloadable file": a response with `Content-Disposition: attachment`, or a non-HTML
-   type (`application/pdf`, `application/gzip`, `application/zip`, ...), is the file. Fix the class
-   in the engine's `resolve/direct.py` and the phone's `probeDirect`, with fixtures for each.
-2. **Wikimedia file page** (`File:The_Earth_seen_from_Apollo_17.jpg`): gallery-dl wrote nothing and
-   the report says `auth_required`, which is wrong (it's public). A file page links its original
-   (`og:image`, `.fullImageLink a`); fetch that. Also fix the report: "no files" is not "needs sign-in".
-3. **Live** 0/3: one test stream is dead (404, replace the link); an Akamai test stream gives "no media
-   found"; a DASH live stream makes ffmpeg exit 183. Live needs its own look.
-4. `Category:Big_Buck_Bunny` passes the 200 MB cap: give the corpus entry a limit (not an engine bug).
+1. **Live** 0/3: one test stream is dead (404, replace the link); an Akamai test stream gives "no
+   media found"; a DASH live stream makes ffmpeg exit 183. Live needs its own look.
+2. `Category:Big_Buck_Bunny` passes the 200 MB cap: give the corpus entry a limit (not an engine bug).
+3. The Wikimedia file page passed on the second run through gallery-dl; the first run's failure was
+   labelled `auth_required` although the page is public. Fix the label: "wrote no files" is not
+   "needs sign-in".
 
 Social posts, ad-heavy players and file-host links go in a private corpus outside git
 (`--corpus ~/siphon-corpus.toml` or `SIPHON_CORPUS`). Grow toward 200 once the 21 stop
@@ -168,8 +163,8 @@ Engineering notes for it:
    locked; a YouTube link and the Vimeo link to the hub → both jobs `container:cloud`, files in the
    vault. When the hub part passes, retire the laptop relay (disable `siphon-serve.service`, the
    `siphon-box` tunnel and the `box-relay.antharmaya.com` route).
-2. **Link intake** (section above), starting with plain files (base test failure 1) and playlists;
-   then the Wikimedia file page (failure 2), then live.
+2. **Link intake** (section above). Done: plain files and declared documents, engine and phone.
+   Next: playlists (the "what's here" sheet), then smart defaults, then the inspect API; then live.
 3. Re-run the base test after each fix; grow the corpus where it stops teaching anything new.
 4. Vision phases 2–6 (connectors, Docker self-host compose, auth bridge, organizer, release).
 
