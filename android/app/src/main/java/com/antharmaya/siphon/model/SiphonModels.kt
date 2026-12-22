@@ -238,6 +238,8 @@ data class GrabOptions(
     val category: String? = null,
     val headers: Map<String, String> = emptyMap(),
     val engineMode: LocalEngineMode = LocalEngineMode.AUTO,
+    /** A yt-dlp `-f` value picked on the sniffer's quality sheet, e.g. one height. */
+    val formatSelector: String? = null,
 )
 
 data class SniffedMedia(

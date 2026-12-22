@@ -142,18 +142,21 @@ class SiphonRepository(private val context: Context) {
         _state.update { it.copy(bannerMessage = msg) }
     }
 
-    fun submitGrab(options: GrabOptions): String {
-        prefs.defaultPreset = options.preset
-        prefs.defaultAudioOnly = options.audioOnly
-        prefs.defaultReviewFirst = options.reviewFirst
-        prefs.defaultSponsorBlock = options.sponsorBlock
-        prefs.defaultEngineMode = options.engineMode
+    /** [rememberChoices] saves these options as the Grab sheet's defaults; quick grabs pass false. */
+    fun submitGrab(options: GrabOptions, rememberChoices: Boolean = true): String {
+        if (rememberChoices) {
+            prefs.defaultPreset = options.preset
+            prefs.defaultAudioOnly = options.audioOnly
+            prefs.defaultReviewFirst = options.reviewFirst
+            prefs.defaultSponsorBlock = options.sponsorBlock
+            prefs.defaultEngineMode = options.engineMode
+        }
 
         if (options.destination != "device") {
             if (!prefs.hasBoxConfig) {
                 throw IllegalStateException("Connect a Siphon Box in Settings first")
             }
-            prefs.defaultDestination = options.destination
+            if (rememberChoices) prefs.defaultDestination = options.destination
             scope.launch {
                 runCatching {
                     boxClient.createJob(
@@ -161,6 +164,7 @@ class SiphonRepository(private val context: Context) {
                             url = options.url,
                             preset = options.preset.id,
                             audio = options.audioOnly,
+                            format = options.formatSelector,
                             section = options.section?.takeIf { it.isNotBlank() },
                             sponsorblock = options.sponsorBlock,
                             playlist = options.playlist,
@@ -176,7 +180,7 @@ class SiphonRepository(private val context: Context) {
             return "box"
         }
 
-        prefs.defaultDestination = "device"
+        if (rememberChoices) prefs.defaultDestination = "device"
         val id = UUID.randomUUID().toString().replace("-", "").take(8)
         val record = LocalJobRecord(
             id = id,
@@ -185,6 +189,7 @@ class SiphonRepository(private val context: Context) {
             stage = if (options.reviewFirst) "inspecting" else "queued",
             preset = options.preset.id,
             audioOnly = options.audioOnly,
+            selectedFormat = options.formatSelector,
             section = options.section?.takeIf { it.isNotBlank() },
             sponsorBlock = options.sponsorBlock,
             playlist = options.playlist,
