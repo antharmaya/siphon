@@ -1,5 +1,9 @@
 package com.antharmaya.siphon.ui.app
 
+import androidx.compose.ui.platform.LocalContext
+import com.antharmaya.siphon.engine.PhoneFit
+import com.antharmaya.siphon.model.Quality
+import com.antharmaya.siphon.model.Phone
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
@@ -163,6 +167,7 @@ fun LookScreen(
     var engine by rememberSaveable { mutableStateOf(prefs.defaultEngineMode) }
     var panel by rememberSaveable { mutableStateOf("") }
     val haptic = LocalHapticFeedback.current
+    val phone = rememberPhone()
 
     LaunchedEffect(url) { peek = null; if (url != null) { if (typed != initialUrl) delay(400); peek = onPeek(url) } }
     LaunchedEffect(url) {
@@ -216,8 +221,8 @@ fun LookScreen(
                         if (clip) SegBar(listOf(false to "Video", true to "Just the sound"), audio, { audio = it })
                         Column {
                             if (clip && !audio) {
-                                Line(R.drawable.ph_sliders_horizontal, name(preset), SettingHelp.preset(preset), panel == "quality") { panel = if (panel == "quality") "" else "quality" }
-                                Panel(panel == "quality") { Choice(SiphonPreset.entries.map { it to name(it) }, preset) { preset = it; panel = "" } }
+                                Line(R.drawable.ph_sliders_horizontal, Quality.name(preset), Quality.good(preset, phone), panel == "quality") { panel = if (panel == "quality") "" else "quality" }
+                                Panel(panel == "quality") { Qualities(preset, phone) { preset = it; panel = "" } }
                             }
                             val places = places(state)
                             val place = places.firstOrNull { it.id == dest } ?: places[0]
@@ -297,8 +302,6 @@ private fun Middle(facts: LinkFacts, pieces: List<Piece>, slides: PagerState, jo
     }
 }
 
-private fun name(p: SiphonPreset) = when (p) { SiphonPreset.FIT -> "Fits this phone"; SiphonPreset.BEST -> "Best there is"; SiphonPreset.COMPAT -> "Plays anywhere"; SiphonPreset.SMALL -> "Small"; SiphonPreset.ARCHIVE -> "Everything" }
-
 private fun moreLine(review: Boolean, sponsor: Boolean, section: String, engine: LocalEngineMode): String =
     listOfNotNull("exact quality".takeIf { review }, "skips sponsors".takeIf { sponsor }, section.trim().takeIf { it.isNotEmpty() }?.let { "only $it" }, engine.id.takeIf { engine != LocalEngineMode.AUTO })
         .joinToString(", ").replaceFirstChar { it.uppercase() }.ifEmpty { "Only a part, exact quality, sponsors" }
@@ -348,6 +351,29 @@ fun Line(icon: Int, title: String, sub: String, open: Boolean, onClick: () -> Un
 
 @Composable
 private fun Panel(open: Boolean, content: @Composable ColumnScope.() -> Unit) = AnimatedVisibility(open) { Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), content = content) }
+
+/** This device's own answer to what it can show and play. */
+@Composable
+fun rememberPhone(): Phone { val ctx = LocalContext.current; return remember { PhoneFit.of(ctx) } }
+
+/** Each quality with what's good about it on this device, and what it costs. */
+@Composable
+fun Qualities(selected: SiphonPreset, phone: Phone, onPick: (SiphonPreset) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SiphonPreset.entries.forEach { p ->
+        val on = p == selected
+        val accent = LocalLook.current.accent.color
+        Tap({ onPick(p) }, Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(if (on) Night.PanelHigh else Night.Panel).then(if (on) Modifier.border(2.dp, accent, rounded(24.dp)) else Modifier).padding(18.dp, 13.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                    Text(Quality.name(p), color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Say(Quality.good(p, phone), Color(0xFFC9D2DF), 14.5.sp)
+                    Say(Quality.cost(p, phone), size = 14.5.sp)
+                }
+                Box(Modifier.size(26.dp).clip(CircleShape).background(if (on) accent else Night.PanelHigh), Alignment.Center) { if (on) Ic(R.drawable.ph_check_bold, "Chosen", 15.dp, Color.Black) }
+            }
+        }
+    }
+}
 
 @Composable
 fun <T> Choice(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.antharmaya.siphon.model.FormatOption
 import com.antharmaya.siphon.model.LinkLooks
+import com.antharmaya.siphon.model.Quality
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.SiphonPreset
 import com.antharmaya.siphon.model.UnifiedJob
@@ -51,7 +52,7 @@ fun Qualities(job: UnifiedJob, onStartChoice: (preset: SiphonPreset, audioOnly: 
         Big(job.displayTitle, 24.sp, maxLines = 2)
         listOfNotNull(SiphonFormatters.host(job.url), LinkLooks.formatDuration(item?.details?.duration).takeIf { it.isNotBlank() }).joinToString(", ").let { Gap(4.dp); Say(it) }
         Gap(16.dp)
-        MainButton("Fits this phone", { onStartChoice(SiphonPreset.FIT, false, null) })
+        MainButton(Quality.name(SiphonPreset.FIT), { onStartChoice(SiphonPreset.FIT, false, null) })
         Gap(10.dp)
         QuietButton("Just the sound", { onStartChoice(SiphonPreset.BEST, true, null) })
         if (formats.isNotEmpty()) {

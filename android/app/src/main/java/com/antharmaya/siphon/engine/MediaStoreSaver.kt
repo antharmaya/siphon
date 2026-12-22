@@ -103,6 +103,7 @@ object MediaStoreSaver {
      * Android 11 and later let an app put its own files straight into Downloads. A move is instant when both
      * sides are on the same storage; when it isn't possible, null, and the copy below does it.
      */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
     private fun move(context: Context, from: File, name: String, mime: String, place: String): SavedFileRef? = runCatching {
         @Suppress("DEPRECATION")
         val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), place).apply { mkdirs() }

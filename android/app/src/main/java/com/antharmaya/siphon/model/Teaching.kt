@@ -57,18 +57,10 @@ object SettingHelp {
     const val CLEAR_LIST = "Removes finished and failed jobs from the list, and keeps your files."
     const val NEEDS_PAIRING = "Pair a machine above to use this."
 
-    fun preset(p: SiphonPreset): String = when (p) {
-        SiphonPreset.FIT -> "The sharpest this screen can show and this phone can play."
-        SiphonPreset.BEST -> "The most the site has, in big files that some phones can't play."
-        SiphonPreset.COMPAT -> "An MP4 that plays on any phone, TV or editor."
-        SiphonPreset.SMALL -> "Up to 720p, to save space and data."
-        SiphonPreset.ARCHIVE -> "The best quality plus subtitles, cover image and details."
-    }
-
     /** Every sentence, for tests that keep them short and plain. */
     val all: List<String>
         get() = listOf(
             AUDIO_ONLY, REVIEW_FIRST, SECTION, SPONSORBLOCK, PLAYLIST, RESOLVER, SIGN_IN, HAND_OFF,
             VAULT, AUTO_PULL, BOX_PARALLEL, PAIRING, UPDATE_YTDLP, CLEAR_LIST, NEEDS_PAIRING,
-        ) + SiphonPreset.entries.map(::preset) + RunMode.entries.flatMap { listOfNotNull(it.line, it.setupHint) }
+        ) + SiphonPreset.entries.flatMap { p -> listOf(Phone(), Phone(2160, plays4k = true), Phone(1080, plays4k = true)).flatMap { listOf(Quality.good(p, it), Quality.cost(p, it)) } } + RunMode.entries.flatMap { listOfNotNull(it.line, it.setupHint) }
 }

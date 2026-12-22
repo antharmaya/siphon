@@ -197,15 +197,12 @@ def test_versions_in_sync_across_all_manifests():
     assert {__version__, py_ver, ext_ver, host_ver, android_ver} == {__version__}
 
 
-def test_android_proguard_keeps_runtime_reflection_packages():
-    rules = (ROOT / "android/app/proguard-rules.pro").read_text()
-    for required in (
-        "com.yausername.**",
-        "org.apache.commons.compress.**",
-        "org.apache.commons.io.**",
-        "com.fasterxml.jackson.**",
-    ):
-        assert required in rules, f"Missing R8 keep rule for {required}"
+def test_android_ships_only_its_own_engine_starter():
+    gradle = (ROOT / "android/app/build.gradle.kts").read_text()
+    build = (ROOT / "android/native/build.sh").read_text()
+    assert "youtubedl-android" not in gradle
+    assert "--enable-gpl" not in re.sub(r"#.*", "", build)
+    assert "License: LGPL" in build  # the build itself refuses a GPL FFmpeg
 
 
 def test_hub_config_never_ships_dev_no_access_enabled():

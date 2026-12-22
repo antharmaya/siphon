@@ -59,6 +59,7 @@ import com.antharmaya.siphon.model.Choices
 import com.antharmaya.siphon.model.HomeFeed
 import com.antharmaya.siphon.model.JobOrigin
 import com.antharmaya.siphon.model.JobProgress
+import com.antharmaya.siphon.model.Quality
 import com.antharmaya.siphon.model.SettingHelp
 import com.antharmaya.siphon.model.SiphonPreset
 import com.antharmaya.siphon.model.UnifiedJob
@@ -187,9 +188,9 @@ private fun DownloadsPart(prefs: SiphonPrefs, c: Choices, set: (Choices) -> Unit
     SegBar(listOf(1024 to "1 MB", 2048 to "2 MB", 5120 to "5 MB", 0 to "Full"), c.limitKb, { set(c.copy(limitKb = it)) })
     Gap(12.dp)
     Toggle("Only on Wi-Fi", "Off Wi-Fi, downloads wait and keep what they have.", c.wifiOnly) { set(c.copy(wifiOnly = it)) }
-    Label("Quality")
-    Choice(SiphonPreset.entries.map { it to when (it) { SiphonPreset.FIT -> "Fits this phone"; SiphonPreset.BEST -> "Best there is"; SiphonPreset.COMPAT -> "Plays anywhere"; SiphonPreset.SMALL -> "Small"; SiphonPreset.ARCHIVE -> "Everything" } }, preset) { preset = it; prefs.defaultPreset = it }
-    Say(SettingHelp.preset(preset), size = 14.5.sp, modifier = Modifier.padding(6.dp, 8.dp))
+    Label("Quality", Quality.name(preset))
+    Qualities(preset, rememberPhone()) { preset = it; prefs.defaultPreset = it }
+    Gap(8.dp)
     Toggle("Subtitles", "Puts them inside the video, in your language and English, when the site has them.", c.subtitles) { set(c.copy(subtitles = it)) }
     Toggle("Skip sponsors", SettingHelp.SPONSORBLOCK, sponsor) { sponsor = it; prefs.defaultSponsorBlock = it }
 }

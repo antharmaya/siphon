@@ -529,7 +529,7 @@ class LocalDownloader(
                 args += listOf("-f", formatArg(job.selectedFormat))
             } else {
                 when (SiphonPreset.fromId(job.preset)) {
-                    SiphonPreset.FIT -> PhoneFit.height(context).let { h -> args += PhoneFit.args(h, PhoneFit.codecs(h)) }
+                    SiphonPreset.FIT -> args += PhoneFit.args(PhoneFit.of(context))
                     SiphonPreset.BEST -> args += listOf("-f", "bv*+ba/b")
                     SiphonPreset.COMPAT -> {
                         args += listOf("-f", "bv*[vcodec^=avc1]+ba[acodec^=mp4a]/b[ext=mp4]/b")

@@ -25,7 +25,7 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: android
@@ -35,5 +35,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # The engines the app carries (Python, FFmpeg, QuickJS) are built from pinned sources; kept until the recipe changes.
+      - uses: actions/cache@v4
+        id: engines
+        with:
+          path: android/native/out
+          key: engines-${{ hashFiles('android/native/build.sh') }}
+      - if: steps.engines.outputs.cache-hit != 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
+          J=4 NDK="$ANDROID_HOME/ndk/28.2.13676358" native/build.sh
       # debug only: a release build needs the owner's key and fails here on purpose
       - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
