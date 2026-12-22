@@ -7,9 +7,12 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** A song, as a music service's own public page names it. */
-data class Song(val title: String, val artist: String, val seconds: Double? = null, val cover: String? = null) {
+data class Song(val title: String, val artist: String, val seconds: Double? = null, val cover: String? = null, /** Its own page. */ val page: String? = null, val album: String? = null, val number: Int? = null) {
     val name: String get() = if (artist.isEmpty()) title else "$artist - $title"
 }
+
+/** A playlist, an album or an artist's best known. [said]: how many the service says there are, which can be more than it shows. */
+data class SongList(val title: String, val songs: List<Song>, val said: Int, val cover: String?, val site: String)
 
 /** The same song in an open place: who put it there and how long it runs. */
 data class Copy(val url: String, val title: String, val by: String?, val seconds: Double?, val verified: Boolean, val picture: String?)
@@ -29,6 +32,53 @@ object Songs {
         u.host == "www.deezer.com" || u.host == "deezer.com" -> "track" in u.parts
         else -> false
     }
+
+    /** The kind and name of a list a link leads to: Spotify's and Deezer's say what is in them without an account. */
+    private fun list(u: HttpUrl): Pair<String, String>? {
+        val at = u.parts.indexOfFirst { it == "playlist" || it == "album" || it == "artist" && u.host == "open.spotify.com" }
+        val name = u.parts.getOrNull(at + 1).takeIf { at >= 0 } ?: return null
+        return if (u.host in SPOTIFY_DEEZER && name.all { it.isLetterOrDigit() }) u.parts[at] to name else null
+    }
+
+    fun knowsList(url: String): Boolean = url.toHttpUrlOrNull()?.let(::list) != null
+
+    fun readList(url: String, web: Web): SongList? {
+        val u = url.toHttpUrlOrNull() ?: return null
+        val (kind, name) = list(u) ?: return null
+        if (u.host.endsWith("deezer.com")) {
+            val j = web.text("https://api.deezer.com/$kind/$name").json()
+            val title = j["title"].str ?: return null
+            val songs = j["tracks"]["data"].list.mapIndexedNotNull { i, t -> Song(t["title"].str ?: return@mapIndexedNotNull null, t["artist"]["name"].str.orEmpty(), t["duration"].long?.toDouble(), t["album"]["cover_xl"].str ?: j["cover_xl"].str, t["id"].str?.let { "https://www.deezer.com/track/$it" }, title.takeIf { kind == "album" }, i + 1) }
+            return SongList(title, songs.ifEmpty { return null }, j["nb_tracks"].long?.toInt() ?: songs.size, j["cover_xl"].str ?: j["picture_xl"].str, "Deezer")
+        }
+        val got = parseList(web.text("https://open.spotify.com/embed/$kind/$name")) ?: return null
+        // The player names a hundred at most; the page says how many there are.
+        if (kind != "playlist" || got.songs.size < 100) return got
+        val said = COUNT.find(web.text("https://open.spotify.com/playlist/$name").orEmpty())?.groupValues?.get(1)?.toIntOrNull()
+        return got.copy(said = maxOf(got.said, said ?: 0))
+    }
+
+    private val SPOTIFY_DEEZER = setOf("open.spotify.com", "www.deezer.com", "deezer.com")
+    private val COUNT = Regex(""""music:song_count"[^>]*content="(\d+)"""")
+    private val STATE = Regex("""<script id="__NEXT_DATA__"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
+
+    private fun player(page: String?) = STATE.find(page.orEmpty())?.groupValues?.get(1).json()["props"]["pageProps"]["state"]["data"]["entity"]
+    private fun picture(e: kotlinx.serialization.json.JsonElement?): String? = (e["visualIdentity"]["image"].list.map { it["maxHeight"].long to it["url"].str } + e["coverArt"]["sources"].list.map { it["height"].long to it["url"].str }).maxByOrNull { it.first ?: 0 }?.second
+
+    /** The songs of a list, from the player its service gives to every web page. */
+    internal fun parseList(page: String?): SongList? {
+        val e = player(page)
+        val title = e["name"].str ?: "Songs"
+        val album = title.takeIf { e["type"].str == "album" }
+        val cover = picture(e)
+        val songs = e["trackList"].list.filter { (it["entityType"].str ?: "track") == "track" }.mapIndexedNotNull { i, t ->
+            Song(t["title"].str ?: return@mapIndexedNotNull null, t["subtitle"].str.orEmpty().replace('\u00a0', ' '), t["duration"].long?.takeIf { it > 0 }?.let { it / 1000.0 }, cover.takeIf { album != null }, t["uri"].str?.substringAfterLast(':')?.let { "https://open.spotify.com/track/$it" }, album, i + 1)
+        }
+        return if (songs.isEmpty()) null else SongList(title, songs, songs.size, cover, "Spotify")
+    }
+
+    /** A song of a list with the cover the list didn't give. */
+    fun covered(song: Song, web: Web): Song = if (song.cover != null || song.page == null || "spotify" !in song.page) song else song.copy(cover = picture(player(web.text(song.page.replace(".com/track/", ".com/embed/track/")))))
 
     fun read(url: String, web: Web): Song? {
         val u = url.toHttpUrlOrNull()?.takeIf(::known) ?: return null
@@ -64,6 +114,30 @@ object Songs {
     private val OTHER = listOf("live", "cover", "karaoke", "remix", "instrumental", "sped up", "slowed", "reverb", "8d", "reaction", "tutorial", "lesson", "mashup", "nightcore", "acoustic", "1 hour", "10 hours", "loop", "demo", "concert")
     private val PLAIN = Regex("""[^\p{L}\p{N}]+""")
     private fun plain(s: String) = " " + PLAIN.replace(s.lowercase(), " ").trim() + " "
+
+    /** A recording as a music catalogue lists it, handed in by its label. */
+    data class Published(val url: String, val title: String, val artists: List<String>, val by: String?, val seconds: Double?, val album: String?, val picture: String?) {
+        val copy get() = Copy(url, title, by, seconds, true, picture)
+    }
+
+    /** Where to ask for the recordings of a song. */
+    fun catalogue(song: Song): String = "https://music.youtube.com/search?q=${enc("${song.artist} ${song.title}")}#songs"
+
+    /** Reads `yt-dlp --dump-json`: one recording on a line. */
+    fun published(out: String): List<Published> = out.lineSequence().mapNotNull { l ->
+        val e = l.takeIf { it.startsWith("{") }.json()
+        Published(e["webpage_url"].str ?: return@mapNotNull null, e["track"].str ?: e["title"].str ?: return@mapNotNull null, e["artists"].list.mapNotNull { it.str }, e["channel"].str, e["duration"].str?.toDoubleOrNull(), e["album"].str, e["thumbnail"].str)
+    }.toList()
+
+    /** Whether a published recording is this one: its length, its name, and one of its artists. */
+    fun isIt(song: Song, p: Published): Boolean {
+        if (p.seconds == null || song.seconds != null && abs(song.seconds - p.seconds) > 3) return false
+        val said = plain(p.title)
+        val whole = plain(song.name)
+        if (plain(song.title.substringBefore(" (").substringBefore(" - ")) !in said || OTHER.any { o -> (" $o " in said) != (" $o " in whole) }) return false
+        val by = plain((p.artists + p.by.orEmpty()).joinToString(" "))
+        return song.artist.isEmpty() || song.artist.split(',').map(::plain).any { it.isNotBlank() && it in by }
+    }
 
     /** The best copies first: the same length, the same name, by the artist. What is clearly another recording goes last, and the wildly wrong is left out. */
     fun rank(song: Song, found: List<Copy>): List<Copy> {

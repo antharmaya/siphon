@@ -231,6 +231,9 @@ class LocalDownloader(
         val url = follow.real(link)
         if (Magnets.isOne(url)) return torrents.look(url) { lookId in leftLooks }
         if (Songs.knows(url)) runCatching { songLook(url, lookId) }.getOrNull()?.let { return it }
+        if (Songs.knowsList(url)) runCatching { Songs.readList(url, web) }.getOrNull()?.let { l ->
+            return LinkLook.Collection(l.title, l.site, l.songs.mapIndexed { i, s -> LinkLook.Entry(i + 1, s.page ?: url, s.name, s.seconds, thumb = s.cover) }, l.said > l.songs.size, l.cover, "tracks")
+        }
         runCatching { sites.look(url) }.onFailure { if (it is IOException && it.message != null) return LinkLook.Gone(it.message!!) }.getOrNull()?.let { return it }
         runCatching { xResolver.resolve(url) }.getOrNull()?.let { post ->
             val one = post.media.singleOrNull()?.takeIf { it.kind != "photo" }
@@ -308,14 +311,79 @@ class LocalDownloader(
 
     private fun findSong(url: String, id: String): Pair<Song, List<Copy>>? {
         val song = Songs.read(url, web) ?: return null
+        return places(song, id).ifEmpty { return null }.let { song to it }
+    }
+
+    /** Where a song is: the recording its label published, when length, name and artist agree, and then the open copies. */
+    private fun places(song: Song, id: String): List<Copy> {
         ensureInitialized().getOrThrow()
+        val label = java.util.concurrent.FutureTask { runCatching { published(song, "$id-g") }.getOrNull() }.also { Thread(it, "siphon-label").start() }
+        val open = runCatching { openCopies(song, id) }
+        val first = label.get()
+        return if (first != null) listOf(first.copy) + open.getOrDefault(emptyList()).filter { it.url.takeLast(11) != first.url.takeLast(11) } else open.getOrThrow()
+    }
+
+    private fun published(song: Song, id: String): Songs.Published? {
+        ytDlpLock.readLock().lock()
+        val out = try { runner.ytDlp(QUICK + listOf("--dump-json", "--no-warnings", "--ignore-no-formats-error", "--playlist-items", "1:2", "--", Songs.catalogue(song)), id).out } finally { ytDlpLock.readLock().unlock() }
+        return Songs.published(out).firstOrNull { Songs.isIt(song, it) }
+    }
+
+    private fun openCopies(song: Song, id: String): List<Copy> {
         ytDlpLock.readLock().lock()
         val out = try { runner.ytDlp(listOf("--flat-playlist", "--dump-single-json", "--no-warnings", "--", "ytsearch10:${song.artist} ${song.title}"), id).out } finally { ytDlpLock.readLock().unlock() }
-        return Songs.rank(song, Songs.copies(out)).ifEmpty { return null }.let { song to it }
+        return Songs.rank(song, Songs.copies(out))
+    }
+
+    /** Brings one song from the likeliest place that gives it. */
+    private fun bringSong(job: LocalJobRecord, song: Song, places: List<Copy>, headers: Map<String, String>, tried: MutableList<List<String>>, onStage: (String) -> Unit, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
+        var last: Exception? = null
+        for (at in places.take(3)) {
+            if (isCancelled()) throw InterruptedException("Paused or cancelled")
+            onLog("${song.name}: from ${at.by ?: at.url}")
+            try {
+                return runYtdlp(job.copy(audioOnly = true, playlist = false, selectedFormat = Picks.SONG, title = song.title, author = song.artist, thumb = song.cover), at.url, headers, false, tried, onStage, onProgress, onLog, isCancelled, song).copy(title = song.title)
+            } catch (e: Exception) {
+                if (isCancelled() || e is InterruptedException) throw e
+                last = e
+                workDir(job.id).deleteRecursively()
+            }
+        }
+        throw last ?: IOException("No open copy of ${song.name} turned up")
+    }
+
+    /** Every song of a list, one after another. What is saved is written down, so a pause costs nothing. */
+    private fun bringSongs(job: LocalJobRecord, list: com.antharmaya.siphon.engine.sites.SongList, headers: Map<String, String>, tried: MutableList<List<String>>, onStage: (String) -> Unit, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
+        val had = File(File(context.filesDir, "parts").apply { mkdirs() }, "${job.id}.songs")
+        val saved = runCatching { SONGS.decodeFromString<Map<String, SavedFileRef>>(had.readText()) }.getOrDefault(emptyMap()).toMutableMap()
+        val lost = mutableListOf<String>()
+        if (list.said > list.songs.size) onLog("${list.site} shows the first ${list.songs.size} of ${list.said} songs")
+        list.songs.forEachIndexed { i, s ->
+            val key = s.page ?: s.name
+            if (key in saved) return@forEachIndexed
+            if (isCancelled()) throw InterruptedException("Paused or cancelled")
+            fun shown(part: Double) = onProgress(JobProgress(percent = (i + part) * 100 / list.songs.size, speed = "${i + 1} of ${list.songs.size}"))
+            shown(0.0)
+            onStage("downloading")
+            try {
+                val song = Songs.covered(s, web)
+                bringSong(job, song, places(song, job.id), headers, tried, {}, { p -> shown((p.percent ?: 0.0) / 100) }, onLog, isCancelled).files.firstOrNull()?.let { saved[key] = it }
+                had.writeText(SONGS.encodeToString<Map<String, SavedFileRef>>(saved))
+            } catch (e: Exception) {
+                if (isCancelled() || e is InterruptedException) throw e
+                lost += s.name
+                onLog("${s.name} didn't come: ${e.message?.take(120)}")
+            }
+        }
+        if (saved.isEmpty()) throw IOException("None of these songs turned up in an open place")
+        had.delete()
+        val files = saved.values.toList()
+        val note = if (lost.isEmpty()) "${files.size} songs" else "${files.size} of ${list.songs.size} songs"
+        return LocalDownloadResult(list.title, files, files.sumOf { it.sizeBytes ?: 0L }, tried, JobChoice(source = "songs", kind = "audio", note = note))
     }
 
     /** Puts a song's name, artist and cover inside its file. The sound itself isn't touched. */
-    private fun dress(file: File, job: LocalJobRecord): File = runCatching {
+    private fun dress(file: File, job: LocalJobRecord, song: Song? = null): File = runCatching {
         val cover = job.thumb?.takeIf { it.startsWith("http") }?.let { u ->
             httpClient.newCall(okhttp3.Request.Builder().url(u).asked(Asked(u)).build()).execute().use { r -> r.body.bytes().takeIf { r.isSuccessful && it.size > 100 && it[0] == 0xFF.toByte() && it[1] == 0xD8.toByte() } }
         }?.let { b -> File(file.parentFile, "cover.jpg").apply { writeBytes(b) } }
@@ -323,7 +391,10 @@ class LocalDownloader(
         runner.ffmpeg(buildList {
             addAll(listOf("-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", file.path))
             if (cover != null) addAll(listOf("-i", cover.path, "-map", "0:a", "-map", "1:v", "-disposition:v:0", "attached_pic"))
-            addAll(listOf("-c", "copy", "-map_metadata", "-1", "-metadata", "title=${job.title.orEmpty()}", "-metadata", "artist=${job.author.orEmpty()}", out.path))
+            addAll(listOf("-c", "copy", "-map_metadata", "-1", "-metadata", "title=${job.title.orEmpty()}", "-metadata", "artist=${job.author.orEmpty()}"))
+            song?.album?.let { addAll(listOf("-metadata", "album=$it")) }
+            song?.number?.let { addAll(listOf("-metadata", "track=$it")) }
+            add(out.path)
         }, job.id)
         cover?.delete()
         if (OutputCheck.inspect(out).ok) { file.delete(); out } else { out.delete(); file }
@@ -603,11 +674,12 @@ class LocalDownloader(
         // A song taken without looking first: its likeliest copy.
         if (engine == LocalEngineMode.AUTO && Songs.knows(job.url)) {
             onStage("resolving")
-            runCatching { findSong(job.url, job.id) }.getOrNull()?.let { (song, copies) ->
-                onLog("${song.name}: from ${copies[0].by ?: copies[0].url}")
-                return runYtdlp(job.copy(audioOnly = true, selectedFormat = Picks.SONG, title = song.title, author = song.artist, thumb = song.cover), copies[0].url, headers, false, tried, onStage, onProgress, onLog, isCancelled).copy(title = song.title)
-            }
+            runCatching { findSong(job.url, job.id) }.getOrNull()?.let { (song, copies) -> return bringSong(job, song, copies, headers, tried, onStage, onProgress, onLog, isCancelled) }
             if (isCancelled()) throw InterruptedException("Paused or cancelled")
+        }
+        if (engine == LocalEngineMode.AUTO && Songs.knowsList(job.url)) {
+            onStage("resolving")
+            runCatching { Songs.readList(job.url, web) }.getOrNull()?.let { return bringSongs(job, it, headers, tried, onStage, onProgress, onLog, isCancelled) }
         }
         // A share link stands for a post. A post whose page tells all of it is taken from there.
         if (engine == LocalEngineMode.AUTO && Follow.isShort(job.url)) {
@@ -832,6 +904,7 @@ class LocalDownloader(
         onProgress: (JobProgress) -> Unit,
         onLog: (String) -> Unit,
         isCancelled: () -> Boolean,
+        song: Song? = null,
     ): LocalDownloadResult {
         // What's already here stays: yt-dlp finds its unfinished files and carries on from them.
         val workDir = workDir(job.id).apply { mkdirs() }
@@ -855,6 +928,8 @@ class LocalDownloader(
             if (job.audioOnly) {
                 args += listOf("-x")
                 args += listOf("--audio-format", "m4a")
+                // Sound that is an m4a already is saved as it came; anything else would be squeezed a second time.
+                if (job.selectedFormat.isNullOrBlank() || job.selectedFormat in PSEUDO_FORMATS) args += listOf("-f", "ba[ext=m4a]/ba/b")
                 args += listOf("--audio-quality", "0")
                 if (!job.selectedFormat.isNullOrBlank() && job.selectedFormat !in PSEUDO_FORMATS) {
                     args += listOf("-f", job.selectedFormat)
@@ -917,12 +992,12 @@ class LocalDownloader(
             val elapsed = String.format("%.1fs", (System.currentTimeMillis() - tStart) / 1000.0)
             tried += listOf(if (viaEmbed) "embed" else "ytdlp", "ok ($elapsed)")
 
-            val song = Picks.kind(job.selectedFormat) == Picks.SONG
+            val asSong = Picks.kind(job.selectedFormat) == Picks.SONG
             val outputs = workDir.listFiles()
                 ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
                 ?.sortedByDescending { it.length() }
                 .orEmpty()
-                .let { all -> if (song && all.isNotEmpty()) listOf(dress(all[0], job)) else all }
+                .let { all -> if (asSong && all.isNotEmpty()) listOf(dress(all[0], job, song)) else all }
 
             if (outputs.isEmpty()) {
                 throw IOException("yt-dlp finished with no output files")
@@ -930,7 +1005,7 @@ class LocalDownloader(
 
             // The name follows the bytes (yt-dlp can name an MP4 section clip .mkv); then every file
             // is checked under that name before any is saved.
-            val named = outputs.map { f -> f to ContainerNames.followBytes(if (song) Songs.fileName(Song(job.title.orEmpty(), job.author.orEmpty()).name) + "." + f.extension else f.name, f) }
+            val named = outputs.map { f -> f to ContainerNames.followBytes(if (asSong) Songs.fileName(Song(job.title.orEmpty(), job.author.orEmpty()).name) + "." + f.extension else f.name, f) }
             named.forEach { (f, name) -> requireMedia(f, name) }
             val savedRefs = named.map { (f, name) ->
                 save(f, name, null, job.url)
@@ -960,7 +1035,7 @@ class LocalDownloader(
     }
 
     fun cancelYtdlp(jobId: String) {
-        runner.cancel(jobId)
+        listOf(jobId, "$jobId-g").forEach(runner::cancel)
     }
 
     private fun downloadDirectResumable(
@@ -1053,6 +1128,7 @@ class LocalDownloader(
          * YouTube without its puzzle: three times as fast. Which of YouTube's players still answers that way changes
          * every few months, so yt-dlp is left to choose: it does when it has no JavaScript to work with.
          */
+        private val SONGS = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
         private val QUICK = listOf("--no-js-runtimes", "--extractor-args", "youtube:player_skip=js,configs")
         private val ONE_VIDEO = Regex("""/(reels?|tv|videos?|watch|shorts|clips?)/""")
         /** Sites whose posts hold pictures and videos together; yt-dlp only speaks of the videos. */

@@ -140,6 +140,32 @@ class SitesTest {
         assertEquals("MONEY VERSE RECORDS and ARJN", Songs.rank(song, found)[0].by)
     }
 
+    @Test fun aListIsEachOfItsSongs() {
+        val state = """{"props":{"pageProps":{"state":{"data":{"entity":{"type":"album","name":"Warm","visualIdentity":{"image":[{"url":"s","maxHeight":64},{"url":"big","maxHeight":640}]},"trackList":[
+            {"uri":"spotify:track:a1","title":"One","subtitle":"Ana,${'\u00A0'}Bo","duration":85400,"entityType":"track"},{"uri":"spotify:episode:e","title":"Talk","entityType":"episode"},{"uri":"spotify:track:b2","title":"Two","subtitle":"Ana","duration":2000,"entityType":"track"}]}}}}}}"""
+        val l = Songs.parseList("<script id=\"__NEXT_DATA__\" type=\"application/json\">$state</script>")!!
+        assertEquals("Warm", l.title)
+        assertEquals(Song("One", "Ana, Bo", 85.4, "big", "https://open.spotify.com/track/a1", "Warm", 1), l.songs[0])
+        assertEquals(listOf("One", "Two"), l.songs.map { it.title })
+        assertNull(Songs.parseList("<html></html>"))
+        assertTrue(Songs.knowsList("https://open.spotify.com/intl-de/playlist/37i9dQZF1DXcBWIGoYBM5M?si=x"))
+        assertTrue(Songs.knowsList("https://www.deezer.com/en/album/302127"))
+        assertEquals(false, Songs.knowsList("https://open.spotify.com/track/2y8m"))
+        assertEquals(false, Songs.knowsList("https://example.com/album/1"))
+    }
+
+    @Test fun aPublishedRecordingIsTakenOnlyWhenEverythingAgrees() {
+        val remix = Song("KALYANI (with Shreya Ghoshal) - Remix", "ARJN, KDS, FIFTY4, Shreya Ghoshal", 269.4)
+        val said = Songs.published("""
+            {"webpage_url":"https://y/remix","title":"KALYANI (Remix)","track":"KALYANI (Remix)","artists":["ARJN","KDS"],"channel":"ARJN","duration":269,"album":"KALYANI"}
+            {"webpage_url":"https://y/song","title":"KALYANI","track":"KALYANI","artists":["ARJN","KDS"],"channel":"ARJN","duration":234,"album":"KALYANI"}
+        """.trimIndent())
+        assertEquals("https://y/remix", said.single { Songs.isIt(remix, it) }.url)
+        assertEquals("the same length, another recording", false, Songs.isIt(remix, said[1].copy(seconds = 269.0)))
+        assertEquals("somebody else's", false, Songs.isIt(remix, said[0].copy(artists = listOf("Someone"), by = "Someone")))
+        assertEquals("a length nobody can check", false, Songs.isIt(remix, said[0].copy(seconds = null)))
+    }
+
     @Test fun theSameVideoElsewhereHasTheSameNameAndLength() {
         fun c(title: String, s: Double, v: Boolean = false) = Copy("https://y/${title.hashCode()}", title, "x", s, v, null)
         val promo = "The New Vimeo Player (You Know, For Videos)"
