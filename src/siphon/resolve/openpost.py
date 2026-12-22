@@ -10,8 +10,10 @@ Everything a site answers is data: capped in size, parsed, never run.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -479,9 +481,13 @@ def probe(url: str, proxy: str | None = None, cap: int = CAP, timeout: float = 8
                            "author": post.author, "pieces": pieces})
 
 
+GONE = (401, 403, 404, 410)
+
+
 def download(cand: Candidate, outdir: Path, proxy: str | None = None, everything: bool = False, rate: float | None = None,
              log: Callable[[str], None] = lambda m: None) -> list[Path]:
-    """Every piece of the post into `outdir`. A piece that fails doesn't take the others with it."""
+    """Every piece of the post into `outdir`. A piece the site no longer has is left out. Any other failure is
+    raised once the rest is here, and the next run carries on with what's missing: a post with holes isn't done."""
     from ..download import unique
     from ..download.segmented import SegmentedDownloader
 
@@ -491,16 +497,36 @@ def download(cand: Candidate, outdir: Path, proxy: str | None = None, everything
             raise RuntimeError(f"{cand.note}: more than one post's worth; re-run with --gallery-all to fetch it all")
         whole = probe(cand.url, proxy=proxy, cap=5_000)
         info = whole.info if whole and whole.info else info
-    out, why = [], None
-    for i, p in enumerate(info.get("pieces") or [], 1):
-        dest = unique(outdir / p.name)
-        try:
-            SegmentedDownloader(connections=2, proxy=proxy, rate=rate).download(
-                p.url, dest, {"User-Agent": UA, "Referer": cand.url}, page=cand.url)
-            out.append(dest)
-        except Exception as e:  # noqa: BLE001  the rest of the post is still wanted
-            why = e
-            log(f"piece {i} didn't come: {type(e).__name__}: {str(e)[:120]}")
-    if not out:
-        raise RuntimeError(f"none of the post's {len(info.get('pieces') or [])} piece(s) came: {why}")
+    pieces = info.get("pieces") or []
+    work = outdir / f".siphon-post-{hashlib.sha256(cand.url.encode()).hexdigest()[:12]}"
+    work.mkdir(parents=True, exist_ok=True)
+    here: list[tuple[Path, str]] = []
+    gone, why = 0, None
+    for i, p in enumerate(pieces, 1):
+        done = work / f"{i:04d} {p.name}"
+        if not done.is_file():
+            part = work / f"{i}.part"
+            try:
+                SegmentedDownloader(connections=2, proxy=proxy, rate=rate).download(
+                    p.url, part, {"User-Agent": UA, "Referer": cand.url}, page=cand.url)
+                part.rename(done)
+            except Exception as e:  # noqa: BLE001  the rest of the post is still wanted
+                if isinstance(e, httpx.HTTPStatusError) and e.response.status_code in GONE:
+                    gone += 1
+                else:
+                    why = why or e
+                log(f"piece {i} of {len(pieces)} didn't come: {type(e).__name__}: {str(e)[:120]}")
+                continue
+        here.append((done, p.name))
+    if why:
+        raise RuntimeError(f"{len(here)} of {len(pieces)} pieces came; run it again for the rest: {why}") from why
+    if not here:
+        shutil.rmtree(work, ignore_errors=True)
+        raise RuntimeError("the site no longer has this post's files")
+    out = []
+    for f, name in here:
+        dest = unique(outdir / name)
+        f.rename(dest)
+        out.append(dest)
+    shutil.rmtree(work, ignore_errors=True)
     return out

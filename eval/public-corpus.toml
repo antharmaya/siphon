@@ -128,6 +128,13 @@ expect = "image"
 licence = "CC BY 3.0 and others, per file"
 note = "A Commons category: a gallery of many files"
 
+[[link]]
+kind = "images"
+url = "https://iiif.io/api/cookbook/recipe/0009-book-1/manifest.json"
+expect = "image"
+licence = "Public domain book, from the IIIF cookbook"
+note = "A IIIF manifest: every page at full size, read by siphon's own reader"
+
 # Documents and open data.
 
 [[link]]

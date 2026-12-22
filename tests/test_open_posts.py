@@ -57,6 +57,8 @@ def fedi():
     png = b"\x89PNG\r\n\x1a\n" + bytes(3000)
 
     class H(BaseHTTPRequestHandler):
+        b = 200
+
         def log_message(self, *a):
             pass
 
@@ -68,7 +70,7 @@ def fedi():
             page = f'<html><link rel="alternate" type="application/activity+json" href="{base}/n/7"></html>'
             code, kind, body = {
                 "/@mira/7": (200, "text/html", page.encode()), "/n/7": (200, "application/activity+json", json.dumps(note).encode()),
-                "/a.png": (200, "image/png", png), "/b.png": (200, "image/png", png)}.get(self.path, (404, "text/html", b"gone"))
+                "/a.png": (200, "image/png", png), "/b.png": (H.b, "image/png", png)}.get(self.path, (404, "text/html", b"gone"))
             self.send_response(code)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
@@ -77,20 +79,36 @@ def fedi():
 
     s = ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=s.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{s.server_port}"
+    yield f"http://127.0.0.1:{s.server_port}", H
     s.shutdown()
 
 
 def test_cli_saves_a_post_and_keeps_what_came(fedi, tmp_path):
-    assert main([f"{fedi}/@mira/7", "-o", str(tmp_path), "-q"]) == 0
+    base, _ = fedi
+    assert main([f"{base}/@mira/7", "-o", str(tmp_path), "-q"]) == 0
     assert sorted(p.name for p in tmp_path.glob("*.png")) == ["mira_7_1.png", "mira_7_3.png"]
+
+
+def test_a_post_with_holes_is_not_done_and_carries_on(fedi, tmp_path, monkeypatch):
+    base, server = fedi
+    from siphon.download import segmented
+    real = segmented.SegmentedDownloader.__init__
+    monkeypatch.setattr(segmented.SegmentedDownloader, "__init__", lambda self, **k: real(self, **{**k, "retries": 0}))
+    server.b = 500
+    assert main([f"{base}/@mira/7", "-o", str(tmp_path), "-q"]) == 1
+    assert not list(tmp_path.glob("*.png"))
+    server.b = 200
+    assert main([f"{base}/@mira/7", "-o", str(tmp_path), "-q"]) == 0
+    assert sorted(p.name for p in tmp_path.glob("*.png")) == ["mira_7_1.png", "mira_7_3.png"]
+    assert not list(tmp_path.glob(".siphon-post-*"))
 
 
 def test_a_public_page_cannot_name_a_picture_on_the_local_network(fedi, monkeypatch):
     from siphon import netcheck
+    base, _ = fedi
     monkeypatch.setattr(netcheck, "scope", lambda host: 0 if host == "social.example" else 2)
     monkeypatch.setattr(openpost, "read", lambda url, get, cap: openpost.Post(
-        "activitypub", None, None, [openpost.Piece(f"{fedi}/a.png", "image", "a.png")]))
+        "activitypub", None, None, [openpost.Piece(f"{base}/a.png", "image", "a.png")]))
     assert openpost.probe("https://social.example/@mira/7") is None
 
 

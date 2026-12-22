@@ -37,9 +37,16 @@ Public specifications and permissively licensed schemas only. No other downloade
 | IIIF | [Presentation 3.0](https://iiif.io/api/presentation/3.0/), [2.1](https://iiif.io/api/presentation/2.1/), [Image 3.0](https://iiif.io/api/image/3.0/) |
 | oEmbed | [oembed.com](https://oembed.com/) |
 
-## Files
+## Where it sits
 
-New: `src/siphon/resolve/openpost.py`, `src/siphon/resolve/markup.py`, `android/.../engine/open/*.kt`,
-`tests/shared/open_posts.json`, `tests/test_open_posts.py`, `OpenPostsTest.kt`.
-Changed, a few lines each: `resolve/__init__.py`, `download/__init__.py`, `models.py`, `cli.py`,
-`LocalDownloader.kt`, `Picks.kt`.
+- **Engine:** after the direct check, before gallery-dl and yt-dlp. A site another engine knows is asked only
+  when the address itself looks like one of these formats.
+- **Phone:** it gets a 0.9 s head start on the other engines, and its answer is still used when it needs longer.
+  Pictures win. A post that is only a video goes to yt-dlp first, which knows its qualities.
+- **Saving:** a piece the site no longer has is left out and said so. Any other failure is a failure: the pieces
+  that came are kept, and the next try fetches only what's missing.
+
+## Not checked yet
+
+The cases are built from the formats' documentation, with invented names. `eval/public-corpus.toml` has real
+links (Wikimedia Commons, a IIIF book) to run where those sites can be reached.

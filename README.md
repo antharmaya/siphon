@@ -34,7 +34,8 @@ siphon stands on two excellent projects and adds the parts they don't cover:
   for every site it recognises.
 - **[gallery-dl](https://github.com/mikf/gallery-dl)** knows image posts: X/Twitter, Instagram,
   Reddit and more. siphon uses it for photos, at full resolution.
-- **Everything else is siphon's own:** a real Chrome that watches the network on pages no
+- **Everything else is siphon's own:** a reader for posts on sites that speak an open format
+  (Mastodon, Pixelfed, Bluesky, Wikimedia Commons, IIIF libraries and museums); a real Chrome that watches the network on pages no
   extractor knows; an in-page recorder for `blob:` and MediaSource video; a browser button that
   downloads what you're looking at; an adaptive segmented downloader with resume; a persistent
   queue; a diagnosis that tells an ISP block from a geofence in seconds instead of hanging; and
