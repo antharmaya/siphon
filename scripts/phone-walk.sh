@@ -65,7 +65,7 @@ adb shell input keyevent BACK; sleep 2; film; sleep 2; says 'From the start'; sh
 echo "the phone's own folders, turned on in Settings"
 open; tap Library; shot library-before; if look | grep -q 'This phone'; then echo "THE GALLERY IS THERE UNASKED"; fell=1; else echo "  not there until asked for"; fi
 adb shell input keyevent BACK; sleep 1; tap Settings; adb shell input swipe 500 1500 500 700 400; sleep 2; tap 'Phone gallery'; sleep 2; shot gallery-on; adb shell input keyevent BACK; sleep 1
-tap Library; tap 'This phone'; sleep 3; shot folders; says 'All videos'; tap 'Walk'; sleep 2; shot folder; tap 'film'; sleep 5; shot folder-film; tap 'Delete'; sleep 2; shot folder-bin; adb shell input keyevent BACK; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1; alive gallery
+tap Library; tap 'This phone'; sleep 3; shot folders; says 'All videos'; tap 'Walk'; sleep 2; shot folder; tap 'film'; sleep 5; shot folder-film; adb shell input tap 500 700; sleep 1; tap 'Delete'; sleep 2; shot folder-bin; adb shell input keyevent BACK; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1; alive gallery
 
 echo "a torrent"
 adb shell am start -W -a android.intent.action.VIEW -d "'$magnet'" -n $app/com.antharmaya.siphon.MainActivity > /dev/null; sleep 25; shot torrent-looked; alive torrent-looked
