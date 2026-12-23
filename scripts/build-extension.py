@@ -63,7 +63,7 @@ STORE_EXCLUDE_MATCHES = ["*://*.youtube.com/*", "*://*.youtu.be/*", "*://*.youtu
                          "*://*.youtubekids.com/*"]
 # Neutral on purpose: a store build that points users to a build without the restriction reads as
 # steering around the policy.
-STORE_BLOCKED_MESSAGE = "siphon doesn't download from YouTube in this edition."
+STORE_BLOCKED_MESSAGE = "This edition of the Siphon button leaves this site out."
 
 # Permissions the code never needs (see store/PERMISSIONS.md for the evidence):
 #   scripting  no chrome.scripting call anywhere
@@ -95,7 +95,7 @@ FIREFOX_MIN = "140.0"                 # the built-in data-consent prompt ships i
 FIREFOX_DATA = ["authenticationInfo", "browsingActivity", "websiteContent"]
 
 STORE_NAME = "Siphon: video download button"
-STORE_DESCRIPTION = ("A download button on web videos and X photos. Streams go to the free siphon app on your "
+STORE_DESCRIPTION = ("A download button on videos and photos. Streams go to the free siphon app on your "
                      "computer, or to your own siphon server.")
 FIREFOX_NAME = "Siphon: video download button"
 FIREFOX_DESCRIPTION = STORE_DESCRIPTION
