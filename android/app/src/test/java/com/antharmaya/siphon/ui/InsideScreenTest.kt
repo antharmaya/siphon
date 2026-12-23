@@ -45,6 +45,7 @@ class InsideScreenTest {
         InnerFile(2, "Lectures/03 Colour.mp4", 812_646_400, .18f, Turn.YES), InnerFile(3, "Lectures/04 Lasers.mp4", 540_016_640, 0f, Turn.NO),
         InnerFile(4, "Notes/Chapter 1.pdf", 4_404_019, 1f, Turn.YES), InnerFile(5, "Notes/Chapter 2.pdf", 6_291_456, .4f, Turn.YES), InnerFile(6, "cover.jpg", 310_380, 1f, Turn.YES),
     )
+    .map { if (it.name.endsWith("mp4")) it.copy(path = "Optics/" + it.name, ready = it.here > .5f) else it }
     private val torrent get() = Inside(
         map = List(160) { i -> if (i < 70) 1f else if (i % 7 == 0) .6f else if (i % 11 == 0) 1f else 0f }, common = List(160) { i -> if (i in 130..141) .0f else .8f }, now = setOf(70, 75, 91, 104),
         says = "486 of 1055 pieces are here", giversSay = "47 people, 12 giving right now. All of it is out there, 31 times over",
@@ -83,6 +84,15 @@ class InsideScreenTest {
         rule.onNodeWithText("Ask for more people").performClick()
         assertEquals(listOf("order true", "limits 2048 200", "limits 2048 20", "more"), did)
         shoot("steer")
+    }
+
+    /** One file is shown too, and it can be played while it arrives. */
+    @Test fun aSingleFileIsShownAndPlayed() {
+        rule.setContent { SiphonTheme(Look(motion = Motion.STILL)) { InsideScreen("Lenses", torrent.copy(files = files.subList(1, 2)), "4.7 MB/s", reins, {}, onPlay = { did += "play ${it.index}" }) } }
+        rule.onNodeWithText("Files").assertIsDisplayed()
+        shoot("one")
+        rule.onNodeWithText("02 Lenses.mp4").performClick()
+        assertEquals(listOf("play 1"), did)
     }
 
     @Test fun files() { show(); rule.waitForIdle(); shoot("files") }

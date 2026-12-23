@@ -78,6 +78,8 @@ sealed class Screen(val key: String) {
     data class Job(val jobKey: String) : Screen("job:$jobKey")
     data class Group(val id: String) : Screen("group:$id")
     data class Viewer(val uris: List<String>, val start: String) : Screen("viewer:$start")
+    /** A file that is still arriving, played already. */
+    data class Arriving(val item: LibraryItem) : Screen("viewer:${item.uri}")
     data class Browser(val url: String, val signInFor: String? = null, val signIn: Boolean = signInFor != null) : Screen("browser")
     data object Library : Screen("library")
     data class Folder(val id: String) : Screen("folder:$id")
@@ -234,7 +236,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                         transitionSpec = { (fadeIn(tween(ms, ms / 4)) togetherWith fadeOut(tween(ms * 2 / 3))) },
                     ) { s ->
                         CompositionLocalProvider(LocalVisibility provides this) {
-                            Box(if (s is Screen.Viewer) Modifier.fillMaxSize() else Modifier.fillMaxSize().sides()) { when (s) {
+                            Box(if (s is Screen.Viewer || s is Screen.Arriving) Modifier.fillMaxSize() else Modifier.fillMaxSize().sides()) { when (s) {
                                 Screen.Home -> {
                                     val m = Machine.of(state)
                                     HomeScreen(
@@ -268,6 +270,11 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         j, j.id in state.pullingBoxIds, repo::fetchBoxLog, ::back, { repo.pauseJob(j) }, { repo.resumeJob(j) }, { repo.retryJob(j) }, { back(); repo.deleteJob(j) },
                                         onReview = { review = j.key }, onSignIn = { go(Screen.Browser(j.url, j.key)) }, onBring = { repo.pullBoxJobToDevice(j) }, onOpenFiles = { openFiles(j) }, onFinish = { repo.finishJob(j) }, onTake = { repo.takeFrom(j, it) }, onBrowse = { go(Screen.Browser(it)) },
                                         inside = if (on) insides[j.id] else null, reins = com.antharmaya.siphon.model.Insides.reins(j.id),
+                                        onPlay = { f ->
+                                            // Left out until now: whoever plays it wants it.
+                                            if (f.turn == com.antharmaya.siphon.model.Turn.NO) com.antharmaya.siphon.model.Insides.reins(j.id)?.turn(f.index, com.antharmaya.siphon.model.Turn.FIRST)
+                                            go(Screen.Arriving(com.antharmaya.siphon.engine.Arrivals.item(j.id, f, j.thumb)))
+                                        },
                                     )
                                 }
                                 is Screen.Group -> {
@@ -278,6 +285,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         { jobs.filter { it.status == "paused" }.forEach(repo::resumeJob) }, { jobs.filter { it.status == "error" }.forEach(repo::retryJob) }, { back(); jobs.forEach(repo::deleteJob) },
                                     )
                                 }
+                                is Screen.Arriving -> ViewerScreen(listOf(s.item), 0, ::back, null, null, null, onPace = { look = look.copy(pace = it); look.save(repo.prefs) })
                                 is Screen.Viewer -> {
                                     val items = remember(library, phone, s) { (library.orEmpty() + phone.orEmpty()).associateBy { it.uri }.let { all -> s.uris.mapNotNull(all::get) } }
                                     ViewerScreen(items, items.indexOfFirst { it.uri == s.start }.coerceAtLeast(0), ::back, onPace = { look = look.copy(pace = it); look.save(repo.prefs) }, onShare = { repo.shareSavedFile(it.uri, it.mimeType) }, onOpenWith = { repo.openSavedFile(it.uri, it.mimeType) }, onDelete = { i ->

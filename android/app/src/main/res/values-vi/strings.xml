@@ -884,4 +884,5 @@
     <string name="subs_and_sound">Phụ đề và âm thanh</string>
     <string name="subs_off">Không phụ đề</string>
     <string name="from_start">Từ đầu</string>
+    <string name="waiting_part">Đang tải phần này</string>
 </resources>

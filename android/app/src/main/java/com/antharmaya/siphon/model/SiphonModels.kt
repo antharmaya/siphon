@@ -91,6 +91,8 @@ data class JobProgress(
     val done: Long? = null,
     val total: Long? = null,
     val eta: Double? = null,
+    /** What it is called, once that is known. */
+    val name: String? = null,
 )
 
 @Serializable
@@ -266,7 +268,7 @@ data class UnifiedJob(
 ) {
     /** The title people know: without the "[id]" and extension a saved video's file name carries. */
     val displayTitle: String
-        get() = title?.takeIf { it.isNotBlank() && !SiphonFormatters.isOnlyADate(it) }?.let(SiphonFormatters::cleanTitle) ?: if (title.isNullOrBlank()) urlHostOrRaw(url) else say(R.string.from_title, SiphonFormatters.host(url), title)
+        get() = title?.takeIf { it.isNotBlank() && !SiphonFormatters.isOnlyADate(it) }?.let(SiphonFormatters::cleanTitle) ?: if (title.isNullOrBlank()) SiphonFormatters.nameless(url) else say(R.string.from_title, SiphonFormatters.host(url), title)
 
     val isRunningOrPending: Boolean
         get() = status == "active" || status == "pending" || (status == "held" && stage == "inspecting")
@@ -355,6 +357,10 @@ object SiphonFormatters {
 
     fun host(url: String): String = if (url.startsWith("magnet:", true)) say(R.string.a_torrent) else
         url.substringAfter("://", url).substringBefore("/").substringBefore("?").removePrefix("www.").removePrefix("m.").removePrefix("mobile.")
+
+    /** What a download is called while nobody has said its name. */
+    fun nameless(url: String): String = if (!url.startsWith("magnet:", true)) urlHostOrRaw(url) else
+        com.antharmaya.siphon.engine.sites.Magnets.name(url)?.let(::cleanTitle) ?: say(R.string.a_torrent).replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
 
     fun urlHostOrRaw(url: String): String {
         val noScheme = url.substringAfter("://", url)

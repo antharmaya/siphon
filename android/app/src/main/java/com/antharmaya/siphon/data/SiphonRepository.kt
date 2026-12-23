@@ -867,7 +867,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         mutateLocal(id) { it.copy(stage = stage) }
 
     fun updateLocalProgress(id: String, progress: JobProgress) {
-        mutateLocal(id, persist = false) { it.copy(progress = progress) }
+        mutateLocal(id, persist = progress.name != null) { it.copy(progress = progress, title = it.title?.ifBlank { null } ?: progress.name) }
         val now = System.currentTimeMillis()
         if (now - (told[id] ?: 0) < 4_000) return
         told[id] = now

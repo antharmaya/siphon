@@ -106,6 +106,7 @@ class TorrentService : Service() {
         override fun inOrder(id: String, on: Boolean) { Insides.reins(id)?.inOrder(on) }
         override fun limits(id: String, downKb: Int, upKb: Int) { Insides.reins(id)?.limits(downKb, upKb) }
         override fun morePeople(id: String) { Insides.reins(id)?.morePeople() }
+        override fun reach(id: String, file: Int, at: Long): Long = Insides.reins(id)?.reach(file, at) ?: 0
         override fun turn(id: String, file: Int, turn: String) { Insides.reins(id)?.turn(file, Turn.valueOf(turn)) }
     }
 

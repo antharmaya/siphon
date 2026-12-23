@@ -884,4 +884,5 @@
     <string name="subs_and_sound">字幕和音频</string>
     <string name="subs_off">不显示字幕</string>
     <string name="from_start">从头开始</string>
+    <string name="waiting_part">正在下载这一段</string>
 </resources>

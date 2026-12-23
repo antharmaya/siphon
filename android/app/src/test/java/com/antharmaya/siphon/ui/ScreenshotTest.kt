@@ -192,6 +192,34 @@ class ScreenshotTest {
     @Test fun groupPhotos() = shoot("home-group-photos", photos = true) { home((group + saved).withPictures()) }
     @Test fun jobPhotos() = shoot("job-photos", photos = true) { job(arriving.copy(thumb = photo(0))) }
     @Test fun lookPhotos() = shoot("look-photos", photos = true) { look(LinkLook.Single("The open movies exhibition", 280.0, "Youtube", photo(0))) }
+    /** A torrent that is still arriving: its files are there, and what can be played says so. */
+    @Test fun torrentFiles() = shoot("torrent-files") {
+        val names = listOf("Out for a walk.mkv" to .81f, "Lift-off.mp4" to .1f, "Notes.txt" to 1f, "Cover.jpg" to 1f)
+        torrent(names)
+    }
+    @Test fun torrentOneFile() = shoot("torrent-one") { torrent(listOf("Out for a walk, the whole afternoon.mkv" to .81f)) }
+
+    @androidx.compose.runtime.Composable
+    private fun torrent(names: List<Pair<String, Float>>) = JobScreen(
+        arriving.copy(url = "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c", title = null, thumb = null, status = "active", stage = "downloading", progress = com.antharmaya.siphon.model.JobProgress(81.0, "5.1 MB/s", 2_600_000_000, 3_200_000_000, 120.0)),
+        false, { emptyList() }, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        inside = com.antharmaya.siphon.model.Inside(map = List(160) { if (it % 9 == 4) .4f else 1f }, giversSay = "88 people, 88 giving right now",
+            files = names.mapIndexed { n, (f, p) -> com.antharmaya.siphon.model.InnerFile(n, f, 3_200_000_000L / (n + 1), p, com.antharmaya.siphon.model.Turn.YES, if (f.endsWith("txt") || f.endsWith("jpg")) "" else f, p > .5f) }),
+    )
+
+    /** Real pictures in their own shapes, when there is a folder with some on this machine. */
+    @Test fun mosaic() {
+        val real = java.io.File(System.getProperty("user.home"), ".cache/siphon-wall").listFiles()?.filter { it.extension in setOf("jpg", "png", "webp") }?.sortedBy { it.name }.orEmpty()
+        org.junit.Assume.assumeTrue(real.size > 12)
+        val now = System.currentTimeMillis()
+        val wall = real.mapIndexed { n, f ->
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { android.graphics.BitmapFactory.decodeFile(f.path, it) }
+            LibraryItem("file://${f.path}", f.name, if (n % 4 == 1) "video/mp4" else "image/jpeg", 1_000_000, now - n * 4_000_000L, f.nameWithoutExtension, durationMs = if (n % 4 == 1) 41_000L * (n + 1) else null, kept = Kept("https://vimeo.com/1", null, "file://${f.path}"), folder = "Camera", folderId = "1", shape = o.outWidth.toFloat() / o.outHeight)
+        }
+        listOf(2, 3, 4, 5).forEach { c -> prefs.libraryColumns = c; shoot("mosaic-$c", photos = true) { com.antharmaya.siphon.ui.app.AlbumScreen(com.antharmaya.siphon.data.Album("folder:1", "Camera", wall), prefs, {}, { _, _ -> }) {} } }
+        prefs.libraryColumns = 3
+        shoot("mosaic-folders", photos = true) { LibraryScreen(items, prefs, rememberLazyGridState(), {}, {}, phone = com.antharmaya.siphon.ui.app.PhoneSide(true, {}) { q, k -> com.antharmaya.siphon.ui.app.PhoneFolders(wall.mapIndexed { n, i -> listOf("Camera", "WhatsApp Video", "Screenshots", "Trip to the hills")[n % 4].let { i.copy(folder = it, folderId = it) } }, com.antharmaya.siphon.data.PhoneGallery.May.ALL, q, k, {}) {} }) { _, _ -> } }
+    }
     @Test fun libraryPhotos() = shoot("library-photos", photos = true) { LibraryScreen(pics, prefs, rememberLazyGridState(), {}, {}) { _, _ -> } }
     @Test fun libraryArriving() = shoot("library-arriving", photos = true) { LibraryScreen(pics, prefs, rememberLazyGridState(), {}, {}, arriving = listOf(arriving.copy(thumb = photo(0)), arriving.copy(key = "a2", id = "a2", title = "Paused one", status = "paused", thumb = photo(1), progress = JobProgress(31.0)), arriving.copy(key = "a3", id = "a3", title = "Next in line", status = "pending", thumb = photo(2), progress = null))) { _, _ -> } }
     /** A video Android can't read a frame from still shows the picture its site gave it. */

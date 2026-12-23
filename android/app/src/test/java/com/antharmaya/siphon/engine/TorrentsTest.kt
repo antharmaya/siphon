@@ -43,6 +43,7 @@ class TorrentsTest {
         override fun limits(id: String, downKb: Int, upKb: Int) { heard += "limits $downKb $upKb" }
         override fun morePeople(id: String) { heard += "more" }
         override fun turn(id: String, file: Int, turn: String) { heard += "turn $file $turn" }
+        override fun reach(id: String, file: Int, at: Long): Long { heard += "reach $file $at"; return 7 }
     }
 
     private var opened = 0
@@ -89,14 +90,14 @@ class TorrentsTest {
             say.inside(Parcels.pack(Parcels.json.encodeToString(Inside.serializer(), big), File(dir, "between"), id), 77)
             assertEquals(150_000, Insides.all.value["job"]!!.says.length)
             assertEquals(listOf(77L), Insides.all.value["job"]!!.rates)
-            Insides.reins("job")!!.run { inOrder(true); limits(5, 6); morePeople(); turn(2, Turn.FIRST) }
+            Insides.reins("job")!!.run { inOrder(true); limits(5, 6); morePeople(); turn(2, Turn.FIRST); assertEquals(7L, reach(2, 99)) }
             kb = 300
             while ("limit 300" !in heard) Thread.sleep(20)
             say.ended("done", "=/a/one.mp4")
         }
         Insides.watch("job")
         try { torrents(life).get(limit = { kb }) } finally { Insides.leave("job") }
-        assertTrue(life.heard.toString(), life.heard.containsAll(listOf("inOrder true", "limits 5 6", "more", "turn 2 FIRST")))
+        assertTrue(life.heard.toString(), life.heard.containsAll(listOf("inOrder true", "limits 5 6", "more", "turn 2 FIRST", "reach 2 99")))
         assertEquals("nothing is left behind", null, Insides.all.value["job"])
     }
 

@@ -916,4 +916,5 @@
     <string name="subs_and_sound">Legendas e áudio</string>
     <string name="subs_off">Sem legendas</string>
     <string name="from_start">Do início</string>
+    <string name="waiting_part">Baixando esta parte</string>
 </resources>

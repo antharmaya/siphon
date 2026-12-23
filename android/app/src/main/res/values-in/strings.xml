@@ -884,4 +884,5 @@
     <string name="subs_and_sound">Subtitle dan audio</string>
     <string name="subs_off">Tanpa subtitle</string>
     <string name="from_start">Dari awal</string>
+    <string name="waiting_part">Bagian ini sedang diunduh</string>
 </resources>

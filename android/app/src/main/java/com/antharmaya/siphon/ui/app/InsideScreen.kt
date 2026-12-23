@@ -67,6 +67,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.size
 import com.antharmaya.siphon.R
 import com.antharmaya.siphon.data.LibraryItem
 import com.antharmaya.siphon.model.InnerFile
@@ -83,8 +85,8 @@ import kotlinx.coroutines.launch
  * and every number. Files are held and swept over to pick several, as in the library.
  */
 @Composable
-fun InsideScreen(title: String, inside: Inside, speed: String?, reins: Reins?, onBack: () -> Unit, first: InsidePart? = null) {
-    val parts = remember(inside.files.size > 1, inside.givers.isNotEmpty() || inside.lists.isNotEmpty(), inside.held != null && reins != null, inside.numbers.isNotEmpty()) { partsOf(inside, reins) }
+fun InsideScreen(title: String, inside: Inside, speed: String?, reins: Reins?, onBack: () -> Unit, first: InsidePart? = null, onPlay: (InnerFile) -> Unit = {}) {
+    val parts = remember(inside.files.isNotEmpty(), inside.givers.isNotEmpty() || inside.lists.isNotEmpty(), inside.held != null && reins != null, inside.numbers.isNotEmpty()) { partsOf(inside, reins) }
     val pager = rememberPagerState(parts.indexOf(first).coerceAtLeast(0)) { parts.size }
     val scope = rememberCoroutineScope()
     var picked by remember { mutableStateOf(emptySet<Int>()) }
@@ -102,7 +104,7 @@ fun InsideScreen(title: String, inside: Inside, speed: String?, reins: Reins?, o
             if (parts.size > 1) SegBar(parts.map { it to it.label }, parts[pager.currentPage.coerceIn(parts.indices)], { scope.launch { pager.animateScrollToPage(parts.indexOf(it)) } }, Modifier.padding(20.dp, 14.dp, 20.dp, 6.dp), at = { pager.currentPage + pager.currentPageOffsetFraction })
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = picked.isEmpty()) { p ->
                 when (parts.getOrNull(p)) {
-                    InsidePart.FILES -> Wall(inside.files, picked, { picked = it }, reins != null)
+                    InsidePart.FILES -> Wall(inside.files, picked, { picked = it }, reins != null && inside.files.size > 1, onPlay)
                     null -> {}
                     else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp, 10.dp, 20.dp, 40.dp).navigationBarsPadding()) {
                         when (parts[p]) { InsidePart.FROM -> From(inside); InsidePart.STEER -> Steer(inside.held!!, reins!!); else -> Numbers(inside) }
@@ -129,7 +131,7 @@ enum class InsidePart(private val word: Int) { FILES(R.string.files), FROM(R.str
 
 internal fun partsOf(inside: Inside, reins: Reins?) = InsidePart.entries.filter {
     when (it) {
-        InsidePart.FILES -> inside.files.size > 1
+        InsidePart.FILES -> inside.files.isNotEmpty()
         InsidePart.FROM -> inside.givers.isNotEmpty() || inside.lists.isNotEmpty()
         InsidePart.STEER -> inside.held != null && reins != null
         InsidePart.NUMBERS -> inside.numbers.isNotEmpty()
@@ -138,13 +140,13 @@ internal fun partsOf(inside: Inside, reins: Reins?) = InsidePart.entries.filter 
 
 /** The files, each a tile that fills as it arrives, folder by folder. */
 @Composable
-private fun Wall(files: List<InnerFile>, picked: Set<Int>, onPick: (Set<Int>) -> Unit, canPick: Boolean) {
+private fun Wall(files: List<InnerFile>, picked: Set<Int>, onPick: (Set<Int>) -> Unit, canPick: Boolean, onPlay: (InnerFile) -> Unit) {
     val grid = rememberLazyGridState()
     val folders = remember(files.map { it.name }) { files.groupBy { it.name.substringBeforeLast('/', "") }.toList() }
     // The order is kept while the names stay; how far each file is comes fresh every time.
     val now = files.associateBy { it.index }
     val order = remember(folders) { folders.flatMap { (_, f) -> f.map { it.index } } }
-    val cols = if (sideways()) 5 else if (files.size > 60) 3 else 2
+    val cols = if (files.size == 1) 1 else if (sideways()) 5 else if (files.size > 60) 3 else 2
     LazyVerticalGrid(
         GridCells.Fixed(cols), Modifier.fillMaxSize().fadesUnder { grid.canScrollBackward }.then(if (canPick) Modifier.holdToPick(grid, order, picked, onPick) else Modifier), grid,
         PaddingValues(20.dp, 8.dp, 20.dp, if (picked.isEmpty()) 40.dp else 130.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -154,26 +156,57 @@ private fun Wall(files: List<InnerFile>, picked: Set<Int>, onPick: (Set<Int>) ->
             items(inIt, { it.index }) { was ->
                 val f = now[was.index] ?: was
                 val on = f.index in picked
-                Tap({ if (canPick) onPick(if (on) picked - f.index else picked + f.index) }, slides().semantics { selected = on }, null) { FileTile(f, on, cols) }
+                Tap({ if (canPick) onPick(if (on) picked - f.index else picked + f.index) else if (f.path.isNotEmpty()) onPlay(f) }, slides().semantics { selected = on }, null) { FileTile(f, on, cols) { onPlay(f) } }
+            }
+        }
+    }
+}
+
+/** How far one file is, in a word or two. */
+private fun stands(f: InnerFile): String = when { f.turn == Turn.NO -> say(R.string.left_out); f.here >= 1f -> say(R.string.here); f.turn == Turn.FIRST -> say(R.string.first_at, (f.here * 100).toInt()); else -> "${(f.here * 100).toInt()}%" }
+
+private fun face(kind: LibraryItem.Kind) = when (kind) { LibraryItem.Kind.VIDEO -> R.drawable.ph_play; LibraryItem.Kind.SOUND -> R.drawable.ph_music_note; LibraryItem.Kind.PHOTO -> R.drawable.ph_images_square; else -> R.drawable.ph_file }
+
+/** Plays a file that is still arriving. Bright once its first and last parts are here; before that it plays too, after a wait. */
+@Composable
+private fun PlayNow(f: InnerFile, onPlay: () -> Unit, bg: Color) {
+    val ready = f.ready || f.here >= 1f
+    RoundButton(if (LibraryItem.kindOf("", f.name) == LibraryItem.Kind.SOUND) R.drawable.ph_music_note else R.drawable.ph_play, say(R.string.play) + ", " + f.name.substringAfterLast('/'), onPlay, bg = if (ready) Night.Ink else bg, tint = if (ready) Color.Black else Night.Muted)
+}
+
+/** One file of a download, in a line: what it is, how much of it is here, and a way to play it now. */
+@Composable
+internal fun FileRow(f: InnerFile, onPlay: () -> Unit) {
+    val here by animateFloatAsState(if (f.turn == Turn.NO) 0f else f.here, tween(LocalLook.current.ms(700)), label = "here")
+    val may = f.path.isNotEmpty()
+    Tap({ if (may) onPlay() }, Modifier.fillMaxWidth(), enabled = may) {
+        Row(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(Night.Panel).drawBehind {
+            val w = size.width * here.coerceIn(0f, 1f)
+            drawRect(streamTint(2, .3f), Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - w else 0f, 0f), androidx.compose.ui.geometry.Size(w, size.height))
+        }.padding(12.dp, 10.dp, 18.dp, 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            if (may) PlayNow(f, onPlay, Night.PanelHigh) else Box(Modifier.size(48.dp), Alignment.Center) { Ic(face(LibraryItem.kindOf("", f.name)), null, 22.dp, Night.Muted) }
+            Column(Modifier.weight(1f)) {
+                Text(f.name.substringAfterLast('/'), color = Night.Ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Say(listOf(SiphonFormatters.formatBytes(f.size), stands(f)).row(), size = 14.sp, maxLines = 1)
             }
         }
     }
 }
 
 @Composable
-private fun FileTile(f: InnerFile, on: Boolean, cols: Int) {
+private fun FileTile(f: InnerFile, on: Boolean, cols: Int, onPlay: () -> Unit) {
     val here by animateFloatAsState(if (f.turn == Turn.NO) 0f else f.here, tween(LocalLook.current.ms(700)), label = "here")
     val name = f.name.substringAfterLast('/')
     val kind = LibraryItem.kindOf("", name)
     val quiet = f.turn == Turn.NO
     val accent = LocalLook.current.accent.color
-    Box(Modifier.fillMaxWidth().aspectRatio(if (cols > 2) 1f else 1.32f).clip(rounded(20.dp)).background(Night.Panel).then(if (on) Modifier.border(3.dp, accent, rounded(20.dp)) else Modifier)) {
+    Box(Modifier.fillMaxWidth().aspectRatio(when (cols) { 1 -> 2f; 2 -> 1.32f; else -> 1f }).clip(rounded(20.dp)).background(Night.Panel).then(if (on) Modifier.border(3.dp, accent, rounded(20.dp)) else Modifier)) {
         // The colour rises in the tile as the file arrives, like every picture in Siphon.
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(here.coerceIn(0f, 1f)).background(Brush.verticalGradient(listOf(streamTint(1, .55f), streamTint(2, .5f), streamTint(3, .6f)))))
         Column(Modifier.fillMaxSize().padding(14.dp, 12.dp), Arrangement.SpaceBetween) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Ic(when (kind) { LibraryItem.Kind.VIDEO -> R.drawable.ph_play; LibraryItem.Kind.SOUND -> R.drawable.ph_music_note; LibraryItem.Kind.PHOTO -> R.drawable.ph_images_square; else -> R.drawable.ph_file }, null, 22.dp, if (quiet) Night.Muted else Night.Ink)
-                Text(when { quiet -> say(R.string.left_out); f.here >= 1f -> say(R.string.here); f.turn == Turn.FIRST -> say(R.string.first_at, (f.here * 100).toInt()); else -> "${(f.here * 100).toInt()}%" }, color = if (quiet) Night.Muted else Night.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                if (f.path.isNotEmpty()) PlayNow(f, onPlay, Color.Black.copy(alpha = .5f)) else Ic(face(kind), null, 22.dp, if (quiet) Night.Muted else Night.Ink)
+                Text(stands(f), color = if (quiet) Night.Muted else Night.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
             Column {
                 Text(name, color = if (quiet) Night.Muted else Night.Ink, fontSize = if (cols > 2) 13.5.sp else 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)

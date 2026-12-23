@@ -900,4 +900,5 @@
     <string name="subs_and_sound">सबटायटल्स आणि ऑडिओ</string>
     <string name="subs_off">सबटायटल्स नकोत</string>
     <string name="from_start">सुरुवातीपासून</string>
+    <string name="waiting_part">हा भाग डाउनलोड होत आहे</string>
 </resources>

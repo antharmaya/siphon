@@ -900,4 +900,5 @@
     <string name="subs_and_sound">زیرنویس و صدا</string>
     <string name="subs_off">بدون زیرنویس</string>
     <string name="from_start">از اول</string>
+    <string name="waiting_part">این بخش در حال دانلود است</string>
 </resources>

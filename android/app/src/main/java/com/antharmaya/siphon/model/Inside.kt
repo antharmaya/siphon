@@ -17,7 +17,13 @@ data class Giver(val name: String, val says: String, val has: Float? = null, val
 
 /** One file inside. [index] is how the engine knows it. */
 @kotlinx.serialization.Serializable
-data class InnerFile(val index: Int, val name: String, val size: Long, val here: Float, val turn: Turn)
+data class InnerFile(
+    val index: Int, val name: String, val size: Long, val here: Float, val turn: Turn,
+    /** Where it lies in the folder it arrives in; empty when it can't be read before it is whole. */
+    val path: String = "",
+    /** Its first and last parts are here: it starts at once. */
+    val ready: Boolean = false,
+)
 
 /**
  * What is going on inside a download, whatever kind it is: which parts are here, whom they come from, what they make
@@ -55,6 +61,8 @@ interface Reins {
     fun limits(downKb: Int, upKb: Int)
     fun morePeople()
     fun turn(file: Int, turn: Turn)
+    /** How many bytes of a file are here in one piece from [at] on. That place, and what follows, comes first from now on. */
+    fun reach(file: Int, at: Long): Long = 0
 }
 
 /**

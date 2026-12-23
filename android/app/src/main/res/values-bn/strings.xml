@@ -900,4 +900,5 @@
     <string name="subs_and_sound">সাবটাইটেল আর অডিও</string>
     <string name="subs_off">সাবটাইটেল ছাড়া</string>
     <string name="from_start">শুরু থেকে</string>
+    <string name="waiting_part">এই অংশটা ডাউনলোড হচ্ছে</string>
 </resources>

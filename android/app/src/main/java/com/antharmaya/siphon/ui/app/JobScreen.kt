@@ -139,6 +139,8 @@ fun JobScreen(
     /** What is going on inside it, while it runs here; and what can be done to it. */
     inside: com.antharmaya.siphon.model.Inside? = null,
     reins: com.antharmaya.siphon.model.Reins? = null,
+    /** One of its files, played while it arrives. */
+    onPlay: (com.antharmaya.siphon.model.InnerFile) -> Unit = {},
 ) {
     val w = JobWords.of(job)
     var log by rememberSaveable { mutableStateOf(false) }
@@ -148,7 +150,7 @@ fun JobScreen(
     val side = sideways()
     var within by rememberSaveable { mutableStateOf(false) }
     if (log) { LogView(job, fetchLog) { log = false }; return }
-    if (within && inside != null) { InsideScreen(job.displayTitle, inside, speed(job), reins, { within = false }); return }
+    if (within && inside != null) { InsideScreen(job.displayTitle, inside, speed(job), reins, { within = false }, onPlay = onPlay); return }
     Box(Modifier.fillMaxSize().background(Night.Bg)) {
         Box((if (side) Modifier.fillMaxWidth(.42f).fillMaxHeight() else Modifier.fillMaxWidth().height(400.dp)).travels(job.pictureKey())) {
             Picture(job.pictures(), job.id, Modifier.fillMaxSize(), job.kind(), when { open -> w.progress ?: 0f; job.status == "error" -> 0f; else -> null }, w.tone == Tone.LIVE, label = job.pictureLabel())
@@ -184,6 +186,8 @@ fun JobScreen(
                     inside != null && inside.map.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         PieceMap(inside)
                         Say(listOf(inside.giversSay, inside.says).firstOrNull { it.isNotBlank() } ?: w.text, size = 15.sp)
+                        // What is in it, there at once; the rest is one tap further.
+                        inside.files.sortedByDescending { it.path.isNotEmpty() }.let { if (it.size > FEW) it.take(FEW - 1) else it }.forEach { f -> FileRow(f) { onPlay(f) } }
                         if (partsOf(inside, reins).isNotEmpty()) SmallButton(say(R.string.see_inside), { within = true })
                     }
                     else -> Column {
@@ -265,6 +269,8 @@ private fun StepRow(s: Step, last: Boolean, detail: String? = null) {
         if (s.side.isNotEmpty()) Text(s.side, Modifier.padding(top = 3.dp), Night.Live, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
 }
+
+private const val FEW = 3
 
 /** Everything the engine said, following along until you scroll up. */
 @Composable

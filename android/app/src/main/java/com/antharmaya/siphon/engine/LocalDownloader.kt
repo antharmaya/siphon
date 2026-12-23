@@ -617,10 +617,11 @@ class LocalDownloader(
 
     private fun downloadTorrent(job: LocalJobRecord, magnet: String, onStage: (String) -> Unit, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
         val dir = workDir(job.id)
-        val files = torrents.download(magnet, Picks.chosen(job.selectedFormat), dir, { choices().limitKb }, job.id, onProgress, onLog, isCancelled)
+        val files = try { torrents.download(magnet, Picks.chosen(job.selectedFormat), dir, { choices().limitKb }, job.id, onProgress, onLog, isCancelled) } catch (e: Throwable) { Arrivals.end(job.id); throw e }
+        Arrivals.whole(job.id)
         // The bytes were checked against the torrent itself, so they are saved as they are. A large one takes a while to move.
         onStage("uploading")
-        val saved = files.map { save(it, it.name, null, "torrent") }
+        val saved = try { files.map { f -> val path = f.relativeToOrSelf(dir).path; save(f, f.name, null, "torrent").also { Arrivals.saved(job.id, path, it.uri.ifBlank { File(it.path).toURI().toString() }) } } } finally { Arrivals.end(job.id) }
         dir.deleteRecursively()
         return LocalDownloadResult(job.title ?: Magnets.name(magnet) ?: saved[0].name, saved, saved.sumOf { it.sizeBytes ?: 0L }, listOf(listOf("torrent", "${saved.size} file(s)")), JobChoice(source = "torrent", kind = "file", note = "${saved.size} file(s)"))
     }

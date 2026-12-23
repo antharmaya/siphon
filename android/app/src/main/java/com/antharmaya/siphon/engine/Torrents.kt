@@ -100,6 +100,8 @@ class Torrents(private val door: Door, /** Shared with the other process: the to
     /** Fetches the [chosen] files (1-based; null is all) into [dir], and gives them once each is whole. */
     fun download(magnet: String, chosen: List<Int>?, dir: File, limit: () -> Int, job: String, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, stop: () -> Boolean): List<File> {
         if (Magnets.id(magnet) == null) throw IOException(say(R.string.tor_no_address))
+        // Asked afresh each time: when that process went down and came back, it is another one that answers.
+        Arrivals.begin(job, dir) { file, at -> Insides.reins(job)?.reach(file, at) ?: 0 }
         val falls = ArrayDeque<Long>()
         while (true) {
             var at: ITorrents? = null
@@ -139,6 +141,7 @@ class Torrents(private val door: Door, /** Shared with the other process: the to
         override fun limits(downKb: Int, upKb: Int) = tell { t.limits(job, downKb, upKb) }
         override fun morePeople() = tell { t.morePeople(job) }
         override fun turn(file: Int, turn: Turn) = tell { t.turn(job, file, turn.name) }
+        override fun reach(file: Int, at: Long): Long = try { t.reach(job, file, at) } catch (_: RemoteException) { 0 }
     }
 
     /** Android's own way between processes. Left open a while after use: between looking at a torrent and getting it lies a moment. */

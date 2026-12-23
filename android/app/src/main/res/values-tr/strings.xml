@@ -900,4 +900,5 @@
     <string name="subs_and_sound">Altyazı ve ses</string>
     <string name="subs_off">Altyazı yok</string>
     <string name="from_start">Baştan</string>
+    <string name="waiting_part">Bu bölüm indiriliyor</string>
 </resources>

@@ -900,4 +900,5 @@
     <string name="subs_and_sound">سب ٹائٹل اور آڈیو</string>
     <string name="subs_off">سب ٹائٹل نہیں</string>
     <string name="from_start">شروع سے</string>
+    <string name="waiting_part">یہ حصہ ڈاؤن لوڈ ہو رہا ہے</string>
 </resources>

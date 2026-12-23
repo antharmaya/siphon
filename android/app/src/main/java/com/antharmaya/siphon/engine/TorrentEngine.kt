@@ -125,13 +125,14 @@ class TorrentEngine(private val kept: File) {
         val ti = info(magnet, WAIT_SECONDS, stop)
         val fs = ti.files()
         val real = (0 until fs.numFiles()).filter { !fs.padFileAt(it) }
+        onProgress(JobProgress(name = ti.name()))
         val id = Magnets.id(magnet)!!
         val steer = Steering(File(kept, "$id.reins"), real.filter { chosen == null || it + 1 in chosen }.toSet())
         fun want() = real.filter { steer.turn(it) != Turn.NO }
         if (want().isEmpty()) throw IOException(say(R.string.tor_none_chosen))
         dir.mkdirs()
         return withSession { s ->
-            s.download(ti, dir, soFar(id).takeIf { it.isFile && dir.list()?.isNotEmpty() == true }, Array(fs.numFiles()) { priority(steer.turn(it)) }, null, TorrentFlags.UPDATE_SUBSCRIBE)
+            s.download(ti, dir, soFar(id).takeIf { it.isFile && dir.list()?.isNotEmpty() == true }, Array(fs.numFiles()) { priority(steer.turn(it)) }, people(magnet).ifEmpty { null }, TorrentFlags.UPDATE_SUBSCRIBE)
             var h: TorrentHandle? = null
             var whole = false
             try {
@@ -143,6 +144,7 @@ class TorrentEngine(private val kept: File) {
                 var last = -1L
                 var most = 0
                 var saved = System.nanoTime()
+                var ends = 0L
                 while (true) {
                     if (stop()) throw InterruptedException("Paused or cancelled")
                     h = h ?: s.find(ti.infoHash())?.also { new -> runCatching { introduce(new, magnet) } }
@@ -151,6 +153,8 @@ class TorrentEngine(private val kept: File) {
                     if (st != null && st.state() !in READING) {
                         val total = size()
                         if (steer.changes != set) { set = steer.changes; steer.apply(s, h!!, fs.numFiles()); Insides.steer(job, steer.also { r -> r.ask = { runCatching { h!!.forceReannounce(); h!!.forceDHTAnnounce() } } }) }
+                        if (System.nanoTime() - ends > 2_000_000_000L) { ends = System.nanoTime(); runCatching { endsFirst(ti, h!!, want()) } }
+                        steer.eyes = { file, at -> reach(ti, h!!, file, at) }
                         if (Insides.isWatched(job) && System.nanoTime() - drawn > 900_000_000L) { drawn = System.nanoTime(); runCatching { Insides.show(job, inside(ti, h!!, st, real, steer), st.downloadPayloadRate().toLong()) } }
                         s.downloadRateLimit(limit() * 1024)
                         if (st.errorCode().isError) throw IOException(say(R.string.tor_stopped_why, st.errorCode().message))
@@ -168,7 +172,8 @@ class TorrentEngine(private val kept: File) {
                     Thread.sleep(500)
                 }
             } finally {
-                // Leaving the torrent closes its files; what's on disk stays for the next time.
+                // Leaving the torrent closes its files; what's on disk stays for the next time. Nobody may ask it anything after that.
+                steer.eyes = null
                 h?.let { runCatching { it.pause(); if (whole) soFar(id).delete() else remember(s, it, id, true); s.remove(it) } }
                 Insides.end(job)
                 Thread.sleep(300)
@@ -176,6 +181,10 @@ class TorrentEngine(private val kept: File) {
             want().map { File(dir, fs.filePath(it)) }.onEach { f -> if (!f.isFile) throw IOException(say(R.string.tor_not_whole, f.name)) }
         }
     }
+
+    /** People the link itself names, by address and port. */
+    private fun people(magnet: String) = Regex("[?&]x\\.pe=([^&]+)").findAll(magnet).map { java.net.URLDecoder.decode(it.groupValues[1], "UTF-8") }.take(30)
+        .mapNotNull { p -> runCatching { org.libtorrent4j.TcpEndpoint(p.substringBeforeLast(':').trim('[', ']'), p.substringAfterLast(':').toInt()) }.getOrNull() }.toList()
 
     /** The lists of people and the plain servers a magnet link names: they aren't in the torrent's own file. */
     private fun introduce(h: TorrentHandle, magnet: String) {
@@ -189,6 +198,10 @@ class TorrentEngine(private val kept: File) {
     private class Steering(private val file: File, private val chosen: Set<Int>) : Reins {
         @Volatile var changes = 0; private set
         @Volatile var ask: () -> Unit = {}
+        /** Looks into the torrent for someone who plays a file. Set only while the torrent stands: it is asked from other threads. */
+        var eyes: ((Int, Long) -> Long)? = null
+            set(v) { synchronized(this) { field = v } }
+        override fun reach(file: Int, at: Long): Long = synchronized(this) { runCatching { eyes?.invoke(file, at) }.getOrNull() ?: 0 }
         private val turns = java.util.concurrent.ConcurrentHashMap<Int, Turn>()
         @Volatile var held = Held(upKb = UP / 1024); private set
 
@@ -220,6 +233,50 @@ class TorrentEngine(private val kept: File) {
         override fun turn(file: Int, turn: Turn) { if (turn == Turn.NO && (chosen + turns.keys).none { it != file && turn(it) != Turn.NO }) return; turns[file] = turn; changed() }
     }
 
+    private var before: Pair<Int, Int>? = null
+
+    /**
+     * How much of [file] is here in one piece from [at] on. What is missing from there is asked for with a deadline, the
+     * library's own way for things played while they arrive: the most urgent part goes to the fastest people.
+     */
+    private fun reach(ti: TorrentInfo, h: TorrentHandle, file: Int, at: Long): Long {
+        val fs = ti.files()
+        val size = fs.fileSize(file)
+        if (at >= size) return 0
+        val long = ti.pieceLength().toLong()
+        val from = fs.fileOffset(file) + at
+        val last = ((fs.fileOffset(file) + size - 1) / long).toInt()
+        var p = (from / long).toInt()
+        val enough = p + maxOf(4, (AHEAD / long).toInt())
+        while (p <= last && p <= enough && h.havePiece(p)) p++
+        if (p <= last && p <= enough && before != file to p) {
+            // Someone jumped to another place: what was urgent before no longer is.
+            if (before?.let { (f, q) -> f == file && p in q..q + enough } != true) h.clearPieceDeadlines()
+            before = file to p
+            for ((n, q) in (p..minOf(last, enough)).withIndex()) if (!h.havePiece(q)) h.setPieceDeadline(q, n * 400)
+        }
+        return (p * long - from).coerceIn(0, size - at)
+    }
+
+    /** The pieces a player reads before it shows anything: the start of a file, and its end, where many keep their index. */
+    private fun ends(ti: TorrentInfo, file: Int): List<Int> {
+        val fs = ti.files()
+        val size = fs.fileSize(file)
+        if (size <= 0) return emptyList()
+        val long = ti.pieceLength().toLong()
+        val a = fs.fileOffset(file)
+        fun span(x: Long, y: Long) = (x / long).toInt()..((y - 1) / long).toInt()
+        return (span(a, a + minOf(size, HEAD)) + span(a + maxOf(0, size - TAIL), a + size)).distinct()
+    }
+
+    /** Said again now and then: when a file's own turn changes, the library forgets what was said of its pieces. */
+    private fun endsFirst(ti: TorrentInfo, h: TorrentHandle, want: List<Int>) {
+        want.filter { plays(ti.files().fileName(it)) }.flatMap { ends(ti, it) }.distinct().filter { !h.havePiece(it) }.take(60)
+            .forEach { if (h.piecePriority(it) != Priority.TOP_PRIORITY) h.piecePriority(it, Priority.TOP_PRIORITY) }
+    }
+
+    private fun plays(name: String) = com.antharmaya.siphon.data.LibraryItem.kindOf("", name).let { it == com.antharmaya.siphon.data.LibraryItem.Kind.VIDEO || it == com.antharmaya.siphon.data.LibraryItem.Kind.SOUND }
+
     /** What a person sees of a torrent from within, in words anyone knows. */
     private fun inside(ti: TorrentInfo, h: TorrentHandle, st: TorrentStatus, real: List<Int>, steer: Steering): Inside {
         val n = ti.numPieces()
@@ -249,7 +306,7 @@ class TorrentEngine(private val kept: File) {
                 else -> sayMany(R.plurals.people_giving, people.size, people.size, people.count { it.downSpeed() > 0 })
             }.let { who -> val rest = when { out <= 0f -> null; out < 1f -> say(R.string.out_missing, ((1 - out) * 100).toInt().coerceAtLeast(1)); out < 2f -> say(R.string.out_whole); else -> say(R.string.out_times, out.toInt()) }; listOfNotNull(who, rest).joinToString(" ") },
             lists = h.trackers().map { t -> t.url().substringAfter("://").substringBefore('/').substringBefore(':') to if (t.isVerified) true else if (t.endpoints().any { e -> e.infohashV1().let { it.fails() > 0 } }) false else null }.distinctBy { it.first },
-            files = real.map { i -> InnerFile(i, fs.filePath(i).removePrefix("${ti.name()}/"), fs.fileSize(i), if (fs.fileSize(i) <= 0) 1f else (done.getOrElse(i) { 0L }.toFloat() / fs.fileSize(i)).coerceIn(0f, 1f), steer.turn(i)) },
+            files = real.map { i -> InnerFile(i, fs.filePath(i).removePrefix("${ti.name()}/"), fs.fileSize(i), if (fs.fileSize(i) <= 0) 1f else (done.getOrElse(i) { 0L }.toFloat() / fs.fileSize(i)).coerceIn(0f, 1f), steer.turn(i), if (plays(fs.fileName(i))) fs.filePath(i) else "", plays(fs.fileName(i)) && ends(ti, i).all { had[it] }) },
             numbers = listOfNotNull(
                 say(R.string.num_arrived) to say(R.string.n_of_n, size(st.totalWantedDone()), size(st.totalWanted())),
                 say(R.string.num_coming_in) to "${size(st.downloadPayloadRate().toLong())}/s",
@@ -287,6 +344,9 @@ class TorrentEngine(private val kept: File) {
         private val READING by lazy { setOf(TorrentStatus.State.CHECKING_FILES, TorrentStatus.State.CHECKING_RESUME_DATA) }
         private fun priority(t: Turn) = when (t) { Turn.FIRST -> Priority.TOP_PRIORITY; Turn.YES -> Priority.DEFAULT; Turn.NO -> Priority.IGNORE }
         private const val UP = 200 * 1024
+        private const val AHEAD = 24L * 1024 * 1024
+        private const val HEAD = 2L * 1024 * 1024
+        private const val TAIL = 1024L * 1024
         private const val LOOK_SECONDS = 60
         private const val WAIT_SECONDS = 300
         private const val STALL_SECONDS = 600L

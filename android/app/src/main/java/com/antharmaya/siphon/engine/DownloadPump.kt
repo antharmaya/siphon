@@ -125,7 +125,7 @@ object DownloadPump {
     private suspend fun runJob(repo: SiphonRepository, job: LocalJobRecord, context: Context) {
         val stop = AtomicReference<Stop?>(null)
         stops[job.id] = stop
-        val label = job.title?.takeIf { it.isNotBlank() } ?: job.url.substringAfter("://").take(42)
+        var label = job.title?.takeIf { it.isNotBlank() } ?: com.antharmaya.siphon.model.SiphonFormatters.nameless(job.url)
         show(context, job.id, Showing(label, say(R.string.getting_details), null))
         try {
             var word = if (job.sending.isEmpty()) say(R.string.downloading) else say(R.string.sending)
@@ -139,6 +139,7 @@ object DownloadPump {
                 },
                 { p: JobProgress ->
                     repo.updateLocalProgress(job.id, p)
+                    if (p.name != null && job.title.isNullOrBlank()) label = com.antharmaya.siphon.model.SiphonFormatters.cleanTitle(p.name)
                     com.antharmaya.siphon.model.Insides.showPlain(job.id, p)
                     val detail = listOfNotNull(word, p.percent?.let { "${it.toInt()}%" }, p.speed?.substringBefore(" · ")?.takeIf { it.isNotBlank() }).row()
                     show(context, job.id, Showing(label, detail, p.percent?.toInt()))
@@ -147,7 +148,7 @@ object DownloadPump {
                 { stop.get() != null },
             )
             repo.completeLocalJob(job.id, result)
-            DownloadNotifications.showDone(context, job.title?.takeIf { it.isNotBlank() } ?: result.title ?: label, true, null, job.id, if (job.sending.isEmpty()) result.files else emptyList())
+            DownloadNotifications.showDone(context, repo.getLocal(job.id)?.title?.takeIf { it.isNotBlank() } ?: result.title ?: label, true, null, job.id, if (job.sending.isEmpty()) result.files else emptyList())
         } catch (t: Throwable) {
             when {
                 stop.get() == Stop.SYSTEM -> {

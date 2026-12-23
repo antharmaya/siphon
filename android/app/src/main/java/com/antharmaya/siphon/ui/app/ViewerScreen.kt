@@ -124,7 +124,7 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onShare: (LibraryItem) -> Unit, onOpenWith: (LibraryItem) -> Unit, onDelete: ((LibraryItem) -> Unit)?, onPace: (Pace) -> Unit = {}, onFit: ((LibraryItem) -> Unit)? = null) {
+fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onShare: ((LibraryItem) -> Unit)?, onOpenWith: ((LibraryItem) -> Unit)?, onDelete: ((LibraryItem) -> Unit)?, onPace: (Pace) -> Unit = {}, onFit: ((LibraryItem) -> Unit)? = null) {
     if (items.isEmpty()) { LaunchedEffect(Unit) { onBack() }; return }
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -136,6 +136,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     val looks = item.kind == LibraryItem.Kind.PHOTO || item.kind == LibraryItem.Kind.VIDEO
     val player = remember {
         ExoPlayer.Builder(ctx).setHandleAudioBecomingNoisy(true)
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ctx).setDataSourceFactory(com.antharmaya.siphon.engine.ArrivingSource.Factory(ctx)))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true).build()
     }
     var playing by remember { mutableStateOf(false) }
@@ -148,6 +149,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     var choosing by remember { mutableStateOf(false) }
     var letters by remember { mutableStateOf(watching.size) }
     var ready by remember { mutableStateOf(false) }
+    var waits by remember { mutableStateOf(false) } // for a part that is still being downloaded
     var aspect by remember { mutableFloatStateOf(16f / 9) }
     var broken by remember { mutableStateOf<String?>(null) }
     // Read only where they are shown, so the time ticking on redraws the clock and nothing else.
@@ -175,10 +177,10 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
             override fun onIsPlayingChanged(isPlaying: Boolean) { if (!dragging) playing = isPlaying; view.keepScreenOn = isPlaying || dragging }
             override fun onCues(g: androidx.media3.common.text.CueGroup) { cues = g.cues }
             override fun onTracksChanged(now: androidx.media3.common.Tracks) { tracks = now }
-            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) bars = true }
+            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) bars = true; waits = state == Player.STATE_BUFFERING && loaded?.let { com.antharmaya.siphon.engine.Arrivals.isOne(it.uri) } == true }
             override fun onRenderedFirstFrame() { ready = true }
             override fun onVideoSizeChanged(v: VideoSize) { if (v.width > 0 && v.height > 0) aspect = v.width * v.pixelWidthHeightRatio / v.height }
-            override fun onPlayerError(error: PlaybackException) { broken = say(R.string.too_much); bars = true }
+            override fun onPlayerError(error: PlaybackException) { broken = if (error.errorCode in 2000..2999 && loaded?.let { com.antharmaya.siphon.engine.Arrivals.isOne(it.uri) } == true) say(R.string.tor_stopped) else say(R.string.too_much); bars = true }
         }
         player.addListener(l)
         onDispose { view.keepScreenOn = false; player.removeListener(l); loaded?.let { watching.leave(it, player.currentPosition, player.duration) }; player.release() }
@@ -192,8 +194,9 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
         if (i.kind == LibraryItem.Kind.VIDEO || i.kind == LibraryItem.Kind.SOUND) {
             val from = watching.left(i)
             player.speaks(watching)
+            loaded = i; waits = false
             player.setMediaItem(MediaItem.fromUri(i.uri), from); player.prepare(); player.play()
-            loaded = i; at.longValue = from; resumed = from > 0
+            at.longValue = from; resumed = from > 0
         }
     }
     LaunchedEffect(playing) { while (true) { at.longValue = player.currentPosition; if (player.duration > 0) length.longValue = player.duration; if (!playing) break; delay(200) } }
@@ -329,7 +332,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                     else SpeedFilm(speed, rememberFrames(item, length.longValue), item.name, item.kind == LibraryItem.Kind.SOUND, { speed = it }, Modifier.align(Alignment.CenterHorizontally)) { onPace(Pace.WHEEL) }
                     return@Column
                 }
-                if (!full && item.kind != LibraryItem.Kind.PHOTO) Column { Big(item.title, 24.sp, maxLines = 2); Gap(4.dp); Say(broken ?: whence(item), if (broken != null) Night.Warn else Night.Muted) }
+                if (!full && item.kind != LibraryItem.Kind.PHOTO) Column { Big(item.title, 24.sp, maxLines = 2); Gap(4.dp); Say(broken ?: if (waits) say(R.string.waiting_part) else whence(item), if (broken != null) Night.Warn else if (waits) Night.Live else Night.Muted) }
                 if (details) Column(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(Night.Panel).padding(16.dp), Arrangement.spacedBy(4.dp)) {
                     Say(item.name, Night.Ink, 15.sp); (if (item.folder == null) say(R.string.in_downloads) else item.folder.ifEmpty { null }?.let { say(R.string.in_place, it) })?.let { Say(it, size = 15.sp) }
                     if (length.longValue > 0) Say(say(R.string.x_long, LinkLooks.formatDuration(length.longValue / 1000.0)), size = 15.sp)
@@ -340,10 +343,10 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                 }
                 val fit = onFit?.takeIf { broken != null && item.kind == LibraryItem.Kind.VIDEO && item.url != null }
                 if (fit != null) MainButton(say(R.string.get_fits), { fit(item) }, icon = R.drawable.ph_download_simple)
-                if (fit != null) QuietButton(say(R.string.open_other), { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
-                else if (broken != null || item.kind == LibraryItem.Kind.FILE) MainButton(say(R.string.open_other), { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
+                if (fit != null && onOpenWith != null) QuietButton(say(R.string.open_other), { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
+                else if (onOpenWith != null && (broken != null || item.kind == LibraryItem.Kind.FILE)) MainButton(say(R.string.open_other), { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
                 if (!full) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Act(R.drawable.ph_share_fat, say(R.string.share), Modifier.weight(1f)) { onShare(item) }
+                    if (onShare != null) Act(R.drawable.ph_share_fat, say(R.string.share), Modifier.weight(1f)) { onShare(item) }
                     Act(R.drawable.ph_info, say(R.string.details), Modifier.weight(1f)) { details = !details }
                     // Android asks by itself before another app's file goes to the bin.
                     if (onDelete != null) Act(R.drawable.ph_trash, if (sure) say(R.string.really) else say(R.string.delete), Modifier.weight(1f), if (sure) Night.Bad else Night.Ink) { if (sure || (item.folder != null && android.os.Build.VERSION.SDK_INT >= 30)) onDelete(item) else sure = true }

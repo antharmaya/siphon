@@ -884,4 +884,5 @@
     <string name="subs_and_sound">字幕と音声</string>
     <string name="subs_off">字幕なし</string>
     <string name="from_start">最初から</string>
+    <string name="waiting_part">この部分をダウンロード中</string>
 </resources>

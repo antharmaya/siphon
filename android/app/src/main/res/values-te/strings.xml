@@ -900,4 +900,5 @@
     <string name="subs_and_sound">సబ్‌టైటిల్స్, ఆడియో</string>
     <string name="subs_off">సబ్‌టైటిల్స్ వద్దు</string>
     <string name="from_start">మొదటి నుంచి</string>
+    <string name="waiting_part">ఈ భాగం డౌన్‌లోడ్ అవుతోంది</string>
 </resources>

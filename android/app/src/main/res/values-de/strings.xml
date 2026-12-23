@@ -900,4 +900,5 @@
     <string name="subs_and_sound">Untertitel und Ton</string>
     <string name="subs_off">Keine Untertitel</string>
     <string name="from_start">Von vorn</string>
+    <string name="waiting_part">Dieser Teil wird geladen</string>
 </resources>

@@ -964,4 +964,5 @@
     <string name="subs_and_sound">الترجمة والصوت</string>
     <string name="subs_off">بدون ترجمة</string>
     <string name="from_start">من البداية</string>
+    <string name="waiting_part">جارٍ تنزيل هذا الجزء</string>
 </resources>

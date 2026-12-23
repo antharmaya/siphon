@@ -916,4 +916,5 @@
     <string name="subs_and_sound">Subtítulos y audio</string>
     <string name="subs_off">Sin subtítulos</string>
     <string name="from_start">Desde el principio</string>
+    <string name="waiting_part">Descargando esta parte</string>
 </resources>

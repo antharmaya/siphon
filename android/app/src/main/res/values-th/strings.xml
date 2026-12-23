@@ -884,4 +884,5 @@
     <string name="subs_and_sound">ซับไตเติลและเสียง</string>
     <string name="subs_off">ไม่เอาซับไตเติล</string>
     <string name="from_start">เริ่มจากต้น</string>
+    <string name="waiting_part">กำลังดาวน์โหลดส่วนนี้</string>
 </resources>
