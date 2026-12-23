@@ -3,6 +3,15 @@
 State of Siphon at the end of the laptop session, for whoever picks it up next (a Claude Duet
 session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's private notes.
 
+## 0.8.1 (2026-12-24): a player and gallery, and torrents you can watch while they arrive
+
+- **Torrent files.** `JobScreen` shows a torrent's files right away, also when there is only one (`FileRow`); `InsideScreen` has the Files tab for one file too. Per file: First, In turn, Leave out.
+- **Played while it arrives.** `engine/Arriving.kt`: `ArrivingSource` is what the player reads through. Where a part isn't here yet it waits, and `ITorrents.reach` (the one call that is waited for) gives that part a deadline in `TorrentEngine.reach`. Start and end of every film or sound come first (`endsFirst`). When the file is moved to Downloads mid-play, reading goes on from there. `PlayedWhileArrivingTest` does it with two real torrent sessions: a jump to the middle costs about 1.3 MB; without the deadlines, 10 MB.
+- **Names.** A magnet link without a name was called "magnet:" on screen and in the notification. Its real name is told as soon as it is known (`JobProgress.name`), until then "A torrent" (`SiphonFormatters.nameless`). People named in a link (`x.pe`) are asked.
+- **The wall.** `model/Mosaic.kt`: every picture and video in its own shape, locked together without gaps or cropping, in order. For each handful it tries every way of cutting them into rows and columns; one band is one lazy grid item. 20,000 pictures take about a second, beside the screen.
+- **Play with Siphon, the phone's folders (off until turned on in Settings, Look), subtitles and their size, goes on where it was left, the picture while dragging.** `PlayActivity`, `data/PhoneGallery.kt`, `ui/app/PhoneFolders.kt`, `ui/app/Watching.kt`.
+- Not there yet: sound that goes on with the app closed, a small window, subtitle files that lie beside a film in a torrent.
+
 ## 2026-12-23: 0.8.0, Siphon in 21 languages
 
 - English and Hindi, Telugu, Tamil, Bengali, Marathi, Urdu, Indonesian, Vietnamese, Thai, Arabic, Persian, Turkish, Spanish, Portuguese, French, German, Russian, Swahili, Japanese, Simplified Chinese. It follows the phone, or Settings, Look, Language (`Words.pick`; Android 13 and newer also list it per app).
