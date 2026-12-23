@@ -66,6 +66,8 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
                 Thread.sleep(220)
             }
             Thread.sleep(400)
+            // An empty player is waiting for its file.
+            for (i in 1..16) { if (isCancelled()) return null; if (System.nanoTime() > until || ask(s, "$ITEM('waits')") != "yes") break; Thread.sleep(500) }
             ask(s, WALL)
             val said = ask(s, TAKE) ?: return null
             val (at, title, html) = Json.parseToJsonElement(said).jsonArray.map { it.jsonPrimitive.content }
@@ -96,7 +98,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
     }
 
     /** The thing a page is about: where it is, the page that gives it, the name it was given, and what that place wants to see again. */
-    class Found(val url: String, val page: String, val name: String?, val cookie: String?)
+    class Found(val url: String, val page: String, val name: String?, val cookie: String?, /** The browser's own name: some places give the file only to who asked for the page. */ val agent: String? = null)
 
     /**
      * Opens the page of one thing and gets to the thing itself: what its player plays, or what its download
@@ -108,14 +110,22 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
         if (!one.tryAcquire(FIND_S, TimeUnit.SECONDS)) return null
         val sight = AtomicReference<Sight?>()
         val given = AtomicReference<Pair<String, String?>?>()
+        val played = AtomicReference<String?>() // what a player asked for by itself, when the page only shows a blob
+        var agent: String? = null
         return try {
             onMain {
-                sight.set(open(url, signedIn))
+                sight.set(open(url, signedIn) { played.compareAndSet(null, it) })
+                sight.get()?.view?.let { v ->
+                    // It may play, or many players never ask for their file. Nobody hears it.
+                    v.settings.mediaPlaybackRequiresUserGesture = false
+                    if (WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) WebViewCompat.setAudioMuted(v, true)
+                    agent = v.settings.userAgentString
+                }
                 // The button's answer is only written down; Siphon's own downloader brings the file.
                 sight.get()?.view?.setDownloadListener { to, _, said, type, _ -> if (to.startsWith("http")) given.compareAndSet(null, to to said?.takeIf { it.isNotBlank() }?.let { android.webkit.URLUtil.guessFileName(to, it, type) }) }
             }
             val s = sight.get() ?: return null
-            fun held(at: String, page: String, name: String?) = Found(at, page, name, cookies(s, at))
+            fun held(at: String, page: String, name: String?) = Found(at, page, name, cookies(s, at), agent)
             if (!settle(s, until, 4, isCancelled)) return null
             var at = ask(s, "location.href") ?: url
             repeat(4) {
@@ -123,11 +133,13 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
                 for (i in 0 until 16) {
                     if (isCancelled() || System.nanoTime() > until) return null
                     given.get()?.let { (to, name) -> return held(to, at, name) }
-                    val media = ask(s, "$ITEM('media')")
+                    ask(s, "$ITEM('quiet')")
+                    val media = ask(s, "$ITEM('media')")?.ifEmpty { null } ?: played.get()
                     val now = ask(s, "location.href") ?: at
                     if (!media.isNullOrEmpty()) return held(media, now, null)
                     if (now != at) { at = now; if (!settle(s, until, 4, isCancelled)) return null; break }
-                    if (!pressed) { pressed = true; if (ask(s, "$ITEM('press')") == "") return null }
+                    // An empty player gets a moment before anything is pressed.
+                    if (!pressed && (i >= 6 || ask(s, "$ITEM('waits')") != "yes")) { pressed = true; if (ask(s, "$ITEM('press')") == "") return null }
                     Thread.sleep(500)
                 }
             }
@@ -180,7 +192,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun open(url: String, signedIn: Boolean): Sight? {
+    private fun open(url: String, signedIn: Boolean, onMedia: (String) -> Unit = {}): Sight? {
         val apart = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
         // On an older phone browser there is one jar for everything: a stranger can't be played with a sign-in in it.
         if (!signedIn && !apart && !CookieManager.getInstance().getCookie(url).isNullOrBlank()) return null
@@ -214,7 +226,9 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
                     val host = request.url.host ?: return null
                     val ad = !request.isForMainFrame && blocks(host, runCatching { android.net.Uri.parse(page.get()).host }.getOrNull())
                     // A public page doesn't get to look around the network this phone is on.
-                    return if (ad || guard.inward(request.url.toString(), url)) WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) else null
+                    val shut = ad || guard.inward(request.url.toString(), url)
+                    if (!shut && MEDIA.containsMatchIn(request.url.path.orEmpty())) onMedia(request.url.toString())
+                    return if (shut) WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) else null
                 }
             }
             val shown = window?.let { w -> runCatching { w.setContentView(view, ViewGroup.LayoutParams(WIDE, TALL)); w.show() }.isSuccess } == true
@@ -232,6 +246,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
     }
 
     private companion object {
+        val MEDIA = Regex("""\.(mp4|m4v|mov|webm|mkv|mp3|m4a|flac|ogg|opus|m3u8|mpd)$""", RegexOption.IGNORE_CASE)
         const val WIDE = 824
         const val TALL = 1830
         const val SCREENS = 14

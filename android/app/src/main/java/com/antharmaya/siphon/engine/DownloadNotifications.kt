@@ -65,7 +65,7 @@ object DownloadNotifications {
     }
 
     /** How a download ended. A tap opens the file itself; sharing it or trying again is right there. */
-    fun showDone(context: Context, title: String, ok: Boolean, error: String?, id: String? = null, files: List<SavedFileRef> = emptyList()) {
+    fun showDone(context: Context, title: String, ok: Boolean, error: String?, id: String? = null, files: List<SavedFileRef> = emptyList(), again: Boolean = true) {
         val first = files.firstOrNull { it.uri.isNotBlank() }
         val said = if (ok && files.size > 1) "${files.size} saved. Tap to open" else doneText(ok, error)
         val builder = NotificationCompat.Builder(context, SiphonApp.CHANNEL_COMPLETE)
@@ -83,7 +83,7 @@ object DownloadNotifications {
             builder.addAction(0, "Share", share(context, files.filter { it.uri.isNotBlank() }))
         }
         val at = id?.hashCode()?.and(0xFFFFFF)?.plus(100) ?: ((System.currentTimeMillis() % 100000).toInt() + 100)
-        if (!ok && id != null && !FailureReason.isLocked(error)) {
+        if (!ok && again && id != null && !FailureReason.isLocked(error)) {
             val again = Intent(context, PauseReceiver::class.java).setAction(ACTION_AGAIN).putExtra(EXTRA_JOB_ID, id).putExtra(EXTRA_NOTICE, at)
             builder.addAction(0, "Try again", PendingIntent.getBroadcast(context, id.hashCode() + 1, again, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         }

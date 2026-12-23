@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.antharmaya.siphon.R
@@ -92,6 +93,17 @@ fun steps(j: UnifiedJob): List<Step> {
 }
 
 @Composable
+private fun ElsewhereRow(p: com.antharmaya.siphon.model.Elsewhere, onTake: () -> Unit) = Tap(onTake, Modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(Night.PanelHigh).padding(18.dp, 13.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(p.title, color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Say(listOfNotNull(p.by?.ifBlank { null }, com.antharmaya.siphon.model.LinkLooks.formatDuration(p.seconds).ifEmpty { null }).joinToString(", ").ifEmpty { "On YouTube" }, size = 14.5.sp, maxLines = 1)
+        }
+        Ic(R.drawable.ph_download_simple, "Get this one", 24.dp)
+    }
+}
+
+@Composable
 fun JobScreen(
     job: UnifiedJob,
     pulling: Boolean,
@@ -108,6 +120,8 @@ fun JobScreen(
     /** Another way to it: this address, in Siphon's browser. */
     onBrowse: (String) -> Unit = {},
     onFinish: () -> Unit = {},
+    /** The link can't give it: take it from this place instead. */
+    onTake: (com.antharmaya.siphon.model.Elsewhere) -> Unit = {},
     /** What is going on inside it, while it runs here; and what can be done to it. */
     inside: com.antharmaya.siphon.model.Inside? = null,
     reins: com.antharmaya.siphon.model.Reins? = null,
@@ -143,6 +157,10 @@ fun JobScreen(
                     }
                 }
                 when {
+                    job.status == "error" && job.elsewhere.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Say(job.error.orEmpty() + if (job.elsewhere.size > 1) " It is on YouTube too. Tap the one you want." else " It is on YouTube too. Tap to get it from there.", Night.Ink, 18.sp)
+                        job.elsewhere.forEach { p -> ElsewhereRow(p) { onTake(p) } }
+                    }
                     job.status == "error" -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Say(FailureReason.plain(job.error, job.tried), Night.Ink, 18.sp)
                         if (FailureReason.needsSignIn(job.error)) Say("Sign in once in Siphon's browser and it tries again by itself.", size = 16.sp)
@@ -161,6 +179,7 @@ fun JobScreen(
             val main = @Composable { m: Modifier ->
                 when {
                     job.status == "error" && FailureReason.needsSignIn(job.error) && job.origin == JobOrigin.LOCAL -> MainButton("Sign in to ${SiphonFormatters.host(job.url)}", onSignIn, m, icon = R.drawable.ph_sign_in, bg = Night.Warn, ink = Color(0xFF2A1F05))
+                    job.status == "error" && job.elsewhere.isNotEmpty() -> Unit // the rows above are the buttons
                     job.status == "error" && FailureReason.isLocked(job.error) -> MainButton("Look for it elsewhere", { onBrowse("https://duckduckgo.com/?q=" + java.net.URLEncoder.encode(job.displayTitle, "UTF-8")) }, m, icon = R.drawable.ph_magnifying_glass)
                     job.status == "error" -> MainButton("Try again", onRetry, m, icon = R.drawable.ph_arrow_clockwise)
                     job.status == "held" && job.stage == "ready" -> MainButton("Pick a quality", onReview, m)

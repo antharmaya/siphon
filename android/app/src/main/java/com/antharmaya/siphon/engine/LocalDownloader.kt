@@ -52,6 +52,9 @@ import java.util.concurrent.locks.ReentrantReadWriteLock
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
+/** The link itself can't give the thing, and this is where it is in the open. Not a failure to hide in a log: the person decides. */
+class FoundElsewhere(val why: String, val places: List<com.antharmaya.siphon.model.Elsewhere>) : RuntimeException(why)
+
 data class LocalDownloadResult(
     val title: String?,
     val files: List<SavedFileRef>,
@@ -200,20 +203,21 @@ class LocalDownloader(
     /** What arrived isn't the file itself: a page, or only a piece of it. Another way may still give the whole. */
     private class NotWhole(message: String) : IOException(message)
 
-    /** A video that only plays on its own site, found where it is open. Null when there is no such copy. */
-    private fun elsewhere(job: LocalJobRecord, from: List<String>, headers: Map<String, String>, tried: MutableList<List<String>>, onStage: (String) -> Unit, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult? {
-        if (YOUTUBE.containsMatchIn(job.url)) return null
+    /** Points at a video that only plays on its own site, where it is open. Does nothing when there is no such copy. */
+    private fun elsewhere(job: LocalJobRecord, from: List<String>, headers: Map<String, String>, onStage: (String) -> Unit, isCancelled: () -> Boolean) {
+        if (YOUTUBE.containsMatchIn(job.url)) return
         onStage("resolving")
-        val seen = from.firstNotNullOfOrNull { u -> lookForVideo(u, if (u == job.url) headers else headers + ("Referer" to job.url), job.id, 1) as? LinkLook.Single } ?: return null
-        val title = seen.title ?: return null
-        val seconds = seen.durationSec ?: return null
+        val seen = from.firstNotNullOfOrNull { u -> lookForVideo(u, if (u == job.url) headers else headers + ("Referer" to job.url), job.id, 1) as? LinkLook.Single } ?: return
+        val title = seen.title ?: return
+        val seconds = seen.durationSec ?: return
         if (isCancelled()) throw InterruptedException("Paused or cancelled")
         ytDlpLock.readLock().lock()
         val out = try { runner.ytDlp(listOf("--flat-playlist", "--dump-single-json", "--no-warnings", "--", "ytsearch10:$title"), job.id).out } finally { ytDlpLock.readLock().unlock() }
-        val twin = Songs.same(title, seconds, Songs.copies(out)) ?: return null
-        onLog("This one only plays on its own site. The same video, from ${twin.by ?: "YouTube"}: ${twin.url}")
-        return runYtdlp(job, twin.url, emptyMap(), false, tried, onStage, onProgress, onLog, isCancelled)
+        val twin = Songs.same(title, seconds, Songs.copies(out)) ?: return
+        throw FoundElsewhere("This one only plays on its own site.", listOf(twin.place()))
     }
+
+    private fun Copy.place() = com.antharmaya.siphon.model.Elsewhere(url, title, by?.trim(), seconds)
 
     private fun speedLabel(bps: Long, connections: Int): String =
         "${SiphonFormatters.formatBytes(bps)}/s" + if (connections > 1) " · $connections connections" else ""
@@ -238,7 +242,7 @@ class LocalDownloader(
         if (Magnets.isOne(url)) return torrents.look(url) { lookId in leftLooks }
         if (Songs.knows(url)) runCatching { songLook(url, lookId) }.getOrNull()?.let { return it }
         if (Songs.knowsList(url)) runCatching { Songs.readList(url, web) }.getOrNull()?.let { l ->
-            return LinkLook.Collection(l.title, l.site, l.songs.mapIndexed { i, s -> LinkLook.Entry(i + 1, s.page ?: url, s.name, s.seconds, thumb = s.cover) }, l.said > l.songs.size, l.cover, "tracks")
+            return LinkLook.Collection(l.title, l.site, l.songs.mapIndexed { i, s -> LinkLook.Entry(i + 1, s.page ?: url, s.name, s.seconds, thumb = s.cover, kind = "song") }, l.said > l.songs.size, l.cover, "tracks")
         }
         runCatching { sites.look(url) }.onFailure { if (it is IOException && it.message != null) return LinkLook.Gone(it.message!!) }.getOrNull()?.let { return it }
         runCatching { xResolver.resolve(url) }.getOrNull()?.let { post ->
@@ -282,6 +286,12 @@ class LocalDownloader(
         val wall = seen != null && PagePeek.isWall(seen.title, seen.url, url)
         // An album: its cards lead to the files, and all the page itself shows is their small pictures.
         if (seen != null && !wall && (video !is LinkLook.Single || generic)) Wall.read(seen.html)?.let { w -> album(url, w, cap) { lookId in leftLooks } }?.let { return it.look(seen.title) }
+        // The page of one thing, with a player: the thing is what the player plays, not the still in front of it.
+        if (seen != null && !wall && video is LinkLook.Unknown && PLAYER.containsMatchIn(seen.html) && contents(url, seen.html, seen.url)?.files.isNullOrEmpty())
+            eye.find(url, useInAppSignIn()) { lookId in leftLooks }?.takeUnless { guard.inward(it.url, url) }?.let { f ->
+                val asks = signed + ("Referer" to f.page) + listOfNotNull(f.agent?.let { "User-Agent" to it }, f.cookie?.let { "Cookie" to it })
+                probeDirect(f.url, asks, Asked(f.page, f.url))?.takeIf { it.isDirectDownload }?.let { p -> return LinkLook.File(f.name ?: seen.title?.takeIf { t -> Names.mime(t) != "application/octet-stream" } ?: p.filename, p.mimeType, p.contentLength) }
+            }
         val held = if (seen == null || wall) null else runCatching { offer(url, seen.html, seen.title ?: (video as? LinkLook.Single)?.title, (video as? LinkLook.Single)?.takeIf { generic }, seen.url) }.getOrNull()
         // The quick answer is usually whole, and was kept for the download. When it isn't, the full one is fetched while the person decides.
         if (video is LinkLook.Single && !video.live && YOUTUBE.containsMatchIn(url)) ahead.start(url, signed)
@@ -329,20 +339,32 @@ class LocalDownloader(
             if (isCancelled()) throw InterruptedException("Paused or cancelled")
             if (own != null) { onStage("downloading"); return downloadPagePictures(job.copy(selectedFormat = null, links = listOf(own)), job.headers, onProgress, onLog, isCancelled) }
         }
-        // A card can lead straight to its file, and many pages name theirs as they are sent. Only the others need the browser.
-        val quick = if (Names.mime(job.url.substringBefore('?').substringBefore('#')) != "application/octet-stream") PageEye.Found(job.url, job.headers["Referer"] ?: job.url, null, null)
-            else web.text(job.url)?.let { ItemPage.mediaIn(job.url, it) { u -> guard.inward(u, job.url) } }?.let { PageEye.Found(it, job.url, null, null) }
-        val found = quick ?: eye.find(job.url, useInAppSignIn(), isCancelled)
-        if (isCancelled()) throw InterruptedException("Paused or cancelled")
-        if (found == null || guard.inward(found.url, job.url)) { tried += listOf("item", "its page gave no file"); return null }
-        tried += listOf("item", SiphonFormatters.host(found.url))
-        val headers = job.headers + ("Referer" to found.page) + listOfNotNull(found.cookie?.let { "Cookie" to it })
-        val at = job.copy(url = found.url, selectedFormat = null, headers = headers)
-        if (".m3u8" in found.url || ".mpd" in found.url) return downloadStream(at, headers, tried, onStage, onProgress, onLog, isCancelled)
-        onStage("downloading")
-        // The card's own name is the one the person saw; the address often has only a number.
-        val called = name?.takeIf { Names.ext(it).length in 2..4 && Names.mime(it) != "application/octet-stream" } ?: found.name
-        return downloadAddress(at, com.antharmaya.siphon.engine.sites.Address(found.url, called), onProgress, onLog, isCancelled)
+        // A card can lead straight to its file, and many pages name theirs as they are sent. When that isn't it after all, the browser goes there.
+        val said = if (Names.mime(job.url.substringBefore('?').substringBefore('#')) != "application/octet-stream") job.url
+            else web.text(job.url)?.let { ItemPage.mediaIn(job.url, it) { u -> guard.inward(u, job.url) } }
+        val ways = listOf<() -> PageEye.Found?>({ said?.let { PageEye.Found(it, if (it == job.url) job.headers["Referer"] ?: it else job.url, null, null, EmbedFinder.UA) } }, { eye.find(job.url, useInAppSignIn(), isCancelled) })
+        for (way in ways) {
+            val found = way()
+            if (isCancelled()) throw InterruptedException("Paused or cancelled")
+            if (found == null || guard.inward(found.url, job.url)) continue
+            val host = SiphonFormatters.host(found.url)
+            val headers = job.headers + ("Referer" to found.page) + listOfNotNull(found.agent?.let { "User-Agent" to it }, found.cookie?.let { "Cookie" to it })
+            val at = job.copy(url = found.url, selectedFormat = null, headers = headers)
+            if (".m3u8" in found.url || ".mpd" in found.url) { downloadStream(at, headers, tried, onStage, onProgress, onLog, isCancelled)?.let { return it }; continue }
+            // The card's own name is the one the person saw; the address often has only a number.
+            val called = name?.takeIf { Names.ext(it).length in 2..4 && Names.mime(it) != "application/octet-stream" } ?: found.name
+            onStage("downloading")
+            try {
+                return downloadAddress(at, com.antharmaya.siphon.engine.sites.Address(found.url, called), onProgress, onLog, isCancelled).also { tried += listOf("item", host) }
+            } catch (e: IOException) {
+                if (isCancelled()) throw e
+                tried += listOf("item", "$host: ${e.message?.take(90)}")
+                onLog("${found.url.take(160)} didn't give the file: ${e.message}")
+                onStage("resolving")
+            }
+        }
+        if (tried.none { it.first() == "item" }) tried += listOf("item", "its page gave no file")
+        return null
     }
 
     /** A whole album as one download: every card, one after another. What is saved is written down, so a pause costs nothing. */
@@ -382,8 +404,8 @@ class LocalDownloader(
         val (song, copies) = findSong(url, id) ?: return null
         val length = LinkLooks.formatDuration(song.seconds)
         return LinkLook.Offer(song.title, song.cover, copies.take(5).map { c ->
-            Option(Option.Kind.SONG, c.title, listOfNotNull(c.by, LinkLooks.formatDuration(c.seconds).ifEmpty { null }).joinToString(", "), c.url, LinkLook.Single(song.title, c.seconds, "Youtube", song.cover ?: c.picture, sound = true))
-        }, song = song.artist, line = listOf(song.artist, length).filter { it.isNotEmpty() }.joinToString(", "))
+            Option(Option.Kind.SONG, c.title, listOfNotNull(c.by, LinkLooks.formatDuration(c.seconds).ifEmpty { null }, "on YouTube").joinToString(", "), c.url, LinkLook.Single(song.title, c.seconds, "Youtube", song.cover ?: c.picture, sound = true))
+        }, song = song.artist, line = listOf(song.artist, length).filter { it.isNotEmpty() }.joinToString(", ") + "\n${Songs.service(url)} plays it only in its own app. It is on YouTube too.")
     }
 
     private fun findSong(url: String, id: String): Pair<Song, List<Copy>>? {
@@ -732,15 +754,26 @@ class LocalDownloader(
             // From before Siphon had its own picture engine: that one numbered the pieces its own way, so all of them are taken.
             Picks.GALLERY -> { onStage("downloading"); return downloadPagePictures(job.copy(selectedFormat = Picks.PAGE, links = emptyList()), headers, onProgress, onLog, isCancelled) }
         }
-        // A song taken without looking first: its likeliest copy.
+        // The person picked where to take it from.
+        val picked = job.takeFrom
+        if (picked != null && !Songs.knows(job.url) && !Songs.knowsList(job.url)) { onStage("resolving"); ensureInitialized().getOrThrow(); return runYtdlp(job, picked, emptyMap(), false, tried, onStage, onProgress, onLog, isCancelled) }
+        // A song its service plays only in its own app: where else it is, for the person to pick from.
         if (engine == LocalEngineMode.AUTO && Songs.knows(job.url)) {
             onStage("resolving")
-            runCatching { findSong(job.url, job.id) }.getOrNull()?.let { (song, copies) -> return bringSong(job, song, copies, headers, tried, onStage, onProgress, onLog, isCancelled) }
+            runCatching { findSong(job.url, job.id) }.getOrNull()?.let { (song, copies) ->
+                val agreed = Picks.kind(job.selectedFormat) == Picks.SONG_BEST || job.takeFrom == "best"
+                if (!agreed && job.takeFrom == null) throw FoundElsewhere("${Songs.service(job.url)} plays this song only in its own app.", copies.take(4).map { it.place() })
+                val from = if (agreed) copies else copies.filter { it.url == job.takeFrom }.ifEmpty { listOf(Copy(job.takeFrom!!, song.title, null, song.seconds, false, null)) }
+                return bringSong(job, song, from, headers, tried, onStage, onProgress, onLog, isCancelled)
+            }
             if (isCancelled()) throw InterruptedException("Paused or cancelled")
         }
         if (engine == LocalEngineMode.AUTO && Songs.knowsList(job.url)) {
             onStage("resolving")
-            runCatching { Songs.readList(job.url, web) }.getOrNull()?.let { return bringSongs(job, it, headers, tried, onStage, onProgress, onLog, isCancelled) }
+            val list = runCatching { Songs.readList(job.url, web) }.getOrNull()
+            if (list != null && job.takeFrom == null && Picks.kind(job.selectedFormat) != Picks.SONG_BEST)
+                throw FoundElsewhere("${list.site} plays these songs only in its own app.", listOf(com.antharmaya.siphon.model.Elsewhere("best", "All ${list.songs.size} songs", "Each from its artist where there is one")))
+            list?.let { return bringSongs(job, it, headers, tried, onStage, onProgress, onLog, isCancelled) }
         }
         // A share link stands for a post. A post whose page tells all of it is taken from there.
         if (engine == LocalEngineMode.AUTO && Follow.isShort(job.url)) {
@@ -861,7 +894,7 @@ class LocalDownloader(
                 }
             }
             if (tried.any { t -> FailureReason.isLocked(t.last()) }) {
-                try { elsewhere(job, listOf(job.url) + players, headers, tried, onStage, onProgress, onLog, isCancelled)?.let { return it } } catch (e3: IOException) { onLog("That copy didn't work either: ${ytdlpError(e3)}") }
+                try { elsewhere(job, listOf(job.url) + players, headers, onStage, isCancelled) } catch (e3: IOException) { onLog("That copy didn't work either: ${ytdlpError(e3)}") }
                 if (isCancelled()) throw InterruptedException("Paused or cancelled")
                 throw IOException(tried.first { t -> FailureReason.isLocked(t.last()) }.last())
             }
@@ -1176,7 +1209,7 @@ class LocalDownloader(
 
         /** Format id meaning "every photo and video of the X post". */
         const val X_ALL = Picks.X
-        private val PSEUDO_FORMATS = setOf("direct", Picks.X, Picks.PAGE, Picks.GALLERY, Picks.OPEN, Picks.SONG)
+        private val PSEUDO_FORMATS = setOf("direct", Picks.X, Picks.PAGE, Picks.GALLERY, Picks.OPEN, Picks.SONG, Picks.SONG_BEST)
 
         /** How long an open format gets to answer before the engines are started too. */
         private const val HEAD_START_MS = 900L
@@ -1193,6 +1226,7 @@ class LocalDownloader(
          * every few months, so yt-dlp is left to choose: it does when it has no JavaScript to work with.
          */
         private const val ALBUM_PAGES = 20
+        private val PLAYER = Regex("""<video\b|<audio\b|class="[^"]*\b(player|plyr|jwplayer|video-js)\b""", RegexOption.IGNORE_CASE)
         private val CAME = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
         private val QUICK = listOf("--no-js-runtimes", "--extractor-args", "youtube:player_skip=js,configs")
         private val ONE_VIDEO = Regex("""/(reels?|tv|videos?|watch|shorts|clips?)/""")

@@ -17,13 +17,15 @@ object Picks {
     const val RECORDED = "recorded"
     /** A song: just the sound, with its name, artist and cover put inside. */
     const val SONG = "song"
+    /** A song named by a service that plays it only in its own app: the person said to take it from YouTube. */
+    const val SONG_BEST = "song-best"
 
     /** One thing of an album: [LocalJobRecord.url] is its own page, and the file is got from there. "item:2" is a picture. */
     const val ITEM = "item"
-    fun item(kind: String) = if (kind == "picture") "$ITEM:2" else "$ITEM:1"
+    fun item(kind: String) = if (kind == "song") SONG_BEST else if (kind == "picture") "$ITEM:2" else "$ITEM:1"
 
     fun tag(kind: String, chosen: Collection<Int>? = null): String = if (chosen.isNullOrEmpty()) kind else kind + ":" + chosen.sorted().joinToString(",")
-    fun kind(format: String?): String? = format?.substringBefore(':')?.takeIf { it == X || it == GALLERY || it == PAGE || it == TORRENT || it == OPEN || it == RECORDED || it == SONG || it == ITEM }
+    fun kind(format: String?): String? = format?.substringBefore(':')?.takeIf { it == X || it == GALLERY || it == PAGE || it == TORRENT || it == OPEN || it == RECORDED || it == SONG || it == SONG_BEST || it == ITEM }
     fun chosen(format: String?): List<Int>? = format?.substringAfter(':', "")?.split(',')?.mapNotNull { it.toIntOrNull()?.takeIf { n -> n > 0 } }?.takeIf { it.isNotEmpty() }
 
     /** The chosen ones of [all], in their own order; all of them when nothing was singled out. */

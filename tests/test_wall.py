@@ -54,6 +54,13 @@ PAGES |= {
     "/f/play": '<div class="player"><button class="big-play" onclick="this.parentNode.innerHTML=`<video src=/media/played.mp4 width=640 height=360></video>`">&#9654;</button></div>',
     "/f/button": '<h1>x.zip</h1><a href="/get/9" target="_blank" onclick="window.open(`/ad`)">Download</a>',
     "/get/9": '<p>Your file is ready</p><button onclick="setTimeout(()=>location.href=`/media/x.zip`,600)">Download 3.2 MB</button>',
+    # The player's file comes late, from another request; one that only fetches once it plays; and a bare link with no word on it.
+    "/f/late": '<video id="v" width="640" height="360"></video><a href="/faq/y">Download help</a><script>setTimeout(()=>{v.src="/media/late.mp4"},4000)</script>',
+    "/f/onplay": '<div class="player"><video id="v" width="640" height="360" poster="/t.png"></video><button class="play">&#9654;</button></div>'
+                 '<script>document.querySelector(".play").onclick=()=>{const m=new MediaSource();v.src=URL.createObjectURL(m);const a=new Audio("/media/blob.mp4");a.muted=true;a.play().catch(()=>{})}</script>',
+    # The address in the code is unfinished; the page's program asks for a pass and adds it.
+    "/f/signed": '<div id="w"></div><script>var cdn="http:\\/\\/HOST\\/locked\\/real.mp4";setTimeout(()=>{w.innerHTML=`<video><source src="${cdn}?token=ok" type="video/mp4"></video>`},900)</script>',
+    "/f/bare": '<h1>clip</h1><a href="/media/bare.mp4">clip.mp4</a><a href="/faq/z">Help</a>',
     "/f/nothing": "<p>Gone</p><a href='/faq/x'>How to download</a>",
 }
 
@@ -65,7 +72,12 @@ def site():
             pass
 
         def do_GET(self):
-            if self.path.startswith("/media/"):
+            if self.path.startswith("/locked/") and "token=ok" not in self.path:
+                self.send_response(403)
+                self.send_header("content-type", "text/html")
+                self.end_headers()
+                return
+            if self.path.startswith(("/media/", "/locked/")):
                 self.send_response(200)
                 self.send_header("content-type", "application/zip" if self.path.endswith("zip") else "video/mp4")
                 if self.path.endswith("zip"):
@@ -77,7 +89,7 @@ def site():
             self.send_response(200 if page else 404)
             self.send_header("content-type", "text/html")
             self.end_headers()
-            self.wfile.write((page or "").encode())
+            self.wfile.write((page or "").replace("HOST", self.headers["host"]).encode())
 
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -117,11 +129,20 @@ def test_what_is_not_a_wall(site):
 
 @pytest.mark.skipif(not find_chrome(), reason="needs Chrome")
 @pytest.mark.parametrize("page,file,given_by", [
-    ("/f/player", "/media/real.mp4", "/f/player"), ("/f/play", "/media/played.mp4", "/f/play"), ("/f/button", "/media/x.zip", "/get/9"), ("/f/nothing", None, None)])
+    ("/f/player", "/media/real.mp4", "/f/player"), ("/f/play", "/media/played.mp4", "/f/play"), ("/f/button", "/media/x.zip", "/get/9"), ("/f/late", "/media/late.mp4", "/f/late"), ("/f/onplay", "/media/blob.mp4", "/f/onplay"),
+    ("/f/bare", "/media/bare.mp4", "/f/bare"), ("/f/nothing", None, None)])
 def test_the_page_of_one_thing_gives_it(site, page, file, given_by):
     got = asyncio.run(pagepost.find(site + page))
     assert (got and got.url) == (file and site + file)
     assert not got or got.page == site + given_by
+
+
+@pytest.mark.skipif(not find_chrome(), reason="needs Chrome")
+def test_an_unfinished_address_is_not_taken_for_the_file(site):
+    card = {"url": site + "/f/signed", "kind": "video", "name": "real.mp4"}
+    assert pagepost.quick(card, site + "/a/x", None) is None
+    assert asyncio.run(pagepost.find(card["url"])).url == site + "/locked/real.mp4?token=ok"
+    assert pagepost.quick({**card, "url": site + "/f/bare"}, site + "/a/x", None).url == site + "/media/bare.mp4"
 
 
 def test_the_phone_runs_the_same_files():

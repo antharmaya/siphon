@@ -165,6 +165,10 @@ data class SavedFileRef(
     val sizeBytes: Long? = null,
 )
 
+/** Where the same thing is, when a link itself can't give it. Shown, never fetched until the person picks it. [url] "best": the likeliest place for each of a list. */
+@Serializable
+data class Elsewhere(val url: String, val title: String, val by: String? = null, val seconds: Double? = null)
+
 @Serializable
 data class LocalJobRecord(
     val id: String,
@@ -211,6 +215,9 @@ data class LocalJobRecord(
     val sending: List<SavedFileRef> = emptyList(),
     /** For a page's pictures: the ones that were shown (see [GrabOptions.links]). */
     val links: List<String> = emptyList(),
+    val elsewhere: List<Elsewhere> = emptyList(),
+    /** The one of them the person picked. */
+    val takeFrom: String? = null,
 )
 
 data class UnifiedJob(
@@ -245,6 +252,7 @@ data class UnifiedJob(
     val pieces: Int? = null,
     /** For a send: the name of the place the files go to. */
     val sendingTo: String? = null,
+    val elsewhere: List<Elsewhere> = emptyList(),
 ) {
     /** The title people know: without the "[id]" and extension a saved video's file name carries. */
     val displayTitle: String

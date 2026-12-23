@@ -208,6 +208,12 @@ quality review sheet.
   can't decode (a 4K AV1 film came down for a 1080p phone that couldn't play it). A look tries the site's embed player before it says
   a sign-in is needed, and reads YouTube without its puzzle. Settings (`SettingsScreen`) shows each choice live. Known: joining and
   copying a big file into Downloads still takes a minute or two on Android 10; 11+ moves it.
+- **0.7.2:**
+  - *Point, don't fetch.* When a link can't give its file (a song of a music service, a video that only plays on its own site) Siphon says why in a line and where the same thing is
+    (`FoundElsewhere`, `Elsewhere`, `LocalJobRecord.elsewhere`/`takeFrom`); nothing comes from another place until the person taps it. Buttons that would use YouTube say so.
+    Desktop: `--from ADDRESS|best`, event `elsewhere`. Hub: the relay's `found`; a server YouTube gives nothing to only links there.
+  - *Items of an album, and pasted item pages.* On a phone, 0.7.1 knew the videos of an album but didn't get them. Now an empty player is waited for, may play (muted) out of sight,
+    its file is asked for under the browser's name with its cookies, and when one address turns out wrong the next way is tried. The log says what each one answered.
 - **0.7.1:**
   - *Albums.* `assets/page/wall.js` (the same file as `src/siphon/resolve/wall.js`) finds the cards of an album page while it stands in the browser: what each leads to, its name,
     size, length, and whether it is a video. `sites/Wall.kt` reads it; `ChooseScreen` shows it. It only counts when the cards say they are files, so blogs and "watch next" don't.

@@ -134,6 +134,11 @@ class ScreenshotTest {
     @Test fun looking() = shoot("looking") { look(LinkLook.Looking) }
     @Test fun lookList() = shoot("look-list") { look(list) }
     @Test fun lookFile() = shoot("look-file") { look(LinkLook.File("yt-dlp.tar.gz", "application/gzip", 6_048_678)) }
+    /** A link that can't give its file says why and where the same thing is; nothing comes until a row is tapped. */
+    @Test fun elsewhere() = shoot("elsewhere", photos = true) {
+        val e = com.antharmaya.siphon.model.Elsewhere("https://www.youtube.com/watch?v=1", "KALYANI (Remix)", "ARJN", 269.0)
+        job(arriving.copy(status = "error", stage = "elsewhere", title = "KALYANI (with Shreya Ghoshal) - Remix", progress = null, thumb = photo(2), error = "Spotify plays this song only in its own app.", elsewhere = listOf(e, e.copy(title = "KALYANI (with Shreya Ghoshal) Official Music Video", by = "MONEY VERSE RECORDS and ARJN", seconds = 288.0))))
+    }
     /** An album of a site nobody taught Siphon: what stands behind each small picture is said before anything is picked. */
     @Test fun chooseAlbum() = shoot("choose-album", photos = true) {
         val kinds = listOf("video" to 192.0, "picture" to null, "video" to 48.0, "picture" to null, "picture" to null, "file" to null, "video" to null, "picture" to null, "sound" to 211.0, "picture" to null, "video" to 3725.0, "picture" to null, "piece" to null)

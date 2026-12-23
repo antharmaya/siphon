@@ -114,3 +114,13 @@ def fetch(url: str, came_from: str, proxy: str | None = None) -> tuple[str, str]
             return None if r.status_code >= 400 or "html" not in r.headers.get("content-type", "html") else (str(r.url), r.text[:3_000_000])
     except Exception:  # noqa: BLE001  the browser may still get there
         return None
+
+
+def gives(url: str, page: str, proxy: str | None = None) -> bool:
+    """Whether [url] answers with a file, asked for its first bytes only."""
+    try:
+        with httpx.Client(follow_redirects=True, timeout=15, proxy=proxy, headers={"User-Agent": UA, "Referer": page, "Range": "bytes=0-1023"},
+                          event_hooks={"request": [netcheck.hop_guard(page)]}) as c, c.stream("GET", url) as r:
+            return r.status_code < 400 and "html" not in r.headers.get("content-type", "")
+    except Exception:  # noqa: BLE001
+        return False

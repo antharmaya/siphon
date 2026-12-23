@@ -6,9 +6,14 @@
   if (want === "media") {
     const all = [...document.querySelectorAll("video,audio")].map((m) => [web(m.currentSrc) || web(m.src) || web((m.querySelector("source[src]") || {}).src), (m.duration || 0) * 1e3 + m.clientWidth * m.clientHeight / 1e3]).filter((m) => m[0]);
     if (all.length) return all.sort((a, b) => b[1] - a[1])[0][0];
-    const link = [...document.querySelectorAll("a[href]")].find((a) => FILE.test(a.pathname) && (a.hasAttribute("download") || /download|original/i.test(a.innerText)));
+    // A link that says it is the file; or the only file the page links to at all.
+    const files = [...document.querySelectorAll("a[href]")].filter((a) => /^https?:$/.test(a.protocol) && FILE.test(a.pathname));
+    const link = files.find((a) => a.hasAttribute("download") || /download|original/i.test(a.innerText)) || (new Set(files.map((a) => a.href)).size === 1 ? files[0] : null);
     return link ? link.href : "";
   }
+  if (want === "quiet") { document.querySelectorAll("video,audio").forEach((m) => { m.muted = true; }); return "quiet"; }
+  // A player that is still empty: its file is on the way.
+  if (want === "waits") return [...document.querySelectorAll("video,audio")].some((m) => !m.currentSrc && !m.src && !m.querySelector("source[src]")) ? "yes" : "no";
   const done = (window.__siphonPressed ||= new Set()), able = [...document.querySelectorAll("a,button,[role=button],input[type=button],input[type=submit]")].filter(seen);
   // Windows a click would open are mostly ads: none opens. One on this same site may be the way to the file, so it is kept for when nothing else came.
   if (!window.__siphonAsked) { window.__siphonAsked = []; try { window.open = (u) => { try { window.__siphonAsked.push(new URL(u, location.href).href); } catch { } return null; }; } catch { } }

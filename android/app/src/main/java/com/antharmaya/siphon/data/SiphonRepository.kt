@@ -845,6 +845,16 @@ class SiphonRepository(private val context: Context) {
         }
     }
 
+    /** The link can't give it, and here is where it is. The person picks; nothing is sent on or fetched meanwhile. */
+    fun pointElsewhere(id: String, why: String, places: List<com.antharmaya.siphon.model.Elsewhere>) = mutateLocal(id) {
+        it.copy(status = "error", stage = "elsewhere", error = why, elsewhere = places, finished = nowIso(), progress = null)
+    }
+
+    fun takeFrom(job: UnifiedJob, place: com.antharmaya.siphon.model.Elsewhere) {
+        mutateLocal(job.id) { it.copy(status = "pending", stage = "queued", error = null, progress = null, elsewhere = emptyList(), takeFrom = place.url) }
+        DownloadService.kick(context)
+    }
+
     fun failLocalJob(id: String, error: String) {
         mutateLocal(id) {
             it.copy(status = "error", stage = "failed", error = error, finished = nowIso(), progress = null)
@@ -945,6 +955,7 @@ class SiphonRepository(private val context: Context) {
         groupIndex = j.groupIndex,
         thumb = j.thumb ?: faces.state.value.of(j.url)?.image,
         pieces = j.pieces,
+        elsewhere = j.elsewhere,
         sendingTo = if (j.sending.isEmpty()) null else prefs.ownPlaces.firstOrNull { it.id == j.sendTo }?.name ?: j.chosen?.note ?: "a place that's gone",
     )
 

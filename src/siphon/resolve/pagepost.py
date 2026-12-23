@@ -312,7 +312,7 @@ async def _open(url: str, cookies: list[dict] | None, proxy: str | None, longest
     if not exe:
         yield None
         return
-    b = await Browser.launch(exe, headless=True, profile=None, proxy=proxy, args=["--mute-audio"])
+    b = await Browser.launch(exe, headless=True, profile=None, proxy=proxy, args=["--mute-audio", "--autoplay-policy=no-user-gesture-required"])
     main: asyncio.Future[Session] = asyncio.get_running_loop().create_future()
     try:
         agent = ua_override((await b.send("Browser.getVersion", timeout=10)).get("product", ""))
@@ -341,6 +341,8 @@ async def _open(url: str, cookies: list[dict] | None, proxy: str | None, longest
         tab = await asyncio.wait_for(main, 15)
         # A dense screen, so that a page offers its larger copies.
         await tab.send("Emulation.setDeviceMetricsOverride", {"width": 1280, "height": 1600, "deviceScaleFactor": 2, "mobile": False})
+        # In a tab nobody looks at, media waits.
+        await tab.send("Page.bringToFront", timeout=10)
         if before:
             await before(b, tab)
         gone = (await tab.send("Page.navigate", {"url": url}, timeout=30)).get("errorText")
@@ -360,6 +362,10 @@ async def look(url: str, *, cookies: list[dict] | None = None, proxy: str | None
                 break
             await asyncio.sleep(0.22)
         await asyncio.sleep(0.4)
+        for _ in range(16):  # an empty player is waiting for its file
+            if t.late or await t.ask(f"{_ITEM}('waits')") != "yes":
+                break
+            await asyncio.sleep(0.5)
         await t.ask(_WALL)
         said = await t.ask(_TAKE)
         return (said[0], said[1].strip(), said[2]) if isinstance(said, list) and len(said) == 3 else None
@@ -378,10 +384,12 @@ class Found:
 async def find(url: str, *, cookies: list[dict] | None = None, proxy: str | None = None, longest: float = 40, picture: bool = False) -> Found | None:
     """Opens the page of one thing and gets to the thing itself: what its player plays, or what its download button gives, up to three pages in."""
     given: list[tuple[str, str | None]] = []
+    played: list[str] = []  # what a player asked for by itself, when the page only shows a blob
 
     async def before(b: Browser, tab: Session) -> None:
         # The button's answer is only written down; the file is fetched by our own downloader.
         b.on("Browser.downloadWillBegin", lambda p, s: given.append((p.get("url", ""), p.get("suggestedFilename"))) if not p.get("url", "").startswith(("blob:", "data:")) else None)
+        b.on("Network.requestWillBeSent", lambda p, s: played.append(p["request"]["url"]) if p.get("type") == "Media" and p["request"]["url"].startswith("http") else None)
         await b.send("Browser.setDownloadBehavior", {"behavior": "deny", "eventsEnabled": True}, timeout=5)
 
     async with _open(url, cookies, proxy, longest, before) as t:
@@ -396,21 +404,26 @@ async def find(url: str, *, cookies: list[dict] | None = None, proxy: str | None
             if own:
                 return Found(own[0], at, None, said[2])
         for _ in range(4):
-            waited = 0.0
-            while not t.late and waited < 8:
+            pressed = False
+            for step in range(16):
+                if t.late:
+                    break
                 if given:
                     return Found(given[0][0], at, given[0][1])
+                await t.ask(f"{_ITEM}('quiet')")
                 media = await t.ask(f"{_ITEM}('media')")
                 now = str(await t.ask("location.href") or at)
-                if media:
-                    return Found(str(media), now)
+                if media or played:
+                    return Found(str(media or played[0]), now)
                 if now != at:
                     at = now
                     await t.settle(4)
                     break
-                if waited == 0 and await t.ask(f"{_ITEM}('press')") == "":
-                    return None  # nothing left to press
-                waited += 0.5
+                # An empty player gets a moment before anything is pressed.
+                if not pressed and (step >= 6 or await t.ask(f"{_ITEM}('waits')") != "yes"):
+                    pressed = True
+                    if await t.ask(f"{_ITEM}('press')") == "":
+                        return None  # nothing left to press
                 await asyncio.sleep(0.5)
         return None
 
@@ -482,7 +495,8 @@ def quick(card: dict[str, Any], album_url: str, proxy: str | None) -> Found | No
         return None
     page = itempage.fetch(card["url"], album_url, proxy)
     media = itempage.media_in(*page) if page else None
-    return Found(media, page[0]) if page and media else None
+    # An address in a page's code can be unfinished: its program adds a pass that lasts minutes. Only one that answers with a file counts.
+    return Found(media, page[0]) if page and media and itempage.gives(media, page[0], proxy) else None
 
 
 def download_album(c: Candidate, outdir: Path, ydl: Any, connections: int, proxy: str | None, log: Callable[[str], None]) -> list[Path]:

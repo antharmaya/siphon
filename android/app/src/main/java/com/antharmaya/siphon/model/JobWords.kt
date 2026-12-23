@@ -34,6 +34,7 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
                     else -> JobWords("Pick a quality", Tone.WARN, MarkState.NEEDS_YOU)
                 }
                 "error" -> when {
+                    j.elsewhere.isNotEmpty() -> JobWords("It is on YouTube", Tone.WARN, MarkState.REST)
                     j.stage == "sent to box" -> JobWords("Your other machine is trying", Tone.LIVE, MarkState.CONTACTING)
                     FailureReason.needsSignIn(j.error) -> JobWords("Needs you to sign in", Tone.WARN, MarkState.NEEDS_YOU)
                     else -> JobWords("Didn't work", Tone.BAD, MarkState.FAILED)

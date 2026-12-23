@@ -212,7 +212,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     if (on) androidx.compose.runtime.DisposableEffect(j.id) { com.antharmaya.siphon.model.Insides.watch(j.id); onDispose { com.antharmaya.siphon.model.Insides.leave(j.id) } }
                                     if (j == null) LaunchedEffect(Unit) { if (stack.last() == s) back() } else JobScreen(
                                         j, j.id in state.pullingBoxIds, repo::fetchBoxLog, ::back, { repo.pauseJob(j) }, { repo.resumeJob(j) }, { repo.retryJob(j) }, { back(); repo.deleteJob(j) },
-                                        onReview = { review = j.key }, onSignIn = { go(Screen.Browser(j.url, j.key)) }, onBring = { repo.pullBoxJobToDevice(j) }, onOpenFiles = { openFiles(j) }, onFinish = { repo.finishJob(j) }, onBrowse = { go(Screen.Browser(it)) },
+                                        onReview = { review = j.key }, onSignIn = { go(Screen.Browser(j.url, j.key)) }, onBring = { repo.pullBoxJobToDevice(j) }, onOpenFiles = { openFiles(j) }, onFinish = { repo.finishJob(j) }, onTake = { repo.takeFrom(j, it) }, onBrowse = { go(Screen.Browser(it)) },
                                         inside = if (on) insides[j.id] else null, reins = com.antharmaya.siphon.model.Insides.reins(j.id),
                                     )
                                 }
