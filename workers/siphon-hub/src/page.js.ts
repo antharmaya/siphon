@@ -30,7 +30,8 @@ let items = [], jobs = [], next = null, loading = false, query = "", ready = fal
 /** What went wrong, as one plain sentence and what helps. */
 function why(e) {
   e = String(e || "");
-  if (/sign.?in|log.?in|cookies|private|members.only|age/i.test(e)) return "This one is only shown to people who are signed in. Siphon on your phone can use your own sign-in.";
+  if (/not a (ro)?bot|unusual traffic|captcha/i.test(e)) return "The site isn't sure our server is a person and holds this back. Siphon on your phone usually gets it, with no sign-in.";
+  if (/sign.?in|log.?in|cookies|private (video|post|account)|members.only|\\bage\\b/i.test(e)) return "This one is only shown to people who are signed in. Siphon on your phone can use your own sign-in.";
   if (/DRM|widevine|protected/i.test(e)) return "This one only plays in the site's own player.";
   if (/unsupported url|no video|no media|nothing/i.test(e)) return "Nothing to save showed up there. The link to the post itself often works better than the page around it.";
   if (/404|410|removed|deleted|unavailable|not available/i.test(e)) return "It isn't there any more, or not shown in this part of the world.";
@@ -64,7 +65,7 @@ async function toPhone(link, more) {
 }
 /** Waiting for the phone, arriving on it, or there. */
 function onPhone(j, title) {
-  const p = j.progress && j.progress.percent != null ? Math.round(j.progress.percent) : null, said = j.status === "done" ? "On your phone" + (j.size ? ", " + size(j.size) : "") : j.status === "held" ? "Waiting for your phone. It looks when Siphon is open, and now and then when it isn't" : p == null ? "Your phone has it" : "Arriving on your phone, " + p + "%";
+  const p = j.progress && j.progress.percent != null ? Math.round(j.progress.percent) : null, said = j.status === "done" ? "On your phone" + (j.size ? ", " + size(j.size) : "") : j.status === "held" ? "Waiting for your phone. It looks when Siphon is open, and now and then when it isn't" : p == null ? "Your phone is getting the details" : "Downloading on your phone, " + p + "%";
   return '<article class="tile failed phoned" data-job="' + esc(j.id) + '"><h3>' + esc(title) + '</h3><p class="now">' + esc(said) + "</p><span>" + icon("phone") + '</span><button class="round" data-do="drop" aria-label="Clear">' + icon("x") + "</button></article>";
 }
 
@@ -72,9 +73,9 @@ function coming(j) {
   const title = j.title || host(j.url) || "Your link";
   if (j.dest === "phone" && j.status !== "error") return onPhone(j, title);
   if (j.status === "error" && (j.found || []).some((f) => f.url)) return points(j, title);
-  if (j.status === "error") return '<article class="tile failed" data-job="' + esc(j.id) + '"><h3>' + esc(title) + "</h3><p>" + esc(why(j.error)) + '</p><div><button class="soft" data-do="again">Try again</button>' + (j.dest === "phone" ? "" : '<button class="soft" data-do="phone">Get it on my phone</button>') + '<a class="soft" style="line-height:48px;text-decoration:none" href="' + esc(/^https?:/.test(j.url) ? j.url : "#") + '" target="_blank" rel="noopener noreferrer">Open the page</a></div><button class="round" data-do="drop" aria-label="Clear">' + icon("x") + "</button></article>";
+  if (j.status === "error") return '<article class="tile failed" data-job="' + esc(j.id) + '"><h3>' + esc(title) + "</h3><p>" + esc(why(j.error)) + '</p><div><button class="soft" data-do="again">Try again</button>' + (j.dest === "phone" ? "" : '<button class="soft" data-do="phone">Download on my phone</button>') + '<a class="soft" style="line-height:48px;text-decoration:none" href="' + esc(/^https?:/.test(j.url) ? j.url : "#") + '" target="_blank" rel="noopener noreferrer">Open the page</a></div><button class="round" data-do="drop" aria-label="Clear">' + icon("x") + "</button></article>";
   const p = j.progress && j.progress.percent != null ? Math.max(0, Math.min(100, Number(j.progress.percent) || 0)) : null;
-  const now = j.status === "paused" ? "Paused" : p == null ? (j.status === "pending" ? "Getting ready" : "Looking at it") : "Arriving, " + Math.round(p) + "%";
+  const now = j.status === "paused" ? "Paused" : p == null ? (j.status === "pending" ? "Waiting its turn" : "Getting the details") : "Downloading, " + Math.round(p) + "%";
   return '<article class="tile coming' + (p == null ? " look" : "") + '" style="--r:1.6;--p:' + (p || 0) + '" data-job="' + esc(j.id) + '"' + (p == null ? "" : ' role="progressbar" aria-valuenow="' + Math.round(p) + '" aria-label="' + esc(title) + '"') + '><div class="rise"></div>' + (p == null ? RINGS : "") + '<div class="where">' + esc(title) + '</div><div class="now">' + now + "</div></article>";
 }
 function tile(it) {
@@ -95,12 +96,12 @@ function draw() {
   // Progress alone moves the colour in the tile that is there: nothing is drawn again.
   const shape = live.map((j) => j.id + j.status + (j.title || "") + (j.progress && j.progress.percent != null)).join() + "|" + items.map((i) => i.id).join() + "|" + query + ready;
   if (shape === drawn) {
-    live.forEach((j) => { const t = wall.querySelector('[data-job="' + CSS.escape(j.id) + '"]'); if (t && j.progress && j.progress.percent != null) { const p = Math.round(j.progress.percent); t.style.setProperty("--p", p); t.setAttribute("aria-valuenow", p); $(".now", t).textContent = (j.dest === "phone" ? "Arriving on your phone, " : "Arriving, ") + p + "%"; } });
+    live.forEach((j) => { const t = wall.querySelector('[data-job="' + CSS.escape(j.id) + '"]'); if (t && j.progress && j.progress.percent != null) { const p = Math.round(j.progress.percent); t.style.setProperty("--p", p); t.setAttribute("aria-valuenow", p); $(".now", t).textContent = (j.dest === "phone" ? "Downloading on your phone, " : "Downloading, ") + p + "%"; } });
     return;
   }
   drawn = shape;
   $("#none").hidden = !ready || live.length + items.length > 0 || !!query;
-  let html = live.length ? '<h2 class="day">' + (live.some((j) => j.status === "active" || j.status === "pending" || j.status === "held") ? "On its way" : live.some((j) => j.status === "error") ? "Over to you" : "On your phone") + "</h2>" + '<div class="row">' + live.map(coming).join("") + "</div>" : "";
+  let html = live.length ? '<h2 class="day">' + (live.some((j) => j.status === "active" || j.status === "pending" || j.status === "held") ? "Downloading" : live.some((j) => j.status === "error") ? "Over to you" : "On your phone") + "</h2>" + '<div class="row">' + live.map(coming).join("") + "</div>" : "";
   let at = "";
   items.forEach((it) => { const d = day(time(it.createdAt)); if (d !== at) { html += (at ? "</div>" : "") + '<h2 class="day">' + esc(d) + '</h2><div class="row">'; at = d; } html += tile(it); });
   if (at) html += "</div>";
@@ -162,7 +163,7 @@ $("#paste").addEventListener("submit", async (e) => {
 });
 /** Where it goes: here, or straight to the phone. Kept for next time. */
 const mine = $("#mine");
-const press = (on) => { mine.setAttribute("aria-pressed", on); go.textContent = on ? (ANDROID ? "Open in Siphon" : "Send it") : "Get it"; };
+const press = (on) => { mine.setAttribute("aria-pressed", on); go.textContent = on ? (ANDROID ? "Open in Siphon" : "Send it") : "Download"; };
 press(localStorage.mine === "1"); mine.onclick = () => { const on = mine.getAttribute("aria-pressed") !== "true"; localStorage.mine = on ? "1" : ""; press(on); };
 if (location.hash === "#no-app") { say("Siphon isn't on this phone yet"); history.replaceState(null, "", "/"); }
 /* What is chosen here is chosen on the phone too, and the other way round: the one chosen last stays. The page is also what an iPhone has. */

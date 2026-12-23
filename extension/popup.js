@@ -103,10 +103,10 @@ function setSaved(file) {
 
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg.type !== "progress") return;
-  if (msg.event === "resolving") setStatus(msg.message || "Looking…");
-  else if (msg.event === "progress" && msg.percent != null) setStatus("Arriving, " + Math.round(msg.percent) + "%" + (msg.speed ? ", " + msg.speed : ""));
+  if (msg.event === "resolving") setStatus(msg.message || "Getting the details…");
+  else if (msg.event === "progress" && msg.percent != null) setStatus("Downloading, " + Math.round(msg.percent) + "%" + (msg.speed ? ", " + msg.speed : ""));
   else if (msg.event === "done") setSaved(msg.files && msg.files.length > 1 ? `${msg.files.length} files · ${msg.file}` : msg.file);
-  else if (msg.event === "error") setStatus(msg.message || "It didn't work");
+  else if (msg.event === "error") setStatus(msg.message || "It couldn't be downloaded");
 });
 
 async function init() {

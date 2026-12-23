@@ -363,7 +363,7 @@
       setState(btn, "downloading", "Downloading " + Math.round(pct) + "%", pct);
     } else if (msg.event === "resolving") {
       btn.classList.add("siphon-working");
-      setState(btn, "resolving", msg.message || "Finding stream…");
+      setState(btn, "resolving", msg.message || "Getting the details…");
     } else if (msg.event === "done") {
       btn.classList.remove("siphon-working", "siphon-copied");
       btn.classList.add("siphon-done");

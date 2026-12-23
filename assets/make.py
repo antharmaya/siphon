@@ -174,10 +174,10 @@ def states():
     pop = "svg>g{transform-origin:32px 32px;animation:pop .36s cubic-bezier(.2,1.3,.4,1)}@keyframes pop{from{transform:scale(.7);opacity:0}}"
     return {
         "idle": svg(64, 64, fills(streams(), LAGOON)),
-        "resolving": svg(64, 64, masks + dim + lit, flow(46, 1.5), "Finding it"),
-        "downloading": svg(64, 64, masks + dim + lit, flow((la + lb) * 0.9, 2.4), "Arriving"),
+        "resolving": svg(64, 64, masks + dim + lit, flow(46, 1.5), "Getting the details"),
+        "downloading": svg(64, 64, masks + dim + lit, flow((la + lb) * 0.9, 2.4), "Downloading"),
         "done": svg(64, 64, f"<g>{tick}</g>", pop, "Saved"),
-        "error": svg(64, 64, f"<g>{cross}</g>", pop, "Didn't work"),
+        "error": svg(64, 64, f"<g>{cross}</g>", pop, "Couldn't download"),
     }
 
 

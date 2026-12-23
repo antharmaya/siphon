@@ -25,7 +25,7 @@ export function renderHubPage(): Response {
 	<form id="paste" class="paste" autocomplete="off">
 		<input id="url" type="text" inputmode="url" enterkeyhint="go" spellcheck="false" autocapitalize="off" placeholder="Paste a link" aria-label="Paste a link">
 		<input id="find" type="search" placeholder="Find something you kept" aria-label="Find something you kept" hidden>
-		<button id="go" class="main" disabled>Get it</button>
+		<button id="go" class="main" disabled>Download</button>
 	</form>
 	<div class="acts">
 		<button id="seek" class="round" aria-label="Find" aria-pressed="false">${icon("find")}</button>
