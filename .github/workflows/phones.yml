@@ -5,7 +5,7 @@ name: Phones
 on:
   push:
     branches: [master, 'try/**']
-    paths: ['android/**', '.github/workflows/phones.yml']
+    paths: ['android/**', 'scripts/phone*', '.github/workflows/phones.yml']
   workflow_dispatch:
 
 permissions:
@@ -33,6 +33,13 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
           J=4 NDK="$ANDROID_HOME/ndk/28.2.13676358" native/build.sh
+      # An emulator runs a phone's programs translated and doesn't pass on where their libraries are, so the test app is
+      # told in the files themselves. Only here: a real phone needs none of it.
+      - run: |
+          pip install -q patchelf
+          cd android/native/out/arm64-v8a
+          for f in *.so; do patchelf --set-rpath '$ORIGIN' "$f"; done
+          for n in libcrypto_python.so libssl_python.so libsqlite3_python.so; do patchelf --add-needed $n libsiphonpy.so; done
       - working-directory: android
         run: ./gradlew --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
@@ -41,7 +48,7 @@ jobs:
   phone:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -69,7 +76,9 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash scripts/phone-walk.sh apk seen
+          # Walked first; then measured with the public lists. The numbers of an emulator in a data centre aren't those of a
+          # phone, but what can't be had there at all, or closes the app, shows.
+          script: bash scripts/phone-walk.sh apk seen && python3 scripts/phone_bench.py --apk apk/app-arm64-v8a-debug.apk --out seen > seen/numbers.txt; cat seen/numbers.txt; test -s seen/numbers.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'seen-${{ matrix.api }}', path: seen, retention-days: 7 }

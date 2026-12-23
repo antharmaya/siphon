@@ -1,0 +1,36 @@
+# What the phone is asked besides public-corpus.toml: torrents with free licences, and links that can't be had, where the
+# right answer is the right reason. For scripts/phone_bench.py. The same rules hold as in public-corpus.toml.
+
+[[link]]
+kind = "torrent"
+url = "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337"
+pick = 3
+expect = "image"
+limit = 240
+
+[[link]]
+kind = "torrent"
+url = "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel"
+pick = 1
+limit = 240
+
+[[link]]
+kind = "torrent"
+url = "magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056&dn=Cosmos+Laundromat"
+pick = 1
+limit = 240
+
+[[link]]
+kind = "cannot"
+url = "https://example.com/"
+fails = "Nothing to download"
+
+[[link]]
+kind = "cannot"
+url = "https://archive.org/download/this-item-does-not-exist-siphon/film.mp4"
+fails = "gone"
+
+[[link]]
+kind = "cannot"
+url = "https://no-such-address.invalid/video.mp4"
+fails = "reach"
