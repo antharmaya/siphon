@@ -125,6 +125,10 @@ class LocalDownloader(
         try {
             val new = runner.updateYtDlp()
             if (new == null) "Already up to date (${runner.ytDlpVersion()})" else "Updated: yt-dlp $new"
+        } catch (e: UpdateRefused) {
+            // The exact reason is for whoever reads the log; on screen it's one plain line.
+            android.util.Log.w("Siphon", "yt-dlp update refused: ${e.message}")
+            throw IOException(UpdateRefused.SHOWN, e)
         } finally {
             lock.unlock()
         }
