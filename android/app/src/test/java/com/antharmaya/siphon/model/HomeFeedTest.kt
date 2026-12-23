@@ -135,6 +135,8 @@ class HomeFeedTest {
         fun at(p: JobProgress?, stage: String = "downloading") = job("a", "active", stage).copy(progress = p)
         assertEquals("Getting the details", JobWords.of(at(null, "resolving")).text)
         assertEquals("Starting the download", JobWords.of(at(null)).text)
+        val magnet = at(JobProgress(0.0, done = 0, total = 9)).copy(url = "magnet:?xt=urn:btih:a")
+        assertEquals("nothing came yet" to "Connecting to the people who share it", (if (JobWords.of(magnet).text == "Starting the download") "nothing came yet" else JobWords.of(magnet).text) to JobWords.detail(magnet))
         assertEquals("a site that doesn't say how much there is", "Downloading, 3.0 MB so far", JobWords.of(at(JobProgress(done = 3L shl 20))).text)
         assertEquals("5.0 MB of 10.0 MB, 1.3 MB/s, about 8 s left", JobWords.detail(at(JobProgress(50.0, "1.3 MB/s · 4 connections", 5L shl 20, 10L shl 20, 8.0))))
         assertEquals("the sound's own count isn't the whole", "1.3 MB/s", JobWords.detail(at(JobProgress(93.0, "1.3 MB/s", 1L shl 10, 1L shl 20))))

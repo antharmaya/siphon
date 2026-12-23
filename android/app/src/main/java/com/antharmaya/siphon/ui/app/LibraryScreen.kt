@@ -135,7 +135,7 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
         )
         Box(Modifier.weight(1f)) { HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { p ->
             val kind = KINDS[p].first
-            val shown = remember(items, query) { items.orEmpty().filter { (kind == null || it.kind == kind) && (query.isBlank() || it.title.contains(query.trim(), true) || it.source.orEmpty().contains(query.trim(), true)) } }
+            val shown = remember(items, query) { items.orEmpty().distinctBy { it.key }.filter { (kind == null || it.kind == kind) && (query.isBlank() || it.title.contains(query.trim(), true) || it.source.orEmpty().contains(query.trim(), true)) } }
             val coming = remember(arriving, query) { arriving.filter { (kind == null || it.kind() == kind) && (query.isBlank() || it.displayTitle.contains(query.trim(), true) || it.url.contains(query.trim(), true)) } }
             if (items != null && shown.isEmpty() && coming.isEmpty()) Column(Modifier.fillMaxSize().padding(20.dp, 50.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
                 StreamMark(MarkState.REST, 120.dp)

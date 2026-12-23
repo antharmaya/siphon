@@ -123,7 +123,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         val fell = fellLastTime()
         synchronized(localJobsLock) {
             localJobs.addAll(
-                prefs.loadLocalJobs().onEach { if (it.status == "active") cut = true }.map { j ->
+                prefs.loadLocalJobs().distinctBy { it.id }.onEach { if (it.status == "active") cut = true }.map { j ->
                     // Cut off with the app, not paused by anyone: it goes back in line.
                     if (j.status != "active") return@map j
                     val falls = j.falls + if (fell) 1 else 0
@@ -268,6 +268,9 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
             sendTo = place?.id,
         )
         synchronized(localJobsLock) {
+            // The button was tapped twice before its screen was gone: that is one wish. Twice in the list, no list can be
+            // drawn any more, and the app closed each time it was opened.
+            if (localJobs.any { it.id == id }) return id
             localJobs.add(0, record)
             prefs.saveLocalJobs(localJobs)
         }
@@ -1008,7 +1011,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         val combined = (localSnapshot + boxSnapshot).sortedWith(
             compareBy<UnifiedJob> { statusRank(it.status) }
                 .thenByDescending { it.added },
-        )
+        ).distinctBy { it.key }
         _state.update { it.copy(jobs = combined) }
         combined.filter { it.thumb == null }.take(24).map { it.url }.takeIf { it.isNotEmpty() }?.let(faces::want)
     }

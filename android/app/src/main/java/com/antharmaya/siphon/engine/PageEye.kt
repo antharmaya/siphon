@@ -41,6 +41,10 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
     /** The page after it settled. [url] is where it ended up; [html] has each picture's real size in `data-siphon`. */
     class Seen(val url: String, val title: String?, val html: String)
 
+    /** Why the page asked for last didn't come, by address: a number below zero is WebViewClient's, 404 and 410 the site's own. */
+    private val lost = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, Int>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Int>?) = size > 20 })
+    fun lost(url: String): Int? = lost[url]
+
     init { java.io.File(context.noBackupFilesDir, "picture-engine").let { if (it.exists()) Thread { it.deleteRecursively() }.start() } } // what the engine before this one left behind
 
     private val main = Handler(Looper.getMainLooper())
@@ -219,6 +223,8 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
         }
         val view = WebView(window?.context ?: context)
         val gone = java.util.concurrent.atomic.AtomicBoolean(false)
+        val failed = gone // there is nothing to read either way
+        lost.remove(url)
         val sight = { Sight(view, window, display, reader, gone) }
         try {
             if (!signedIn && apart) WebViewCompat.setProfile(view, ProfileStore.getInstance().getOrCreateProfile("stranger").name)
@@ -234,6 +240,8 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
             view.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = !request.url.toString().startsWith("http")
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { if (url != null) page.set(url) }
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) { if (request.isForMainFrame) { lost[url] = error.errorCode; failed.set(true) } }
+                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, answer: WebResourceResponse) { if (request.isForMainFrame && answer.statusCode in setOf(404, 410)) { lost[url] = answer.statusCode; failed.set(true) } }
                 override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean { gone.set(true); return true } // the page fell over; the app doesn't
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                     val host = request.url.host ?: return null

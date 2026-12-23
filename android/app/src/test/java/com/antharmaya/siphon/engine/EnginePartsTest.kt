@@ -23,6 +23,9 @@ class EnginePartsTest {
         assertEquals("never backwards", 92.0, p.whole(0.0), .01)
         assertEquals(100.0, p.whole(100.0), .01)
         assertEquals(40.0, PartProgress().whole(40.0), .01)
+        val list = PartProgress()
+        val seen = (1..4).flatMap { n -> list.hear("[download] Downloading item $n of 4"); listOf(0.0, 100.0).map(list::whole) }
+        assertEquals("a list of several is one way from start to end", listOf(0.0, 25.0, 25.0, 50.0, 50.0, 75.0, 75.0, 100.0), seen)
     }
 
     @Test fun progressIsReadFromOneLine() {

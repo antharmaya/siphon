@@ -3,6 +3,20 @@
 State of Siphon at the end of the laptop session, for whoever picks it up next (a Claude Duet
 session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's private notes.
 
+## 2026-12-23: measured on phones, and what it found (0.7.9)
+
+- **How to measure.** `scripts/phone_bench.py` puts a list of links on a phone and prints numbers: did the right thing come,
+  how long until something showed, where the screen said what wasn't so, did the app stay open. It needs the test app
+  (`./gradlew assembleDebug`, sits beside Siphon, has its own page: paste links, start, share). `--against` compares two
+  runs. Change one thing at a time, and measure before and after. The code is in `android/app/src/debug`: none of it ships.
+- The Phones workflow walks the app, then measures it. There the engines' files are told where their libraries are
+  (patchelf), so yt-dlp runs on emulators too.
+- **Found by it:** a second tap on Download put the same job in the list twice; no list could be drawn any more and the app
+  closed each time it was opened. Now the second tap is nothing, a damaged list heals on opening, and lists are distinct by key.
+- Also found and mended: "Downloading, 0%" before anyone had answered; a list of files standing at 100%; pictures taken from
+  a site's "not found" page; "nothing to download" for an address that doesn't exist.
+- Found, still open: many pictures at once get a 429; a cut of a DASH stream ends in FFmpeg 183 on the emulator.
+
 ## 2026-12-23: 0.7.8, what is happening, in words that are true
 
 - **Words.** "Downloading", "Getting the details", "Putting video and sound together", "Saving to Downloads". Never

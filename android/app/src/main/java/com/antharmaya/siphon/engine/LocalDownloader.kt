@@ -262,6 +262,8 @@ class LocalDownloader(
             return LinkLook.Unknown // yt-dlp would follow the same redirect; the job says why it's refused
         }
         if (direct != null && direct.isDirectDownload) {
+            // Data that describes something to see (a book's pages, say) is that something, not a file of its own.
+            if (direct.mimeType.contains("json")) runCatching { openWeb.read(url, cap) }.getOrNull()?.takeIf { it.hasPictures }?.let { return it.look() }
             return if (isTorrent(direct)) torrentAt(url, direct)?.let { m -> torrents.look(m) { lookId in leftLooks } } ?: LinkLook.Unknown
             else LinkLook.File(direct.filename, direct.mimeType, direct.contentLength)
         }
@@ -288,6 +290,8 @@ class LocalDownloader(
         val plain = (video is LinkLook.Single || video is LinkLook.Collection) && !generic && !MIXED.containsMatchIn(SiphonFormatters.host(url))
         if (plain) enough.set(true) // a video site's video is the whole answer
         val seen = if (plain) null else runCatching { page.get(45, TimeUnit.SECONDS) }.getOrNull()
+        // The page itself isn't there: said now, and nothing is taken from the site's "not found" page.
+        if (seen == null && video is LinkLook.Unknown) eye.lost(url)?.let { return LinkLook.Gone(lostPage(it)) }
         val wall = seen != null && PagePeek.isWall(seen.title, seen.url, url)
         // An album: its cards lead to the files, and all the page itself shows is their small pictures.
         if (seen != null && !wall && (video !is LinkLook.Single || generic)) Wall.read(seen.html)?.let { w -> album(url, w, cap) { lookId in leftLooks } }?.let { return it.look(seen.title) }
@@ -566,6 +570,8 @@ class LocalDownloader(
         documentFinder.discover(url) { link, h -> probeDirect(link, h, asked) }?.let { return LinkLook.File(it.filename, it.mimeType, it.contentLength) }
         return offerPage(url, null) ?: LinkLook.Unknown
     }
+
+    private fun lostPage(code: Int) = if (code > 0) "This page isn't there any more. The link may be old or mistyped." else "This phone couldn't reach the page. " + com.antharmaya.siphon.ui.app.lostWords(code)
 
     /** The pictures a page shows and the files it links to, best copies first; nothing that points into the phone's own network. */
     private fun contents(url: String, html: String? = null, at: String = url): PageContents.Found? {

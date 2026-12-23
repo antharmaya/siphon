@@ -135,6 +135,22 @@ class WalkTest {
         text("All 2 saved").assertIsDisplayed()
     }
 
+    /** Two taps in a row on Download put it in the list twice, and from then on the app closed each time it was opened. */
+    @Test
+    fun tappingTwiceIsOneDownload() {
+        val app = ApplicationProvider.getApplicationContext<SiphonApp>()
+        app.onCreate()
+        val o = com.antharmaya.siphon.model.GrabOptions("http://127.0.0.1:9/a.mp4", id = "twice")
+        app.repository.submitGrab(o); app.repository.submitGrab(o)
+        org.junit.Assert.assertEquals(1, app.repository.state.value.jobs.count { it.id == "twice" })
+    }
+
+    @Test
+    fun aListThatWasDamagedOpensAndIsWholeAgain() = launch(listOf(jobs[2], jobs[2].copy(title = "The same again"), jobs[1])) {
+        text("An old film").assertIsDisplayed()
+        org.junit.Assert.assertEquals(listOf("c1", "b1"), SiphonPrefs(ApplicationProvider.getApplicationContext<SiphonApp>()).let { ApplicationProvider.getApplicationContext<SiphonApp>().repository.state.value.jobs.map { j -> j.id } }.sortedDescending())
+    }
+
     @Test
     fun aSharedLinkGoesStraightToItsScreen() {
         val app = ApplicationProvider.getApplicationContext<SiphonApp>()

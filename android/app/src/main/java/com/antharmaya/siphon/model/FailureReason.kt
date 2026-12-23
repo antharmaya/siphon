@@ -48,6 +48,8 @@ object FailureReason {
             "The site took too long to answer."),
         rule("""unsupported url|no media found|no output files|no video formats|nothing to download|could not inspect""",
             "Siphon couldn't find a video or file on that page."),
+        rule("""ffmpeg exited|conversion failed|postprocessing""",
+            "It came, but putting it together on this phone went wrong. Trying again often helps."),
         rule("""relay stopped responding""",
             "The cloud runner stopped before it finished."),
     )

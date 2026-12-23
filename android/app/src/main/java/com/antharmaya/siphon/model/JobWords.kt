@@ -23,7 +23,7 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
                     j.stage == "uploading" -> JobWords(if (away) "Saving on $name" else "Saving to Downloads", Tone.LIVE, MarkState.BACKING_UP, 1f)
                     j.stage == "live" -> JobWords("Recording live", Tone.LIVE, MarkState.ARRIVING, 0f)
                     j.stage == "downloading" || p != null ->
-                        JobWords(if (p != null) "Downloading, ${(p * 100).toInt()}%" else j.progress?.done?.takeIf { it > 0 }?.let { "Downloading, ${SiphonFormatters.formatBytes(it)} so far" } ?: "Starting the download", Tone.LIVE, MarkState.ARRIVING, p ?: 0f)
+                        JobWords(if (p != null && (p > 0f || (j.progress?.done ?: 0) > 0)) "Downloading, ${(p * 100).toInt()}%" else j.progress?.done?.takeIf { it > 0 }?.let { "Downloading, ${SiphonFormatters.formatBytes(it)} so far" } ?: "Starting the download", Tone.LIVE, MarkState.ARRIVING, p ?: 0f)
                     else -> JobWords("Getting the details", Tone.LIVE, MarkState.LOOKING, 0f)
                 }
                 "pending" -> if (j.stage == "wifi") JobWords("Waiting for Wi-Fi", Tone.QUIET, MarkState.WAITING, p ?: 0f) else if (away) JobWords("Waiting for $name", Tone.QUIET, MarkState.CONTACTING, 0f) else JobWords("Waiting its turn", Tone.QUIET, MarkState.WAITING, 0f)
@@ -74,7 +74,7 @@ fun JobWords.Companion.detail(j: UnifiedJob, waited: Long = 0): String? {
                 if (same) "${SiphonFormatters.formatBytes(p!!.done!!)} of ${SiphonFormatters.formatBytes(p.total!!)}" else null,
                 p?.speed?.substringBefore(" · ")?.takeIf { it.isNotBlank() },
                 p?.eta?.toLong()?.takeIf { it in 1..86_400 }?.let { "about " + left(it) },
-            ).joinToString(", ").ifEmpty { "Waiting for the first part from $host" }
+            ).joinToString(", ").takeIf { it.isNotEmpty() && ((p?.done ?: 0) > 0 || (p?.percent ?: 0.0) > 0) } ?: if (j.url.startsWith("magnet")) "Connecting to the people who share it" else "Waiting for the first part from $host"
         }
         MarkState.BACKING_UP -> if (j.sendingTo == null && j.origin == JobOrigin.LOCAL) "Everything arrived. Moving it into your Downloads folder" else null
         MarkState.JOINING -> "Almost done. This happens on the phone and needs no internet"
@@ -167,7 +167,7 @@ data class HomeFeed(val moving: List<HomeItem>, val needs: List<HomeItem>, val d
 
         fun of(jobs: List<UnifiedJob>, today: LocalDate = LocalDate.now()): HomeFeed {
             val seen = HashSet<String>()
-            val items = jobs.mapNotNull { j ->
+            val items = jobs.distinctBy { it.key }.mapNotNull { j ->
                 val g = j.groupId ?: return@mapNotNull HomeItem.One(j)
                 if (!seen.add(g)) return@mapNotNull null
                 val all = jobs.filter { it.groupId == g }.sortedBy { it.groupIndex ?: Int.MAX_VALUE }
