@@ -53,6 +53,10 @@
   .target .box { display: grid; gap: 6px; }
   .target .hint { font-size: 11px; color: #9ba7b9; }
   .target .result { font-size: 11px; }
+  .saves { display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: #9ba7b9; }
+  .saves b { color: #f1f3f5; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .saves button { margin-left: auto; background: none; border: 0; padding: 0; color: #dcf763; cursor: pointer; }
+  .saves[hidden] { display: none; }
   .target .result.ok { color: #35dba6; } .target .result.bad { color: #ff8a70; }
 </style>
 </head>
@@ -85,6 +89,7 @@
       <label><input type="radio" name="target" value="local" checked><span>This computer</span></label>
       <label><input type="radio" name="target" value="box"><span>My own Siphon</span></label>
     </div>
+    <div class="saves" id="saves" hidden><span>Saves to</span><b id="savesTo"></b><button id="savesChange">Change</button></div>
     <div class="box" id="boxset" hidden>
       <input type="url" id="boxUrl" placeholder="https://box.your-tailnet.ts.net" autocomplete="off">
       <input type="password" id="boxToken" placeholder="token from: siphon serve token" autocomplete="off">

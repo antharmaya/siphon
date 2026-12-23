@@ -49,6 +49,12 @@ if [ -z "${SIPHON_SKIP_SETUP:-}" ]; then
   "$SIPHON" setup -y || warn "some tools didn't fetch; run 'siphon doctor' to see what and why"
 fi
 
+# Where downloads go: asked once. This script arrives through a pipe, so the answer is read from the terminal itself;
+# without one (a server, a container) nobody is asked.
+if [ -z "${SIPHON_SKIP_SETUP:-}" ] && (: < /dev/tty) 2>/dev/null; then
+  "$SIPHON" setup folder --first < /dev/tty || true
+fi
+
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;
   *) warn "add $BIN_DIR to your PATH (or run: uv tool update-shell), then open a new shell" ;;

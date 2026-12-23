@@ -150,9 +150,9 @@ def check_settings(changes: dict) -> dict:
 class Runner:
     """A small pool of workers that pulls pending jobs from the queue and runs them."""
 
-    def __init__(self, outdir: Path, concurrency: int = 2, on_update: Callable[[dict], None] = lambda j: None,
+    def __init__(self, outdir: Path | Callable[[], Path], concurrency: int = 2, on_update: Callable[[dict], None] = lambda j: None,
                  siphon_cmd: list[str] | None = None, extra_args: list[str] | None = None):
-        self.outdir = outdir
+        self._outdir = outdir
         self.n = max(1, concurrency)
         self.on_update = on_update
         self.cmd = siphon_cmd or queue._siphon_cmd()
@@ -163,6 +163,10 @@ class Runner:
         self.threads: list[threading.Thread] = []
         self.running = 0
         self.claim_lock = threading.Lock()
+
+    @property
+    def outdir(self) -> Path:
+        return self._outdir() if callable(self._outdir) else self._outdir
 
     # -------------------------------------------------------------- lifecycle
     def start(self) -> None:
@@ -376,13 +380,20 @@ class Runner:
     def _run(self, job: dict) -> None:
         LOGS.mkdir(parents=True, exist_ok=True)
         log_path = LOGS / f"{job['id']}.log"
+        outdir = self.outdir
+        if str(outdir) == paths.chosen_downloads():
+            try:
+                paths.usable(outdir)
+            except paths.FolderProblem as e:  # unplugged, renamed: said, and never put somewhere else instead
+                self.update(job["id"], status="error", stage="error", error=f"{e}. Plug it in, or choose another folder: siphon setup folder")
+                return
         to = []
         if (job.get("dest") or "").startswith("cloud"):
             to = ["--to", job["dest"][len("cloud:"):] if job["dest"].startswith("cloud:") else "cloud"]
         # The speed limit is shared evenly by the downloads allowed at once; it applies from each job's start.
         rate = self.settings().get("rate_limit")
         limit = ["-r", str(max(MIN_RATE, rate // self.n))] if rate else []
-        cmd = [*self.cmd, "--progress-json", job["url"], *job["args"], *to, *self.extra, *limit, "-o", str(self.outdir)]
+        cmd = [*self.cmd, "--progress-json", job["url"], *job["args"], *to, *self.extra, *limit, "-o", str(outdir)]
         live = self.live[job["id"]] = {"stage": "resolving", "progress": None}
         self._notify(job["id"])
         files: list[str] = []

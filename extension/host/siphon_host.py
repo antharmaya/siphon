@@ -72,12 +72,128 @@ def find_siphon() -> list[str] | None:
     return None
 
 
-def default_outdir() -> Path:
-    for var in ("SIPHON_DOWNLOAD_DIR", "XDG_DOWNLOAD_DIR"):
-        if os.environ.get(var):
-            return Path(os.environ[var]).expanduser()
-    d = Path.home() / "Downloads"
-    return d if d.exists() else Path.home()
+# ---- where downloads go ------------------------------------------------------
+# One answer for this computer, kept in siphon's config.json ("downloads") and shared with the command line and the
+# desktop app (src/siphon/paths.py). This file runs without that package, so it reads and writes the entry itself.
+
+CONFIG = Path(os.environ.get("SIPHON_STATE") or Path.home() / ".local/share/siphon") / "config.json"
+
+
+def load_config() -> dict:
+    try:
+        cfg = json.loads(CONFIG.read_text())
+        return cfg if isinstance(cfg, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def suggested() -> Path:
+    """This computer's own Downloads folder, by the name it has in the person's language."""
+    try:
+        for line in (Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "user-dirs.dirs").read_text().splitlines():
+            if line.startswith("XDG_DOWNLOAD_DIR="):
+                d = Path(line.split("=", 1)[1].strip().strip('"').replace("$HOME", str(Path.home())))
+                if d.is_absolute() and d != Path.home() and d.is_dir():
+                    return d
+    except OSError:
+        pass
+    return Path.home() / "Downloads"
+
+
+def chosen() -> str | None:
+    """The folder the person picked, or None. "." (the folder one is in) means nothing here: that is the usual one."""
+    d = os.environ.get("SIPHON_DOWNLOAD_DIR") or load_config().get("downloads")
+    if not isinstance(d, str) or not d:
+        return None
+    return str(suggested()) if d == "." else str(Path(d).expanduser())
+
+
+def problem(folder: str) -> str | None:
+    """Why [folder] can't be saved to, in words for the person; None when it can."""
+    d = Path(folder)
+    if not d.is_dir():
+        return f"{tidy(folder)} isn't there now"
+    return None if os.access(d, os.W_OK | os.X_OK) else f"Siphon may not write in {tidy(folder)}"
+
+
+def keep(folder: str) -> str | None:
+    """Keeps the person's answer for everything on this computer. Returns what is wrong with it, or None."""
+    d = Path(folder).expanduser()
+    if not d.is_absolute():
+        return "Give the whole path, starting with / or ~"
+    if not d.exists() and d.parent.is_dir():
+        try:
+            d.mkdir()
+        except OSError:
+            return f"{tidy(str(d))} can't be made there"
+    if why := problem(str(d)):
+        return why
+    cfg = load_config()
+    old = cfg.get("downloads")
+    if old and old not in (".", str(d)):
+        cfg["downloads_had"] = list(dict.fromkeys([old, *cfg.get("downloads_had", [])]))[:10]
+    cfg["downloads"] = str(d)
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CONFIG.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, indent=2))
+    os.replace(tmp, CONFIG)
+    return None
+
+
+def tidy(p: str) -> str:
+    home = str(Path.home())
+    return "~" + p[len(home):] if p == home or p.startswith(home + os.sep) else p
+
+
+def pickers(start: str) -> list[list[str]]:
+    """This desktop's own folder windows, the fitting one first."""
+    title = "Where should downloads go?"
+    if sys.platform == "darwin":
+        return [["osascript", "-e", "on run argv", "-e", 'POSIX path of (choose folder with prompt (item 1 of argv) default location POSIX file (item 2 of argv))',
+                 "-e", "end run", title, start]]
+    zenity = ["zenity", "--file-selection", "--directory", f"--title={title}", f"--filename={start.rstrip('/')}/"]
+    kdialog = ["kdialog", "--title", title, "--getexistingdirectory", start]
+    both = [kdialog, zenity] if "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "") else [zenity, kdialog]
+    return [c for c in both if shutil.which(c[0])]
+
+
+def pick(start: str) -> str | None:
+    """The folder the person picks in this desktop's own window; None when they close it."""
+    if not Path(start).is_dir():
+        start = str(Path.home())
+    for cmd in pickers(start):
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True)
+        except OSError:
+            continue
+        got = r.stdout.strip()
+        if r.returncode == 0 and got:
+            return got.rstrip("/") or "/"
+        if r.returncode == 1:
+            return None  # closed
+    return None
+
+
+def place() -> dict:
+    now = chosen()
+    return {"downloads": now, "suggested": str(suggested()), "home": str(Path.home()), "canPick": bool(pickers("/")),
+            "problem": problem(now) if now else None}
+
+
+def move_here(file: str, folder: str) -> str:
+    """A file the browser just saved, put where the person wants it. Returns where it is now; the browser's place when it can't be moved."""
+    src = Path(file)
+    try:
+        if src.is_symlink() or not src.is_file() or src.parent.resolve() == Path(folder).resolve():
+            return file
+        dest, n = Path(folder) / src.name, 2
+        while dest.exists():
+            dest, n = Path(folder) / f"{src.stem} ({n}){src.suffix}", n + 1
+        shutil.move(str(src), str(dest))
+        return str(dest)
+    except OSError as e:
+        log(f"couldn't move {file}: {e}")
+        return file
 
 
 # Zen, LibreWolf, Floorp and Waterfox say "Firefox" in their user agent but keep profiles elsewhere.
@@ -110,7 +226,20 @@ def run_download(req: dict) -> None:
     if not base:
         send({"event": "error", "message": "siphon CLI not found (set SIPHON_BIN or install it)"})
         return
-    outdir = default_outdir()
+    folder = chosen() or str(suggested())
+    if req.get("ask"):
+        folder = pick(folder)
+        if not folder:
+            send({"event": "error", "message": "Nothing was downloaded", "cancelled": True})
+            return
+    elif not chosen():
+        if req.get("sub"):  # "its own folder in Downloads", picked before this program was connected
+            folder = str(suggested() / "Siphon")
+        Path(folder).mkdir(parents=True, exist_ok=True)
+    if why := problem(folder):  # unplugged, renamed: said, and never put somewhere else instead
+        send({"event": "error", "message": why, "folder": True})
+        return
+    outdir = Path(folder)
     # Prefer the specific stream the user clicked; fall back to the page URL (siphon resolves it).
     target = req.get("media") or req.get("page")
     if not target:
@@ -226,7 +355,17 @@ def main() -> None:
         return
     action = msg.get("action")
     if action == "hello":
-        send({"event": "hello", "version": __version__})
+        send({"event": "hello", "version": __version__, **place()})
+    elif action == "pick":  # this desktop's folder window; the answer is kept only by "keep"
+        send({"event": "picked", "folder": pick(msg.get("start") or chosen() or str(suggested()))})
+    elif action == "keep":
+        why = keep(str(msg.get("folder") or ""))
+        send({"event": "kept", "ok": not why, "problem": why, **place()})
+    elif action == "move":
+        folder = pick(chosen() or str(suggested())) if msg.get("ask") else chosen()
+        why = problem(folder) if folder else None
+        file = str(msg.get("file") or "")
+        send({"event": "moved", "file": move_here(file, folder) if folder and not why else file, "problem": why})
     elif action == "download":
         run_download(msg)
     else:

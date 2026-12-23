@@ -13,7 +13,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
                                QStyleOptionProgressBar, QSystemTrayIcon, QTableView, QTableWidget, QTableWidgetItem, QTabWidget, QToolBar, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from .. import client
+from .. import client, paths
+from ..queue import default_outdir as queue_folder
+from .folder import FolderDialog, ask_once
 from .link import EventStream, Link
 from .model import (ADDED, NAME, PROGRESS, human_eta, JobsFilter, JobsModel, display_name,
                     human_bytes, status_text)
@@ -217,6 +219,7 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(_icon())
         self.resize(1280, 760)
 
+        self._asked = False
         self.model = JobsModel()
         self.proxy = JobsFilter()
         self.proxy.setSourceModel(self.model)
@@ -379,6 +382,12 @@ class MainWindow(QMainWindow):
         has = self.engine.has("settings")
         self.limit.setEnabled(has)
         self.at_once.setEnabled(has)
+        self.where = QPushButton()
+        self.where.setFlat(True)
+        self.where.setToolTip("Where downloads go. The browser button and the command line follow it")
+        self.where.clicked.connect(self._choose_folder)
+        self.statusBar().addPermanentWidget(self.where)
+        self._show_folder()
         self.statusBar().addPermanentWidget(self.at_once)
         self.statusBar().addPermanentWidget(self.limit)
         self.statusBar().addPermanentWidget(self.speed_label)
@@ -638,7 +647,23 @@ class MainWindow(QMainWindow):
     def open_folder(self) -> None:
         sel = self.selected()
         files = (sel[0].get("files") if sel else None) or []
-        self._open(str(Path(files[0]).parent) if files else self.engine.status.get("downloads", str(Path.home())))
+        self._open(str(Path(files[0]).parent) if files else str(queue_folder()) if self.local else self.engine.status.get("downloads", str(Path.home())))
+
+    def _choose_folder(self) -> None:
+        if FolderDialog(self, paths.chosen_downloads()).exec():
+            self._show_folder()
+
+    def _show_folder(self) -> None:
+        """This computer's folder. An engine somewhere else keeps its own."""
+        self.where.setVisible(self.local)
+        now = paths.chosen_downloads()
+        self.where.setText(f"Saves to {paths.tidy(now if now and now != paths.HERE else paths.suggested_downloads())}")
+
+    def showEvent(self, e) -> None:
+        super().showEvent(e)
+        if self.local and not self._asked:  # started hidden at login, it asks when it is first looked at
+            self._asked = True
+            QTimer.singleShot(0, lambda: (ask_once(self), self._show_folder()))
 
     def _open(self, path: str) -> None:
         if not self.local:

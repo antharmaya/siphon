@@ -52,7 +52,7 @@ STORE_ICON = ROOT / "store" / "icon-128.png"
 # What ships. Anything not listed here (README, .ext-key.txt, .ext-id.txt, __pycache__, editor
 # droppings) never reaches a zip, so a stray dev file can't leak into a release.
 RUNTIME_FILES = ["manifest.json", "background.js", "policy.js", "mark.js", "content.js", "content.css",
-                 "popup.html", "popup.js"]
+                 "popup.html", "popup.js", "welcome.html", "welcome.js", "mark.svg"]
 RUNTIME_GLOBS = ["icons/*.png", "states/*.svg"]
 HOST_FILES = ["host/install.sh", "host/uninstall.sh", "host/siphon_host.py"]
 

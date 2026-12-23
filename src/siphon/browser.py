@@ -180,6 +180,9 @@ def main(argv: list[str]) -> int:
         err.print(f"  [green]✓[/] {esc(str(f))}", soft_wrap=True)
     if done:
         err.print("Reload the siphon extension (or restart the browser). Its popup should now show [bold]App …[/] in green.")
+        if paths.chosen_downloads() is None and sys.stdin.isatty():
+            from .setup import ask_folder
+            ask_folder()
     if boxed:
         err.print(f"[yellow]![/] {esc(', '.join(boxed))}: sandboxed, so the browser can't start the siphon app. "
                   "There, run [bold]siphon serve[/] on this computer and choose [bold]My own Siphon[/] in the extension "

@@ -50,7 +50,7 @@ def build_parser() -> argparse.ArgumentParser:
                                 formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     p.add_argument("urls", nargs="*", help="page, media, or blob: URLs (or 'doctor')")
     p.add_argument("-a", "--batch-file", help="file with one URL per line ('-' for stdin)")
-    p.add_argument("-o", "--output", default=".", help="output directory (default: .)")
+    p.add_argument("-o", "--output", default=None, help="folder for this download (default: the one you chose, see `siphon setup folder`; else the one you are in)")
     p.add_argument("-t", "--template", default=DEFAULT_TEMPLATE, help="yt-dlp output template for extractor sites")
     p.add_argument("-f", "--format", help="yt-dlp format selector, e.g. 'bv*[height<=1080]+ba/b'")
     p.add_argument("-P", "--preset", choices=["best", "compat", "small", "archive"], default="best",
@@ -161,7 +161,9 @@ def main(argv: list[str] | None = None) -> int:
             events.emit("error", message=str(e))
             events.emit("done", ok=False)
             return 2
-    outdir = Path(args.output).expanduser()
+    outdir = _outdir(args)
+    if outdir is None:
+        return 2
     sweep_stale_captures(outdir)
     log = (lambda m: None) if args.quiet or args.json else (lambda m: err.print(f"[dim]·[/] {esc(m)}"))
     if not (args.json or args.list or args.entries):
@@ -209,6 +211,29 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(all_json, indent=2))
     events.emit("done", ok=not failures)
     return 1 if failures else 0
+
+
+def _outdir(args) -> Path | None:
+    """Where this run saves: what it was told, else the person's answer. Someone at the keyboard who was never asked is asked, once;
+    a script never is, and saves where it runs. None when the chosen folder can't be used."""
+    if args.output:
+        return Path(args.output).expanduser()
+    looks_only = args.json or args.list or args.entries
+    where = paths.chosen_downloads()
+    if where is None and not looks_only and not args.quiet and not args.progress_json and sys.stdin.isatty() and sys.stderr.isatty():
+        from .setup import ask_folder
+        where = ask_folder()
+    if not where or where == paths.HERE:
+        return Path(".")
+    if looks_only:
+        return Path(where)
+    try:
+        return paths.usable(where)
+    except paths.FolderProblem as e:
+        err.print(f"[red]✗[/] {esc(str(e))}. Plug it in, name one with [bold]-o[/], or choose another: [bold]siphon setup folder[/]")
+        events.emit("error", message=f"{e}. Choose another folder: siphon setup folder")
+        events.emit("done", ok=False)
+        return None
 
 
 def show_entries(urls: list[str], args, ydl: YtdlpEngine) -> int:

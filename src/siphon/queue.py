@@ -72,10 +72,13 @@ def _has_output(args: list[str]) -> bool:
 
 
 def default_outdir() -> Path:
-    if d := os.environ.get("SIPHON_DOWNLOAD_DIR"):
-        return Path(d).expanduser()
-    dl = Path.home() / "Downloads"
-    return dl if dl.exists() else Path.cwd()
+    """Where a job goes that names no folder: the person's answer, else this computer's Downloads."""
+    from . import paths
+
+    if (d := paths.chosen_downloads()) and d != paths.HERE:
+        return Path(d)
+    dl = paths.suggested_downloads()
+    return dl if dl.parent.is_dir() else Path.cwd()
 
 
 def _run_one(job: dict, outdir: Path, log) -> dict:

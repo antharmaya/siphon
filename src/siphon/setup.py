@@ -14,6 +14,7 @@ page all read the same truth.
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import sys
 from dataclasses import asdict, dataclass
@@ -147,6 +148,8 @@ def setup_main(argv: list[str]) -> int:
     if argv[:1] == ["engine"]:
         from . import engine
         return engine.main(argv[1:])
+    if argv[:1] == ["folder"]:
+        return folder_main(argv[1:])
     if argv[:1] == ["app"]:
         from .app import desktop
         return desktop.main(argv[1:])
@@ -154,7 +157,7 @@ def setup_main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(prog="siphon setup", description="Fetch the tools siphon needs, into its own bin dir (no sudo).")
     p.add_argument("tools", nargs="*", metavar="TOOL",
                    help=f"one or more of: {', '.join(tools.FETCHABLE)} (default: whatever is missing); "
-                        "or `browser` to connect the browser button, or `engine` to run the engine in the background")
+                        "`browser` to connect the browser button, `engine` to run the engine in the background, or `folder` to choose where downloads go")
     p.add_argument("--all", action="store_true", help="also the optional tools (rclone, cloudflared)")
     p.add_argument("-y", "--yes", action="store_true", help="don't ask")
     a = p.parse_args(argv)
@@ -199,3 +202,57 @@ def offer_core(interactive: bool, log) -> None:
         cfg["declined"] = sorted(set(cfg.get("declined", [])) | set(todo))
         paths.save_config(cfg)
         log("ok — `siphon setup` fetches them whenever you want")
+
+
+def ask_folder() -> str | None:
+    """Where downloads go, asked in the terminal. None when the person leaves it for later."""
+    first = paths.suggested_downloads()
+    err.print("\n[bold]Where should downloads go?[/]  [dim]Asked once, for the command line, the app and the browser button.[/]")
+    err.print(f"  [bold]1[/]  {esc(paths.tidy(first))}")
+    err.print("  [bold]2[/]  The folder I'm in, each time  [dim](the app and the button use the first one)[/]")
+    err.print("  [bold]3[/]  Another folder")
+    while True:
+        try:
+            said = input("Which one? [1] ").strip()
+            if said == "3":
+                said = input("Folder: ").strip()
+            elif said in ("", "1"):
+                said = str(first)
+            elif said == "2":
+                said = paths.HERE
+            if not said:
+                continue
+            kept = paths.choose_downloads(said)
+        except paths.FolderProblem as e:
+            err.print(f"[yellow]![/] {esc(str(e))}")
+            continue
+        except (EOFError, KeyboardInterrupt):
+            err.print("\nLater then: [bold]siphon setup folder[/]")
+            return None
+        err.print(f"[green]✓[/] {'Downloads go to the folder you are in' if kept == paths.HERE else 'Downloads go to ' + esc(paths.tidy(kept))}. "
+                  "[dim]One time elsewhere: -o FOLDER. Change it: siphon setup folder[/]")
+        return kept
+
+
+def folder_main(argv: list[str]) -> int:
+    p = argparse.ArgumentParser(prog="siphon setup folder", description="Choose where downloads go: for the command line, the app and the browser button.")
+    p.add_argument("path", nargs="?", metavar="FOLDER", help="the folder; '.' for the one you are in, each time. Without it, you are asked")
+    p.add_argument("--first", action="store_true", help="only ask when nobody has answered yet")
+    a = p.parse_args(argv)
+    now = paths.chosen_downloads()
+    if a.first and now:
+        return 0
+    if a.path:
+        try:
+            kept = paths.choose_downloads(a.path if a.path == paths.HERE else os.path.abspath(os.path.expanduser(a.path)))
+        except paths.FolderProblem as e:
+            err.print(f"[red]✗[/] {esc(str(e))}")
+            return 1
+        err.print(f"[green]✓[/] Downloads go to {'the folder you are in' if kept == paths.HERE else esc(paths.tidy(kept))}")
+        return 0
+    if not sys.stdin.isatty():
+        err.print(f"Downloads go to {esc(paths.tidy(now) if now else paths.tidy(paths.suggested_downloads()))}. To change it: siphon setup folder FOLDER")
+        return 0
+    if now:
+        err.print(f"Now: [bold]{'the folder you are in' if now == paths.HERE else esc(paths.tidy(now))}[/]")
+    return 0 if ask_folder() else 1

@@ -122,3 +122,38 @@ def test_review_before_download(qapp, box, site):
         assert row()["files"] and os.path.exists(row()["files"][0])
     finally:
         win.stream.stop()
+
+
+def test_the_first_window_asks_where_downloads_go(qapp, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+
+    from siphon import paths
+    from siphon.app.folder import FolderDialog, ask_once
+    home = tmp_path / "home"
+    (home / "Downloads").mkdir(parents=True)
+    (home / "Films").mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("SIPHON_DOWNLOAD_DIR", raising=False)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.setattr(paths, "CONFIG", tmp_path / "state/config.json")
+    d = FolderDialog()
+    assert d.usual.isChecked() and d.usual.text() == "~/Downloads"
+    if to := os.environ.get("SIPHON_SHOT"):
+        d.show()
+        qapp.processEvents()
+        d.grab().save(to)
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: "")
+    d.another.setChecked(True)
+    assert d.usual.isChecked(), "the folder window was closed: back to the usual one"
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: str(home / "Films"))
+    d.browse.click()
+    assert d.another.isChecked() and d.another.text() == "~/Films"
+    (home / "Films").rmdir()
+    home.chmod(0o500)
+    d.ok.click()
+    assert paths.chosen_downloads() is None and "can't be made" in d.problem.text()
+    home.chmod(0o700)
+    d.ok.click()
+    assert d.result() and paths.chosen_downloads() == str(home / "Films")
+    monkeypatch.setattr(FolderDialog, "exec", lambda self: pytest.fail("asked twice"))
+    ask_once()

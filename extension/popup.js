@@ -138,18 +138,32 @@ async function initAccess() {
   });
 }
 
+/** The folder, always in sight, and the way to another. */
+function showPlace(target) {
+  $("saves").hidden = target === "box";
+  $("savesChange").onclick = () => { chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") }); window.close(); };
+  chrome.runtime.sendMessage({ type: "place" }, (p) => {
+    const h = p?.host, short = (d) => (h && d.startsWith(h.home) ? "~" + d.slice(h.home.length) : d);
+    $("savesTo").textContent = { folder: h?.downloads ? short(h.downloads) : "your folder", downloads: "Downloads", sub: "Downloads/Siphon", ask: "where you say, each time" }[p?.where] || "not chosen yet";
+    $("savesTo").title = h?.downloads || "";
+    $("savesChange").textContent = p?.where ? "Change" : "Choose";
+  });
+}
+
 // Where downloads go: this computer (the native host) or your siphon box (siphon serve).
 async function initTarget() {
   const s = await chrome.storage.local.get(["target", "boxUrl", "boxToken"]);
   const target = s.target === "box" ? "box" : "local";
   document.querySelector(`input[name=target][value=${target}]`).checked = true;
   $("boxset").hidden = target !== "box";
+  showPlace(target);
   $("boxUrl").value = s.boxUrl || "";
   $("boxToken").value = s.boxToken || "";
   document.querySelectorAll("input[name=target]").forEach((r) => r.addEventListener("change", () => {
     const t = document.querySelector("input[name=target]:checked").value;
     $("boxset").hidden = t !== "box";
     chrome.storage.local.set({ target: t });
+    showPlace(t);
   }));
   for (const id of ["boxUrl", "boxToken"]) {
     $(id).addEventListener("change", () => chrome.storage.local.set({ [id]: $(id).value.trim() }));

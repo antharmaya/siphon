@@ -35,6 +35,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Callable
 from urllib.parse import parse_qs, quote, urlsplit
 
 from . import __version__, jobs, paths, queue, reach
@@ -125,9 +126,9 @@ def _drop_session(sid: str) -> None:
 # ------------------------------------------------------------------ the app
 
 class App:
-    def __init__(self, outdir: Path, concurrency: int = 2, allow_hosts: set[str] | None = None,
+    def __init__(self, outdir: Path | Callable[[], Path], concurrency: int = 2, allow_hosts: set[str] | None = None,
                  allow_loopback_urls: bool = False, runner_kwargs: dict | None = None):
-        self.outdir = outdir
+        self._outdir = outdir
         self.allow_hosts = {"localhost", socket.gethostname().lower(), f"{socket.gethostname().lower()}.local"} | {
             h.lower() for h in (allow_hosts or set())}
         self.allow_loopback_urls = allow_loopback_urls
@@ -137,6 +138,14 @@ class App:
         self.runner = jobs.Runner(outdir, concurrency, on_update=self.broadcast, **(runner_kwargs or {}))
         self.relay = None
         self._caps: tuple[float, list] = (0.0, [])
+
+    @property
+    def outdir(self) -> Path:
+        return self._outdir() if callable(self._outdir) else self._outdir
+
+    def roots(self) -> list[Path]:
+        """The folders files may be handed out from: this one, and those that were chosen before it."""
+        return [self.outdir, *([Path(d) for d in paths.load_config().get("downloads_had", [])] if callable(self._outdir) else [])]
 
     def broadcast(self, job: dict) -> None:
         with self.subs_lock:
@@ -512,8 +521,7 @@ class Handler(BaseHTTPRequestHandler):
         if not 0 <= n < len(files):
             return self._err(404, "no such file")
         f = Path(files[n]).resolve()
-        root = self.app.outdir.resolve()
-        if root not in f.parents or not f.is_file():
+        if not any(r.resolve() in f.parents for r in self.app.roots()) or not f.is_file():
             return self._err(404, "file is gone or outside the download folder")
         size = f.stat().st_size
         start, end = 0, size - 1
@@ -606,14 +614,17 @@ def main(argv: list[str]) -> int:
     a = p.parse_args(argv)
 
     paths.use_managed_bin()
-    outdir = Path(a.downloads).expanduser() if a.downloads else queue.default_outdir()
-    outdir.mkdir(parents=True, exist_ok=True)
+    # Named here, it stays. Otherwise the person's answer is read for every job, so a change counts at once.
+    fixed = Path(a.downloads).expanduser() if a.downloads else None
+    outdir = fixed or queue.default_outdir()
+    if fixed or not paths.chosen_downloads():
+        outdir.mkdir(parents=True, exist_ok=True)
     extra = []
     if a.cookies:
         extra += ["--cookies", str(Path(a.cookies).expanduser())]
     if a.cookies_from_browser:
         extra += ["--cookies-from-browser", a.cookies_from_browser]
-    app = App(outdir, a.jobs, set(a.allow_host), a.allow_loopback_urls, runner_kwargs={"extra_args": extra} if extra else None)
+    app = App(fixed or queue.default_outdir, a.jobs, set(a.allow_host), a.allow_loopback_urls, runner_kwargs={"extra_args": extra} if extra else None)
     from . import client
     if running := client.find():
         err.print(f"[yellow]![/] a siphon engine is already running at {running.url}; use that one "

@@ -125,6 +125,69 @@ chrome.webNavigation?.onCommitted?.addListener((d) => {
 // Every job carries a jobId (from the content script) so progress updates only the one button
 // that was clicked — never every button on the page.
 
+// ----- where downloads go: asked once ------------------------------------------------------
+//
+//   folder     any folder on this computer. The native host keeps it, together with the command line and the desktop app.
+//   downloads  the browser's own Downloads folder      \\  what a browser can do alone: it may save there,
+//   sub        Downloads/Siphon                        /   and in folders inside it, and nowhere else
+//   ask        the person says so each time
+//
+// Nobody has answered yet: a click waits, a small window asks, and then the download goes on.
+const SUB = "Siphon";
+
+/** One question to the native host. Null when it isn't there. */
+function hostAsk(msg) {
+  return new Promise((done) => {
+    let port;
+    try { port = chrome.runtime.connectNative(HOST); } catch { return done(null); }
+    port.onMessage.addListener((m) => { done(m); port.disconnect(); });
+    port.onDisconnect.addListener(() => { void chrome.runtime.lastError; done(null); });
+    port.postMessage(msg);
+  });
+}
+
+async function whereTo() {
+  const { where } = await chrome.storage.local.get("where");
+  if (where) return where;
+  const h = await hostAsk({ action: "hello" });
+  if (!h?.downloads) return null;
+  await chrome.storage.local.set({ where: "folder" }); // answered already, in the terminal or the app
+  return "folder";
+}
+
+async function askWhere(msg, tabId, jobId) {
+  const { held = [], askWindow } = await chrome.storage.session.get(["held", "askWindow"]);
+  await chrome.storage.session.set({ held: [...held, { msg, tabId, jobId }] });
+  relay(tabId, jobId, { event: "resolving", message: "Choose where it goes…" });
+  if (askWindow != null) {
+    try { await chrome.windows.update(askWindow, { focused: true }); return; } catch {}
+  }
+  const url = chrome.runtime.getURL("welcome.html?ask=1");
+  try {
+    const w = await chrome.windows.create({ url, type: "popup", width: 540, height: 660 });
+    await chrome.storage.session.set({ askWindow: w.id });
+  } catch { chrome.tabs.create({ url }); }
+}
+
+/** The clicks that waited for an answer. */
+async function release(go) {
+  const { held = [] } = await chrome.storage.session.get("held");
+  await chrome.storage.session.remove(["held", "askWindow"]);
+  for (const h of held) {
+    if (go) dispatch(h.msg, h.tabId, h.jobId, go);
+    else relay(h.tabId, h.jobId, { event: "error", message: "Nothing was downloaded. Click again to choose where it goes" });
+  }
+}
+
+chrome.windows?.onRemoved?.addListener(async (id) => {
+  const { askWindow } = await chrome.storage.session.get("askWindow");
+  if (askWindow === id) release(null);
+});
+
+chrome.runtime.onInstalled.addListener((d) => {
+  if (d.reason === "install") chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
+});
+
 const ports = new Map(); // jobId -> native port
 const dlJobs = new Map(); // chrome.downloads id -> {jobId, tabId, req}
 
@@ -134,47 +197,60 @@ function relay(tabId, jobId, ev) {
   if (tabId >= 0) chrome.tabs.sendMessage(tabId, out).catch(() => {});
 }
 
-function browserDownload(req, tabId, jobId) {
-  const opts = { url: req.url, saveAs: false };
-  if (req.filename) opts.filename = req.filename.replace(/[\\/:*?"<>|\x00-\x1f]+/g, "_").replace(/^\.+/, "").slice(0, 200);
+function browserDownload(req, tabId, jobId, where) {
+  const opts = { url: req.url, saveAs: where === "ask" };
+  if (!req.filename && where === "sub") { try { req.filename = decodeURIComponent(new URL(req.url).pathname.split("/").pop()) || "download"; } catch {} }
+  if (req.filename) opts.filename = (where === "sub" ? SUB + "/" : "") + req.filename.replace(/[\\/:*?"<>|\x00-\x1f]+/g, "_").replace(/^\.+/, "").slice(0, 200);
   relay(tabId, jobId, { event: "resolving", message: "saving…" });
   try {
     chrome.downloads.download(opts, (id) => {
       if (chrome.runtime.lastError || id == null) {
         // The browser refused (bad URL, blocked). If there's a page, let siphon try instead.
-        if (req.page) { viaSiphon(req, tabId, jobId); return; }
-        relay(tabId, jobId, { event: "error", message: chrome.runtime.lastError?.message || "download failed" });
+        const why = chrome.runtime.lastError?.message || "download failed";
+        if (/cancell?ed/i.test(why)) { relay(tabId, jobId, { event: "error", message: "Nothing was downloaded" }); return; } // the save window was closed
+        if (req.page) { viaSiphon(req, tabId, jobId, where); return; }
+        relay(tabId, jobId, { event: "error", message: why });
         return;
       }
-      dlJobs.set(id, { jobId, tabId, req });
+      dlJobs.set(id, { jobId, tabId, req, where });
+      chrome.storage.session.set({ ["dl_" + id]: { jobId, tabId, req, where } }).catch(() => {}); // this worker may sleep before it ends
     });
   } catch (e) {
-    if (req.page) viaSiphon(req, tabId, jobId);
+    if (req.page) viaSiphon(req, tabId, jobId, where);
     else relay(tabId, jobId, { event: "error", message: e.message });
   }
 }
 
 // siphon proper: your box when "send to My own Siphon" is on, else the CLI through the native host.
-function viaSiphon(req, tabId, jobId) {
-  boxSettings().then((box) => (box ? boxDownload(req, tabId, jobId, box) : siphonDownload(req, tabId, jobId)));
+function viaSiphon(req, tabId, jobId, where) {
+  boxSettings().then((box) => (box ? boxDownload(req, tabId, jobId, box) : siphonDownload(req, tabId, jobId, where)));
 }
 
-chrome.downloads?.onChanged.addListener((delta) => {
-  const j = dlJobs.get(delta.id);
-  if (!j) return;
+chrome.downloads?.onChanged.addListener(async (delta) => {
   const state = delta.state?.current;
+  if (state !== "complete" && state !== "interrupted") return;
+  const key = "dl_" + delta.id;
+  const j = dlJobs.get(delta.id) || (await chrome.storage.session.get(key))[key];
+  if (!j) return;
+  chrome.storage.session.remove(key).catch(() => {});
   if (state === "complete") {
     dlJobs.delete(delta.id);
-    chrome.downloads.search({ id: delta.id }, (r) => relay(j.tabId, j.jobId, { event: "done", file: r?.[0]?.filename || "" }));
+    const file = (await chrome.downloads.search({ id: delta.id }))?.[0]?.filename || "";
+    // A browser can't save outside Downloads; the host carries it to the folder the person chose.
+    const m = j.where === "folder" && file ? await hostAsk({ action: "move", file }) : null;
+    if (m?.file && m.file !== file) chrome.downloads.erase({ id: delta.id }).catch(() => {}); // its entry points at nothing now
+    relay(j.tabId, j.jobId, { event: "done", file: m?.file || file });
+    if (m?.problem) chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") }); // it stayed in Downloads; the page says why and asks for another
   } else if (state === "interrupted") {
     dlJobs.delete(delta.id);
     // A hotlink-protected CDN can 403 a bare browser download; siphon replays with page context.
-    if (j.req?.page) viaSiphon(j.req, j.tabId, j.jobId);
+    if (delta.error?.current === "USER_CANCELED") relay(j.tabId, j.jobId, { event: "error", message: "Nothing was downloaded" });
+    else if (j.req?.page) viaSiphon(j.req, j.tabId, j.jobId, j.where);
     else relay(j.tabId, j.jobId, { event: "error", message: delta.error?.current || "interrupted" });
   }
 });
 
-function siphonDownload(req, tabId, jobId) {
+function siphonDownload(req, tabId, jobId, where) {
   let port;
   let finished = false; // the host sent done/error already
   try {
@@ -186,6 +262,7 @@ function siphonDownload(req, tabId, jobId) {
   ports.set(jobId, port);
   port.onMessage.addListener((msg) => {
     if (msg.event === "done" || msg.event === "error") finished = true;
+    if (msg.folder) chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") }); // the folder is gone: ask for another
     relay(tabId, jobId, msg);
   });
   port.onDisconnect.addListener(() => {
@@ -199,11 +276,11 @@ function siphonDownload(req, tabId, jobId) {
   detectBrowser().then((browser) => {
     port.postMessage({
       action: "download", page: req.page, media: req.media || null, kind: req.kind || null,
-      preset: req.preset || "best", audioOnly: !!req.audioOnly, video: !!req.video, browser,
+      preset: req.preset || "best", audioOnly: !!req.audioOnly, video: !!req.video, browser, ask: where === "ask", sub: where === "sub",
     });
   }).catch(() => {
     port.postMessage({ action: "download", page: req.page, media: req.media || null,
-      kind: req.kind || null, preset: req.preset || "best", audioOnly: !!req.audioOnly, video: !!req.video });
+      kind: req.kind || null, preset: req.preset || "best", audioOnly: !!req.audioOnly, video: !!req.video, ask: where === "ask", sub: where === "sub" });
   });
 }
 
@@ -268,6 +345,19 @@ async function boxDownload(req, tabId, jobId, box) {
   }
 }
 
+/** A click on its way. [where] is null only when nothing is saved on this computer. */
+async function dispatch(msg, tabId, jobId, where) {
+  const box = await boxSettings();
+  // Images stay instant and local. With a box, every video goes to the box (even a plain file:
+  // that's the point of sending it there); without one, plain files the browser can save stay local.
+  const local = msg.mode === "browser" && msg.url && (msg.isImage || !box);
+  if (box && !local) return boxDownload(msg, tabId, jobId, box);
+  where = where || (await whereTo());
+  if (!where) return askWhere(msg, tabId, jobId);
+  if (local) browserDownload(msg, tabId, jobId, where);
+  else siphonDownload(msg, tabId, jobId, where);
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const tabId = sender.tab?.id ?? msg.tabId ?? -1;
 
@@ -306,14 +396,28 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       relay(tabId, jobId, { event: "error", message: POLICY.blockedMessage || "not available in this edition" });
       return true;
     }
-    boxSettings().then((box) => {
-      // Images stay instant and local. With a box, every video goes to the box (even a plain file:
-      // that's the point of sending it there); without one, plain files the browser can save stay local.
-      if (msg.mode === "browser" && msg.url && (msg.isImage || !box)) browserDownload(msg, tabId, jobId);
-      else if (box) boxDownload(msg, tabId, jobId, box);
-      else siphonDownload(msg, tabId, jobId);
-    });
+    dispatch(msg, tabId, jobId, null);
     sendResponse({ started: true, jobId });
+    return true;
+  }
+
+  // The welcome page and the popup. Never a web page's content script: these name folders on this computer.
+  if (["place", "pickFolder", "keepWhere"].includes(msg.type)) {
+    if (sender.tab && !sender.url?.startsWith(chrome.runtime.getURL(""))) return false;
+    (async () => {
+      if (msg.type === "place") {
+        const [where, host] = [await whereTo(), await hostAsk({ action: "hello" })];
+        return { where, host: host?.suggested ? host : null };
+      }
+      if (msg.type === "pickFolder") return { folder: (await hostAsk({ action: "pick", start: msg.start }))?.folder || null };
+      if (msg.where === "folder") {
+        const k = await hostAsk({ action: "keep", folder: msg.folder });
+        if (!k?.ok) return { ok: false, problem: k?.problem || "The Siphon app didn't answer" };
+      }
+      await chrome.storage.local.set({ where: msg.where });
+      await release(msg.where);
+      return { ok: true };
+    })().then(sendResponse);
     return true;
   }
 

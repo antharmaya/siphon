@@ -157,3 +157,67 @@ def test_inpage_button_stays_still_compact_and_modal_aware():
 
     for svg in (ext / "states").glob("*.svg"):
         assert 'repeatCount="indefinite"' not in svg.read_text(), svg.name
+
+
+def _home(tmp_path, monkeypatch):
+    host = _load_host()
+    home = tmp_path / "home"
+    (home / "Downloads").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("SIPHON_DOWNLOAD_DIR", raising=False)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.setattr(host, "CONFIG", tmp_path / "state/config.json")
+    said = []
+    monkeypatch.setattr(host, "send", said.append)
+
+    def ask(**msg):
+        monkeypatch.setattr(host, "read_message", lambda: msg)
+        said.clear()
+        host.main()
+        return said[-1]
+    return host, home, ask
+
+
+def test_the_button_and_the_command_line_keep_one_answer(tmp_path, monkeypatch):
+    from siphon import paths
+
+    host, home, ask = _home(tmp_path, monkeypatch)
+    monkeypatch.setattr(paths, "CONFIG", host.CONFIG)
+    assert ask(action="hello")["downloads"] is None and ask(action="hello")["suggested"] == str(home / "Downloads")
+    assert ask(action="keep", folder="~/Films")["ok"] and (home / "Films").is_dir()
+    assert paths.chosen_downloads() == str(home / "Films") == ask(action="hello")["downloads"]
+    paths.choose_downloads(home / "Downloads")
+    assert ask(action="hello")["downloads"] == str(home / "Downloads")
+    for wrong in ("Films", "", "~/no/such/place"):
+        assert not ask(action="keep", folder=wrong)["ok"]
+    assert paths.chosen_downloads() == str(home / "Downloads"), "a wrong one changes nothing"
+
+
+def test_what_the_browser_saved_goes_where_the_person_wants_it(tmp_path, monkeypatch):
+    host, home, ask = _home(tmp_path, monkeypatch)
+    saved = home / "Downloads/a.jpg"
+    saved.write_bytes(b"1")
+    assert ask(action="move", file=str(saved))["file"] == str(saved), "nobody has chosen: it stays"
+    ask(action="keep", folder="~/Pictures")
+    (home / "Pictures/a.jpg").write_bytes(b"other")
+    assert ask(action="move", file=str(saved))["file"] == str(home / "Pictures/a (2).jpg")
+    assert (home / "Pictures/a.jpg").read_bytes() == b"other" and not saved.exists(), "nothing is written over"
+    saved.write_bytes(b"2")
+    (home / "Pictures/a.jpg").unlink()
+    (home / "Pictures/a (2).jpg").unlink()
+    (home / "Pictures").rmdir()
+    gone = ask(action="move", file=str(saved))
+    assert gone["file"] == str(saved) and "isn't there now" in gone["problem"] and saved.exists()
+
+
+def test_asked_each_time_and_closed_means_nothing_comes(tmp_path, monkeypatch):
+    host, home, ask = _home(tmp_path, monkeypatch)
+    ran = []
+    monkeypatch.setattr(host, "find_siphon", lambda: ["siphon"])
+    monkeypatch.setattr(host, "stream", lambda cmd, env: ran.append(cmd) or (0, [], []))
+    monkeypatch.setattr(host, "pick", lambda start: None)
+    assert ask(action="download", page="https://example.com/v", ask=True).get("cancelled") and not ran
+    (home / "Once").mkdir()
+    monkeypatch.setattr(host, "pick", lambda start: str(home / "Once"))
+    ask(action="download", page="https://example.com/v", ask=True)
+    assert ran[0][ran[0].index("-o") + 1] == str(home / "Once") and host.chosen() is None, "one time isn't the answer"
