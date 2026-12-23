@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
-Kind = Literal["file", "hls", "dash", "site", "capture", "gallery", "song"]
+Kind = Literal["file", "hls", "dash", "site", "capture", "gallery", "song", "album"]
 # file : one progressive URL (mp4/webm/mp3...) -> segmented downloader
 # hls  : .m3u8 manifest                         -> yt-dlp fragment downloader
 # dash : .mpd manifest                          -> yt-dlp fragment downloader
@@ -22,6 +22,7 @@ Kind = Literal["file", "hls", "dash", "site", "capture", "gallery", "song"]
 #          resolve.pagepost); `info` holds the count
 # song   : a song, or a list of them, named by a service that plays them only in its own app
 #          (see resolve.songs); `info` holds them
+# album  : a wall of cards, each with a page of its own where the file is (see resolve.pagepost)
 
 
 @dataclass

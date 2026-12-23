@@ -97,6 +97,14 @@ def resolve(url: str, engine: Engine, ydl: YtdlpEngine, sopts: SniffOptions, pro
             return res
         res.tried.append(("open", ("no open format" if c is None else "video-only, deferring to yt-dlp") + took()))
 
+    # An album: its cards lead to the files, and everything else on the page is only their small pictures.
+    if pictures and ded is None and pagepost.is_album(url):
+        c = pagepost.probe(url, cookies=sopts.cookies, proxy=proxy)
+        res.tried.append(("album", (c.note if c else "no cards") + took()))
+        if c and c.kind == "album":
+            res.candidates.append(c)
+            return res
+
     # Unknown site (no dedicated extractor): don't make the browser wait for yt-dlp's
     # Generic probe (~5s, usually fruitless). Run both at once; best result wins on score.
     if engine == "auto" and not sopts.headed and ded is None:

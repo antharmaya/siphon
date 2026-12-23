@@ -12,11 +12,14 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from html.parser import HTMLParser
-from typing import Any
+from pathlib import Path
+from typing import Any, AsyncIterator, Awaitable, Callable
 from urllib.parse import unquote, urljoin, urlsplit
 
-from .. import netcheck
+from .. import events, netcheck
 from ..media import safe_filename
 from ..models import Candidate
 from .cdp import Browser, Session, find_chrome, setup_target, ua_override
@@ -257,11 +260,57 @@ const m=document.querySelector('meta[property="og:title"],meta[name="twitter:tit
 return [location.href,(m&&m.content)||document.title||'',document.documentElement.outerHTML.slice(0,6000000)]})()"""
 
 
-async def look(url: str, *, cookies: list[dict] | None = None, proxy: str | None = None, longest: float = 22) -> tuple[str, str, str] | None:
-    """The page after it settled: (where it ended up, its title, its HTML with each picture's real size). None when it didn't open."""
+# Shared word for word with the phone (android assets/page/wall.js).
+_WALL = (Path(__file__).parent / "wall.js").read_text(encoding="utf-8")
+_WALL_SAID = re.compile(r'<script type="application/json" id="siphon-wall">(.*?)</script>', re.S)
+
+
+def wall(html: str) -> dict[str, Any] | None:
+    """What an album page's cards lead to: {next, cards: [{url, name, picture, size, seconds, kind}]}."""
+    m = _WALL_SAID.search(html)
+    try:
+        return json.loads(m[1]) if m else None
+    except ValueError:
+        return None
+
+
+# On the page of one thing: where the thing is, or press what brings it. Shared too (assets/page/item.js).
+_ITEM = (Path(__file__).parent / "item.js").read_text(encoding="utf-8").strip()
+
+
+class _Tab:
+    """One page open in the browser, out of sight."""
+
+    def __init__(self, tab: Session, longest: float) -> None:
+        self.tab = tab
+        self.until = asyncio.get_running_loop().time() + longest
+
+    @property
+    def late(self) -> bool:
+        return asyncio.get_running_loop().time() > self.until
+
+    async def ask(self, code: str) -> Any:
+        try:
+            return (await self.tab.send("Runtime.evaluate", {"expression": code, "returnByValue": True, "userGesture": True}, 6)).get("result", {}).get("value")
+        except Exception:  # noqa: BLE001  between two pages there is nobody to answer
+            return None
+
+    async def settle(self, rounds: int = 12) -> None:
+        last, still = "", 0
+        while not self.late and still < (2 if last[6:7] not in ("", "0") else rounds):
+            await asyncio.sleep(0.45)
+            now = str(await self.ask(_SIZE) or "")
+            if not now.startswith("ready"):
+                continue
+            still, last = (still + 1 if now == last else 0), now
+
+
+@asynccontextmanager
+async def _open(url: str, cookies: list[dict] | None, proxy: str | None, longest: float, before: Callable[[Browser, Session], Awaitable[None]] | None = None) -> AsyncIterator[_Tab | None]:
     exe = find_chrome()
     if not exe:
-        return None
+        yield None
+        return
     b = await Browser.launch(exe, headless=True, profile=None, proxy=proxy, args=["--mute-audio"])
     main: asyncio.Future[Session] = asyncio.get_running_loop().create_future()
     try:
@@ -272,6 +321,10 @@ async def look(url: str, *, cookies: list[dict] | None = None, proxy: str | None
             s = Session(b, p["sessionId"], t.get("targetId", ""), t.get("type", ""), t.get("url", ""), t.get("openerId"))
             b.sessions[s.id] = s
             if s.type != "page" or main.done():
+                if s.type == "page":  # a window nobody asked for
+                    await s.send("Runtime.runIfWaitingForDebugger", timeout=5)
+                    await b.send("Target.closeTarget", {"targetId": s.target_id}, timeout=5)
+                    return
                 await s.send("Runtime.runIfWaitingForDebugger", timeout=5)
                 return
             await setup_target(s, init_scripts=[], bindings=[], blocked=[], user_agent=agent)
@@ -286,32 +339,78 @@ async def look(url: str, *, cookies: list[dict] | None = None, proxy: str | None
         tab = await asyncio.wait_for(main, 15)
         # A dense screen, so that a page offers its larger copies.
         await tab.send("Emulation.setDeviceMetricsOverride", {"width": 1280, "height": 1600, "deviceScaleFactor": 2, "mobile": False})
+        if before:
+            await before(b, tab)
+        gone = (await tab.send("Page.navigate", {"url": url}, timeout=30)).get("errorText")
+        yield None if gone else _Tab(tab, longest)
+    finally:
+        await b.close()
 
-        async def ask(code: str) -> Any:
-            try:
-                return (await tab.send("Runtime.evaluate", {"expression": code, "returnByValue": True}, 6)).get("result", {}).get("value")
-            except Exception:  # noqa: BLE001  between two pages there is nobody to answer
-                return None
 
-        until = asyncio.get_running_loop().time() + longest
-        if (await tab.send("Page.navigate", {"url": url}, timeout=30)).get("errorText"):
+async def look(url: str, *, cookies: list[dict] | None = None, proxy: str | None = None, longest: float = 22) -> tuple[str, str, str] | None:
+    """The page after it settled: (where it ended up, its title, its HTML with each picture's real size). None when it didn't open."""
+    async with _open(url, cookies, proxy, longest) as t:
+        if t is None:
             return None
-        last, still = "", 0
-        while asyncio.get_running_loop().time() < until and still < (2 if last[6:7] not in ("", "0") else 12):
-            await asyncio.sleep(0.45)
-            now = str(await ask(_SIZE) or "")
-            if not now.startswith("ready"):
-                continue
-            still, last = (still + 1 if now == last else 0), now
+        await t.settle()
         for _ in range(14):  # what waits further down is loaded on the way there
-            if asyncio.get_running_loop().time() > until or not await ask(_DOWN):
+            if t.late or not await t.ask(_DOWN):
                 break
             await asyncio.sleep(0.22)
         await asyncio.sleep(0.4)
-        said = await ask(_TAKE)
+        await t.ask(_WALL)
+        said = await t.ask(_TAKE)
         return (said[0], said[1].strip(), said[2]) if isinstance(said, list) and len(said) == 3 else None
-    finally:
-        await b.close()
+
+
+@dataclass
+class Found:
+    """The thing a page is about: where it is, the page that gives it, and the name it was given."""
+
+    url: str
+    page: str
+    name: str | None = None
+    html: str = ""
+
+
+async def find(url: str, *, cookies: list[dict] | None = None, proxy: str | None = None, longest: float = 40, picture: bool = False) -> Found | None:
+    """Opens the page of one thing and gets to the thing itself: what its player plays, or what its download button gives, up to three pages in."""
+    given: list[tuple[str, str | None]] = []
+
+    async def before(b: Browser, tab: Session) -> None:
+        # The button's answer is only written down; the file is fetched by our own downloader.
+        b.on("Browser.downloadWillBegin", lambda p, s: given.append((p.get("url", ""), p.get("suggestedFilename"))) if not p.get("url", "").startswith(("blob:", "data:")) else None)
+        await b.send("Browser.setDownloadBehavior", {"behavior": "deny", "eventsEnabled": True}, timeout=5)
+
+    async with _open(url, cookies, proxy, longest, before) as t:
+        if t is None:
+            return None
+        await t.settle(4)
+        at = str(await t.ask("location.href") or url)
+        if picture:
+            await t.ask(_WALL)
+            said = await t.ask(_TAKE)
+            own = read(said[0], said[2])[0] if isinstance(said, list) else []
+            if own:
+                return Found(own[0], at, None, said[2])
+        for _ in range(4):
+            waited = 0.0
+            while not t.late and waited < 8:
+                if given:
+                    return Found(given[0][0], at, given[0][1])
+                media = await t.ask(f"{_ITEM}('media')")
+                now = str(await t.ask("location.href") or at)
+                if media:
+                    return Found(str(media), now)
+                if now != at:
+                    at = now
+                    await t.settle(4)
+                    break
+                if waited == 0 and await t.ask(f"{_ITEM}('press')") == "":
+                    return None  # nothing left to press
+                waited += 0.5
+                await asyncio.sleep(0.5)
+        return None
 
 
 def probe(url: str, *, cookies: list[dict] | None = None, proxy: str | None = None) -> Candidate | None:
@@ -324,6 +423,8 @@ def probe(url: str, *, cookies: list[dict] | None = None, proxy: str | None = No
         return None
     if not seen or is_wall(seen[1], seen[0], url) or netcheck.inward(seen[0], url):
         return None
+    if w := wall(seen[2]):
+        return album(url, seen[1], w, cookies=cookies, proxy=proxy)
     post = [s for s in slides(seen[0], seen[2]) if not netcheck.inward(s[0], url)]
     own = [s[0] for s in post] or [u for u in read(seen[0], seen[2])[0] if not netcheck.inward(u, url)]
     if not own:
@@ -339,3 +440,59 @@ def probe(url: str, *, cookies: list[dict] | None = None, proxy: str | None = No
     return Candidate(url=url, kind="gallery", source="open", page_url=url, title=seen[1] or None, score=150,
                      note=f"{len(pieces)} picture(s)" if not films else f"{len(pieces)} piece(s), {films} video",
                      info={"count": len(pieces), "videos": films, "unbounded": False, "via": "page", "author": None, "pieces": pieces})
+
+
+_ALBUM = re.compile(r"/(a|album|albums|gallery|galleries|folder|folders|collection|set|sets)/[^/]+", re.I)
+
+
+def is_album(url: str) -> bool:
+    return bool(_ALBUM.search(urlsplit(url).path))
+
+
+def album(url: str, title: str, w: dict[str, Any], *, cookies: list[dict] | None = None, proxy: str | None = None) -> Candidate:
+    """An album: every card's page, on all the pages the album has (twenty at most)."""
+    cards, seen, nxt = list(w["cards"]), {url}, w.get("next")
+    while nxt and nxt not in seen and len(seen) < 20 and len(cards) < 2000 and not netcheck.inward(nxt, url):
+        seen.add(nxt)
+        try:
+            more = asyncio.run(look(nxt, cookies=cookies, proxy=proxy))
+        except Exception:  # noqa: BLE001
+            break
+        got = wall(more[2]) if more else None
+        fresh = [c for c in (got or {"cards": []})["cards"] if c["url"] not in {k["url"] for k in cards}]
+        if not fresh:
+            break
+        cards += fresh
+        nxt = got["next"] if got else None
+    cards = [c for c in cards if not netcheck.inward(c["url"], url)]
+    films = sum(c["kind"] == "video" for c in cards)
+    return Candidate(url=url, kind="album", source="page", page_url=url, title=title or None, score=180,
+                     note=f"{len(cards)} item(s), {films} video", info={"count": len(cards), "videos": films, "cards": cards, "cookies": cookies})
+
+
+def download_album(c: Candidate, outdir: Path, ydl: Any, connections: int, proxy: str | None, log: Callable[[str], None]) -> list[Path]:
+    from ..download import download
+
+    cards = (c.info or {})["cards"]
+    into = outdir / safe_filename(c.title or "Album") if len(cards) > 1 else outdir
+    files: list[Path] = []
+    for i, card in enumerate(cards, 1):
+        try:
+            got = asyncio.run(find(card["url"], cookies=(c.info or {}).get("cookies"), proxy=proxy, picture=card["kind"] == "picture"))
+            if not got or netcheck.inward(got.url, c.url):
+                log(f"{card['name'] or card['url']}: its page didn't give the file")
+                continue
+            name = card["name"] if "." in card["name"][-6:] else got.name or unquote(urlsplit(got.url).path.rsplit("/", 1)[-1])
+            sizes = copies(got.url) if card["kind"] == "picture" else [got.url]
+            one = Candidate(url=sizes[-1], kind="hls" if ".m3u8" in got.url else "file", source="page", page_url=got.page, title=card["name"] or None, filename=safe_filename(name),
+                            headers={"Referer": got.page})
+            files += download(one, into, ydl, connections, proxy, log=lambda m: None)
+            log(f"{name} ({i} of {len(cards)})")
+        except Exception as e:  # noqa: BLE001  one that fails doesn't take the rest with it
+            log(f"{card['name'] or card['url']}: {str(e)[:120]}")
+        events.emit("progress", percent=round(i * 100 / len(cards), 1))
+    if not files:
+        raise RuntimeError("none of the album's items gave its file")
+    if len(files) < len(cards):
+        log(f"{len(files)} of {len(cards)} saved")
+    return files

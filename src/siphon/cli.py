@@ -351,6 +351,8 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
             elif c.kind == "gallery" and c.info:
                 d["details"] = {"title": c.title, "images": c.info.get("count", 0) - c.info.get("videos", 0),
                                 "videos": c.info.get("videos", 0)}
+            elif c.kind == "album" and c.info:
+                d["details"] = {"title": c.title, "items": c.info["count"], "videos": c.info["videos"], "cards": c.info["cards"][:200]}
             elif c.kind == "song" and c.info:
                 d["details"] = {"title": c.title, "songs": c.info["count"], "said": c.info["said"]}
             out.append(d)
