@@ -868,4 +868,20 @@
     <string name="help_clear">Bỏ mục đã xong và bị lỗi khỏi danh sách, tệp vẫn còn.</string>
     <string name="share_grab_title">Tải bằng Siphon</string>
     <string name="get_copied">Tải liên kết đã sao chép</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">Phát bằng Siphon</string>
+    <string name="view_with">Xem bằng Siphon</string>
+    <string name="gallery">Thư viện máy trong Siphon</string>
+    <string name="gallery_line">Thêm một thẻ chứa video và ảnh trên máy này, theo thư mục. Tất cả vẫn ở chỗ cũ và không gửi đi đâu.</string>
+    <string name="gallery_shut">Android chưa cho Siphon xem video và ảnh trên máy này.</string>
+    <string name="gallery_some">Ở đây chỉ có những mục bạn cho phép.</string>
+    <string name="gallery_more">Chọn thêm</string>
+    <string name="gallery_empty">Máy này chưa có video hay ảnh nào.</string>
+    <string name="all_videos">Tất cả video</string>
+    <string name="all_photos">Tất cả ảnh</string>
+    <string name="moved_bin">Đã chuyển vào thùng rác. Android giữ ở đó một thời gian.</string>
+    <string name="subs_and_sound">Phụ đề và âm thanh</string>
+    <string name="subs_off">Không phụ đề</string>
+    <string name="from_start">Từ đầu</string>
 </resources>

@@ -884,4 +884,20 @@
     <string name="help_clear">শেষ হওয়া আর না হওয়াগুলো তালিকা থেকে সরায়, আপনার ফাইল থাকে।</string>
     <string name="share_grab_title">Siphon দিয়ে ডাউনলোড করুন</string>
     <string name="get_copied">কপি করা লিংক ডাউনলোড করুন</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">Siphon-এ চালান</string>
+    <string name="view_with">Siphon-এ দেখুন</string>
+    <string name="gallery">লাইব্রেরিতে ফোনের গ্যালারি</string>
+    <string name="gallery_line">এই ফোনের ভিডিও আর ছবি আরেকটা ট্যাবে, ফোল্ডার ধরে। যেখানে আছে সেখানেই থাকে, কোথাও পাঠানো হয় না।</string>
+    <string name="gallery_shut">Android এখনও Siphon-কে এই ফোনের ভিডিও আর ছবি দেখাচ্ছে না।</string>
+    <string name="gallery_some">আপনি যেগুলোর অনুমতি দিয়েছেন শুধু সেগুলোই এখানে আছে।</string>
+    <string name="gallery_more">আরও বেছে নিন</string>
+    <string name="gallery_empty">এই ফোনে এখনও কোনো ভিডিও বা ছবি নেই।</string>
+    <string name="all_videos">সব ভিডিও</string>
+    <string name="all_photos">সব ছবি</string>
+    <string name="moved_bin">বিনে গেছে। Android কিছুদিন সেখানে রাখে।</string>
+    <string name="subs_and_sound">সাবটাইটেল আর অডিও</string>
+    <string name="subs_off">সাবটাইটেল ছাড়া</string>
+    <string name="from_start">শুরু থেকে</string>
 </resources>

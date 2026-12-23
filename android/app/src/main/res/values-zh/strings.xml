@@ -868,4 +868,20 @@
     <string name="help_clear">从列表中移除已完成和失败的项目，文件会保留。</string>
     <string name="share_grab_title">用 Siphon 下载</string>
     <string name="get_copied">下载已复制的链接</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">用 Siphon 播放</string>
+    <string name="view_with">用 Siphon 查看</string>
+    <string name="gallery">在媒体库中显示手机相册</string>
+    <string name="gallery_line">多一个标签页，按文件夹显示这部手机上的视频和照片。它们留在原处，不会发送到任何地方。</string>
+    <string name="gallery_shut">Android 还没有让 Siphon 看到这部手机上的视频和照片。</string>
+    <string name="gallery_some">这里只有你允许的内容。</string>
+    <string name="gallery_more">选择更多</string>
+    <string name="gallery_empty">这部手机上还没有视频或照片。</string>
+    <string name="all_videos">所有视频</string>
+    <string name="all_photos">所有照片</string>
+    <string name="moved_bin">已移到回收站，Android 会保留一段时间。</string>
+    <string name="subs_and_sound">字幕和音频</string>
+    <string name="subs_off">不显示字幕</string>
+    <string name="from_start">从头开始</string>
 </resources>

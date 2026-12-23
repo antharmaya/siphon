@@ -884,4 +884,20 @@
     <string name="help_clear">Biten ve inmeyenleri listeden kaldırır, dosyaların kalır.</string>
     <string name="share_grab_title">Siphon ile indir</string>
     <string name="get_copied">Kopyalanan bağlantıyı indir</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">Siphon ile oynat</string>
+    <string name="view_with">Siphon ile görüntüle</string>
+    <string name="gallery">Kitaplıkta telefon galerisi</string>
+    <string name="gallery_line">Bu telefondaki video ve fotoğraflar için klasör klasör ikinci bir sekme. Yerlerinde kalırlar, hiçbir yere gönderilmezler.</string>
+    <string name="gallery_shut">Android bu telefondaki video ve fotoğrafları Siphon\'a henüz göstermiyor.</string>
+    <string name="gallery_some">Burada yalnızca izin verdiklerin var.</string>
+    <string name="gallery_more">Daha fazla seç</string>
+    <string name="gallery_empty">Bu telefonda henüz video ya da fotoğraf yok.</string>
+    <string name="all_videos">Tüm videolar</string>
+    <string name="all_photos">Tüm fotoğraflar</string>
+    <string name="moved_bin">Çöp kutusuna taşındı. Android bir süre orada tutar.</string>
+    <string name="subs_and_sound">Altyazı ve ses</string>
+    <string name="subs_off">Altyazı yok</string>
+    <string name="from_start">Baştan</string>
 </resources>

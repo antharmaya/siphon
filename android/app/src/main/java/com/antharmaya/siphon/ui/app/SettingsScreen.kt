@@ -123,7 +123,7 @@ fun SettingsScreen(
     }
     val controls = @Composable { p: SettingsPart ->
         when (p) {
-            SettingsPart.LOOK -> LookPart(look, onLook)
+            SettingsPart.LOOK -> LookPart(look, prefs, onLook)
             SettingsPart.DOWNLOADS -> DownloadsPart(prefs, c, ::set)
             SettingsPart.FILES -> FilesPart(prefs, vault, c, ::set)
             SettingsPart.ENGINES -> { EnginesPart(prefs, engines, updating, onUpdate, onClearList, onForgetSignIns); Gap(18.dp); SmallButton(say(R.string.made_of), onLicences, ink = Night.Ink) }
@@ -183,7 +183,7 @@ private fun LanguageRow() {
 }
 
 @Composable
-private fun LookPart(look: Look, onLook: (Look) -> Unit) = Column {
+private fun LookPart(look: Look, prefs: SiphonPrefs, onLook: (Look) -> Unit) = Column {
     LanguageRow()
     Label(say(R.string.colour), look.accent.label)
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
@@ -197,6 +197,8 @@ private fun LookPart(look: Look, onLook: (Look) -> Unit) = Column {
     SegBar(HomeStyle.entries.map { it to it.label }, look.home, { onLook(look.copy(home = it)) })
     Label(say(R.string.beside_paste))
     SegBar(Beside.entries.map { it to it.label }, look.beside, { onLook(look.copy(beside = it)) })
+    Gap(14.dp)
+    GalleryToggle(prefs)
     Label(say(R.string.which_side))
     SegBar(Hand.entries.map { it to it.label }, look.hand, { onLook(look.copy(hand = it)) })
     Label(say(R.string.playing_speed))

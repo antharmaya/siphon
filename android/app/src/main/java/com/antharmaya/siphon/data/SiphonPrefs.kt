@@ -163,6 +163,11 @@ class SiphonPrefs(private val context: Context) {
         get() = prefs.getInt("library_columns", 3)
         set(value) = prefs.edit { putInt("library_columns", value.coerceIn(2, 5)) }
 
+    /** The phone's own videos and photos in the library. Off until someone wants it: Siphon is for downloads first. */
+    var phoneGallery: Boolean
+        get() = prefs.getBoolean("phone_gallery", false)
+        set(value) = prefs.edit { putBoolean("phone_gallery", value) }
+
     /** The first download that ever finished gets the big moment, once. */
     var celebratedFirst: Boolean
         get() = prefs.getBoolean("celebrated_first", false)

@@ -948,4 +948,20 @@
     <string name="help_clear">يزيل المكتمل وما تعذّر من القائمة، وتبقى ملفاتك.</string>
     <string name="share_grab_title">تنزيل باستخدام Siphon</string>
     <string name="get_copied">تنزيل الرابط المنسوخ</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">تشغيل باستخدام Siphon</string>
+    <string name="view_with">عرض باستخدام Siphon</string>
+    <string name="gallery">معرض الهاتف في المكتبة</string>
+    <string name="gallery_line">تبويب ثانٍ لفيديوهات وصور هذا الهاتف حسب المجلد. تبقى في مكانها ولا تُرسل إلى أي مكان.</string>
+    <string name="gallery_shut">لا يعرض Android بعد فيديوهات وصور هذا الهاتف لـ Siphon.</string>
+    <string name="gallery_some">هنا فقط ما سمحت به.</string>
+    <string name="gallery_more">اختر المزيد</string>
+    <string name="gallery_empty">لا توجد فيديوهات أو صور على هذا الهاتف بعد.</string>
+    <string name="all_videos">كل الفيديوهات</string>
+    <string name="all_photos">كل الصور</string>
+    <string name="moved_bin">نُقل إلى سلة المهملات. يحتفظ به Android هناك لفترة.</string>
+    <string name="subs_and_sound">الترجمة والصوت</string>
+    <string name="subs_off">بدون ترجمة</string>
+    <string name="from_start">من البداية</string>
 </resources>

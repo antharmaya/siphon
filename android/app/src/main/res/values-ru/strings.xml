@@ -916,4 +916,20 @@
     <string name="help_clear">Убирает из списка готовое и неудачное, файлы остаются.</string>
     <string name="share_grab_title">Скачать через Siphon</string>
     <string name="get_copied">Скачать скопированную ссылку</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">Воспроизвести в Siphon</string>
+    <string name="view_with">Посмотреть в Siphon</string>
+    <string name="gallery">Галерея телефона в медиатеке</string>
+    <string name="gallery_line">Вторая вкладка с видео и фото этого телефона по папкам. Они остаются на месте и никуда не отправляются.</string>
+    <string name="gallery_shut">Android пока не показывает Siphon видео и фото этого телефона.</string>
+    <string name="gallery_some">Здесь только то, что вы разрешили.</string>
+    <string name="gallery_more">Выбрать ещё</string>
+    <string name="gallery_empty">На этом телефоне пока нет видео и фото.</string>
+    <string name="all_videos">Все видео</string>
+    <string name="all_photos">Все фото</string>
+    <string name="moved_bin">Перемещено в корзину. Android хранит его там некоторое время.</string>
+    <string name="subs_and_sound">Субтитры и звук</string>
+    <string name="subs_off">Без субтитров</string>
+    <string name="from_start">С начала</string>
 </resources>

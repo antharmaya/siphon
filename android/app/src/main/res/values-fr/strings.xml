@@ -900,4 +900,20 @@
     <string name="help_clear">Retire de la liste ce qui est fini ou a échoué, et garde tes fichiers.</string>
     <string name="share_grab_title">Télécharger avec Siphon</string>
     <string name="get_copied">Télécharger le lien copié</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">Lire avec Siphon</string>
+    <string name="view_with">Voir avec Siphon</string>
+    <string name="gallery">Galerie du téléphone dans la bibliothèque</string>
+    <string name="gallery_line">Un deuxième onglet avec les vidéos et photos de ce téléphone, par dossier. Elles restent où elles sont et rien n\'est envoyé.</string>
+    <string name="gallery_shut">Android ne montre pas encore à Siphon les vidéos et photos de ce téléphone.</string>
+    <string name="gallery_some">Seulement celles que tu as autorisées.</string>
+    <string name="gallery_more">En choisir plus</string>
+    <string name="gallery_empty">Pas encore de vidéos ni de photos sur ce téléphone.</string>
+    <string name="all_videos">Toutes les vidéos</string>
+    <string name="all_photos">Toutes les photos</string>
+    <string name="moved_bin">Mis à la corbeille. Android l\'y garde un moment.</string>
+    <string name="subs_and_sound">Sous-titres et son</string>
+    <string name="subs_off">Sans sous-titres</string>
+    <string name="from_start">Depuis le début</string>
 </resources>

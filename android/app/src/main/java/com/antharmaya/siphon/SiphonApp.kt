@@ -31,6 +31,7 @@ class SiphonApp : Application() {
             ImageLoader.Builder(ctx).components {
                 add(OkHttpNetworkFetcherFactory(callFactory = { OkHttpClient().guarded() }))
                 add(VideoFrameDecoder.Factory())
+                if (Build.VERSION.SDK_INT >= 29) add(com.antharmaya.siphon.data.PhoneThumbs.Factory())
             }.build()
         }
     }

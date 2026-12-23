@@ -900,4 +900,20 @@
     <string name="help_clear">Tira da lista os concluídos e os que falharam, e mantém seus arquivos.</string>
     <string name="share_grab_title">Baixar com o Siphon</string>
     <string name="get_copied">Baixar o link copiado</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">Tocar com o Siphon</string>
+    <string name="view_with">Ver com o Siphon</string>
+    <string name="gallery">Galeria do celular na biblioteca</string>
+    <string name="gallery_line">Uma segunda aba com os vídeos e fotos deste celular, por pasta. Eles ficam onde estão e nada é enviado.</string>
+    <string name="gallery_shut">O Android ainda não mostra ao Siphon os vídeos e fotos deste celular.</string>
+    <string name="gallery_some">Aqui estão só os que você permitiu.</string>
+    <string name="gallery_more">Escolher mais</string>
+    <string name="gallery_empty">Ainda não há vídeos nem fotos neste celular.</string>
+    <string name="all_videos">Todos os vídeos</string>
+    <string name="all_photos">Todas as fotos</string>
+    <string name="moved_bin">Foi para a lixeira. O Android guarda lá por um tempo.</string>
+    <string name="subs_and_sound">Legendas e áudio</string>
+    <string name="subs_off">Sem legendas</string>
+    <string name="from_start">Do início</string>
 </resources>

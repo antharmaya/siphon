@@ -884,4 +884,20 @@
     <string name="help_clear">పూర్తయినవి, కుదరనివి లిస్ట్ నుంచి తీసేస్తుంది. మీ ఫైల్స్ అలాగే ఉంటాయి.</string>
     <string name="share_grab_title">Siphonతో డౌన్‌లోడ్ చేయండి</string>
     <string name="get_copied">కాపీ చేసిన లింక్ డౌన్‌లోడ్ చేయండి</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">Siphonలో ప్లే చేయండి</string>
+    <string name="view_with">Siphonలో చూడండి</string>
+    <string name="gallery">లైబ్రరీలో ఫోన్ గ్యాలరీ</string>
+    <string name="gallery_line">ఈ ఫోన్‌లోని వీడియోలు, ఫోటోలు ఫోల్డర్ల వారీగా ఇంకో ట్యాబ్‌లో కనిపిస్తాయి. అవి ఉన్నచోటే ఉంటాయి, ఎక్కడికీ వెళ్లవు.</string>
+    <string name="gallery_shut">ఈ ఫోన్‌లోని వీడియోలు, ఫోటోలు Siphonకి Android ఇంకా చూపించట్లేదు.</string>
+    <string name="gallery_some">మీరు అనుమతించినవి మాత్రమే ఇక్కడ ఉన్నాయి.</string>
+    <string name="gallery_more">మరిన్ని ఎంచుకోండి</string>
+    <string name="gallery_empty">ఈ ఫోన్‌లో ఇంకా వీడియోలు, ఫోటోలు లేవు.</string>
+    <string name="all_videos">అన్ని వీడియోలు</string>
+    <string name="all_photos">అన్ని ఫోటోలు</string>
+    <string name="moved_bin">బిన్‌లోకి వెళ్లింది. కొన్ని రోజులు Android అక్కడ ఉంచుతుంది.</string>
+    <string name="subs_and_sound">సబ్‌టైటిల్స్, ఆడియో</string>
+    <string name="subs_off">సబ్‌టైటిల్స్ వద్దు</string>
+    <string name="from_start">మొదటి నుంచి</string>
 </resources>

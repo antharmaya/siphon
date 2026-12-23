@@ -868,4 +868,20 @@
     <string name="help_clear">เอารายการที่เสร็จและที่ไม่สำเร็จออก ไฟล์ของคุณยังอยู่</string>
     <string name="share_grab_title">ดาวน์โหลดด้วย Siphon</string>
     <string name="get_copied">ดาวน์โหลดลิงก์ที่คัดลอก</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">เล่นด้วย Siphon</string>
+    <string name="view_with">ดูด้วย Siphon</string>
+    <string name="gallery">แกลเลอรีของเครื่องในคลัง</string>
+    <string name="gallery_line">อีกแท็บสำหรับวิดีโอและรูปในเครื่องนี้ แยกตามโฟลเดอร์ ทุกอย่างอยู่ที่เดิม ไม่ถูกส่งไปไหน</string>
+    <string name="gallery_shut">Android ยังไม่ให้ Siphon เห็นวิดีโอและรูปในเครื่องนี้</string>
+    <string name="gallery_some">ที่นี่มีเฉพาะที่คุณอนุญาต</string>
+    <string name="gallery_more">เลือกเพิ่ม</string>
+    <string name="gallery_empty">เครื่องนี้ยังไม่มีวิดีโอหรือรูป</string>
+    <string name="all_videos">วิดีโอทั้งหมด</string>
+    <string name="all_photos">รูปทั้งหมด</string>
+    <string name="moved_bin">ย้ายไปถังขยะแล้ว Android จะเก็บไว้ที่นั่นสักพัก</string>
+    <string name="subs_and_sound">ซับไตเติลและเสียง</string>
+    <string name="subs_off">ไม่เอาซับไตเติล</string>
+    <string name="from_start">เริ่มจากต้น</string>
 </resources>

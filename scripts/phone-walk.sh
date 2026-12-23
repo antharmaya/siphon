@@ -39,6 +39,21 @@ tap 'సెట్టింగ్స్'; tap 'భాష'; tap 'العربية'; 
 open; says 'رابط'; shot arabic-opened-again
 tap 'الإعدادات'; tap 'اللغة'; tap 'English'; sleep 3; says 'Settings'; adb shell input keyevent BACK; sleep 1; alive languages
 
+echo "a film another app hands over, with subtitles in two languages"
+adb shell mkdir -p /sdcard/Movies/Walk; adb push "$(dirname "$0")/walk-film.mp4" /sdcard/Movies/Walk/film.mp4 > /dev/null
+adb shell content call --uri content://media --method scan_volume --arg external_primary > /dev/null 2>&1; sleep 4
+id=$(adb shell "content query --uri content://media/external/video/media --projection _id:_display_name" | grep 'film.mp4' | grep -oE '_id=[0-9]+' | head -1 | tr -dc 0-9); echo "  its number: ${id:-none}"
+adb shell "cmd package query-activities --brief -a android.intent.action.VIEW -t video/mp4 -d content://media/external/video/media/1" | grep -q "$app/com.antharmaya.siphon.PlayActivity" && echo "  offered by Android" || { echo "NOT OFFERED for a video"; fell=1; }
+film() { adb shell am start -W -a android.intent.action.VIEW -d "content://media/external/video/media/$id" -t video/mp4 -n $app/com.antharmaya.siphon.PlayActivity > /dev/null; }
+film; sleep 4; shot film; sleep 24; shot film-subtitles; says 'This is line'
+size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); adb shell input tap $((${size%x*} / 2)) $((${size#*x} / 3)); sleep 1; shot film-controls; tap 'Subtitles and sound'; shot film-choices; tap 'Telugu'; adb shell input keyevent BACK; sleep 9; shot film-telugu; says 'వాక్యం'
+adb shell input keyevent BACK; sleep 2; film; sleep 2; says 'From the start'; shot film-goes-on; adb shell input keyevent BACK; sleep 1; alive film
+
+echo "the phone's own folders, turned on in Settings"
+open; tap Library; shot library-before; if adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb shell cat /sdcard/ui.xml | grep -q 'This phone'; then echo "THE GALLERY IS THERE UNASKED"; fell=1; else echo "  not there until asked for"; fi
+adb shell input keyevent BACK; sleep 1; tap Settings; adb shell input swipe 500 1500 500 700 400; sleep 2; tap 'Phone gallery'; sleep 2; shot gallery-on; adb shell input keyevent BACK; sleep 1
+tap Library; tap 'This phone'; sleep 3; shot folders; says 'All videos'; tap 'Walk'; sleep 2; shot folder; tap 'film'; sleep 5; shot folder-film; tap 'Delete'; sleep 2; shot folder-bin; adb shell input keyevent BACK; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1; alive gallery
+
 echo "a torrent"
 adb shell am start -W -a android.intent.action.VIEW -d "'$magnet'" -n $app/com.antharmaya.siphon.MainActivity > /dev/null; sleep 25; shot torrent-looked; alive torrent-looked
 tap 'Download all' || tap 'Download'; sleep 6; tap 'Not now'; shot torrent-started; alive torrent-started

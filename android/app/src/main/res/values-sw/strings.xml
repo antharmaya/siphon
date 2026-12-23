@@ -884,4 +884,20 @@
     <string name="help_clear">Huondoa vilivyomalizika na vilivyoshindikana kwenye orodha, faili zako zinabaki.</string>
     <string name="share_grab_title">Pakua kwa Siphon</string>
     <string name="get_copied">Pakua kiungo ulichonakili</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">Cheza kwa Siphon</string>
+    <string name="view_with">Tazama kwa Siphon</string>
+    <string name="gallery">Matunzio ya simu kwenye maktaba</string>
+    <string name="gallery_line">Kichupo cha pili chenye video na picha za simu hii, kwa folda. Zinabaki zilipo na hakuna kinachotumwa popote.</string>
+    <string name="gallery_shut">Android bado haiionyeshi Siphon video na picha za simu hii.</string>
+    <string name="gallery_some">Hapa zipo ulizoruhusu tu.</string>
+    <string name="gallery_more">Chagua zaidi</string>
+    <string name="gallery_empty">Bado hakuna video wala picha kwenye simu hii.</string>
+    <string name="all_videos">Video zote</string>
+    <string name="all_photos">Picha zote</string>
+    <string name="moved_bin">Imehamishiwa kwenye tupio. Android huiweka huko kwa muda.</string>
+    <string name="subs_and_sound">Manukuu na sauti</string>
+    <string name="subs_off">Bila manukuu</string>
+    <string name="from_start">Kutoka mwanzo</string>
 </resources>

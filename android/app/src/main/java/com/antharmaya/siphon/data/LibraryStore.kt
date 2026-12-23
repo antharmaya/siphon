@@ -26,6 +26,9 @@ data class LibraryItem(
     val durationMs: Long? = null,
     val url: String? = null,
     val kept: Kept? = null,
+    /** The phone's folder it is in, for what Siphon didn't save itself; empty when only lent by another app. */
+    val folder: String? = null,
+    val folderId: String? = null,
 ) {
     enum class Kind { VIDEO, SOUND, PHOTO, FILE }
 

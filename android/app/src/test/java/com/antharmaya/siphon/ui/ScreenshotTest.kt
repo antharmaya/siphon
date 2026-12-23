@@ -199,6 +199,13 @@ class ScreenshotTest {
     private val pics get() = items.mapIndexed { i, x -> x.copy(uri = photo(i) + "?$i", mimeType = "image/png", name = "p$i.png") }
     @Test fun viewerPhoto() = shoot("viewer-photo", photos = true) { ViewerScreen(items.map { if (it.kind == LibraryItem.Kind.PHOTO) it.copy(uri = photo(1)) else it }, 3, {}, {}, {}, {}) }
     @Test fun viewerVideo() = shoot("viewer-video", photos = true) { ViewerScreen(items, 0, {}, {}, {}, {}) }
+    @Test fun subtitles() {
+        fun cue(s: String) = androidx.media3.common.text.Cue.Builder().setText(s).build()
+        listOf("subtitles" to "And that is how the light finds its way through the water", "subtitles-te" to "ఆ వెలుగు నీళ్లలోంచి ఇలా దారి వెతుక్కుంటుంది").forEach { (n, s) ->
+            shoot(n, photos = true) { Box(Modifier.fillMaxSize()) { ViewerScreen(items, 0, {}, {}, {}, {}); com.antharmaya.siphon.ui.app.Subtitles(listOf(cue(s)), 16f / 9, androidx.compose.ui.unit.Dp(250f), false) } }
+        }
+        shoot("subtitles-large", photos = true) { com.antharmaya.siphon.ui.app.Subtitles(listOf(cue("Large, with the controls away")), 16f / 9, androidx.compose.ui.unit.Dp(0f), false, 1.7f) }
+    }
     @Test fun viewerSound() = shoot("viewer-sound", photos = true) { ViewerScreen(items, 1, {}, {}, {}, {}) }
     @Test fun viewerFile() = shoot("viewer-file") { ViewerScreen(items, 2, {}, {}, {}, {}) }
 

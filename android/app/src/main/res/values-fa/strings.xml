@@ -884,4 +884,20 @@
     <string name="help_clear">تمام‌شده‌ها و ناموفق‌ها را از فهرست برمی‌دارد، فایل‌هایت می‌مانند.</string>
     <string name="share_grab_title">دانلود با Siphon</string>
     <string name="get_copied">دانلود لینک کپی‌شده</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">پخش با Siphon</string>
+    <string name="view_with">دیدن با Siphon</string>
+    <string name="gallery">گالری گوشی در کتابخانه</string>
+    <string name="gallery_line">یک زبانهٔ دیگر برای ویدیوها و عکس‌های این گوشی، بر اساس پوشه. سر جای خودشان می‌مانند و جایی فرستاده نمی‌شوند.</string>
+    <string name="gallery_shut">Android هنوز ویدیوها و عکس‌های این گوشی را به Siphon نشان نمی‌دهد.</string>
+    <string name="gallery_some">فقط آن‌هایی که اجازه داده‌ای اینجاست.</string>
+    <string name="gallery_more">انتخاب بیشتر</string>
+    <string name="gallery_empty">هنوز ویدیو یا عکسی روی این گوشی نیست.</string>
+    <string name="all_videos">همهٔ ویدیوها</string>
+    <string name="all_photos">همهٔ عکس‌ها</string>
+    <string name="moved_bin">به سطل زباله رفت. Android مدتی آنجا نگهش می‌دارد.</string>
+    <string name="subs_and_sound">زیرنویس و صدا</string>
+    <string name="subs_off">بدون زیرنویس</string>
+    <string name="from_start">از اول</string>
 </resources>

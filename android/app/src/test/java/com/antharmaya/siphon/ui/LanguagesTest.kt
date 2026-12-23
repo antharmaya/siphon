@@ -56,7 +56,13 @@ class LanguagesTest {
 
     @After fun english() = Words.use(EnglishWords())
 
-    private val screens = listOf("home", "empty", "job", "failed", "saved", "group", "look", "doubted", "list", "connections", "pair", "library") + SettingsPart.entries.map { "set-${it.name.lowercase()}" }
+    private val screens = listOf("home", "empty", "job", "failed", "saved", "group", "look", "doubted", "list", "connections", "pair", "library", "folders", "no-folders", "folder") + SettingsPart.entries.map { "set-${it.name.lowercase()}" }
+
+    private val onPhone get() = List(26) { n ->
+        val film = n % 3 == 0
+        val folder = listOf("Camera", "WhatsApp Video", "Screenshots", "Download", "Family trip to the hills")[n % 5]
+        com.antharmaya.siphon.data.LibraryItem("content://x/p$n", "p$n.${if (film) "mp4" else "jpg"}", if (film) "video/mp4" else "image/jpeg", 9_000_000, System.currentTimeMillis() - n * 30_000_000L, "p$n", durationMs = if (film) 60_000L * (n + 1) else null, folder = folder, folderId = folder)
+    }
 
     @Composable
     private fun Screen(name: String) = when (name) {
@@ -72,6 +78,9 @@ class LanguagesTest {
         "connections" -> made.links(SiphonUiState())
         "pair" -> PairScreen(made.prefs, {}, { _, _ -> Result.failure(Exception()) }, { _, _ -> Result.failure(Exception()) }, {})
         "library" -> com.antharmaya.siphon.ui.app.LibraryScreen(made.items, made.prefs, androidx.compose.foundation.lazy.grid.rememberLazyGridState(), {}, {}) { _, _ -> }
+        "folders" -> com.antharmaya.siphon.ui.app.LibraryScreen(made.items, made.prefs, androidx.compose.foundation.lazy.grid.rememberLazyGridState(), {}, {}, phone = com.antharmaya.siphon.ui.app.PhoneSide(true, {}) { q, cols -> com.antharmaya.siphon.ui.app.PhoneFolders(onPhone, com.antharmaya.siphon.data.PhoneGallery.May.SOME, q, cols, {}) {} }) { _, _ -> }
+        "no-folders" -> com.antharmaya.siphon.ui.app.LibraryScreen(made.items, made.prefs, androidx.compose.foundation.lazy.grid.rememberLazyGridState(), {}, {}, phone = com.antharmaya.siphon.ui.app.PhoneSide(true, {}) { q, cols -> com.antharmaya.siphon.ui.app.PhoneFolders(emptyList(), com.antharmaya.siphon.data.PhoneGallery.May.NONE, q, cols, {}) {} }) { _, _ -> }
+        "folder" -> com.antharmaya.siphon.ui.app.AlbumScreen(com.antharmaya.siphon.data.PhoneGallery.albums(onPhone)[2], made.prefs, {}, { _, _ -> }) {}
         else -> SettingsScreen(Look(motion = Motion.STILL), {}, made.prefs, listOf(made.arriving, made.saved[0]), "yt-dlp 2026.12.12", false, {}, {}, {}, {}, {}, SettingsPart.entries.first { name == "set-${it.name.lowercase()}" })
     }
 

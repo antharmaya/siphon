@@ -884,4 +884,20 @@
     <string name="help_clear">پورے اور ناکام ڈاؤن لوڈ فہرست سے ہٹاتا ہے، آپ کی فائلیں رہتی ہیں۔</string>
     <string name="share_grab_title">Siphon سے ڈاؤن لوڈ کریں</string>
     <string name="get_copied">کاپی کیا ہوا لنک ڈاؤن لوڈ کریں</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">Siphon میں چلائیں</string>
+    <string name="view_with">Siphon میں دیکھیں</string>
+    <string name="gallery">لائبریری میں فون کی گیلری</string>
+    <string name="gallery_line">اس فون کی ویڈیوز اور تصویریں ایک اور ٹیب میں، فولڈر کے حساب سے۔ وہ جہاں ہیں وہیں رہتی ہیں، کہیں بھیجی نہیں جاتیں۔</string>
+    <string name="gallery_shut">Android ابھی Siphon کو اس فون کی ویڈیوز اور تصویریں نہیں دکھاتا۔</string>
+    <string name="gallery_some">یہاں صرف وہی ہیں جن کی آپ نے اجازت دی ہے۔</string>
+    <string name="gallery_more">اور چنیں</string>
+    <string name="gallery_empty">اس فون میں ابھی کوئی ویڈیو یا تصویر نہیں ہے۔</string>
+    <string name="all_videos">تمام ویڈیوز</string>
+    <string name="all_photos">تمام تصویریں</string>
+    <string name="moved_bin">بِن میں چلا گیا۔ Android اسے کچھ دن وہاں رکھتا ہے۔</string>
+    <string name="subs_and_sound">سب ٹائٹل اور آڈیو</string>
+    <string name="subs_off">سب ٹائٹل نہیں</string>
+    <string name="from_start">شروع سے</string>
 </resources>

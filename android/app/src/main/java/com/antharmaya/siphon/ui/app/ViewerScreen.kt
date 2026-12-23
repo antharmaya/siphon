@@ -124,7 +124,7 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onShare: (LibraryItem) -> Unit, onOpenWith: (LibraryItem) -> Unit, onDelete: (LibraryItem) -> Unit, onPace: (Pace) -> Unit = {}, onFit: ((LibraryItem) -> Unit)? = null) {
+fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onShare: (LibraryItem) -> Unit, onOpenWith: (LibraryItem) -> Unit, onDelete: ((LibraryItem) -> Unit)?, onPace: (Pace) -> Unit = {}, onFit: ((LibraryItem) -> Unit)? = null) {
     if (items.isEmpty()) { LaunchedEffect(Unit) { onBack() }; return }
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -139,6 +139,14 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true).build()
     }
     var playing by remember { mutableStateOf(false) }
+    val watching = remember { Watching(ctx) }
+    var loaded by remember { mutableStateOf<LibraryItem?>(null) }
+    var resumed by remember { mutableStateOf(false) } // it went on where it was left
+    var dragging by remember { mutableStateOf(false) } // the time is being dragged; the video itself shows where
+    var cues by remember { mutableStateOf<List<androidx.media3.common.text.Cue>>(emptyList()) }
+    var tracks by remember { mutableStateOf(androidx.media3.common.Tracks.EMPTY) }
+    var choosing by remember { mutableStateOf(false) }
+    var letters by remember { mutableStateOf(watching.size) }
     var ready by remember { mutableStateOf(false) }
     var aspect by remember { mutableFloatStateOf(16f / 9) }
     var broken by remember { mutableStateOf<String?>(null) }
@@ -164,24 +172,35 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
 
     DisposableEffect(Unit) {
         val l = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; view.keepScreenOn = isPlaying }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!dragging) playing = isPlaying; view.keepScreenOn = isPlaying || dragging }
+            override fun onCues(g: androidx.media3.common.text.CueGroup) { cues = g.cues }
+            override fun onTracksChanged(now: androidx.media3.common.Tracks) { tracks = now }
             override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) bars = true }
             override fun onRenderedFirstFrame() { ready = true }
             override fun onVideoSizeChanged(v: VideoSize) { if (v.width > 0 && v.height > 0) aspect = v.width * v.pixelWidthHeightRatio / v.height }
             override fun onPlayerError(error: PlaybackException) { broken = say(R.string.too_much); bars = true }
         }
         player.addListener(l)
-        onDispose { view.keepScreenOn = false; player.removeListener(l); player.release() }
+        onDispose { view.keepScreenOn = false; player.removeListener(l); loaded?.let { watching.leave(it, player.currentPosition, player.duration) }; player.release() }
     }
     LaunchedEffect(pager.settledPage, items) {
         val i = items.getOrNull(pager.settledPage) ?: return@LaunchedEffect
         ready = false; broken = null; at.longValue = 0; length.longValue = i.durationMs ?: 0; details = false; pacing = false; aspect = 16f / 9
         zooms.keys.filter { it != i.uri }.forEach(zooms::remove)
-        player.stop(); player.clearMediaItems()
-        if (i.kind == LibraryItem.Kind.VIDEO || i.kind == LibraryItem.Kind.SOUND) { player.setMediaItem(MediaItem.fromUri(i.uri)); player.prepare(); player.play() }
+        loaded?.let { watching.leave(it, player.currentPosition, player.duration) }
+        player.stop(); player.clearMediaItems(); loaded = null; resumed = false; cues = emptyList()
+        if (i.kind == LibraryItem.Kind.VIDEO || i.kind == LibraryItem.Kind.SOUND) {
+            val from = watching.left(i)
+            player.speaks(watching)
+            player.setMediaItem(MediaItem.fromUri(i.uri), from); player.prepare(); player.play()
+            loaded = i; at.longValue = from; resumed = from > 0
+        }
     }
     LaunchedEffect(playing) { while (true) { at.longValue = player.currentPosition; if (player.duration > 0) length.longValue = player.duration; if (!playing) break; delay(200) } }
-    LaunchedEffect(bars, playing, details, sure, pacing, speed, item.uri) { if (bars && playing && !details && !sure && !pacing && !spoken && item.kind == LibraryItem.Kind.VIDEO) { delay(3200); bars = false } }
+    // Kept as it goes too, in case the phone ends the app.
+    LaunchedEffect(playing, loaded) { while (true) { loaded?.let { if (player.duration > 0) watching.leave(it, player.currentPosition, player.duration) }; if (!playing) break; delay(5_000) } }
+    LaunchedEffect(resumed) { if (resumed) { delay(7_000); resumed = false } }
+    LaunchedEffect(bars, playing, details, sure, pacing, speed, item.uri, dragging, choosing) { if (bars && playing && !details && !sure && !pacing && !dragging && !choosing && !spoken && item.kind == LibraryItem.Kind.VIDEO) { delay(3200); bars = false } }
     LaunchedEffect(speed, held) { player.setPlaybackSpeed((held ?: speed) / 10f) }
     LaunchedEffect(jumped) { if (jumped != null) { delay(700); jumped = null } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
@@ -208,6 +227,12 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
         if (to !in items.indices || full) return false
         scope.launch { if (still) pager.scrollToPage(to) else pager.animateScrollToPage(to, animationSpec = tween(320)) }
         return true
+    }
+    /** Dragged through: null when let go. The player shows each place as the finger gets there. */
+    fun drag(to: Long?) {
+        if (item.kind != LibraryItem.Kind.VIDEO) return
+        if (to != null) { if (!dragging) { dragging = true; player.setScrubbingModeEnabled(true) }; player.seekTo(to) }
+        else if (dragging) { player.setScrubbingModeEnabled(false); dragging = false; playing = player.isPlaying }
     }
     fun jump(way: Int) {
         val to = (player.currentPosition + way * 10_000L).coerceIn(0, if (player.duration > 0) player.duration else Long.MAX_VALUE)
@@ -266,6 +291,12 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
             }
         }
 
+        if (item.kind == LibraryItem.Kind.VIDEO && zooms[item.uri]?.zoomed != true && pull.value == 0f) {
+            val under by animateDpAsState(if (full || !shown) 0.dp else 250.dp, tween(LocalLook.current.ms(260)), label = "under")
+            Subtitles(cues, aspect, under, full, letters)
+        }
+        if (choosing) TracksSheet(player, tracks, letters, { letters = it; watching.size = it }) { choosing = false }
+
         held?.let { v ->
             Row(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 18.dp).clip(rounded(24.dp)).background(Color.Black.copy(alpha = .72f)).padding(18.dp, 11.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Text(Speed.words(v), color = Night.Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold); Text(say(R.string.while_hold), color = Night.Ink, fontSize = 15.sp)
@@ -287,6 +318,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                 if (plays) Tap({ pacing = !pacing }, Modifier.semantics { contentDescription = say(R.string.speed_times, Speed.words(speed).dropLast(1)) }, if (pacing) say(R.string.close) else say(R.string.change_it)) {
                     Box(Modifier.heightIn(min = 48.dp).widthIn(min = 56.dp).clip(rounded(24.dp)).background(if (pacing || speed != Speed.NORMAL) Night.Ink else Color.Black.copy(alpha = .72f)).padding(horizontal = 14.dp), Alignment.Center) { Text(Speed.words(speed), Modifier.clearAndSetSemantics { }, if (pacing || speed != Speed.NORMAL) Color.Black else Night.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
                 }
+                if (plays && (tracks.of(C.TRACK_TYPE_TEXT).isNotEmpty() || tracks.of(C.TRACK_TYPE_AUDIO).size > 1)) RoundButton(R.drawable.ph_subtitles, say(R.string.subs_and_sound), { choosing = true }, bg = Color.Black.copy(alpha = .72f))
                 if (zooms[item.uri]?.zoomed == true) RoundButton(R.drawable.ph_corners_in, say(R.string.fit_screen), { zoom(item).go(scope, 1f, null, still) }, bg = Color.Black.copy(alpha = .72f))
                 else if (item.kind == LibraryItem.Kind.VIDEO && (filled || !side)) RoundButton(if (full) R.drawable.ph_corners_in else R.drawable.ph_corners_out, if (full) say(R.string.leave_full) else say(R.string.fill_screen), { filled = !filled; bars = true }, bg = Color.Black.copy(alpha = .72f))
             }
@@ -299,10 +331,13 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                 }
                 if (!full && item.kind != LibraryItem.Kind.PHOTO) Column { Big(item.title, 24.sp, maxLines = 2); Gap(4.dp); Say(broken ?: whence(item), if (broken != null) Night.Warn else Night.Muted) }
                 if (details) Column(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(Night.Panel).padding(16.dp), Arrangement.spacedBy(4.dp)) {
-                    Say(item.name, Night.Ink, 15.sp); Say(say(R.string.in_downloads), size = 15.sp)
+                    Say(item.name, Night.Ink, 15.sp); (if (item.folder == null) say(R.string.in_downloads) else item.folder.ifEmpty { null }?.let { say(R.string.in_place, it) })?.let { Say(it, size = 15.sp) }
                     if (length.longValue > 0) Say(say(R.string.x_long, LinkLooks.formatDuration(length.longValue / 1000.0)), size = 15.sp)
                 }
-                if (broken == null && (item.kind == LibraryItem.Kind.VIDEO || item.kind == LibraryItem.Kind.SOUND)) Controls(playing, at, length, toggle, { player.seekTo(it); at.longValue = it }, ::jump)
+                if (broken == null && (item.kind == LibraryItem.Kind.VIDEO || item.kind == LibraryItem.Kind.SOUND)) {
+                    if (resumed) SmallButton(say(R.string.from_start), { player.seekTo(0); at.longValue = 0; resumed = false }, ink = Night.Ink)
+                    Controls(playing, at, length, toggle, { player.seekTo(it); at.longValue = it }, ::jump, ::drag)
+                }
                 val fit = onFit?.takeIf { broken != null && item.kind == LibraryItem.Kind.VIDEO && item.url != null }
                 if (fit != null) MainButton(say(R.string.get_fits), { fit(item) }, icon = R.drawable.ph_download_simple)
                 if (fit != null) QuietButton(say(R.string.open_other), { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
@@ -310,7 +345,8 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                 if (!full) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Act(R.drawable.ph_share_fat, say(R.string.share), Modifier.weight(1f)) { onShare(item) }
                     Act(R.drawable.ph_info, say(R.string.details), Modifier.weight(1f)) { details = !details }
-                    Act(R.drawable.ph_trash, if (sure) say(R.string.really) else say(R.string.delete), Modifier.weight(1f), if (sure) Night.Bad else Night.Ink) { if (sure) onDelete(item) else sure = true }
+                    // Android asks by itself before another app's file goes to the bin.
+                    if (onDelete != null) Act(R.drawable.ph_trash, if (sure) say(R.string.really) else say(R.string.delete), Modifier.weight(1f), if (sure) Night.Bad else Night.Ink) { if (sure || (item.folder != null && android.os.Build.VERSION.SDK_INT >= 30)) onDelete(item) else sure = true }
                 }
             }
         }
@@ -419,8 +455,8 @@ private fun Act(icon: Int, label: String, modifier: Modifier, tint: Color = Nigh
 }
 
 @Composable
-private fun Controls(playing: Boolean, at: LongState, length: LongState, onToggle: () -> Unit, onSeek: (Long) -> Unit, onJump: (Int) -> Unit) = LeftToRight { Column {
-    Timeline(at, length, onSeek)
+private fun Controls(playing: Boolean, at: LongState, length: LongState, onToggle: () -> Unit, onSeek: (Long) -> Unit, onJump: (Int) -> Unit, onDrag: (Long?) -> Unit) = LeftToRight { Column {
+    Timeline(at, length, onSeek, onDrag)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(26.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         RoundButton(R.drawable.ph_arrow_counter_clockwise, say(R.string.back_10), { onJump(-1) }, size = 60.dp, bg = Color.Transparent)
         RoundButton(if (playing) R.drawable.ph_pause_fill else R.drawable.ph_play_fill, if (playing) say(R.string.pause) else say(R.string.play), onToggle, size = 78.dp, bg = Night.Ink, tint = Color.Black)
@@ -434,12 +470,12 @@ private fun LeftToRight(content: @Composable () -> Unit) = androidx.compose.runt
 
 /** The only part that is drawn again as time passes. */
 @Composable
-private fun Timeline(at: LongState, length: LongState, onSeek: (Long) -> Unit) {
+private fun Timeline(at: LongState, length: LongState, onSeek: (Long) -> Unit, onDrag: (Long?) -> Unit) {
     var held by remember { mutableStateOf<Float?>(null) }
     val now = held?.toLong() ?: at.longValue
     val all = length.longValue
     val c = LocalLook.current.accent.color
-    Slider(now.toFloat().coerceIn(0f, all.coerceAtLeast(1).toFloat()), { held = it }, Modifier.semantics { contentDescription = say(R.string.where_it_is); stateDescription = say(R.string.n_of_n, clock(now), clock(all)) }, valueRange = 0f..all.coerceAtLeast(1).toFloat(), onValueChangeFinished = { held?.let { onSeek(it.toLong()) }; held = null },
+    Slider(now.toFloat().coerceIn(0f, all.coerceAtLeast(1).toFloat()), { held = it; onDrag(it.toLong()) }, Modifier.semantics { contentDescription = say(R.string.where_it_is); stateDescription = say(R.string.n_of_n, clock(now), clock(all)) }, valueRange = 0f..all.coerceAtLeast(1).toFloat(), onValueChangeFinished = { held?.let { onSeek(it.toLong()) }; held = null; onDrag(null) },
         colors = SliderDefaults.colors(thumbColor = Night.Ink, activeTrackColor = c, inactiveTrackColor = Night.PanelHigh))
     Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, Arrangement.SpaceBetween) { Say(clock(now), size = 14.sp, weight = FontWeight.SemiBold); Say(clock(all), size = 14.sp, weight = FontWeight.SemiBold) }
 }

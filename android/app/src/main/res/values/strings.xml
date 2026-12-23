@@ -885,4 +885,20 @@
     <string name="share_grab_title">Get with Siphon</string>
     <string name="get_copied">Get copied link</string>
     <string name="app_name" translatable="false">Siphon</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">Play with Siphon</string>
+    <string name="view_with">View with Siphon</string>
+    <string name="gallery">Phone gallery in the library</string>
+    <string name="gallery_line">A second tab with the videos and photos on this phone, by folder. They stay where they are, and nothing is sent anywhere.</string>
+    <string name="gallery_shut">Android doesn\'t show Siphon the videos and photos on this phone yet.</string>
+    <string name="gallery_some">Only the ones you allowed are here.</string>
+    <string name="gallery_more">Choose more</string>
+    <string name="gallery_empty">No videos or photos on this phone yet.</string>
+    <string name="all_videos">All videos</string>
+    <string name="all_photos">All photos</string>
+    <string name="moved_bin">Moved to the bin. Android keeps it there for a while.</string>
+    <string name="subs_and_sound">Subtitles and sound</string>
+    <string name="subs_off">No subtitles</string>
+    <string name="from_start">From the start</string>
 </resources>

@@ -90,7 +90,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /** From one picture across to five. */
-private val COLUMNS = 1..5
+internal val COLUMNS = 1..5
 
 private val KINDS get() = listOf(null to say(R.string.all), LibraryItem.Kind.VIDEO to say(R.string.video), LibraryItem.Kind.SOUND to say(R.string.sound), LibraryItem.Kind.PHOTO to say(R.string.photos), LibraryItem.Kind.FILE to say(R.string.files))
 
@@ -100,7 +100,7 @@ private val KINDS get() = listOf(null to say(R.string.all), LibraryItem.Kind.VID
  * its picture filling up as the bytes land.
  */
 @Composable
-fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String> = emptySet(), arriving: List<UnifiedJob> = emptyList(), onJob: (UnifiedJob) -> Unit = {}, onHoldJob: (UnifiedJob) -> Unit = {}, onDo: (LibraryDeed, List<LibraryItem>) -> Unit = { _, _ -> }, pickedAtFirst: Set<String> = emptySet(), onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
+fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String> = emptySet(), arriving: List<UnifiedJob> = emptyList(), onJob: (UnifiedJob) -> Unit = {}, onHoldJob: (UnifiedJob) -> Unit = {}, onDo: (LibraryDeed, List<LibraryItem>) -> Unit = { _, _ -> }, pickedAtFirst: Set<String> = emptySet(), phone: PhoneSide? = null, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
     // Holding one starts picking; then each tap adds or takes away, and dragging picks a whole run.
     var picked by remember { mutableStateOf(pickedAtFirst) }
     var sure by remember { mutableStateOf(false) }
@@ -119,7 +119,7 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
         val side = sideways()
         Row(Modifier.padding(20.dp, 12.dp, 20.dp, 0.dp).fillMaxWidth().height(52.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             RoundButton(if (picking) R.drawable.ph_x else R.drawable.ph_arrow_left, if (picking) say(R.string.stop_picking) else say(R.string.back), { if (picking) pick(emptySet()) else onBack() })
-            Box(Modifier.weight(1f).padding(start = 6.dp)) { if (side) Big(if (picking) pickedLine(chosen) else say(R.string.everything_kept), 22.sp, maxLines = 1) }
+            Box(Modifier.weight(1f).padding(start = 6.dp)) { if (side && phone != null && !picking) Halves(phone, 22.sp) else if (side) Big(if (picking) pickedLine(chosen) else say(R.string.everything_kept), 22.sp, maxLines = 1) }
             if (picking) {
                 val kind = KINDS[pager.currentPage].first
                 SmallButton(say(R.string.all), { pick(picked + items.orEmpty().filter { (kind == null || it.kind == kind) && (query.isBlank() || it.title.contains(query.trim(), true) || it.source.orEmpty().contains(query.trim(), true)) }.map { it.uri }) }, ink = Night.Ink)
@@ -127,8 +127,9 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
             RoundButton(R.drawable.ph_minus, say(R.string.smaller_pictures), { set(cols + 1) }, tint = if (cols < COLUMNS.last) Night.Ink else Night.Muted)
             RoundButton(R.drawable.ph_plus, say(R.string.bigger_pictures), { set(cols - 1) }, tint = if (cols > COLUMNS.first) Night.Ink else Night.Muted)
         }
-        if (!side) Big(if (picking) pickedLine(chosen) else say(R.string.everything_kept), modifier = Modifier.padding(horizontal = 20.dp))
+        if (!side) if (phone != null && !picking) Halves(phone, 28.sp, Modifier.padding(horizontal = 20.dp)) else Big(if (picking) pickedLine(chosen) else say(R.string.everything_kept), modifier = Modifier.padding(horizontal = 20.dp))
         AnimatedVisibility(find) { Field(query, { query = it }, say(R.string.find_hint), Modifier.padding(horizontal = 20.dp), focus = true) }
+        if (phone?.shown == true) { Box(Modifier.weight(1f)) { phone.folders(query, cols) }; return@Column }
         SegBar(
             KINDS, KINDS[pager.targetPage].first,
             { k -> scope.launch { KINDS.indexOfFirst { it.first == k }.let { if (still) pager.scrollToPage(it) else pager.animateScrollToPage(it) } } },
@@ -153,11 +154,11 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
 /** What can be done with what's picked. */
 enum class LibraryDeed { SHARE, SEND, COPY_LINK, DELETE }
 
-private fun pickedLine(chosen: List<LibraryItem>) = say(R.string.n_picked, chosen.size) + (chosen.sumOf { it.size ?: 0L }.takeIf { it > 0 }?.let { ", ${SiphonFormatters.formatBytes(it)}" } ?: "")
+internal fun pickedLine(chosen: List<LibraryItem>) = say(R.string.n_picked, chosen.size) + (chosen.sumOf { it.size ?: 0L }.takeIf { it > 0 }?.let { ", ${SiphonFormatters.formatBytes(it)}" } ?: "")
 
 /** The bar that rises while picking. Deleting asks once more, in the same place. */
 @Composable
-private fun PickBar(chosen: List<LibraryItem>, sure: Boolean, onDo: (LibraryDeed) -> Unit) {
+internal fun PickBar(chosen: List<LibraryItem>, sure: Boolean, onDo: (LibraryDeed) -> Unit) {
     val links = chosen.count { it.url != null }
     val deeds = listOfNotNull(
         Deed(R.drawable.ph_share_fat, say(R.string.share)) { onDo(LibraryDeed.SHARE) },
@@ -181,7 +182,7 @@ private fun PickBar(chosen: List<LibraryItem>, sure: Boolean, onDo: (LibraryDeed
 }
 
 @Composable
-private fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, cols: Int, set: (Int) -> Unit, grid: LazyGridState, looking: Set<String>, travels: Boolean, picked: Set<String>, onPick: (Set<String>) -> Unit, onOpen: (LibraryItem) -> Unit) {
+internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, cols: Int, set: (Int) -> Unit, grid: LazyGridState, looking: Set<String>, travels: Boolean, picked: Set<String>, onPick: (Set<String>) -> Unit, onOpen: (LibraryItem) -> Unit) {
     val picking = picked.isNotEmpty()
     val now by rememberUpdatedState(picked)
     val haptic = LocalHapticFeedback.current

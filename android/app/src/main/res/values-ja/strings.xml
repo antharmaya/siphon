@@ -868,4 +868,20 @@
     <string name="help_clear">完了と失敗を一覧から消します。ファイルは残ります。</string>
     <string name="share_grab_title">Siphonでダウンロード</string>
     <string name="get_copied">コピーしたリンクを取る</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">Siphonで再生</string>
+    <string name="view_with">Siphonで見る</string>
+    <string name="gallery">ライブラリにスマホの写真と動画</string>
+    <string name="gallery_line">このスマホの動画と写真をフォルダ別に見られるタブを追加します。元の場所のままで、どこにも送られません。</string>
+    <string name="gallery_shut">Androidがまだ、このスマホの動画と写真をSiphonに見せていません。</string>
+    <string name="gallery_some">許可したものだけが表示されています。</string>
+    <string name="gallery_more">さらに選ぶ</string>
+    <string name="gallery_empty">このスマホにはまだ動画も写真もありません。</string>
+    <string name="all_videos">すべての動画</string>
+    <string name="all_photos">すべての写真</string>
+    <string name="moved_bin">ゴミ箱に移しました。Androidがしばらく保管します。</string>
+    <string name="subs_and_sound">字幕と音声</string>
+    <string name="subs_off">字幕なし</string>
+    <string name="from_start">最初から</string>
 </resources>

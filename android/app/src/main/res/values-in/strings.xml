@@ -868,4 +868,20 @@
     <string name="help_clear">Membuang yang selesai dan gagal dari daftar, filemu tetap ada.</string>
     <string name="share_grab_title">Download dengan Siphon</string>
     <string name="get_copied">Download link yang disalin</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">Putar dengan Siphon</string>
+    <string name="view_with">Lihat dengan Siphon</string>
+    <string name="gallery">Galeri HP di koleksi</string>
+    <string name="gallery_line">Tab kedua berisi video dan foto di HP ini, per folder. Semuanya tetap di tempatnya dan tidak dikirim ke mana pun.</string>
+    <string name="gallery_shut">Android belum menampilkan video dan foto di HP ini ke Siphon.</string>
+    <string name="gallery_some">Hanya yang kamu izinkan yang ada di sini.</string>
+    <string name="gallery_more">Pilih lagi</string>
+    <string name="gallery_empty">Belum ada video atau foto di HP ini.</string>
+    <string name="all_videos">Semua video</string>
+    <string name="all_photos">Semua foto</string>
+    <string name="moved_bin">Dipindahkan ke sampah. Android menyimpannya di sana untuk sementara.</string>
+    <string name="subs_and_sound">Subtitle dan audio</string>
+    <string name="subs_off">Tanpa subtitle</string>
+    <string name="from_start">Dari awal</string>
 </resources>

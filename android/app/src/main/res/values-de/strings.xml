@@ -884,4 +884,20 @@
     <string name="help_clear">Nimmt Fertiges und Fehlgeschlagenes aus der Liste. Deine Dateien bleiben.</string>
     <string name="share_grab_title">Mit Siphon laden</string>
     <string name="get_copied">Kopierten Link laden</string>
+
+    <!-- the phone's own videos and photos, and the player -->
+    <string name="play_with">Mit Siphon abspielen</string>
+    <string name="view_with">Mit Siphon ansehen</string>
+    <string name="gallery">Handy-Galerie in der Sammlung</string>
+    <string name="gallery_line">Ein zweiter Tab mit den Videos und Fotos dieses Handys, nach Ordnern. Sie bleiben, wo sie sind, und nichts wird verschickt.</string>
+    <string name="gallery_shut">Android zeigt Siphon die Videos und Fotos dieses Handys noch nicht.</string>
+    <string name="gallery_some">Hier sind nur die, die du erlaubt hast.</string>
+    <string name="gallery_more">Mehr auswählen</string>
+    <string name="gallery_empty">Noch keine Videos oder Fotos auf diesem Handy.</string>
+    <string name="all_videos">Alle Videos</string>
+    <string name="all_photos">Alle Fotos</string>
+    <string name="moved_bin">Liegt im Papierkorb. Android hebt es dort eine Weile auf.</string>
+    <string name="subs_and_sound">Untertitel und Ton</string>
+    <string name="subs_off">Keine Untertitel</string>
+    <string name="from_start">Von vorn</string>
 </resources>
