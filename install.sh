@@ -55,6 +55,6 @@ case ":$PATH:" in
 esac
 
 say "✓ siphon $("$SIPHON" --version | cut -d' ' -f2) installed"
-echo "  try:   siphon 'https://www.youtube.com/watch?v=jNQXAC9IVRw'"
+echo "  try:   siphon 'the address of a page with a video'"
 echo "  check: siphon doctor"
 echo "  using the browser extension? run: siphon setup browser"

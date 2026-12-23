@@ -10,16 +10,19 @@ Free and open, on your phone, your computer and in your browser. No account, no 
 </p>
 
 <p align="center">
-  <a href="https://github.com/antharmaya/siphon/releases/latest"><b>Get it for Android</b></a>
+  <a href="#on-your-phone"><b>Get it for Android</b></a>
   &nbsp;&nbsp;&nbsp;
   <a href="#on-your-computer"><b>On your computer</b></a>
   &nbsp;&nbsp;&nbsp;
   <a href="#in-your-browser"><b>In your browser</b></a>
 </p>
 
-<p align="center"><img src="assets/shots/phones.webp" alt="Four screens of the Android app: Home with a film arriving, a post of six pictures, a video ready to get, and the library" width="100%"></p>
+<p align="center"><img src="assets/shots/phones.webp" alt="Four screens of the Android app: Home with a film arriving, the sheet that comes up over any app, an album where every video says so, and the library" width="100%"></p>
 
 ## Share it, see it, keep it
+
+**It comes to you.** Share a link from any app and a small sheet rises over it. One tap, and you are back where you were
+while the picture goes up into the notifications.
 
 **It looks before it leaps.** Siphon tells you what a link holds: one video, six pictures, a paper's PDF, a
 channel of hundreds. You take all of it, or just the ones you touch.
@@ -33,13 +36,20 @@ side by side, or as many as you choose.
 **It checks its work.** A file is only called saved once Siphon has opened it and found it whole. A sign-in page
 named `.mp4` never reaches your library.
 
-**It's all yours.** Files land in your own Downloads folder. Nothing goes through a server of ours, because there isn't one.
+**It's all yours.** Files land in your own Downloads folder, and nothing goes through a server of ours.
 
-<p align="center"><img src="assets/shots/more.webp" alt="Four more screens: a download filling its own picture, the rings while Siphon looks at a link, and settings that show each choice live" width="100%"></p>
+<p align="center"><img src="assets/shots/more.webp" alt="Four more screens: a video and its choices, a download filling its own picture, what goes on inside a download, and settings that show each choice live" width="100%"></p>
+
+## On your phone
+
+1. On your phone, open the [newest release](https://github.com/antharmaya/siphon/releases/latest) and tap **siphon-android.apk**
+   (28 MB, for Android 8 and newer).
+2. Open the file. Android asks once whether your browser may install apps; say yes, then **Install**.
+3. Share a link to Siphon from any app, or copy one and open Siphon.
+
+A newer version installs over the old one and keeps everything. Siphon renews the part that reads sites by itself, in between.
 
 ## What it can get
-
-On the phone:
 
 | | |
 |---|---|
@@ -77,7 +87,8 @@ one file, a whole handful, or a copy of everything you save. It checks each one 
 
 ## Your devices, together
 
-Start on the phone and let your computer, a server at home or your own Cloudflare account do the heavy part; the
+Paste a link on your own Siphon page from any computer and it goes straight to your phone, which fetches it.
+Or start on the phone and let your computer, a server at home or your own Cloudflare account do the heavy part; the
 files come back to you. You pair them with a code, and nobody sits in between. [Run your own](docs/self-host.md)
 
 ## Yours alone

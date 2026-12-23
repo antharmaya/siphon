@@ -3,6 +3,10 @@ package com.antharmaya.siphon.ui
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
@@ -72,8 +76,32 @@ class ReadmeShots {
     @Test fun home() = shoot("home") { HomeScreen(HomeFeed.of(feed), null, Night.Good, false, rememberLazyGridState(), null, onPaste = {}, onLibrary = {}, onConnections = {}, onYours = {}, onOpen = {}) {} }
 
     @Composable private fun look(l: LinkLook, url: String) = LookScreen(url, emptyMap(), "r", prefs, SiphonUiState(), { _, _, _ -> l }, { PagePeek.Peek(null, null, null) }, {}, {}, {}, { _, _ -> })
-    @Test fun post() = shoot("post") { look(LinkLook.Post("Postcards from orbit", listOf("marble2", "aurora1", "saturn0", "moon", "launch0", "nebula2").map { Piece(pic(it), pic(it)) }, author = "NASA", engine = "gallery"), "https://x.com/nasa/status/1") }
-    @Test fun video() = shoot("video") { look(LinkLook.Single("The Cosmic Cliffs, seen by Webb", 215.0, "Youtube", pic("carina")), "https://www.youtube.com/watch?v=x") }
+    @Test fun post() = shoot("post") { look(LinkLook.Post("Postcards from orbit", listOf("marble2", "aurora1", "saturn0", "moon", "launch0", "nebula2").map { Piece(pic(it), pic(it)) }, author = "NASA", engine = "gallery"), "https://www.nasa.gov/postcards") }
+    @Test fun video() = shoot("video") { look(LinkLook.Single("The Cosmic Cliffs, seen by Webb", 215.0, "Nasa", pic("carina")), "https://www.nasa.gov/cosmic-cliffs") }
+
+    /** Siphon over the app someone is in: a page of pictures, dimmed, and the sheet with the one thing to tap. */
+    @Test fun sheet() = shoot("sheet") {
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFFECEFF3))) {
+            listOf("curiosity", "nebula2", "eva0").forEach { com.antharmaya.siphon.ui.app.Picture(listOf(pic(it)), it, Modifier.fillMaxWidth().height(300.dp).padding(14.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))) }
+        }
+        val at = "https://www.nasa.gov/earthrise"
+        com.antharmaya.siphon.ui.app.GetSheet(at, com.antharmaya.siphon.model.GrabOptions(at), { null }, { _, _ -> kotlinx.coroutines.awaitCancellation() }, {}, { true }, {}, {}, known = LinkLook.Single("Earthrise, the whole film", 194.0, "Nasa", pic("earthrise")))
+    }
+
+    /** An album: what stands behind each small picture is said before anything is picked. */
+    @Test fun album() = shoot("album") {
+        val all = listOf("launch0" to 94, "marble2" to 0, "eva0" to 212, "saturn0" to 0, "nebula2" to 0, "aurora1" to 61, "moon" to 0, "curiosity" to 0, "launch2" to 128, "earthrise" to 0, "carina" to 0, "eva2" to 47)
+        com.antharmaya.siphon.ui.app.ChooseScreen(LinkLook.Collection("A year in space", null, all.mapIndexed { i, (n, s) -> LinkLook.Entry(i + 1, "https://www.nasa.gov/$n", listOf("Lift-off", "Blue marble", "Out for a walk", "Saturn", "Orion", "Aurora", "Moon", "Curiosity", "The pad at night", "Earthrise", "The cliffs", "Coming back in")[i], s.takeIf { it > 0 }?.toDouble(), thumb = pic(n), size = 4_000_000L * (i + 2), kind = if (s > 0) "video" else "picture") }, false, null, "pieces"), onClose = {}) {}
+    }
+
+    /** One screen for what goes on inside a download. */
+    @Test fun inside() = shoot("inside") {
+        val names = listOf("Films/Lift-off.mp4" to 1f, "Films/Out for a walk.mp4" to .62f, "Films/The pad at night.mp4" to .18f, "Pictures/Earthrise.jpg" to 1f, "Pictures/Saturn.jpg" to 1f, "Notes/Flight plan.pdf" to .4f)
+        com.antharmaya.siphon.ui.app.InsideScreen("A year in space", com.antharmaya.siphon.model.Inside(
+            map = List(160) { i -> if (i < 70) 1f else if (i % 7 == 0) .6f else if (i % 11 == 0) 1f else 0f }, common = List(160) { .8f }, now = setOf(70, 75, 91, 104),
+            says = "486 of 1055 pieces are here", giversSay = "47 people, 12 giving right now",
+            files = names.mapIndexed { i, (n, p) -> com.antharmaya.siphon.model.InnerFile(i, n, if (n.endsWith("mp4")) 90_000_000L * (i + 1) else 2_400_000L + i * 310_000L, p, com.antharmaya.siphon.model.Turn.YES) }, held = com.antharmaya.siphon.model.Held()), "4.7 MB/s", null, {}, null)
+    }
     @Test fun looking() = shoot("looking", 1.15f) { look(LinkLook.Looking, "https://www.nasa.gov/webb") }
     @Test fun arriving() = shoot("arriving") { JobScreen(cliffs, false, { emptyList() }, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
 

@@ -40,5 +40,5 @@ def row(names: tuple[str, ...], to: str, gap: int = 44) -> None:
 
 
 if __name__ == "__main__":
-    row(("home", "post", "video", "library"), "phones.webp")
-    row(("arriving", "looking", "settings", "downloads"), "more.webp")
+    row(("home", "sheet", "album", "library"), "phones.webp")
+    row(("video", "arriving", "inside", "settings"), "more.webp")
