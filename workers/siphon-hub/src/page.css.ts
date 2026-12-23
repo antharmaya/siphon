@@ -62,6 +62,7 @@ svg.i{width:22px;height:22px;fill:currentColor;flex:none}
 .failed{height:auto;min-height:var(--row);padding:18px;display:flex;flex-direction:column;gap:6px;cursor:default;flex:1.7 1 380px;max-width:560px}
 .failed h3{margin:0;font-size:18px;font-weight:650;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .failed p{margin:0 0 auto;color:var(--muted);font-size:15px}
+.points{max-width:640px;flex-grow:2}.points section{display:grid;gap:8px;margin-top:14px}.points section>*{display:grid;grid-template-columns:1fr 24px;column-gap:14px;text-align:left;text-decoration:none;color:inherit;padding:11px 16px;border-radius:18px;background:var(--high)}.points section svg{grid-area:1/2/3/3;align-self:center;width:22px;height:22px}.points section>:hover{background:#2b3444}.points section button:disabled{opacity:.5}.points b,.points small{min-width:0}.points b{font-weight:600;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.points small{font-size:14px;color:var(--muted)}
 .failed div{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .empty{display:grid;justify-items:center;text-align:center;padding:9vh 24px;gap:10px}
 .empty svg{width:150px;height:150px;margin-bottom:18px}

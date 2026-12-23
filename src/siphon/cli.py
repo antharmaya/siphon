@@ -38,7 +38,7 @@ from . import __version__, events, netcheck, paths, validate
 from .download import DrmProtected, LocalNetworkRefused, download
 from .listing import ITEMS_RE, look
 from .models import Candidate, human_size
-from .resolve import Resolution, resolve
+from .resolve import resolve
 from .resolve.sniff import PROFILE_DIR, SniffOptions
 from .ytdlp import DEFAULT_TEMPLATE, YtdlpConfig, YtdlpEngine, browser_spec
 
@@ -80,6 +80,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-netcheck", action="store_true", help="skip the ISP/geo-block diagnosis before resolving")
     p.add_argument("--impersonate", metavar="TARGET", help="yt-dlp TLS impersonation target, e.g. chrome")
     p.add_argument("-x", "--audio", action="store_true", help="audio only")
+    p.add_argument("--from", dest="source", metavar="ADDRESS",
+                   help="for a song its service plays only in its own app: where to take it from, or 'best' for the likeliest place")
     p.add_argument("--subs", action="store_true", help="download + embed subtitles (extractor sites)")
     p.add_argument("--sponsorblock", nargs="?", const="sponsor", metavar="CATS",
                    help="cut SponsorBlock segments (default: sponsor; or a comma list: sponsor,intro,outro,selfpromo,music_offtopic)")
@@ -380,6 +382,11 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
     if drm_only:
         return _elsewhere(url, res.candidates[0], args, ydl, outdir, log)
 
+    if (song := next((c for c in res.candidates if c.kind == "song"), None)) and song.info is not None:
+        if not args.source:
+            return _songs(url, song, args, ydl, outdir, log)
+        song.info["from"] = args.source
+
     targets = choose(res.candidates, args)
     ok = True
     for c in targets:
@@ -440,20 +447,57 @@ def act(url: str, res, args, ydl: YtdlpEngine, outdir: Path, fallback=None) -> t
 
 
 def _elsewhere(url: str, c: Candidate, args, ydl: YtdlpEngine, outdir: Path, log) -> tuple[bool, list[dict]]:
-    """It only plays on its own site: the same video, found where it is open."""
+    """It only plays on its own site: the same video, pointed at where it is open."""
     from .resolve import elsewhere
 
-    log("this one only plays on its own site; looking for the same video elsewhere")
-    twin = elsewhere.find(c.title or (c.info or {}).get("title"), (c.info or {}).get("duration"))
-    if twin and "youtu" not in url:
-        log(f"the same video, from {twin.get('channel') or 'YouTube'}: {twin['url']}")
-        try:
-            return act(url, Resolution(url, candidates=[ydl.probe(twin["url"])]), args, ydl, outdir, None)
-        except Exception as e:  # noqa: BLE001
-            log(f"that didn't work either ({str(e)[:120]})")
-    events.emit("error", message="This one only plays on its own site, and no open copy turned up")
-    err.print("[red]✗[/] This one only plays on its own site, and no open copy turned up.")
-    return False, []
+    title, seconds = c.title or (c.info or {}).get("title"), (c.info or {}).get("duration")
+    log("this one only plays on its own site; looking where else it is")
+    twin = None if "youtu" in url else elsewhere.find(title, seconds)
+    if not twin:
+        events.emit("error", message="This one only plays on its own site, and no open copy turned up")
+        err.print("[red]✗[/] This one only plays on its own site, and no open copy turned up.")
+        return False, []
+    place = {"url": twin["url"], "title": twin.get("title") or title, "by": twin.get("channel"), "seconds": twin.get("duration"), "whole": True, "here": True}
+    return _point(url, title, "This one only plays on its own site.", [place], args, ydl, outdir)
+
+
+def _songs(url: str, c: Candidate, args, ydl: YtdlpEngine, outdir: Path, log) -> tuple[bool, list[dict]]:
+    """Songs a service plays only in its own app: why, and where else they are."""
+    from .resolve import songs
+
+    info, who = c.info or {}, songs.service(url)
+    if len(info["songs"]) > 1:
+        n = len(info["songs"])
+        some = f"these {n} songs" if n >= info["said"] else f"these songs, and shows the first {n} of {info['said']}"
+        first = songs.offers(info["songs"][0], ydl, args.proxy)
+        return _point(url, c.title, f"{who} plays {some} only in its own app.", [{"here": bool(first and first[0]["here"]), "url": "best", "title": f"All {n} songs", "by": "YouTube, each from its artist where there is one"}], args, ydl, outdir)
+    log(f"{who} plays it only in its own app; looking where else it is")
+    there = songs.offers(info["songs"][0], ydl, args.proxy)
+    if not there:
+        events.emit("error", message=f"{who} plays this one only in its own app, and no open copy turned up")
+        err.print(f"[red]✗[/] {who} plays this one only in its own app, and no open copy turned up.")
+        return False, []
+    return _point(url, c.title, f"{who} plays this song only in its own app.", there, args, ydl, outdir)
+
+
+def _point(url: str, title: str | None, why: str, places: list[dict], args, ydl: YtdlpEngine, outdir: Path) -> tuple[bool, list[dict]]:
+    """Says why a link can't give its file and where the same thing is. Nothing comes from there until the person picks it."""
+    events.emit("elsewhere", why=why, title=title, places=places)
+    events.emit("error", message=f"{why} The same is on {_site(urlsplit(places[0]['url']).hostname or 'youtube.com')}")
+    err.print(f"{esc(why)} The same is here:")
+    for n, p in enumerate(places, 1):
+        long = f", {int(p['seconds'] // 60)}:{int(p['seconds'] % 60):02d}" if p.get("seconds") else ""
+        err.print(f"  [bold]{n}[/] {esc(p['title'] or '')}  [dim]{esc(p.get('by') or '')}{long}{'  ' + esc(p['url']) if p['url'] != 'best' else ''}[/]")
+    if events.enabled() or not sys.stdin.isatty():
+        err.print(f"To take one: siphon --from {'best' if places[0]['url'] == 'best' else 'ADDRESS'} {esc(url)}")
+        return False, []
+    said = Prompt.ask("Which one? (Enter for none)", default="", show_default=False, console=err).strip()
+    if not said.isdigit() or not 1 <= int(said) <= len(places):
+        return False, []
+    args.source = places[int(said) - 1]["url"]
+    if places[int(said) - 1].get("whole"):
+        url, args.source = args.source, None
+    return run_one(url, args, ydl, outdir, lambda m: err.print(f"[dim]·[/] {esc(m)}"))
 
 
 def _expects_images(c: Candidate) -> bool:

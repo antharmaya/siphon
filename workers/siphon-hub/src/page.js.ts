@@ -40,8 +40,20 @@ function why(e) {
 }
 const RINGS = '<svg class="rings" viewBox="0 0 92 92" aria-hidden="true"><defs><linearGradient id="ga" x2="1"><stop stop-color="#dcf763"/><stop offset=".5" stop-color="#1a9fe8"/><stop offset="1" stop-color="#4338e8"/></linearGradient><linearGradient id="gb" x2="1"><stop stop-color="#35dba6"/><stop offset="1" stop-color="#262d3b"/></linearGradient></defs><g><circle cx="46" cy="46" r="42" stroke="url(#ga)"/></g><g style="animation-direction:reverse;animation-duration:3.3s"><circle cx="46" cy="46" r="33" stroke="url(#gb)"/></g></svg>';
 
+/** The link can't give the file itself: why, in a line, and where the same thing is. Nothing comes until one is tapped.
+    What our server isn't given there, a tap opens instead; a phone at home can get it. */
+function points(j, title) {
+  const here = j.found.some((f) => f.here), rows = j.found.map((f, i) => {
+    const said = "<b>" + esc(f.title || title) + "</b><small>" + esc([f.by, f.seconds ? clocked(f.seconds) : "", f.official ? "the artist's own" : ""].filter(Boolean).join(", ")) + "</small>";
+    return f.here ? '<button data-do="from" data-n="' + i + '">' + said + icon("save") + "</button>" : /^https:/.test(f.url) ? '<a href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer">' + said + icon("out") + "</a>" : "";
+  }).join(""), many = j.found[0].url === "best", they = many ? "They are" : "It is";
+  return '<article class="tile failed points" data-job="' + esc(j.id) + '"><h3>' + esc(title) + "</h3><p>" + esc(j.error) + " " + (here ? they + " on YouTube too:" : they + " on YouTube too, which gives nothing to our server. Siphon on your phone can get " + (many ? "them." : "it.")) + "</p>" + (rows ? "<section>" + rows + "</section>" : "") + '<button class="round" data-do="drop" aria-label="Clear">' + icon("x") + "</button></article>";
+}
+const clocked = (s) => Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
+
 function coming(j) {
   const title = j.title || host(j.url) || "Your link";
+  if (j.status === "error" && (j.found || []).some((f) => f.url)) return points(j, title);
   if (j.status === "error") return '<article class="tile failed" data-job="' + esc(j.id) + '"><h3>' + esc(title) + "</h3><p>" + esc(why(j.error)) + '</p><div><button class="soft" data-do="again">Try again</button><a class="soft" style="line-height:48px;text-decoration:none" href="' + esc(/^https?:/.test(j.url) ? j.url : "#") + '" target="_blank" rel="noopener noreferrer">Open the page</a></div><button class="round" data-do="drop" aria-label="Clear">' + icon("x") + "</button></article>";
   const p = j.progress && j.progress.percent != null ? Math.max(0, Math.min(100, Number(j.progress.percent) || 0)) : null;
   const now = j.status === "paused" ? "Paused" : p == null ? (j.status === "pending" ? "Getting ready" : "Looking at it") : "Arriving, " + Math.round(p) + "%";
@@ -70,7 +82,7 @@ function draw() {
   }
   drawn = shape;
   $("#none").hidden = !ready || live.length + items.length > 0 || !!query;
-  let html = live.length ? '<h2 class="day">On its way</h2><div class="row">' + live.map(coming).join("") + "</div>" : "";
+  let html = live.length ? '<h2 class="day">' + (live.some((j) => j.status !== "error") ? "On its way" : "Over to you") + "</h2>" + '<div class="row">' + live.map(coming).join("") + "</div>" : "";
   let at = "";
   items.forEach((it) => { const d = day(time(it.createdAt)); if (d !== at) { html += (at ? "</div>" : "") + '<h2 class="day">' + esc(d) + '</h2><div class="row">'; at = d; } html += tile(it); });
   if (at) html += "</div>";
@@ -141,7 +153,8 @@ wall.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-do]"), t = e.target.closest(".tile");
   if (b) {
     const id = t.dataset.job;
-    try { if (b.dataset.do === "again") await api("/api/v1/jobs/" + id + "/retry", { method: "POST" }); else await api("/api/v1/jobs/" + id, { method: "DELETE" }); await loadJobs(); } catch (x) { say(x.message); }
+    try { if (b.dataset.do === "from") { const j = jobs.find((x) => x.id === id), f = j.found[+b.dataset.n]; b.disabled = true; await api("/api/v1/jobs", { method: "POST", body: JSON.stringify(f.whole ? { url: f.url, dest: "r2" } : { url: j.url, audio: true, format: "from:" + f.url, dest: "r2" }) }); await api("/api/v1/jobs/" + id, { method: "DELETE" }); }
+      else if (b.dataset.do === "again") await api("/api/v1/jobs/" + id + "/retry", { method: "POST" }); else await api("/api/v1/jobs/" + id, { method: "DELETE" }); await loadJobs(); } catch (x) { say(x.message); }
   } else if (t && t.dataset.id) show(t.dataset.id, t);
 });
 
@@ -163,7 +176,7 @@ const DISC = '<div class="disc"><i></i><i></i><i></i><i></i></div>';
 function fill(i) {
   seen = i; const it = items[i], k = kindOf(it), u = file(it);
   if (med) { med.pause(); med.removeAttribute("src"); med.load(); med = null; }
-  view.className = k; pace(false); $("#facts").hidden = true; keep();
+  view.className = k; tempo(false); $("#facts").hidden = true; keep();
   const from = [host(it.sourceUrl) && "From " + host(it.sourceUrl), size(it.size)].filter(Boolean).join(", ");
   view.querySelectorAll(".name").forEach((e) => { e.textContent = name(it); }); view.querySelectorAll(".whence").forEach((e) => { e.textContent = from; });
   stage.innerHTML = k === "picture" ? '<img alt="' + esc(name(it)) + '" src="' + u + '" draggable="false">' : k === "video" ? '<video playsinline src="' + u + '"></video>' : k === "sound" ? DISC + '<audio src="' + u + '"></audio>' : it.mime === "application/pdf" ? '<iframe class="sheet" title="' + esc(name(it)) + '" src="' + u + '"></iframe>' : '<div class="big">' + icon("file") + esc(ext(it.name)) + "</div>";
@@ -176,7 +189,7 @@ function fill(i) {
     for (const e of ["play", "pause", "timeupdate", "durationchange", "volumechange", "ended"]) med.addEventListener(e, () => { paint(); if (e === "play") bars(true); if (e === "ended" || e === "pause") bars(true); });
     // A "video" without a picture is a song.
     med.addEventListener("loadedmetadata", () => { if (med && k === "video" && !med.videoWidth) { view.classList.replace("video", "sound"); $("#full").hidden = true; stage.insertAdjacentHTML("afterbegin", DISC); bars(true); } });
-    med.addEventListener("error", () => { if (!med || !view.open) return; $("#plays").hidden = $("#rate").hidden = $("#full").hidden = true; pace(false); view.classList.add("broken"); view.querySelectorAll(".whence").forEach((e) => { e.textContent = "This browser can't play this one. Save it, and it opens with your own player."; }); });
+    med.addEventListener("error", () => { if (!med || !view.open) return; $("#plays").hidden = $("#rate").hidden = $("#full").hidden = true; tempo(false); view.classList.add("broken"); view.querySelectorAll(".whence").forEach((e) => { e.textContent = "This browser can't play this one. Save it, and it opens with your own player."; }); });
     med.play().catch(() => {}); paint();
   }
   bars(true);
@@ -190,7 +203,7 @@ function shut() {
   if (document.fullscreenElement) document.exitFullscreen();
   const it = items[seen], t = it && wall.querySelector('[data-id="' + CSS.escape(it.id) + '"]'), face = t && $("img,video", t);
   if (t) t.scrollIntoView({ block: "nearest" });
-  const m = move(() => { if (med) med.pause(); med = null; pace(false); stage.innerHTML = ""; view.close(); if (face) face.style.viewTransitionName = "face"; });
+  const m = move(() => { if (med) med.pause(); med = null; tempo(false); stage.innerHTML = ""; view.close(); if (face) face.style.viewTransitionName = "face"; });
   m.finished.finally(() => { if (face) face.style.viewTransitionName = ""; if (t) t.focus({ preventScroll: true }); });
 }
 /** To the one before (-1) or after (1); false when there is none. */
@@ -301,13 +314,13 @@ function reel(now) {
   requestAnimationFrame(reel);
 }
 /** The wheel takes the place of what was there, and gives it back. */
-function pace(on) {
+function tempo(on) {
   $("#pace").hidden = !on; $("#deck").classList.toggle("pacing", on); setSpeed(speed); $("#rate").setAttribute("aria-label", "Speed, " + words(speed) + (on ? ". Close" : ". Change it"));
   if (on) { at = speed; swap(localStorage.pace === "film"); bars(true); } else if (view.open) bars(true);
 }
 function swap(toFilm) { dial.hidden = toFilm; strip.hidden = !toFilm; $("#swap").innerHTML = icon(toFilm ? "gauge" : "film"); $("#swap").setAttribute("aria-label", toFilm ? "Use the wheel instead" : "Use the film instead"); if (toFilm) { shots(); film.run = 0; requestAnimationFrame(reel); } else wheel(); }
 $("#swap").onclick = () => { localStorage.pace = dial.hidden ? "wheel" : "film"; swap(!dial.hidden); };
-$("#rate").onclick = () => pace(!pacing()); $("#usual").onclick = () => rest(NORMAL);
+$("#rate").onclick = () => tempo(!pacing()); $("#usual").onclick = () => rest(NORMAL);
 
 /* Closer: pictures and videos both. Pinch, the mouse's wheel, or two taps in the middle. */
 let zoom = { s: 1, x: 0, y: 0 }, pan = null;
@@ -346,12 +359,12 @@ function lift(e) {
   if (d.moved) { if (zoom.s === 1 && e.pointerType !== "mouse") { if (dy > 130 && dy > Math.abs(dx)) shut(); else if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) turn(dx < 0 ? 1 : -1); else bars(true); } return; }
   const w = stage.clientWidth, rim = Math.min(w * 0.17, EDGE), x = e.clientX;
   if (tap) { clearTimeout(tap); tap = 0; if (med && zoom.s === 1 && (x < w / 3 || x > w * 2 / 3)) jump(x < w / 3 ? -1 : 1); else closer(zoom.s > 1 ? 1 : 2.4, e); return; }
-  tap = setTimeout(() => { tap = 0; const way = x < rim ? -1 : x > w - rim ? 1 : 0; if (pacing()) pace(false); else if (!way || zoom.s > 1 || !turn(way)) bars(view.classList.contains("bare")); }, 260);
+  tap = setTimeout(() => { tap = 0; const way = x < rim ? -1 : x > w - rim ? 1 : 0; if (pacing()) tempo(false); else if (!way || zoom.s > 1 || !turn(way)) bars(view.classList.contains("bare")); }, 260);
 }
 stage.addEventListener("pointerup", lift); stage.addEventListener("pointercancel", lift);
 let mouse = [0, 0];
 view.addEventListener("pointermove", (e) => { if (e.pointerType !== "mouse" || held || Math.hypot(e.clientX - mouse[0], e.clientY - mouse[1]) < 3) return; mouse = [e.clientX, e.clientY]; bars(true); });
-view.addEventListener("cancel", (e) => { e.preventDefault(); if (pacing()) pace(false); else if (zoom.s > 1) closer(1); else shut(); });
+view.addEventListener("cancel", (e) => { e.preventDefault(); if (pacing()) tempo(false); else if (zoom.s > 1) closer(1); else shut(); });
 $("#shut").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else shut(); }; $("#prev").onclick = () => turn(-1); $("#next").onclick = () => turn(1);
 $("#info").onclick = () => { $("#facts").hidden = !$("#facts").hidden; bars(true); };
 view.addEventListener("keydown", (e) => {

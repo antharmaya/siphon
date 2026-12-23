@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from siphon.resolve import songs
 from siphon.resolve.songs import Copy, Song
 
@@ -50,3 +52,30 @@ def test_a_published_recording_is_taken_only_when_everything_agrees():
     assert not songs.is_it(remix, {"duration": 269, "track": "KALYANI", **by}), "the same length, another recording"
     assert not songs.is_it(remix, {"duration": 269, "track": "KALYANI (Remix)", "artists": ["Someone"]}), "somebody else's"
     assert not songs.is_it(remix, {"track": "KALYANI (Remix)", **by}), "a length nobody can check"
+
+
+def test_a_song_is_pointed_at_and_nothing_is_fetched_unasked(tmp_path, monkeypatch, capsys):
+    from siphon import cli, events
+
+    song = Song("Never", "Rick", 214.0)
+    places = [{"url": "https://www.youtube.com/watch?v=abcdefghijk", "title": "Never", "by": "Rick", "seconds": 214, "official": True}]
+    monkeypatch.setattr(songs, "read", lambda url, proxy=None: songs.Songs(song.name, [song], 1))
+    monkeypatch.setattr(songs, "offers", lambda *a, **k: places)
+    took, said = [], []
+    monkeypatch.setattr(songs, "download", lambda c, *a, **k: took.append(c.info["from"]) or [])
+    monkeypatch.setattr(events, "emit", lambda event, **f: said.append((event, f)))
+    link = "https://open.spotify.com/track/2y8mkajKikV5S1PRCMQ5WL"
+    assert cli.main([link, "-o", str(tmp_path)]) != 0 and not took
+    there = dict(said)["elsewhere"]
+    assert there["why"] == "Spotify plays this song only in its own app." and there["places"] == places
+    cli.main([link, "-o", str(tmp_path), "--from", places[0]["url"], "--no-validate"])
+    assert took == [places[0]["url"]], "the one that was picked"
+
+
+def test_a_picked_place_travels_as_a_format():
+    from siphon import jobs
+
+    assert jobs.build_args({"url": "x", "audio": True, "format": "from:best"}) == ["-x", "--from", "best"]
+    assert jobs.build_args({"url": "x", "format": "from:https://www.youtube.com/watch?v=abcdefghijk"})[-2:] == ["--from", "https://www.youtube.com/watch?v=abcdefghijk"]
+    with pytest.raises(jobs.BadRequest):
+        jobs.build_args({"url": "x", "format": "from:file:///etc/passwd"})

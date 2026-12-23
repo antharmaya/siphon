@@ -232,6 +232,8 @@ class HubRelay:
                                     logs=logs[-40:],
                                 )
                                 last_push = now
+                        elif kind == "elsewhere":
+                            result_meta["elsewhere"] = ev
                         elif kind in ("done", "error", "result"):
                             result_meta.update(ev)
                         continue
@@ -252,7 +254,10 @@ class HubRelay:
                 self._post_fail(client, job_id, "; ".join(bad[0].reasons), logs)
                 return
             if rc != 0 or not files:
-                msg = result_meta.get("error") or (logs[-1] if logs else f"siphon exited {rc}")
+                if there := result_meta.get("elsewhere"):
+                    self._post_fail(client, job_id, str(there.get("why")), logs, title=there.get("title"), found=there.get("places"))
+                    return
+                msg = result_meta.get("error") or result_meta.get("message") or (logs[-1] if logs else f"siphon exited {rc}")
                 self._post_fail(client, job_id, str(msg), logs)
                 return
 
@@ -308,12 +313,13 @@ class HubRelay:
         except Exception:
             pass
 
-    def _post_fail(self, client: httpx.Client, job_id: str, error: str, logs: list[str]) -> None:
+    def _post_fail(self, client: httpx.Client, job_id: str, error: str, logs: list[str], title: str | None = None, found: list | None = None) -> None:
         try:
             client.post(
                 f"{self.hub_url}/api/relay/jobs/{job_id}/fail",
                 headers=self._headers,
-                json={"error": error[:400], "tried": [["box-relay", error[:110]]], "logs": logs[-200:]},
+                json={"error": error[:400], "tried": [["box-relay", error[:110]]], "logs": logs[-200:],
+                      **({"title": title, "found": found} if found else {})},
                 timeout=15.0,
             )
         except Exception:

@@ -1,8 +1,9 @@
 """Links to songs on a service that plays them only in its own app.
 
 The service's public page still says which song it is, and most songs are also published in the open by the
-people who made them. Those are found, the likeliest first, and saved as they are: no second squeezing, with
-the song's name, artist and cover inside. Nothing is decrypted. A list (playlist, album, an artist's top songs)
+people who made them. Siphon points at those (`offers`) and takes the one the person picks, or the likeliest of each
+when they say so for a whole list: as it is, no second squeezing, with the song's name, artist and cover inside.
+Nothing is decrypted, and nothing is fetched from another place unasked. A list (playlist, album, an artist's top songs)
 is each of its songs. The phone's twin is android engine/sites/Songs.kt; the rules of `rank` are the same.
 """
 
@@ -227,29 +228,30 @@ def rank(song: Song, found: list[Copy]) -> list[Copy]:
     return [c for w, c in sorted((r for r in rated if r[0] > 0 or (title in _plain(r[1].title) and r[0] > -3)), key=lambda r: -r[0])]
 
 
+def _called(song: Song, name: str) -> bool:
+    """Whether a recording's name is this song's: a remix isn't the song, and the song isn't its remix."""
+    said, whole = _plain(name), _plain(song.name)
+    return _plain(song.title.split(" (")[0].split(" - ")[0]) in said and not any((f" {o} " in said) != (f" {o} " in whole) for o in OTHER)
+
+
 def is_it(song: Song, info: dict[str, Any]) -> bool:
     """Whether a published recording is this one: its length, its name, and one of its artists."""
     long = info.get("duration")
     if not long or (song.seconds and abs(song.seconds - long) > 3):
         return False
-    title = _plain(song.title.split(" (")[0].split(" - ")[0])
-    said = _plain(info.get("track") or info.get("title") or "")
-    if title not in said:
-        return False
-    whole = _plain(song.name)
-    if any((f" {o} " in said) != (f" {o} " in whole) for o in OTHER):
+    if not _called(song, info.get("track") or info.get("title") or ""):
         return False
     by = _plain(" ".join([*(info.get("artists") or []), info.get("channel") or ""]))
     return not song.artist or any(a.strip() and a in by for a in map(_plain, song.artist.split(",")))
 
 
-def published(song: Song, proxy: str | None = None) -> list[str]:
-    """The recordings a music catalogue lists for it, as their labels handed them in. Not yet checked: see `is_it`."""
+def published(song: Song, proxy: str | None = None) -> list[tuple[str, str]]:
+    """(address, name) of the recordings a music catalogue lists for it, as their labels handed them in. Not yet checked: see `is_it`."""
     import yt_dlp
 
     with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "extract_flat": True, "playlistend": 3, "proxy": proxy}) as y:
         got = y.extract_info(f"https://music.youtube.com/search?q={quote(f'{song.artist} {song.title}')}#songs", download=False) or {}
-    return [e["url"] for e in got.get("entries") or [] if e and e.get("url")][:3]
+    return [(e["url"], e.get("title") or "") for e in got.get("entries") or [] if e and e.get("url")][:3]
 
 
 def copies(song: Song, proxy: str | None = None) -> list[Copy]:
@@ -306,13 +308,52 @@ def _dress(sound: Path, song: Song, cover: bytes | None) -> Path:
     return out if ok else sound
 
 
+def service(url: str) -> str:
+    host = _parts(url)[0]
+    return next((n for k, n in (("spotify", "Spotify"), ("apple", "Apple Music"), ("tidal", "Tidal"), ("deezer", "Deezer")) if k in host), "This service")
+
+
+def offers(song: Song, engine: Any, proxy: str | None = None) -> list[dict[str, Any]]:
+    """Where else the song is, for the person to pick from: the recording its label published first.
+
+    `here`: whether that place gives files to this machine. YouTube doesn't to most servers; it does to a phone at home."""
+    out: list[dict[str, Any]] = []
+    here: bool | None = None
+    try:
+        for url, name in published(song, proxy):
+            if not _called(song, name):
+                continue
+            try:
+                info, here = engine.probe(url).info or {}, True
+            except Exception:  # noqa: BLE001  its name still fits
+                info, here = {}, False
+            if info and not is_it(song, info):
+                continue
+            out.append({"url": url.replace("music.youtube.com", "www.youtube.com"), "title": name, "by": info.get("channel") or song.artist.split(",")[0], "seconds": info.get("duration"), "official": True})
+            break
+    except Exception:  # noqa: BLE001  no answer is an answer
+        pass
+    try:
+        had = {o["url"][-11:] for o in out}
+        out += [{"url": c.url, "title": c.title, "by": (c.by or "").strip(), "seconds": c.seconds, "official": False} for c in copies(song, proxy) if c.url[-11:] not in had][:4 - len(out)]
+    except Exception:  # noqa: BLE001
+        pass
+    if out and here is None:
+        try:
+            engine.probe(out[0]["url"])
+            here = True
+        except Exception:  # noqa: BLE001
+            here = False
+    return [{**o, "here": bool(here)} for o in out]
+
+
 def _places(song: Song, engine: Any, proxy: str | None) -> Iterator[tuple[Candidate, str]]:
     """Where to take it from, the best first, each looked up only when the one before didn't do."""
     try:
         there = published(song, proxy)
     except Exception:  # noqa: BLE001  no answer is an answer
         there = []
-    for url in there:
+    for url, _ in there:
         try:
             c = engine.probe(url)
         except Exception:  # noqa: BLE001
@@ -336,6 +377,7 @@ def download(c: Candidate, outdir: Path, ydl: Any, proxy: str | None = None, log
     from ..download import safe_filename, unique
 
     songs: list[Song] = (c.info or {})["songs"]
+    where = (c.info or {}).get("from") or "best"
     many = len(songs) > 1
     into = outdir / safe_filename(c.title or "Songs") if many else outdir
     into.mkdir(parents=True, exist_ok=True)
@@ -349,7 +391,7 @@ def download(c: Candidate, outdir: Path, ydl: Any, proxy: str | None = None, log
             engine = type(ydl)(replace(ydl.cfg, outdir=Path(tmp), template="sound.%(ext)s", audio_only=True, preset="best", quiet=many or ydl.cfg.quiet,
                                        format="bestaudio[ext=m4a]/bestaudio/best", no_playlist=True, items=None, archive=None, subs=False, section=None,
                                        extra={**ydl.cfg.extra, **({"progress_hooks": []} if many else {})}))
-            for found, by in _places(song, engine, proxy):
+            for found, by in (_places(song, engine, proxy) if where == "best" else [(engine.probe(where), where)]):
                 try:
                     files = engine.download_site(found)
                 except Exception as e:  # noqa: BLE001

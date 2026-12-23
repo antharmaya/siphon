@@ -327,6 +327,9 @@ export async function handleRelayFail(id: string, req: Request, env: Env): Promi
 		error?: string;
 		tried?: Array<[string, string]>;
 		logs?: string[];
+		title?: string;
+		/** Where the same thing is, when the link itself can't give it. The person picks. */
+		found?: unknown[];
 	} | null;
 	const iso = nowIso();
 	const prevTried = JSON.parse(existing.tried_json || "[]") as Array<[string, string]>;
@@ -335,7 +338,8 @@ export async function handleRelayFail(id: string, req: Request, env: Env): Promi
 	const updated = await env.DB.prepare(
 		`UPDATE jobs
 		 SET status = 'error', stage = 'failed', error = ?1, tried_json = ?2,
-		     logs_json = COALESCE(?3, logs_json), progress_json = NULL, finished = ?4, updated_at = ?4
+		     logs_json = COALESCE(?3, logs_json), progress_json = NULL, finished = ?4, updated_at = ?4,
+		     title = COALESCE(?6, title), found_json = COALESCE(?7, found_json)
 		 WHERE id = ?5
 		 RETURNING *`,
 	)
@@ -345,6 +349,8 @@ export async function handleRelayFail(id: string, req: Request, env: Env): Promi
 			body?.logs ? JSON.stringify(body.logs.slice(-200)) : null,
 			iso,
 			id,
+			body?.title ? String(body.title).slice(0, 300) : null,
+			Array.isArray(body?.found) ? JSON.stringify(body.found.slice(0, 8)) : null,
 		)
 		.first<JobRow>();
 

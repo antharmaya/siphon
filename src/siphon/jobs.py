@@ -72,7 +72,11 @@ def build_args(intent: dict) -> list[str]:
         args.append("-x")
     if intent.get("video") is True:
         args.append("--no-gallery")  # the user picked a video: skip the image-post check
-    if fmt := intent.get("format"):
+    fmt = intent.get("format")
+    if isinstance(fmt, str) and fmt.startswith("from:"):  # a place the person picked for a song
+        where = fmt.removeprefix("from:")
+        args += ["--from", where if where == "best" else validate_url(where)]
+    elif fmt:
         if not isinstance(fmt, str) or fmt.startswith("-") or not FORMAT_RE.fullmatch(fmt):
             raise BadRequest("format must be a yt-dlp format selector, e.g. bv*[height<=1080]+ba/b")
         args += ["-f", fmt]
@@ -409,6 +413,8 @@ class Runner:
                     remote.append(ev["remote"])
                     if not ev.get("kept") and ev.get("file") in files:
                         files.remove(ev["file"])  # it lives in the cloud now
+                elif kind == "elsewhere":
+                    self.update(job["id"], found=ev.get("places") or [], title=ev.get("title"))
                 elif kind == "error":
                     last_error = ev.get("message")
                 elif kind == "resolving":
