@@ -34,10 +34,10 @@ for s in Connections Library Settings; do tap "$s"; shot "$s"; adb shell input k
 
 echo "in other languages, picked in Siphon's own settings"
 says() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; if adb shell cat /sdcard/ui.xml | grep -q "$1"; then echo "  says: $1"; else echo "DOES NOT SAY: $1"; fell=1; fi; }
-tap Settings; tap Language; shot languages; tap 'తెలుగు'; sleep 3; says 'సెట్టింగ్స్'; shot telugu-settings; adb shell input keyevent BACK; sleep 2; says 'లింక్ పేస్ట్'; shot telugu
-tap 'సెట్టింగ్స్'; tap 'భాష'; tap 'العربية'; sleep 3; says 'الإعدادات'; shot arabic-settings; adb shell input keyevent BACK; sleep 2; shot arabic
+tap Settings; tap Language; shot languages; tap 'తెలుగు'; sleep 3; says 'సెట్టింగ్స్'; shot telugu-settings; adb shell input keyevent BACK; sleep 2; says 'లింక్ పేస్ట్'; shot telugu; alive telugu
+tap 'సెట్టింగ్స్'; tap 'భాష'; tap 'العربية'; sleep 3; says 'الإعدادات'; shot arabic-settings; adb shell input keyevent BACK; sleep 2; says 'رابط'; shot arabic; alive arabic
 open; says 'رابط'; shot arabic-opened-again
-tap 'الإعدادات'; tap 'اللغة'; tap 'English'; sleep 3; says 'Settings'; adb shell input keyevent BACK; sleep 1; last=$(adb shell pidof $app | tr -d '\r'); alive languages
+tap 'الإعدادات'; tap 'اللغة'; tap 'English'; sleep 3; says 'Settings'; adb shell input keyevent BACK; sleep 1; alive languages
 
 echo "a torrent"
 adb shell am start -W -a android.intent.action.VIEW -d "'$magnet'" -n $app/com.antharmaya.siphon.MainActivity > /dev/null; sleep 25; shot torrent-looked; alive torrent-looked

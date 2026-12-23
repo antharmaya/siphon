@@ -95,8 +95,9 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
     SiphonTheme(look) {
         val state by repo.state.collectAsState()
         val faces by repo.faces.state.collectAsState()
-        val stack = remember { mutableStateListOf<Screen>(Screen.Home).apply { if (com.antharmaya.siphon.model.Words.takePicked()) add(Screen.Yours) } } // a new language makes the screen anew; the person stays where they picked it
-        val feed = remember(state.jobs) { HomeFeed.of(state.jobs) }
+        val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
+        val tongue = com.antharmaya.siphon.ui.theme.tongue()
+        val feed = remember(state.jobs, tongue) { HomeFeed.of(state.jobs) }
         val homeGrid = rememberLazyGridState()
         val libraryGrid = rememberLazyGridState()
         val scope = rememberCoroutineScope()
@@ -191,7 +192,8 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                 { open(it.url) }, repo::pauseJob, repo::resumeJob, repo::retryJob, { it.forEach(repo::deleteJob) }, { jobs -> sendOff(jobs.flatMap { it.savedFiles }, if (i is HomeItem.Many) i.title else lead.displayTitle, lead.pictures().firstOrNull()) },
             ), { held = null }) { Picture(lead.pictures(), lead.id, Modifier.fillMaxSize(), lead.kind(), label = lead.pictureLabel()) }
         }
-        Box(Modifier.fillMaxSize().background(Night.Bg)) {
+        // In a new language everything is drawn anew, on the screen where it was picked.
+        androidx.compose.runtime.key(tongue) { Box(Modifier.fillMaxSize().background(Night.Bg)) {
             SharedTransitionLayout {
                 CompositionLocalProvider(LocalShared provides this) {
                     val ms = LocalLook.current.ms(260)
@@ -302,7 +304,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
             }
             Said(state.bannerMessage, repo::clearBanner, Modifier.align(Alignment.BottomCenter))
             if (start != null) OpeningOverlay(mark, { if (start != null) start = it }) { start = null }
-        }
+        } }
     }
 }
 

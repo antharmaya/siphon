@@ -35,6 +35,12 @@ class SiphonApp : Application() {
         }
     }
 
+    /** The names of its notifications follow the phone's language too. */
+    override fun onConfigurationChanged(now: android.content.res.Configuration) {
+        super.onConfigurationChanged(now)
+        if (isTheApp()) createChannels()
+    }
+
     /** False in the process torrents have to themselves. */
     private fun isTheApp(): Boolean {
         val name = if (Build.VERSION.SDK_INT >= 28) getProcessName() else runCatching { java.io.File("/proc/self/cmdline").readText().trim('\u0000', ' ') }.getOrDefault(packageName)

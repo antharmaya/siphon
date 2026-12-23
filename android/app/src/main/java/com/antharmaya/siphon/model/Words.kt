@@ -7,6 +7,9 @@ import android.os.Build
 import android.os.LocaleList
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import com.antharmaya.siphon.R
 import java.util.Locale
 import java.util.ServiceLoader
@@ -48,18 +51,18 @@ object Words {
     fun picked(c: Context): String = if (Build.VERSION.SDK_INT >= 33) c.getSystemService(LocaleManager::class.java).applicationLocales.let { if (it.isEmpty) "" else it[0].toLanguageTag().substringBefore('-') }
     else kept(c).getString("tag", "").orEmpty()
 
-    @Volatile private var justPicked = false
+    /** Counts the languages picked here. A screen that reads it is drawn again in the new one, without starting over. */
+    var times by mutableIntStateOf(0)
+        private set
 
-    /** Whether a language was picked a moment ago, asked once by the screen that comes after. */
-    fun takePicked() = justPicked.also { justPicked = false }
+    /** Read from right to left. */
+    val fromRight: Boolean get() = locale.language in setOf("ar", "fa", "ur")
 
-    /** True when the screen has to be made anew by whoever asked; newer Androids do that themselves. */
-    fun pick(c: Context, tag: String): Boolean {
-        justPicked = true
-        if (Build.VERSION.SDK_INT >= 33) { c.getSystemService(LocaleManager::class.java).applicationLocales = if (tag.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag); return false }
+    fun pick(c: Context, tag: String) {
+        if (Build.VERSION.SDK_INT >= 33) { c.getSystemService(LocaleManager::class.java).applicationLocales = if (tag.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag); return }
         kept(c).edit().putString("tag", tag).apply()
         use(c.applicationContext)
-        return true
+        times++
     }
 
     /** A screen's own context in the picked language: its words and which side it starts from. */

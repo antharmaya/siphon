@@ -1,6 +1,10 @@
 package com.antharmaya.siphon.ui.theme
 
 import com.antharmaya.siphon.R
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.antharmaya.siphon.model.Words
 import com.antharmaya.siphon.model.say
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -115,7 +119,12 @@ private val type = Typography().let { t ->
 
 @Composable
 fun SiphonTheme(look: Look = Look(), content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalLook provides look) {
+    tongue()
+    CompositionLocalProvider(LocalLook provides look, LocalLayoutDirection provides if (Words.fromRight) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         MaterialTheme(colorScheme = scheme(look), typography = type, content = content)
     }
 }
+
+/** The language on the screen. It changes when the phone's does, or when one is picked for Siphon. */
+@Composable
+fun tongue(): Any = LocalConfiguration.current.locales to Words.times

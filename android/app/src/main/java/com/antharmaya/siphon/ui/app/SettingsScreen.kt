@@ -164,15 +164,14 @@ private fun Label(text: String, value: String? = null) = Row(Modifier.fillMaxWid
 @Composable
 private fun LanguageRow() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val activity = androidx.activity.compose.LocalActivity.current
     var open by remember { mutableStateOf(false) }
-    val picked = remember(open) { com.antharmaya.siphon.model.Words.picked(context) }
+    val picked = remember(open, com.antharmaya.siphon.ui.theme.tongue()) { com.antharmaya.siphon.model.Words.picked(context) }
     val names = com.antharmaya.siphon.model.Words.LANGUAGES
     Tap({ open = true }, Modifier.fillMaxWidth()) { Label(say(R.string.language), names.firstOrNull { it.first == picked }?.second ?: say(R.string.language_phone)) }
     if (open) androidx.compose.material3.ModalBottomSheet({ open = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Night.Panel) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             (listOf("" to say(R.string.language_phone)) + names).forEach { (tag, name) ->
-                Tap({ open = false; if (com.antharmaya.siphon.model.Words.pick(context, tag)) activity?.recreate() }, Modifier.fillMaxWidth().semantics { selected = tag == picked; role = Role.RadioButton }) {
+                Tap({ open = false; com.antharmaya.siphon.model.Words.pick(context, tag) }, Modifier.fillMaxWidth().semantics { selected = tag == picked; role = Role.RadioButton }) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         Text(name, color = if (tag == picked) LocalLook.current.accent.color else Night.Ink, fontSize = 18.sp, lineHeight = 26.sp, fontWeight = if (tag == picked) FontWeight.SemiBold else FontWeight.Medium)
                         if (tag == picked) Ic(R.drawable.ph_check_bold, null, 20.dp, LocalLook.current.accent.color)
