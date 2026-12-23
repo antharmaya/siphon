@@ -18,11 +18,15 @@ session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's pr
   Android 15, 16 and 17 images with the old setting, on none with `TorrentEngine.quiet`, which picks the plain way with
   files. Never call `setDefaultDiskIO`, and don't use `TorrentBuilder` inside the app: it maps files too. The old way also
   takes over SIGSEGV and SIGBUS for the process; `TorrentKeepsOffSignalsTest` ends its own process if it comes back.
+- **Torrents run in a process of their own** (`TorrentService`, `:torrents`). The app talks to it through `Torrents`; when
+  it goes down the app stays and the torrent starts again from what `remember` wrote down. `SiphonApp.onCreate` sets up
+  nothing there. `TorrentEngine` must not be used from the app's own process. Exit reasons are read for the app's own
+  process only: pages and torrents have theirs.
 - Every web view must answer `onRenderProcessGone`: one that doesn't takes the app with it. `DownloadService` calls
   `startForeground` on every start and ends with `stopSelfResult`.
 - `WhyClosed` keeps why the app closed, on the phone; `LocalJobRecord.falls` stops a download that took it down twice.
 - `scripts/phone-walk.sh FOLDER_WITH_APK OUT` walks the real app on whatever adb sees; the Phones workflow does it on
-  Android 11 to 17. The Python engine can't start on those emulators (they run a phone's code translated), so there it
+  Android 11 to 17 (the Android 14 image hangs on GitHub, so 12 stands in). The Python engine can't start on those emulators (they run a phone's code translated), so there it
   tests the app, torrents and the browser, not yt-dlp.
 
 ## 2026-12-23: 0.7.5, where downloads go, and choices in step
