@@ -89,15 +89,6 @@ class TorrentEngine(private val kept: File) {
 
     private fun keptFile(id: String) = File(kept, "$id.torrent")
 
-    /** Keeps a .torrent file and gives the magnet link that stands for it from now on. */
-    fun keep(torrent: ByteArray): String {
-        val ti = runCatching { TorrentInfo(torrent) }.getOrNull()?.takeIf { it.isValid && it.numFiles() > 0 } ?: throw IOException("This isn't a torrent file Siphon can read")
-        val magnet = "magnet:?xt=urn:btih:${ti.infoHash().toHex()}&dn=${java.net.URLEncoder.encode(ti.name(), "UTF-8")}"
-        kept.mkdirs()
-        keptFile(Magnets.id(magnet)!!).writeBytes(torrent)
-        return magnet
-    }
-
     private fun info(magnet: String, seconds: Int, stop: () -> Boolean): TorrentInfo {
         val id = Magnets.id(magnet) ?: throw IOException("This magnet link is missing its address")
         keptFile(id).takeIf { it.isFile }?.let { f -> runCatching { TorrentInfo(f.readBytes()) }.getOrNull()?.takeIf { it.isValid }?.let { return it } }

@@ -107,6 +107,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- In a process of its own: what goes wrong in there doesn't close the app. -->
+        <service
+            android:name=".engine.TorrentService"
+            android:exported="false"
+            android:process=":torrents" />
+
         <service
             android:name=".engine.DownloadJobService"
             android:exported="false"

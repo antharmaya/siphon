@@ -29,8 +29,8 @@ android {
         applicationId = "com.antharmaya.siphon"
         minSdk = 26
         targetSdk = 36
-        versionCode = 706
-        versionName = "0.7.6"
+        versionCode = 707
+        versionName = "0.7.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -81,6 +81,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = true // between the app and its torrent process
     }
 
     // ScreenshotTest draws the real screens on the JVM (Robolectric), no phone or emulator needed.

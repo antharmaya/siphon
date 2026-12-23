@@ -19,7 +19,9 @@ class SiphonApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        val why = WhyClosed(this).also { it.listen() }
+        val why = WhyClosed(this)
+        if (!isTheApp()) return why.listen(aside = true) // the torrent process: none of the app is needed there
+        why.listen()
         createChannels()
         repository = SiphonRepository(this, why)
         // Named here rather than found by reflection, so a shrunken release build keeps them.
@@ -29,6 +31,12 @@ class SiphonApp : Application() {
                 add(VideoFrameDecoder.Factory())
             }.build()
         }
+    }
+
+    /** False in the process torrents have to themselves. */
+    private fun isTheApp(): Boolean {
+        val name = if (Build.VERSION.SDK_INT >= 28) getProcessName() else runCatching { java.io.File("/proc/self/cmdline").readText().trim('\u0000', ' ') }.getOrDefault(packageName)
+        return !name.endsWith(":torrents")
     }
 
     private fun createChannels() {

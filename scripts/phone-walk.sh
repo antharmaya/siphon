@@ -35,12 +35,21 @@ echo "a torrent"
 adb shell am start -W -a android.intent.action.VIEW -d "'$magnet'" -n $app/com.antharmaya.siphon.MainActivity > /dev/null; sleep 25; shot torrent-looked; alive torrent-looked
 tap 'Get all' || tap 'Get it'; sleep 6; tap 'Not now'; shot torrent-started; alive torrent-started
 tap 'Big Buck'; sleep 2; tap 'See inside'; sleep 2; shot torrent-inside
-for i in 1 2 3 4 5 6; do sleep 10; alive "torrent-$((i * 10))s"; done; shot torrent-later
+echo "the torrent part falls over; the app stays and the torrent goes on"
+adb root > /dev/null 2>&1; sleep 4; adb wait-for-device
+for how in SEGV KILL; do
+  part=$(adb shell pidof $app:torrents | tr -d '\r')
+  if [ -z "$part" ]; then echo "  no torrent part is running"; else
+    adb shell kill -s $how "$part"; sleep 9; now=$(adb shell pidof $app:torrents | tr -d '\r'); echo "  ended with $how: was $part, is ${now:-nothing}"
+    [ -n "$now" ] && [ "$now" != "$part" ] || { echo "THE TORRENT DID NOT GO ON after $how"; fell=1; }
+    shot "torrent-after-$how"; alive "torrent-after-$how"
+  fi
+done
+for i in 1 2 3 4 5 6; do sleep 8; alive "torrent-$((i * 8))s"; done; shot torrent-later
 
 echo "an article, in Siphon's own browser, and the part that draws it falling over"
 adb shell am start -W -a android.intent.action.VIEW -d https://example.com -n $app/com.antharmaya.siphon.MainActivity > /dev/null; sleep 40; shot page; alive page
 adb shell am start -W -a android.intent.action.VIEW -d https://example.com --ez siphon.page true -n $app/com.antharmaya.siphon.MainActivity > /dev/null; sleep 10; shot browser
-adb root > /dev/null 2>&1; sleep 4; adb wait-for-device
 pid=$(adb shell ps -A -o PID,NAME | grep -iE 'sandboxed_process|webview.*sandbox' | awk '{print $1}' | head -1)
 [ -n "$pid" ] && { adb shell kill -9 "$pid"; echo "  its drawing part was ended"; sleep 6; }
 shot browser-after; alive browser-after
@@ -58,6 +67,6 @@ adb logcat -d -b crash > "$out/crash.txt"; adb logcat -d | grep -iE "siphon|Andr
 adb shell dumpsys activity exit-info $app > "$out/exits.txt" 2>&1
 grep -E "reason=|description=" "$out/exits.txt" | head -20
 # 4: crash, 5: crash in native code, 6: didn't answer. An engine that can't start on an emulator isn't the app closing.
-if grep -qE "Process: $app|>>> $app" "$out/crash.txt"; then echo "--- what it said"; grep -A60 -E "Process: $app|>>> $app" "$out/crash.txt" | head -80; fell=1; fi
+if grep -qE "Process: $app,|>>> $app <<<" "$out/crash.txt"; then echo "--- what it said"; grep -A60 -E "Process: $app,|>>> $app <<<" "$out/crash.txt" | head -80; fell=1; fi
 if grep -A1 "process=$app reason" "$out/exits.txt" | grep -E "reason=(2|3|4|5|6|9|13) "; then fell=1; fi
 exit $fell

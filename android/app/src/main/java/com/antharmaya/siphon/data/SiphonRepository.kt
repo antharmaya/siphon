@@ -787,14 +787,14 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
 
     /** Closed from outside while it worked: swiped away or cleared, not updated, crashed or restarted. */
     private fun fellLastTime(): Boolean = android.os.Build.VERSION.SDK_INT >= 30 && runCatching {
-        context.getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull()?.let { com.antharmaya.siphon.engine.WhyClosed.fell(it.reason, it.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) }
+        context.getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 12).firstOrNull { it.processName == context.packageName }?.let { com.antharmaya.siphon.engine.WhyClosed.fell(it.reason, it.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) }
     }.getOrNull() == true
 
     /** Siphon closed by itself the last time, and nobody was told yet. */
     fun closedByItself(): com.antharmaya.siphon.engine.WhyClosed.Report? = whyClosed.last(prefs.closedTold).also { if (it != null) prefs.closedTold = it.at }?.takeIf { it.open }
 
     private fun endedByPhone(): Boolean = android.os.Build.VERSION.SDK_INT < 30 || runCatching {
-        val why = context.getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull()?.reason
+        val why = context.getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 12).firstOrNull { it.processName == context.packageName }?.reason
         why in setOf(android.app.ApplicationExitInfo.REASON_USER_REQUESTED, android.app.ApplicationExitInfo.REASON_OTHER, android.app.ApplicationExitInfo.REASON_SIGNALED, android.app.ApplicationExitInfo.REASON_FREEZER)
     }.getOrDefault(false)
 

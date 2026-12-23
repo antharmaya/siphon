@@ -101,7 +101,7 @@ class LocalDownloader(
     private val pagePeek = PagePeek(guard = guard)
     private val web = HttpWeb(httpClient)
     private val sites = Sites(web)
-    val torrents = TorrentEngine(File(context.filesDir, "torrents"))
+    val torrents = Torrents(context)
     private val ahead = Ahead(File(context.cacheDir, "ahead").apply { deleteRecursively() }) { url, headers ->
         ytDlpLock.readLock().lock()
         try { runner.ytDlp(headers.flatMap { (k, v) -> listOf("--add-header", "$k:$v") } + listOf("--dump-single-json", "--no-warnings", "--no-playlist", "--", url), "ahead-${url.hashCode()}").out } finally { ytDlpLock.readLock().unlock() }

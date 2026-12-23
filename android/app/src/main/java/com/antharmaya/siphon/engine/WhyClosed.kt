@@ -20,13 +20,14 @@ class WhyClosed(private val context: Context) {
     data class Report(val at: Long, val open: Boolean, val text: String)
 
     private val file = File(context.noBackupFilesDir, "closed.txt")
+    private var besides: String? = null
     private val smaller = File(context.noBackupFilesDir, "went-wrong.txt")
 
     /** From here on an error nobody caught is written down before Android closes the app. */
-    fun listen() {
+    fun listen(/** Not the app itself, so its end isn't the app's. */ aside: Boolean = false) {
         val before = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
-            runCatching { file.writeText("${System.currentTimeMillis()}\n${t.name}\n${trace(e)}") }
+            runCatching { (if (aside) smaller else file).writeText("${System.currentTimeMillis()}\n${t.name}\n${trace(e)}") }
             before?.uncaughtException(t, e)
         }
     }
@@ -45,6 +46,7 @@ class WhyClosed(private val context: Context) {
             "Siphon ${BuildConfig.VERSION_NAME}, Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}, ${Build.DISPLAY}",
             "Closed at ${Instant.ofEpochMilli(at)}",
             info?.third,
+            besides,
             wrote?.substringAfter('\n')?.takeIf { at - wroteAt < 60_000 },
             runCatching { smaller.takeIf { it.isFile }?.readText() }.getOrNull()?.let { "Before that: $it" },
         )
@@ -54,7 +56,8 @@ class WhyClosed(private val context: Context) {
     /** When, whether it was in front, and Android's own words for it. */
     private fun exit(): Triple<Long, Boolean, String>? {
         if (Build.VERSION.SDK_INT < 30) return null
-        val x = context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 5)
+        val x = context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 12)
+            .also { all -> besides = all.firstOrNull { it.processName.endsWith(":torrents") && it.reason in 2..6 }?.let { "Its torrent part, at ${Instant.ofEpochMilli(it.timestamp)}: ${NAMES[it.reason]}, status ${it.status}, ${it.description.orEmpty()}" } }
             .firstOrNull { it.processName == context.packageName } ?: return null
         val front = x.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
         if (!ownFault(x.reason, front, x.description.orEmpty())) return null

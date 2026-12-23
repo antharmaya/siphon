@@ -7,18 +7,22 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /** When a file inside a download comes: before the others, in its turn, or not at all. */
+@kotlinx.serialization.Serializable
 enum class Turn { FIRST, YES, NO }
 
 /** Someone or something it comes from. [has]: how much of the whole they hold. */
+@kotlinx.serialization.Serializable
 data class Giver(val name: String, val says: String, val has: Float? = null, val down: Long = 0, val up: Long = 0)
 
 /** One file inside. [index] is how the engine knows it. */
+@kotlinx.serialization.Serializable
 data class InnerFile(val index: Int, val name: String, val size: Long, val here: Float, val turn: Turn)
 
 /**
  * What is going on inside a download, whatever kind it is: which parts are here, whom they come from, what they make
  * up. Every engine fills in what it knows, and one screen shows it.
  */
+@kotlinx.serialization.Serializable
 data class Inside(
     /** The whole, cut into equal parts from start to end: how much of each is here, 0 to 1. */
     val map: List<Float> = emptyList(),
@@ -41,6 +45,7 @@ data class Inside(
 )
 
 /** How the reins stand. Zero is no limit. */
+@kotlinx.serialization.Serializable
 data class Held(val inOrder: Boolean = false, val downKb: Int = 0, val upKb: Int = 0)
 
 /** What a person can do to a download while it runs. */
