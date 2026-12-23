@@ -206,19 +206,23 @@ def offer_core(interactive: bool, log) -> None:
 
 def ask_folder() -> str | None:
     """Where downloads go, asked in the terminal. None when the person leaves it for later."""
-    first = paths.suggested_downloads()
+    first, now = paths.suggested_downloads(), paths.chosen_downloads()
+    own = now if now and now not in (paths.HERE, str(first)) else None
+    usual = "2" if now == paths.HERE else "3" if own else "1"  # Enter keeps the answer there is
     err.print("\n[bold]Where should downloads go?[/]  [dim]Asked once, for the command line, the app and the browser button.[/]")
     err.print(f"  [bold]1[/]  {esc(paths.tidy(first))}")
     err.print("  [bold]2[/]  The folder I'm in, each time  [dim](the app and the button use the first one)[/]")
-    err.print("  [bold]3[/]  Another folder")
+    err.print(f"  [bold]3[/]  {'Another folder' + ('  [dim](now ' + esc(paths.tidy(own)) + ')[/]' if own else '')}")
     while True:
         try:
-            said = input("Which one? [1] ").strip()
-            if said == "3":
+            said = input(f"Which one? [{usual}] ").strip()
+            if own and not said:
+                said = own
+            elif said == "3":
                 said = input("Folder: ").strip()
-            elif said in ("", "1"):
+            elif (said or usual) == "1":
                 said = str(first)
-            elif said == "2":
+            elif (said or usual) == "2":
                 said = paths.HERE
             if not said:
                 continue
@@ -251,7 +255,7 @@ def folder_main(argv: list[str]) -> int:
         err.print(f"[green]✓[/] Downloads go to {'the folder you are in' if kept == paths.HERE else esc(paths.tidy(kept))}")
         return 0
     if not sys.stdin.isatty():
-        err.print(f"Downloads go to {esc(paths.tidy(now) if now else paths.tidy(paths.suggested_downloads()))}. To change it: siphon setup folder FOLDER")
+        err.print(f"Downloads go to {'the folder you are in' if now == paths.HERE else esc(paths.tidy(now or paths.suggested_downloads()))}. To change it: siphon setup folder FOLDER")
         return 0
     if now:
         err.print(f"Now: [bold]{'the folder you are in' if now == paths.HERE else esc(paths.tidy(now))}[/]")

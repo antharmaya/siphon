@@ -55,6 +55,13 @@ def test_the_folder_one_is_in(fresh, monkeypatch):
     assert queue.default_outdir() == fresh / "Downloads", "the engine is in no folder of its own"
 
 
+def test_enter_keeps_the_answer_there_is(fresh, monkeypatch):
+    for kept in ("~/Films", ".", "~/Downloads"):
+        now = paths.choose_downloads(kept)
+        answers(monkeypatch, "")
+        assert setup.ask_folder() == now == paths.chosen_downloads()
+
+
 def test_a_script_is_never_asked(fresh, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("asked a script"))
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False, raising=False)
