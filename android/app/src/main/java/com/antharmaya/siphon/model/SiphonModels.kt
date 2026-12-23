@@ -367,15 +367,16 @@ object SiphonFormatters {
         return "$host/$compact"
     }
 
+    // Written the same on every phone: speeds and sizes are kept and read back (see LiveInside), and "1,3 MB" or other digits would read as nothing.
     fun formatBytes(bytes: Long?): String {
         if (bytes == null || bytes < 0L) return ""
         if (bytes < 1024L) return "$bytes B"
         val kb = bytes / 1024.0
-        if (kb < 1024.0) return String.format("%.0f KB", kb)
+        if (kb < 1024.0) return String.format(java.util.Locale.ROOT, "%.0f KB", kb)
         val mb = kb / 1024.0
-        if (mb < 1024.0) return String.format("%.1f MB", mb)
+        if (mb < 1024.0) return String.format(java.util.Locale.ROOT, "%.1f MB", mb)
         val gb = mb / 1024.0
-        return String.format("%.2f GB", gb)
+        return String.format(java.util.Locale.ROOT, "%.2f GB", gb)
     }
 
     fun formatDuration(seconds: Double?): String {
@@ -384,7 +385,7 @@ object SiphonFormatters {
         val h = total / 3600
         val m = (total % 3600) / 60
         val s = total % 60
-        return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%d:%02d", m, s)
+        return if (h > 0) String.format(java.util.Locale.ROOT, "%d:%02d:%02d", h, m, s) else String.format(java.util.Locale.ROOT, "%d:%02d", m, s)
     }
 
     fun inferFilename(url: String, contentDisposition: String?, mimeType: String?): String {

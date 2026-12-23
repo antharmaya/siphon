@@ -151,9 +151,9 @@ object LinkLooks {
         val m = (s % 3600) / 60
         val sec = s % 60
         return when {
-            h >= 1 && s >= 3 * 3600 -> "$h h ${"%02d".format(m)} min"
-            h >= 1 -> "$h:${"%02d".format(m)}:${"%02d".format(sec)}"
-            else -> "$m:${"%02d".format(sec)}"
+            h >= 1 && s >= 3 * 3600 -> "$h h ${"%02d".format(java.util.Locale.ROOT, m)} min"
+            h >= 1 -> "$h:${"%02d".format(java.util.Locale.ROOT, m)}:${"%02d".format(java.util.Locale.ROOT, sec)}"
+            else -> "$m:${"%02d".format(java.util.Locale.ROOT, sec)}"
         }
     }
 

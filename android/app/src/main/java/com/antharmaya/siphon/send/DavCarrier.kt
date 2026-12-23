@@ -103,7 +103,7 @@ class DavCarrier(http: OkHttpClient, private val place: OwnPlace, private val pa
                 var counted = 0L
                 again(5, stop) {
                     sent(-counted); counted = 0
-                    ask(up.newBuilder().addPathSegment("%05d".format(n)).build(), "PUT", Piece(file, at, length, stop) { counted += it; sent(it) }, extra = about).use { if (!it.isSuccessful) throw refused(it.code) }
+                    ask(up.newBuilder().addPathSegment("%05d".format(java.util.Locale.ROOT, n)).build(), "PUT", Piece(file, at, length, stop) { counted += it; sent(it) }, extra = about).use { if (!it.isSuccessful) throw refused(it.code) }
                 }
             }
             at += length

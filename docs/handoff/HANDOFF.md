@@ -3,6 +3,12 @@
 State of Siphon at the end of the laptop session, for whoever picks it up next (a Claude Duet
 session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's private notes.
 
+## 2026-12-23: phones in other languages (after 0.7.9, not in a build yet)
+
+- Sizes, speeds and lengths are written the same on every phone (`Locale.ROOT`), because they are read back: a German phone wrote "1,3 MB/s" and the speed line read 3. `OtherPhonesTest` checks 17 phone languages; `-Ptongue=fa-IR` runs any test as on such a phone.
+- `Big` gives Telugu, Hindi, Tamil, Thai, Arabic and similar scripts more room between lines (`needsRoom`); look at `build/screens/scripts.png`.
+- The app's own words are still English and still in the code.
+
 ## 2026-12-23: measured on phones, and what it found (0.7.9)
 
 - **How to measure.** `scripts/phone_bench.py` puts a list of links on a phone and prints numbers: did the right thing come,

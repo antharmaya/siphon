@@ -258,8 +258,11 @@ fun RoundButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modi
 @Composable
 fun Big(text: String, size: TextUnit = 34.sp, modifier: Modifier = Modifier, color: Color = Night.Ink, maxLines: Int = 3) = Text(
     text, modifier.semantics { heading() }, color,
-    style = TextStyle(fontSize = size, lineHeight = size * 1.14f, fontWeight = FontWeight.SemiBold, letterSpacing = (-.02).em, lineBreak = LineBreak.Heading), maxLines = maxLines, overflow = TextOverflow.Ellipsis,
+    style = (if (needsRoom(text)) 1.34f to 0.em else 1.14f to (-.02).em).let { (line, gap) -> TextStyle(fontSize = size, lineHeight = size * line, fontWeight = FontWeight.SemiBold, letterSpacing = gap, lineBreak = LineBreak.Heading) }, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
 )
+
+/** Scripts with signs above and below the line, or letters that join (Telugu, Hindi, Tamil, Thai, Arabic): set as tight as Latin, their lines touch. */
+internal fun needsRoom(text: String) = text.any { it.code in 0x0590..0x109F || it.code in 0x1780..0x17FF || it.code in 0xFB50..0xFDFF || it.code in 0xFE70..0xFEFE }
 
 @Composable
 fun Say(text: String, color: Color = Night.Muted, size: TextUnit = 16.sp, weight: FontWeight = FontWeight.Normal, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) =

@@ -93,6 +93,10 @@ android {
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
                 it.systemProperty("roborazzi.test.record", "true")
                 it.maxHeapSize = "1536m"
+                // -Ptongue=fa-IR runs every test as on a phone in that language: numbers and dates must survive it.
+                (project.findProperty("tongue") as String?)?.split("-")?.let { t ->
+                    it.systemProperty("user.language", t[0]); it.systemProperty("user.country", t.getOrElse(1) { "" })
+                }
             }
         }
     }
