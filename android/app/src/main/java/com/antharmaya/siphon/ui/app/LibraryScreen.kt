@@ -1,5 +1,8 @@
 package com.antharmaya.siphon.ui.app
 
+import com.antharmaya.siphon.model.Mosaic
+import androidx.compose.foundation.layout.BoxWithConstraints
+import kotlin.math.roundToInt
 import com.antharmaya.siphon.model.say
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -192,9 +195,18 @@ internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Un
     val resize by rememberUpdatedState(set)
     var pull by remember { mutableFloatStateOf(0f) } // near an edge while dragging, the wall moves along
     LaunchedEffect(pull != 0f) { while (pull != 0f) { grid.scrollBy(pull); withFrameNanos { } } }
-    val days = remember(shown) { LocalDate.now().let { t -> shown.groupBy { HomeFeed.dayName(it.day, t) }.toList() } }
     val side = sideways()
-    val room = with(LocalDensity.current) { 25.sp.toDp() } + 9.dp
+    val density = LocalDensity.current
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    BoxWithConstraints { val across = with(density) { (maxWidth - 40.dp).toPx() }; val gap = with(density) { 6.dp.toPx() }
+    val key = Triple(shown, cols, across)
+    // The first screens are there at once; the rest of a phone full of photos is worked out beside them.
+    val lanes = if (side) cols * 2 else cols
+    var whole by remember { mutableStateOf<Pair<Any, List<WallDay>>?>(null) }
+    val first = remember(key) { wall(if (shown.size > 400) shown.subList(0, 400) else shown, across, gap, lanes) }
+    if (shown.size > 400) LaunchedEffect(key) { whole = key to kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { wall(shown, across, gap, lanes) } }
+    val days = whole?.takeIf { it.first == key }?.second ?: first
+    val blocks by rememberUpdatedState(remember(days) { days.flatMap { d -> d.bands.mapIndexed { n, b -> "band:${d.name}:$n" to (d to b) } }.toMap() })
     LazyVerticalGrid(
         GridCells.Fixed(if (side) cols * 2 else cols),
         Modifier.fillMaxSize().fadesUnder { grid.canScrollBackward }.graphicsLayer { scaleX = squeeze.value; scaleY = squeeze.value }.pointerInput(Unit) {
@@ -221,7 +233,13 @@ internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Un
             }
         }.pointerInput(shown) {
             val order = shown.mapIndexed { n, i -> i.key to n }.toMap()
-            fun at(o: Offset) = grid.layoutInfo.visibleItemsInfo.firstOrNull { v -> o.x.toInt() in v.offset.x..(v.offset.x + v.size.width) && o.y.toInt() in v.offset.y..(v.offset.y + v.size.height) }?.key?.let(order::get)
+            fun at(o: Offset): Int? {
+                val v = grid.layoutInfo.visibleItemsInfo.firstOrNull { v -> o.x.toInt() in v.offset.x..(v.offset.x + v.size.width) && o.y.toInt() in v.offset.y..(v.offset.y + v.size.height) } ?: return null
+                val (d, b) = blocks[v.key] ?: return null
+                val x = if (rtl) v.size.width - (o.x - v.offset.x) else o.x - v.offset.x
+                val y = o.y - v.offset.y
+                return b.tiles.firstOrNull { x in it.x..(it.x + it.w) && y in it.y..(it.y + it.h) }?.let { order[d.items[it.index].key] }
+            }
             val inset = Offset(20.dp.toPx(), 0f)
             val edge = 90.dp.toPx()
             awaitEachGesture {
@@ -270,26 +288,50 @@ internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Un
                 }
             }
         }
-        days.forEachIndexed { d, (day, list) ->
-            item("day:$day", { GridItemSpan(maxLineSpan) }) { Section(day, Modifier.padding(top = if (d == 0 && coming.isEmpty()) 2.dp else 18.dp, bottom = 4.dp)) }
-            items(list, { it.key }, { i -> GridItemSpan(if (d == 0 && i === list[0] && !side && cols in 3..4 && list.size > cols) 2 else 1) }) { i ->
-                val wide = d == 0 && i === list[0] && !side && cols in 3..4 && list.size > cols
-                val on = i.uri in picked
-                val shrink by animateFloatAsState(if (on) .9f else 1f, label = "picked")
-                val accent = LocalLook.current.accent.color
-                Tap({ if (picking) onPick(if (on) picked - i.uri else picked + i.uri) else onOpen(i) }, slides().semantics { contentDescription = i.title + ", " + say(when (i.kind) { LibraryItem.Kind.VIDEO -> R.string.video; LibraryItem.Kind.SOUND -> R.string.sound; LibraryItem.Kind.PHOTO -> R.string.picture; else -> R.string.file }); if (picking) selected = on; onLongClick(say(R.string.pick_several)) { onPick(picked + i.uri); true } }, i.title) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 2.03f else 1f).graphicsLayer { scaleX = shrink; scaleY = shrink }.travels("pic:${i.uri}".takeIf { travels && !picking }).clip(rounded(if (cols > 3) 12.dp else 20.dp)).then(if (on) Modifier.border(3.dp, accent, rounded(if (cols > 3) 12.dp else 20.dp)) else Modifier)) {
-                        Picture(i.pictures, i.name, Modifier.fillMaxSize(), i.kind, label = extension(i.name).takeIf { i.kind == LibraryItem.Kind.FILE }, loading = i.url != null && i.url in looking)
-                        val note = i.durationMs?.let { LinkLooks.formatDuration(it / 1000.0) } ?: ""
-                        if (i.kind == LibraryItem.Kind.FILE || i.kind == LibraryItem.Kind.SOUND) {
-                            Shade(.9f)
-                            if (cols < 5) Text(i.title, Modifier.align(Alignment.BottomStart).padding(9.dp, 9.dp, 9.dp, if (note.isEmpty()) 9.dp else room), Night.Ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = if (cols > 2 && LocalDensity.current.fontScale > 1.25f) 1 else 2, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (note.isNotEmpty() && cols < 5) Text(note, Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(rounded(10.dp)).background(Color.Black.copy(alpha = .74f)).padding(horizontal = 8.dp, vertical = 2.dp), Night.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        if (picking) Box(Modifier.align(Alignment.TopEnd).padding(if (cols > 3) 6.dp else 10.dp).size(if (cols > 3) 20.dp else 26.dp).clip(CircleShape).background(if (on) accent else Color.Black.copy(alpha = .5f)).then(if (on) Modifier else Modifier.border(2.dp, Night.Ink.copy(alpha = .8f), CircleShape)), Alignment.Center) { if (on) Ic(R.drawable.ph_check_bold, null, if (cols > 3) 12.dp else 15.dp, Color.Black) }
+        days.forEachIndexed { d, day ->
+            item("day:${day.name}", { GridItemSpan(maxLineSpan) }) { Section(day.name, Modifier.padding(top = if (d == 0 && coming.isEmpty()) 2.dp else 18.dp, bottom = 4.dp)) }
+            items(day.bands.size, { "band:${day.name}:$it" }, { GridItemSpan(maxLineSpan) }) { n ->
+                val band = day.bands[n]
+                androidx.compose.ui.layout.Layout({
+                    band.tiles.forEach { t ->
+                        val i = day.items[t.index]
+                        androidx.compose.runtime.key(i.key) { Kept(i, i.uri in picked, picking, with(density) { minOf(t.w, t.h).toDp() }, looking, travels, { onPick(picked + i.uri) }) { if (picking) onPick(if (i.uri in picked) picked - i.uri else picked + i.uri) else onOpen(i) } }
                     }
+                }, Modifier.fillMaxWidth()) { tiles, room ->
+                    val placed = tiles.mapIndexed { k, m -> band.tiles[k].let { m.measure(androidx.compose.ui.unit.Constraints.fixed(it.w.roundToInt().coerceAtLeast(1), it.h.roundToInt().coerceAtLeast(1))) } }
+                    layout(room.maxWidth, band.height.roundToInt()) { placed.forEachIndexed { k, p -> p.placeRelative(band.tiles[k].x.roundToInt(), band.tiles[k].y.roundToInt()) } }
                 }
             }
+        }
+    } }
+}
+
+/** One day on the wall, already cut into blocks. */
+internal class WallDay(val name: String, val items: List<LibraryItem>, val bands: List<Mosaic.Band>)
+
+/** What isn't a picture is square; a picture nobody has measured is taken for the usual one of its kind. */
+private fun LibraryItem.stands(): Float = shape?.takeIf { kind == LibraryItem.Kind.PHOTO || kind == LibraryItem.Kind.VIDEO } ?: if (kind == LibraryItem.Kind.VIDEO) 16f / 9 else 1f
+
+internal fun wall(shown: List<LibraryItem>, width: Float, gap: Float, across: Int): List<WallDay> = LocalDate.now().let { t -> shown.groupBy { HomeFeed.dayName(it.day, t) } }.map { (day, l) -> WallDay(day, l, Mosaic.of(l.map { it.stands() }, width, gap, across)) }
+
+/** One kept thing on the wall, in its own shape. [small]: its shorter side, which says how much fits on it. */
+@Composable
+private fun Kept(i: LibraryItem, on: Boolean, picking: Boolean, small: androidx.compose.ui.unit.Dp, looking: Set<String>, travels: Boolean, onHold: () -> Unit, onTap: () -> Unit) {
+    val shrink by animateFloatAsState(if (on) .9f else 1f, label = "picked")
+    val accent = LocalLook.current.accent.color
+    val tight = small < 84.dp
+    val shape = rounded(if (tight) 12.dp else 20.dp)
+    val room = with(LocalDensity.current) { 25.sp.toDp() } + 9.dp
+    Tap(onTap, Modifier.fillMaxSize().semantics { contentDescription = i.title + ", " + say(when (i.kind) { LibraryItem.Kind.VIDEO -> R.string.video; LibraryItem.Kind.SOUND -> R.string.sound; LibraryItem.Kind.PHOTO -> R.string.picture; else -> R.string.file }); if (picking) selected = on; onLongClick(say(R.string.pick_several)) { onHold(); true } }, i.title) {
+        Box(Modifier.fillMaxSize().graphicsLayer { scaleX = shrink; scaleY = shrink }.travels("pic:${i.uri}".takeIf { travels && !picking }).clip(shape).then(if (on) Modifier.border(3.dp, accent, shape) else Modifier)) {
+            Picture(i.pictures, i.name, Modifier.fillMaxSize(), i.kind, label = extension(i.name).takeIf { i.kind == LibraryItem.Kind.FILE }, loading = i.url != null && i.url in looking)
+            val note = i.durationMs?.let { LinkLooks.formatDuration(it / 1000.0) } ?: ""
+            if (i.kind == LibraryItem.Kind.FILE || i.kind == LibraryItem.Kind.SOUND) {
+                Shade(.9f)
+                if (small >= 60.dp) Text(i.title, Modifier.align(Alignment.BottomStart).padding(9.dp, 9.dp, 9.dp, if (note.isEmpty()) 9.dp else room), Night.Ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = if (small < 130.dp && LocalDensity.current.fontScale > 1.25f) 1 else 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (note.isNotEmpty() && small >= 60.dp) Text(note, Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(rounded(10.dp)).background(Color.Black.copy(alpha = .74f)).padding(horizontal = 8.dp, vertical = 2.dp), Night.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            if (picking) Box(Modifier.align(Alignment.TopEnd).padding(if (tight) 6.dp else 10.dp).size(if (tight) 20.dp else 26.dp).clip(CircleShape).background(if (on) accent else Color.Black.copy(alpha = .5f)).then(if (on) Modifier else Modifier.border(2.dp, Night.Ink.copy(alpha = .8f), CircleShape)), Alignment.Center) { if (on) Ic(R.drawable.ph_check_bold, null, if (tight) 12.dp else 15.dp, Color.Black) }
         }
     }
 }

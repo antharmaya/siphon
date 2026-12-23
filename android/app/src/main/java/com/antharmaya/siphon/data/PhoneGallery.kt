@@ -57,7 +57,8 @@ object PhoneGallery {
 
     // These columns are the same words in both tables, on every Android.
     private fun read(c: Context, table: Uri, film: Boolean): List<LibraryItem> = runCatching {
-        val cols = listOfNotNull("_id", "_display_name", "mime_type", "_size", "datetaken", "date_modified", "bucket_id", "bucket_display_name", if (film) "duration" else null).toTypedArray()
+        val cols = listOfNotNull("_id", "_display_name", "mime_type", "_size", "datetaken", "date_modified", "bucket_id", "bucket_display_name", "width", "height", if (!film || Build.VERSION.SDK_INT >= 29) "orientation" else null, if (film) "duration" else null).toTypedArray()
+        val turn = cols.indexOf("orientation"); val long = cols.indexOf("duration")
         c.contentResolver.query(table, cols, null, null, null)?.use { r ->
             buildList(r.count) {
                 while (r.moveToNext()) {
@@ -65,8 +66,8 @@ object PhoneGallery {
                     add(
                         LibraryItem(
                             ContentUris.withAppendedId(table, r.getLong(0)).toString(), name, r.getString(2) ?: if (film) "video/*" else "image/*", r.getLong(3),
-                            r.getLong(4).takeIf { it > 0 } ?: (r.getLong(5) * 1000), name.substringBeforeLast('.'), durationMs = if (film) r.getLong(8).takeIf { it > 0 } else null,
-                            folder = r.getString(7) ?: say(R.string.this_phone), folderId = r.getString(6) ?: "0",
+                            r.getLong(4).takeIf { it > 0 } ?: (r.getLong(5) * 1000), name.substringBeforeLast('.'), durationMs = if (long >= 0) r.getLong(long).takeIf { it > 0 } else null,
+                            folder = r.getString(7) ?: say(R.string.this_phone), folderId = r.getString(6) ?: "0", shape = LibraryStore.shape(r.getInt(8), r.getInt(9), if (turn >= 0) r.getInt(turn) else 0),
                         ),
                     )
                 }

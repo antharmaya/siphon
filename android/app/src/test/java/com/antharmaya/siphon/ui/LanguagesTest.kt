@@ -61,7 +61,7 @@ class LanguagesTest {
     private val onPhone get() = List(26) { n ->
         val film = n % 3 == 0
         val folder = listOf("Camera", "WhatsApp Video", "Screenshots", "Download", "Family trip to the hills")[n % 5]
-        com.antharmaya.siphon.data.LibraryItem("content://x/p$n", "p$n.${if (film) "mp4" else "jpg"}", if (film) "video/mp4" else "image/jpeg", 9_000_000, System.currentTimeMillis() - n * 30_000_000L, "p$n", durationMs = if (film) 60_000L * (n + 1) else null, folder = folder, folderId = folder)
+        com.antharmaya.siphon.data.LibraryItem("content://x/p$n", "p$n.${if (film) "mp4" else "jpg"}", if (film) "video/mp4" else "image/jpeg", 9_000_000, System.currentTimeMillis() - n * 30_000_000L, "p$n", durationMs = if (film) 60_000L * (n + 1) else null, folder = folder, folderId = folder, shape = listOf(9f / 16, 3f / 4, 16f / 9, 4f / 3, 9f / 20, 1f, 3f / 4)[n % 7])
     }
 
     @Composable

@@ -29,6 +29,8 @@ data class LibraryItem(
     /** The phone's folder it is in, for what Siphon didn't save itself; empty when only lent by another app. */
     val folder: String? = null,
     val folderId: String? = null,
+    /** Width by height as it is seen, when Android knows it. */
+    val shape: Float? = null,
 ) {
     enum class Kind { VIDEO, SOUND, PHOTO, FILE }
 
@@ -53,7 +55,7 @@ data class LibraryItem(
             mime.startsWith("audio/") -> Kind.SOUND
             mime.startsWith("image/") -> Kind.PHOTO
             else -> when (name.substringAfterLast('.', "").lowercase()) {
-                "mp4", "mkv", "webm", "mov", "m4v" -> Kind.VIDEO
+                "mp4", "mkv", "webm", "mov", "m4v", "avi", "m2ts", "3gp", "flv", "mpg", "mpeg" -> Kind.VIDEO
                 "mp3", "m4a", "opus", "ogg", "flac", "wav", "aac" -> Kind.SOUND
                 "jpg", "jpeg", "png", "webp", "gif", "heic", "avif" -> Kind.PHOTO
                 else -> Kind.FILE
@@ -83,7 +85,7 @@ object LibraryStore {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptyList()
         val base = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val cols = arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.MIME_TYPE,
-            MediaStore.Downloads.SIZE, MediaStore.Downloads.DATE_ADDED, MediaStore.Downloads.DURATION)
+            MediaStore.Downloads.SIZE, MediaStore.Downloads.DATE_ADDED, MediaStore.Downloads.DURATION, MediaStore.Downloads.WIDTH, MediaStore.Downloads.HEIGHT, MediaStore.Downloads.ORIENTATION)
         return runCatching {
             context.contentResolver.query(base, cols, "${MediaStore.Downloads.RELATIVE_PATH} LIKE ? AND ${MediaStore.Downloads.IS_PENDING} = 0",
                 arrayOf("Download/Siphon/%"), null)?.use { c ->
@@ -93,12 +95,15 @@ object LibraryStore {
                         val job = byUri[uri]
                         val name = c.getString(1) ?: continue
                         add(LibraryItem(uri, name, c.getString(2).orEmpty(), c.getLong(3), c.getLong(4) * 1000, title(name, job, kept[uri]),
-                            (job?.url ?: kept[uri]?.url)?.let(SiphonFormatters::host), job?.thumb, c.getLong(5).takeIf { it > 0 }, job?.url ?: kept[uri]?.url, kept[uri]))
+                            (job?.url ?: kept[uri]?.url)?.let(SiphonFormatters::host), job?.thumb, c.getLong(5).takeIf { it > 0 }, job?.url ?: kept[uri]?.url, kept[uri], shape = shape(c.getInt(6), c.getInt(7), c.getInt(8))))
                     }
                 }
             }
         }.getOrNull().orEmpty()
     }
+
+    /** A phone held upright films lying down and says so beside it: turned a quarter, the sides change places. */
+    fun shape(width: Int, height: Int, turned: Int): Float? = if (width <= 0 || height <= 0) null else if (turned % 180 != 0) height.toFloat() / width else width.toFloat() / height
 
     /** One file from a post keeps its own name; a single download uses the job's title. */
     private fun title(name: String, job: LocalJobRecord?, kept: Kept?): String =
