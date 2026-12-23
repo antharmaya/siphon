@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Walks the app through what people do with it, on the phone or emulator adb sees, and fails if it closed by itself.
+#   scripts/phone-walk.sh FOLDER_WITH_APK FOLDER_FOR_WHAT_WAS_SEEN
+set -u
+apk=$(ls "$1"/*.apk | head -1); out=$2; mkdir -p "$out"
+app=com.antharmaya.siphon.debug
+magnet='magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337'
+fell=0; n=0; last=
+
+shot() { n=$((n + 1)); adb exec-out screencap -p > "$out/$(printf %02d $n)-$1.png"; }
+# Taps what carries these words; quietly does nothing when it isn't there.
+tap() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  local at; at=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -E "(text|content-desc)=\"$1" | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+' | tr '\n' ' ')
+  [ -n "$at" ] || { echo "  not there: $1"; return 1; }
+  set -- $at; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); sleep 2
+}
+# The same process as before, or it closed in between.
+alive() {
+  local now; now=$(adb shell pidof $app | tr -d '\r')
+  if [ -z "$now" ] || { [ -n "$last" ] && [ "$now" != "$last" ]; }; then echo "CLOSED BY ITSELF during: $1 (was ${last:-?}, is ${now:-nothing})"; fell=1; shot "closed-$1"; else echo "fine: $1 ($now)"; fi
+  last=$now
+}
+open() { adb shell am start -W -n $app/com.antharmaya.siphon.MainActivity "$@" > /dev/null; sleep 6; last=$(adb shell pidof $app | tr -d '\r'); }
+
+adb wait-for-device; adb logcat -c; adb logcat -b crash -c
+adb install -r -g "$apk" || exit 1
+echo "Android $(adb shell getprop ro.build.version.release), page size $(adb shell getconf PAGE_SIZE)"
+
+open; shot opened; alive opened
+tap 'By kind'; tap 'Keep it'; shot home; alive home
+for s in Connections Library Settings; do tap "$s"; shot "$s"; adb shell input keyevent BACK; sleep 1; done; alive places
+
+echo "a torrent"
+adb shell am start -W -a android.intent.action.VIEW -d "'$magnet'" -n $app/com.antharmaya.siphon.MainActivity > /dev/null; sleep 25; shot torrent-looked; alive torrent-looked
+tap 'Get all' || tap 'Get it'; sleep 6; tap 'Not now'; shot torrent-started; alive torrent-started
+tap 'Big Buck'; sleep 2; tap 'Inside'; shot torrent-inside
+for i in 1 2 3 4 5 6; do sleep 10; alive "torrent-$((i * 10))s"; done; shot torrent-later
+
+echo "an article, in Siphon's own browser, and the part that draws it falling over"
+adb shell am start -W -a android.intent.action.VIEW -d https://example.com -n $app/com.antharmaya.siphon.MainActivity > /dev/null; sleep 40; shot page; alive page
+tap 'Open the page' || { tap 'Close'; tap 'See what a page'; tap 'Open the browser'; }; sleep 8; shot browser
+adb root > /dev/null 2>&1; sleep 4; adb wait-for-device
+pid=$(adb shell ps -A -o PID,NAME | grep -iE 'sandboxed_process|webview.*sandbox' | awk '{print $1}' | head -1)
+[ -n "$pid" ] && { adb shell kill -9 "$pid"; echo "  its drawing part was ended"; sleep 6; }
+shot browser-after; alive browser-after
+
+echo "away and back, turned, and a phone short of memory"
+adb shell input keyevent HOME; sleep 15; open; alive back
+adb shell am send-trim-memory $app RUNNING_CRITICAL; sleep 2; alive short-of-memory
+adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 4; shot turned; adb shell settings put system user_rotation 0; sleep 3; alive turned
+
+echo "taps at random"
+adb shell monkey -p $app -s 7 --throttle 120 --pct-syskeys 0 --pct-appswitch 0 --ignore-timeouts --ignore-crashes 2500 > "$out/monkey.txt" 2>&1 # other apps may fall over; only this one counts
+shot random
+
+adb logcat -d -b crash > "$out/crash.txt"; adb logcat -d | grep -iE "siphon|AndroidRuntime|libc  |DEBUG " | tail -3000 > "$out/log.txt"
+adb shell dumpsys activity exit-info $app > "$out/exits.txt" 2>&1
+grep -E "reason=|description=" "$out/exits.txt" | head -20
+# 4: crash, 5: crash in native code, 6: didn't answer. An engine that can't start on an emulator isn't the app closing.
+if grep -qE "Process: $app|>>> $app" "$out/crash.txt"; then echo "--- what it said"; grep -A60 -E "Process: $app|>>> $app" "$out/crash.txt" | head -80; fell=1; fi
+if grep -A1 "process=$app reason" "$out/exits.txt" | grep -E "reason=(2|3|4|5|6|9|13) "; then fell=1; fi
+exit $fell

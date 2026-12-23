@@ -1,0 +1,75 @@
+# The real app on real versions of Android, from old to newest. It is opened, given a page and a torrent, sent to the
+# background, tapped at random; if it ever closes by itself, this fails and says why.
+name: Phones
+
+on:
+  push:
+    branches: [master, 'try/**']
+    paths: ['android/**', '.github/workflows/phones.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phones-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17', cache: gradle }
+      - uses: actions/cache@v4
+        id: engines
+        with:
+          path: android/native/out
+          key: engines-${{ hashFiles('android/native/build.sh') }}
+      - if: steps.engines.outputs.cache-hit != 'true'
+        working-directory: android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
+          J=4 NDK="$ANDROID_HOME/ndk/28.2.13676358" native/build.sh
+      - working-directory: android
+        run: ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: app, path: android/app/build/outputs/apk/debug/*.apk, retention-days: 3 }
+
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # Images that also run apps made for a phone's processor, which start at Android 11.
+        include:
+          - { api: '30', target: google_apis }
+          - { api: '34', target: google_apis }
+          - { api: '35', target: google_apis }
+          - { api: '36', target: google_apis }
+          - { api: '37.2', target: google_apis_ps16k }
+          - { api: '37.2', target: google_apis }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: app, path: apk }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash scripts/phone-walk.sh apk seen
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'seen-${{ matrix.api }}', path: seen, retention-days: 7 }
