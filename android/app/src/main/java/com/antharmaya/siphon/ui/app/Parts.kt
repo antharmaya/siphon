@@ -14,6 +14,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.Choices
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -186,6 +189,38 @@ fun Asking(title: String, line: String, yes: String, no: String, onAnswer: (Bool
     Gap(8.dp)
     MainButton(yes, { onAnswer(true) }, Modifier.fillMaxWidth())
     QuietButton(no, { onAnswer(false) }, Modifier.fillMaxWidth())
+}
+
+/** Asked once, on the first open: the same question the computer asks, with the places a phone has. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun WhereSheet(onAnswer: (Choices.Folders?) -> Unit) =
+    androidx.compose.material3.ModalBottomSheet({ onAnswer(null) }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Night.Panel, contentColor = Night.Ink) { WhereTo(onAnswer) }
+
+@Composable
+fun WhereTo(onAnswer: (Choices.Folders?) -> Unit) = Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp), Arrangement.spacedBy(10.dp)) {
+    var pick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(Choices.Folders.ONE) }
+    val accent = LocalLook.current.accent.color
+    Big("Where should downloads go?", 26.sp)
+    Say("All of it lands in Downloads, Siphon. Asked once; Settings has it whenever you want another way.", size = 16.sp)
+    Gap(4.dp)
+    Choices.Folders.entries.forEach { f ->
+        val on = f == pick
+        Tap({ pick = f }, Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().clip(rounded(22.dp)).background(if (on) Night.PanelHigh else Night.Bg).border(2.dp, if (on) accent else Color.Transparent, rounded(22.dp)).padding(18.dp, 14.dp),
+                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(f.label, color = Night.Ink, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+                    Say(when (f) { Choices.Folders.ONE -> "One folder for everything"; Choices.Folders.KIND -> "Videos, Sound, Pictures, Files"; Choices.Folders.SITE -> "A folder for each site" }, size = 14.5.sp)
+                }
+                Box(Modifier.size(24.dp).clip(CircleShape).background(if (on) accent else Night.PanelHigh), Alignment.Center) { if (on) Ic(R.drawable.ph_check_bold, null, 14.dp, Color.Black) }
+            }
+        }
+    }
+    Gap(4.dp)
+    MainButton("Keep it", { onAnswer(pick) }, Modifier.fillMaxWidth())
 }
 
 /** What can be done with one thing, held down: its picture and name, then the deeds. */

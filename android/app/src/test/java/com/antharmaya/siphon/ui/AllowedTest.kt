@@ -33,6 +33,15 @@ import org.robolectric.annotation.Config
 class AllowedTest {
     @get:Rule val rule = createComposeRule()
 
+    @Test fun whereDownloadsGoIsAskedInOneLook() {
+        val said = mutableListOf<com.antharmaya.siphon.model.Choices.Folders?>()
+        rule.setContent { SiphonTheme(Look(motion = Motion.STILL)) { Box(Modifier.fillMaxSize().background(Night.Panel).padding(top = 60.dp)) { com.antharmaya.siphon.ui.app.WhereTo { said += it } } } }
+        rule.onNodeWithText("By site").performClick()
+        rule.onNode(isRoot()).captureRoboImage("build/screens/where.png")
+        rule.onNodeWithText("Keep it").performClick()
+        assertEquals(listOf(com.antharmaya.siphon.model.Choices.Folders.SITE), said)
+    }
+
     @Test fun askedOnceInPlainWordsAndSeenInSettings() {
         val said = mutableListOf<Boolean>()
         rule.setContent {

@@ -44,9 +44,10 @@ class WalkTest {
     private fun text(t: String) = ui.onNodeWithText(t, useUnmergedTree = true)
     private fun button(t: String) = ui.onNodeWithContentDescription(t, useUnmergedTree = true)
 
-    private fun launch(jobs: List<LocalJobRecord> = emptyList(), intent: Intent? = null, body: () -> Unit) {
+    private fun launch(jobs: List<LocalJobRecord> = emptyList(), intent: Intent? = null, asked: Boolean = true, body: () -> Unit) {
         val app = ApplicationProvider.getApplicationContext<SiphonApp>()
         SiphonPrefs(app).saveLocalJobs(jobs)
+        SiphonPrefs(app).whereAnswered = asked
         app.onCreate()
         ui.mainClock.autoAdvance = false
         (if (intent == null) ActivityScenario.launch(MainActivity::class.java) else ActivityScenario.launch<MainActivity>(intent)).use { pass(3000); body() }
@@ -59,6 +60,18 @@ class WalkTest {
         LocalJobRecord("g1", "https://v.example/4", "done", "saved", "Part one", added = "2026-12-20T08:00:00", finished = "2026-12-20T08:00:00", groupId = "g", groupTitle = "Talks", groupIndex = 1),
         LocalJobRecord("g2", "https://v.example/5", "done", "saved", "Part two", added = "2026-12-20T08:00:00", finished = "2026-12-20T08:00:00", groupId = "g", groupTitle = "Talks", groupIndex = 2),
     )
+
+    @Test
+    fun theFirstOpenAsksWhereDownloadsGo() = launch(asked = false) {
+        val prefs = SiphonPrefs(ApplicationProvider.getApplicationContext<SiphonApp>())
+        repeat(3) { Snapshot.sendApplyNotifications(); ui.waitForIdle(); pass() } // the opening ends, then the sheet comes up
+        text("Where should downloads go?").assertIsDisplayed()
+        text("By kind").tap()
+        text("Keep it").tap()
+        text("Where should downloads go?").assertDoesNotExist()
+        org.junit.Assert.assertEquals(com.antharmaya.siphon.model.Choices.Folders.KIND, prefs.choices.folders)
+        org.junit.Assert.assertTrue(prefs.whereAnswered)
+    }
 
     @Test
     fun firstOpenThenEveryPlace() = launch {

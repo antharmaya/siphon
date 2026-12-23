@@ -10,8 +10,14 @@ import com.antharmaya.siphon.model.SiphonPreset
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import java.io.File
 import java.time.Instant
+
+/** Where the choices of [SiphonPrefs.sharedChoices] are kept. */
+private val SHARED_KEYS = setOf("quality", "default_audio_only", "default_sponsorblock", "subtitles", "folders", "names", "look_accent", "look_corners")
 
 class SiphonPrefs(private val context: Context) {
     private val prefs = context.getSharedPreferences("siphon_prefs", Context.MODE_PRIVATE)
@@ -79,6 +85,42 @@ class SiphonPrefs(private val context: Context) {
     var runMode: RunMode?
         get() = RunMode.fromId(prefs.getString("run_mode", null))
         set(value) = prefs.edit { putString("run_mode", value?.id) }
+
+    /** The choices that follow the person to their other devices (see [com.antharmaya.siphon.model.InStep]), by their shared names. */
+    fun sharedChoices(): Map<String, JsonPrimitive> = choices.let { c ->
+        mapOf(
+            "quality" to JsonPrimitive(defaultPreset.id), "sound" to JsonPrimitive(defaultAudioOnly), "sponsors" to JsonPrimitive(defaultSponsorBlock), "subtitles" to JsonPrimitive(c.subtitles),
+            "sort" to JsonPrimitive(c.folders.id), "names" to JsonPrimitive(c.names.id), "accent" to JsonPrimitive(lookAccent), "corners" to JsonPrimitive(lookCorners),
+        )
+    }
+
+    /** Takes a choice made elsewhere. One this phone doesn't know is left alone. */
+    fun follow(name: String, v: JsonPrimitive) {
+        val s = v.contentOrNull ?: return
+        when (name) {
+            // "Best" elsewhere means the best this phone does.
+            "quality" -> SiphonPreset.entries.firstOrNull { it.id == s }?.let { defaultPreset = if (it == SiphonPreset.BEST) SiphonPreset.FIT else it }
+            "sound" -> v.booleanOrNull?.let { defaultAudioOnly = it }
+            "sponsors" -> v.booleanOrNull?.let { defaultSponsorBlock = it }
+            "subtitles" -> v.booleanOrNull?.let { choices = choices.copy(subtitles = it) }
+            "sort" -> Choices.Folders.entries.firstOrNull { it.id == s }?.let { choices = choices.copy(folders = it) }
+            "names" -> Choices.Names.entries.firstOrNull { it.id == s }?.let { choices = choices.copy(names = it) }
+            "accent" -> if (s in setOf("lime", "mint", "sky", "peach", "violet")) lookAccent = s
+            "corners" -> if (s in setOf("round", "soft", "square")) lookCorners = s
+        }
+    }
+
+    /** Whether the person has said how downloads are kept: asked once, on the first open. */
+    var whereAnswered: Boolean
+        get() = prefs.getBoolean("asked_where", false) || choices.folders != Choices.Folders.ONE
+        set(value) = prefs.edit { putBoolean("asked_where", value) }
+
+    var sharedKnown: Map<String, com.antharmaya.siphon.model.Shared>
+        get() = runCatching { Json.decodeFromString<Map<String, com.antharmaya.siphon.model.Shared>>(prefs.getString("shared_known", null) ?: "{}") }.getOrDefault(emptyMap())
+        set(value) = prefs.edit { putString("shared_known", Json.encodeToString(value)) }
+
+    /** Called when a shared choice changes. Keep what this returns, or Android forgets the listener. */
+    fun onSharedChange(then: () -> Unit) = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k in SHARED_KEYS) then() }.also(prefs::registerOnSharedPreferenceChangeListener)
 
     // How the app looks and moves ("Make it yours"); see ui/theme/LookPrefs.
     var lookAccent: String
@@ -264,6 +306,11 @@ class SiphonPrefs(private val context: Context) {
     }
 
     companion object {
+        /** The shared choices as they are before anyone touches them. */
+        val UNTOUCHED: Map<String, JsonPrimitive> = mapOf(
+            "quality" to JsonPrimitive("fit"), "sound" to JsonPrimitive(false), "sponsors" to JsonPrimitive(false), "subtitles" to JsonPrimitive(false),
+            "sort" to JsonPrimitive("one"), "names" to JsonPrimitive("title"), "accent" to JsonPrimitive("lime"), "corners" to JsonPrimitive("round"),
+        )
         fun normalizeUrl(raw: String): String {
             val trimmed = raw.trim().trimEnd('/')
             if (trimmed.isBlank()) return ""

@@ -69,6 +69,7 @@ private data class LogPayload(val lines: List<String> = emptyList())
 private data class SettingsPatchPayload(
     val concurrency: Int? = null,
     val rate_limit: Long? = null,
+    val shared: Map<String, com.antharmaya.siphon.model.Shared>? = null,
 )
 
 class BoxClient(
@@ -209,6 +210,8 @@ class BoxClient(
         val body = json.encodeToString(SettingsPatchPayload(concurrency, rateLimit))
         return patchJson("/api/v1/settings", body)
     }
+
+    suspend fun tellShared(shared: Map<String, com.antharmaya.siphon.model.Shared>): BoxSettings = patchJson("/api/v1/settings", json.encodeToString(SettingsPatchPayload(shared = shared)))
 
     suspend fun downloadJobFileToDevice(
         jobId: String,

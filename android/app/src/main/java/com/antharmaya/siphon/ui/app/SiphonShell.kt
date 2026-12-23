@@ -161,6 +161,13 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
             if (all.isEmpty()) { waiting = { p -> to(p) }; go(Screen.AddPlace) } else if (all.size == 1) to(all[0]) else sending = Triple(files, title, thumb)
         }
         state.askToKeepGoing?.let { stopped -> AskSheet("Let downloads finish when Siphon is closed?", if (stopped) "This phone stopped one when you closed the app. What had arrived is kept, and it goes on now." else "This one may take a while. Some phones stop it as soon as the app is closed.", "Let them finish", "Not now", repo::keepGoing) }
+        LaunchedEffect(state.looks) { if (state.looks > 0) look = Look.from(repo.prefs) } // changed on another device
+        var where by remember(state.looks) { mutableStateOf(!repo.prefs.whereAnswered) }
+        if (where && start == null && incoming == null && state.askToKeepGoing == null && stack.last() == Screen.Home) WhereSheet { f ->
+            if (f != null) repo.prefs.choices = repo.prefs.choices.copy(folders = f)
+            repo.prefs.whereAnswered = true
+            where = false
+        }
         sending?.let { (files, title, thumb) ->
             DeedSheet(title ?: "${files.size} files", "Where to?", state.ownPlaces.map { p -> Deed(Places.icon(p), p.name) { repo.send(files, p, title, thumb); repo.showBanner("Sending to ${p.name}") } }, { sending = null }) { Picture(listOfNotNull(thumb), title.orEmpty(), Modifier.fillMaxSize(), label = files.firstOrNull()?.name?.let(::extension)) }
         }

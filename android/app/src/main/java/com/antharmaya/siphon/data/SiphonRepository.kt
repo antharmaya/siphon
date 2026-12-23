@@ -19,6 +19,7 @@ import com.antharmaya.siphon.model.BoxStatus
 import com.antharmaya.siphon.model.CreateJobRequest
 import com.antharmaya.siphon.model.GrabOptions
 import com.antharmaya.siphon.model.GroupPick
+import com.antharmaya.siphon.model.InStep
 import com.antharmaya.siphon.model.JobOrigin
 import com.antharmaya.siphon.model.JobProgress
 import com.antharmaya.siphon.model.LinkLook
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -66,6 +68,8 @@ data class SiphonUiState(
     val ownPlaces: List<com.antharmaya.siphon.send.OwnPlace> = emptyList(),
     /** Asked once, when it is good for something: null, or whether the phone has already stopped one. */
     val askToKeepGoing: Boolean? = null,
+    /** Counts up when a choice was changed on another device. */
+    val looks: Int = 0,
 )
 
 class SiphonRepository(private val context: Context) {
@@ -599,6 +603,7 @@ class SiphonRepository(private val context: Context) {
                     val st = boxClient.status()
                     val settings = runCatching { boxClient.getSettings() }.getOrDefault(BoxSettings())
                     _state.update { it.copy(boxStatus = st, boxSettings = settings, boxError = null, boxPaired = true, boxSeenAt = System.currentTimeMillis()) }
+                    if (settings.shared != null) inStep(settings)
                 }.onFailure { e ->
                     _state.update { it.copy(boxConnected = false, boxError = e.message) }
                 }.isSuccess
@@ -695,6 +700,7 @@ class SiphonRepository(private val context: Context) {
             }
             is BoxEvent.SettingsUpdated -> {
                 _state.update { it.copy(boxSettings = ev.settings) }
+                if (ev.settings.shared != null) scope.launch { inStep(ev.settings) }
             }
             is BoxEvent.LiveProgress -> {
                 synchronized(boxJobsMap) {
@@ -704,6 +710,33 @@ class SiphonRepository(private val context: Context) {
                 }
                 publishJobs()
             }
+        }
+    }
+
+    private val step = kotlinx.coroutines.sync.Mutex()
+    private var stepSoon: Job? = null
+    private val onChoice = prefs.onSharedChange {
+        stepSoon?.cancel()
+        stepSoon = scope.launch {
+            // Dated when it is made, also with no connection: told later, it still counts from now.
+            step.withLock { prefs.sharedKnown = InStep.step(prefs.sharedChoices(), SiphonPrefs.UNTOUCHED, prefs.sharedKnown, emptyMap(), System.currentTimeMillis()).known }
+            delay(1_500)
+            if (hubShares) inStep(null)
+        }
+    }
+    private val hubShares get() = _state.value.boxStatus?.features?.contains("shared") == true
+
+    /** Brings this phone's choices and those of the person's other devices together. [said]: what the hub just told, when it did. */
+    private suspend fun inStep(said: BoxSettings?) = step.withLock {
+        runCatching {
+            val hub = (said ?: boxClient.getSettings()).shared ?: return@runCatching
+            val s = InStep.step(prefs.sharedChoices(), SiphonPrefs.UNTOUCHED, prefs.sharedKnown, hub, System.currentTimeMillis())
+            s.apply.forEach(prefs::follow)
+            // What was taken may be written here in this phone's own way ("best" is "fits this phone"): that is no new choice.
+            val now = prefs.sharedChoices()
+            prefs.sharedKnown = s.known.mapValues { (k, v) -> now[k]?.let { v.copy(v = it) } ?: v }
+            if (s.tell.isNotEmpty()) boxClient.tellShared(s.tell).shared?.let { prefs.sharedKnown = InStep.dated(prefs.sharedKnown, s.tell, it) }
+            if (s.apply.isNotEmpty()) _state.update { it.copy(looks = it.looks + 1) }
         }
     }
 

@@ -53,6 +53,7 @@ beforeAll(async () => {
 		`CREATE TABLE IF NOT EXISTS relays (host TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'box', version TEXT, seen_at TEXT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, url TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', stage TEXT, title TEXT, preset TEXT NOT NULL DEFAULT 'best', audio INTEGER NOT NULL DEFAULT 0, format TEXT, section TEXT, sponsorblock INTEGER NOT NULL DEFAULT 0, playlist INTEGER NOT NULL DEFAULT 0, dest TEXT NOT NULL DEFAULT 'r2', priority INTEGER NOT NULL DEFAULT 0, category TEXT, tags_json TEXT NOT NULL DEFAULT '[]', found_json TEXT NOT NULL DEFAULT '[]', tried_json TEXT NOT NULL DEFAULT '[]', chosen_json TEXT, files_json TEXT NOT NULL DEFAULT '[]', vault_ids_json TEXT NOT NULL DEFAULT '[]', remote_json TEXT NOT NULL DEFAULT '[]', logs_json TEXT NOT NULL DEFAULT '[]', size INTEGER, progress_json TEXT, error TEXT, added TEXT NOT NULL, started TEXT, finished TEXT, updated_at TEXT NOT NULL, created_by TEXT NOT NULL DEFAULT '', claimed_by TEXT)`,
 		`CREATE TABLE IF NOT EXISTS vault_items (id TEXT PRIMARY KEY, job_id TEXT, device_id TEXT, r2_key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT, source_url TEXT, source_kind TEXT, title TEXT, upload_id TEXT, status TEXT NOT NULL DEFAULT 'uploading', created_at TEXT NOT NULL, updated_at TEXT)`,
+		`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, payload_json TEXT NOT NULL, created_at TEXT NOT NULL)`,
 	])
 		await env.DB.prepare(sql).run();
@@ -164,5 +165,38 @@ describe("a link for the person's own phone", () => {
 		await age(25);
 		await runMaintenance(E);
 		expect((await ask(`/api/v1/jobs/${id}`)).json.status).toBe("error");
+	});
+});
+
+describe("choices that follow a person to every device", () => {
+	const put = (shared: unknown) => ask("/api/v1/settings", "PATCH", { shared }, as(PHONE));
+
+	it("keeps the one made last, whichever word arrives last", async () => {
+		await put({ quality: { v: "small", at: 2000 }, accent: { v: "mint", at: 1000 } });
+		const late = await put({ quality: { v: "best", at: 1500 }, accent: { v: "sky", at: 3000 } }); // an older word that was on its way
+		expect(late.json.shared).toEqual({
+			quality: { v: "small", at: 2000 },
+			accent: { v: "sky", at: 3000 },
+		});
+		const others = await ask("/api/v1/settings", "PATCH", { concurrency: 3 }, as(PHONE));
+		expect([others.json.concurrency, others.json.shared.quality.v]).toEqual([3, "small"]);
+	});
+
+	it("lets no wrong clock win for ever, and nothing strange in", async () => {
+		const before = Date.now();
+		const r = await put({
+			names: { v: "maker", at: before + 9e9 },
+			"Bad Key": { v: "x", at: 1 },
+			big: { v: "x".repeat(300), at: 1 },
+			deep: { v: { a: 1 }, at: 1 },
+			none: null,
+			when: { v: "x" },
+		});
+		expect(Object.keys(r.json.shared).sort()).toEqual(["accent", "names", "quality"]);
+		expect(r.json.shared.names.at).toBeLessThanOrEqual(Date.now());
+		await new Promise((ok) => setTimeout(ok, 5));
+		expect((await put({ names: { v: "title", at: Date.now() } })).json.shared.names.v).toBe(
+			"title",
+		);
 	});
 });

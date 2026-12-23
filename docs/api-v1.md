@@ -93,6 +93,11 @@ Feature `settings`. Engine-wide, stored in the job database.
 
 - `GET /api/v1/settings` → `{"concurrency": 2, "rate_limit": null}`.
 - `PATCH /api/v1/settings` `{"concurrency"?: 1-8, "rate_limit"?: bytes/s (at least 10240) or null}` → settings.
+  A hub with the feature `shared` also carries the choices that are the same on all of a person's devices:
+  `"shared": {"quality": {"v": "small", "at": 1766480000000}, …}`. `at` is when the choice was made (epoch ms). Each is
+  kept by itself and the later one stays; a time ahead of the hub's clock counts as now, and the answer says which time
+  was kept. Names in use: `quality`, `sound`, `sponsors`, `subtitles`, `sort`, `names`, `accent`, `corners`. What belongs
+  to one device (its folder, speed, Wi-Fi only, sign-ins) is never sent.
   A raised `concurrency` starts waiting jobs at once. `rate_limit` is shared evenly by the downloads
   allowed at once and applies to each download from when it starts (running ones keep their speed).
 

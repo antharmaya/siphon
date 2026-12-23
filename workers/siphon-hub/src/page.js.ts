@@ -165,6 +165,27 @@ const mine = $("#mine");
 const press = (on) => { mine.setAttribute("aria-pressed", on); go.textContent = on ? (ANDROID ? "Open in Siphon" : "Send it") : "Get it"; };
 press(localStorage.mine === "1"); mine.onclick = () => { const on = mine.getAttribute("aria-pressed") !== "true"; localStorage.mine = on ? "1" : ""; press(on); };
 if (location.hash === "#no-app") { say("Siphon isn't on this phone yet"); history.replaceState(null, "", "/"); }
+/* What is chosen here is chosen on the phone too, and the other way round: the one chosen last stays. The page is also what an iPhone has. */
+const ACCENTS = { lime: "#dcf763", mint: "#4fe3b4", sky: "#6cc5ff", peach: "#ffb38a", violet: "#c0a9ff" };
+function follow(shared) {
+  const q = shared.quality && shared.quality.v, sound = shared.sound && shared.sound.v === true;
+  const pick = $('input[name="how"][value="' + (sound ? "sound" : q === "small" || q === "compat" ? q : "best") + '"]');
+  if (pick) {
+    pick.checked = true;
+    const row = $(".how"), at = pick.closest("label"); // on a phone the row is wider than the screen: what is chosen is in sight
+    if (at) row.scrollLeft += at.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - at.offsetWidth) / 2;
+  }
+  const c = shared.accent && ACCENTS[shared.accent.v]; if (c) document.documentElement.style.setProperty("--accent", c);
+}
+$(".how").addEventListener("change", (e) => {
+  if (e.target.name !== "how") return;
+  const at = Date.now(), v = e.target.value, shared = { sound: { v: v === "sound", at } };
+  if (v !== "sound") shared.quality = { v, at };
+  api("/api/v1/settings", { method: "PATCH", body: JSON.stringify({ shared }) }).catch(() => {});
+});
+const inStep = () => api("/api/v1/settings").then((s) => follow(s.shared || {})).catch(() => {});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) inStep(); });
+inStep();
 // A link pasted anywhere on the page is a link for Siphon.
 document.addEventListener("paste", (e) => { if (e.target.closest && e.target.closest("input")) return; const l = asLink(e.clipboardData.getData("text")); if (l) { url.value = l; go.disabled = false; $("#paste").requestSubmit(); } });
 document.addEventListener("dragover", (e) => { if ([].includes.call(e.dataTransfer.types, "text/uri-list")) e.preventDefault(); });

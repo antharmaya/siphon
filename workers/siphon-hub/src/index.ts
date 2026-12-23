@@ -37,9 +37,37 @@ export { RelayContainer } from "./container.ts";
 
 const VALID_PRESETS = new Set(["best", "compat", "small", "archive"]);
 
-async function getSettings(env: Env): Promise<{ concurrency: number; rate_limit: number | null }> {
+/** A choice that is the same on all of a person's devices, and when it was made. */
+interface SharedChoice {
+	v: string | number | boolean;
+	at: number;
+}
+const SHARED = "shared:";
+const MOST_SHARED = 64;
+
+/** What may be shared: small plain values under short names. A choice made "in the future" counts as made now, so a wrong clock can't win for ever. */
+function sharedIn(raw: unknown): Array<[string, SharedChoice]> {
+	if (!raw || typeof raw !== "object") return [];
+	return Object.entries(raw as Record<string, Partial<SharedChoice> | null>)
+		.filter(
+			([k, c]) =>
+				/^[a-z][a-z-]{0,30}$/.test(k) &&
+				c !== null &&
+				["string", "number", "boolean"].includes(typeof c?.v) &&
+				String(c?.v).length <= 200 &&
+				Number.isFinite(c?.at),
+		)
+		.slice(0, MOST_SHARED)
+		.map(([k, c]) => [k, { v: c!.v!, at: Math.max(0, Math.min(Math.round(c!.at!), Date.now())) }]);
+}
+
+async function getSettings(env: Env): Promise<{
+	concurrency: number;
+	rate_limit: number | null;
+	shared: Record<string, SharedChoice>;
+}> {
 	const rows = await env.DB.prepare(
-		"SELECT key, value FROM settings WHERE key IN ('concurrency', 'rate_limit')",
+		"SELECT key, value FROM settings WHERE key IN ('concurrency', 'rate_limit') OR key LIKE 'shared:%'",
 	).all<{
 		key: string;
 		value: string;
@@ -47,7 +75,11 @@ async function getSettings(env: Env): Promise<{ concurrency: number; rate_limit:
 	const map = Object.fromEntries((rows.results || []).map((r) => [r.key, r.value]));
 	const concurrency = Math.min(8, Math.max(1, Number(map.concurrency || "2") || 2));
 	const rl = map.rate_limit && map.rate_limit !== "null" ? Number(map.rate_limit) : null;
-	return { concurrency, rate_limit: rl && Number.isFinite(rl) ? rl : null };
+	const shared: Record<string, SharedChoice> = {};
+	for (const r of rows.results || [])
+		if (r.key.startsWith(SHARED))
+			shared[r.key.slice(SHARED.length)] = JSON.parse(r.value) as SharedChoice;
+	return { concurrency, rate_limit: rl && Number.isFinite(rl) ? rl : null, shared };
 }
 
 function normalizeApiPath(rawPath: string): string {
@@ -168,6 +200,7 @@ export default {
 					"jobs.pause",
 					"jobs.retry",
 					"phone",
+					"shared",
 					"jobs.log",
 					"settings",
 					"vault",
@@ -187,6 +220,7 @@ export default {
 			const body = (await req.json().catch(() => null)) as {
 				concurrency?: number;
 				rate_limit?: number | null;
+				shared?: unknown;
 			} | null;
 			if (!body) return errResp(400, "invalid JSON");
 			const stmts: D1PreparedStatement[] = [];
@@ -207,6 +241,14 @@ export default {
 					).bind(rl),
 				);
 			}
+			// Each choice by itself: the one made last stays, whichever device's word arrives last.
+			for (const [k, c] of sharedIn(body.shared))
+				stmts.push(
+					env.DB.prepare(
+						`INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value
+						 WHERE json_extract(excluded.value, '$.at') > json_extract(settings.value, '$.at')`,
+					).bind(SHARED + k, JSON.stringify(c)),
+				);
 			if (stmts.length) await env.DB.batch(stmts);
 			const next = await getSettings(env);
 			await appendEvent(env, "settings", next);

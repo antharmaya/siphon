@@ -135,6 +135,8 @@ data class BoxJob(
 data class BoxSettings(
     val concurrency: Int = 2,
     @SerialName("rate_limit") val rateLimit: Long? = null,
+    /** The choices the person's devices share; only a hub has them. */
+    val shared: Map<String, Shared>? = null,
 )
 
 @Serializable
