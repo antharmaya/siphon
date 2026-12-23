@@ -95,7 +95,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
     SiphonTheme(look) {
         val state by repo.state.collectAsState()
         val faces by repo.faces.state.collectAsState()
-        val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
+        val stack = remember { mutableStateListOf<Screen>(Screen.Home).apply { if (com.antharmaya.siphon.model.Words.takePicked()) add(Screen.Yours) } } // a new language makes the screen anew; the person stays where they picked it
         val feed = remember(state.jobs) { HomeFeed.of(state.jobs) }
         val homeGrid = rememberLazyGridState()
         val libraryGrid = rememberLazyGridState()

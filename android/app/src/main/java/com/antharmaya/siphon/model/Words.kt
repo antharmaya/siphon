@@ -48,8 +48,14 @@ object Words {
     fun picked(c: Context): String = if (Build.VERSION.SDK_INT >= 33) c.getSystemService(LocaleManager::class.java).applicationLocales.let { if (it.isEmpty) "" else it[0].toLanguageTag().substringBefore('-') }
     else kept(c).getString("tag", "").orEmpty()
 
+    @Volatile private var justPicked = false
+
+    /** Whether a language was picked a moment ago, asked once by the screen that comes after. */
+    fun takePicked() = justPicked.also { justPicked = false }
+
     /** True when the screen has to be made anew by whoever asked; newer Androids do that themselves. */
     fun pick(c: Context, tag: String): Boolean {
+        justPicked = true
         if (Build.VERSION.SDK_INT >= 33) { c.getSystemService(LocaleManager::class.java).applicationLocales = if (tag.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag); return false }
         kept(c).edit().putString("tag", tag).apply()
         use(c.applicationContext)
