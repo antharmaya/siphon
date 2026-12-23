@@ -89,7 +89,7 @@ leaves the device (User Data FAQ, Q3). Declare these:
 | Location | no | none |
 | **Web history** | **yes** | URLs of media requests on the current tab (session only); the page URL and stream URL of a download the user starts, sent to the user's own siphon app or server |
 | User activity | no | no click, keystroke or scroll monitoring. Only clicks on siphon's own button are handled |
-| **Website content** | **yes** | `<video>` source URLs, the page title, and X photo URLs, read on the page to place the button and name the download |
+| **Website content** | **yes** | `<video>` source URLs, the page title, and photo URLs, read on the page to place the button and name the download |
 
 Certify all three statements. Each one is true:
 - I do not sell or transfer user data to third parties, outside of the approved use cases

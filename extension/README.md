@@ -55,7 +55,7 @@ The popup's top-right shows **App …** when the bridge is reachable, or a red
   - *downloading*: 0–100% progress ring around a downward arrow
   - *saved*: green checkmark (hover to crossfade to a copy icon; click to copy the file path)
   - *failed*: coral alert icon (exact error reason in the tooltip)
-- **Button on Twitter/X images.** On x.com, each photo gets the same button; it grabs the
+- **Button on photos of posts.** Each photo gets the same button; it grabs the
   whole tweet's images (full resolution). Logged-in content works automatically — the
   extension tells the host which browser it is, and the host reads that browser's cookies.
 - **Toolbar popup.** Click the siphon icon for everything found on the page — each HLS/DASH

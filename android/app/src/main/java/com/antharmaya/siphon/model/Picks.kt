@@ -17,7 +17,7 @@ object Picks {
     const val RECORDED = "recorded"
     /** A song: just the sound, with its name, artist and cover put inside. */
     const val SONG = "song"
-    /** A song named by a service that plays it only in its own app: the person said to take it from YouTube. */
+    /** A song named by a service that plays it only in its own app: the person said to take it from where it is open. */
     const val SONG_BEST = "song-best"
 
     /** One thing of an album: [LocalJobRecord.url] is its own page, and the file is got from there. "item:2" is a picture. */

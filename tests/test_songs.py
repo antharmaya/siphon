@@ -67,7 +67,7 @@ def test_a_song_is_pointed_at_and_nothing_is_fetched_unasked(tmp_path, monkeypat
     link = "https://open.spotify.com/track/2y8mkajKikV5S1PRCMQ5WL"
     assert cli.main([link, "-o", str(tmp_path)]) != 0 and not took
     there = dict(said)["elsewhere"]
-    assert there["why"] == "Spotify plays this song only in its own app." and there["places"] == places
+    assert there["why"] == "This song only plays in its own app." and there["places"] == places
     cli.main([link, "-o", str(tmp_path), "--from", places[0]["url"], "--no-validate"])
     assert took == [places[0]["url"]], "the one that was picked"
 

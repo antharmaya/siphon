@@ -4,8 +4,8 @@ The command line, the desktop app, the browser button, your phone as a remote, a
 Android app, see the [front page](../README.md); for what happens inside, [how it works](how-it-works.md).
 
 ```bash
-siphon 'https://www.youtube.com/watch?v=jNQXAC9IVRw'   # any page with a video
-siphon 'https://x.com/user/status/123'                 # a post: its video, or every picture
+siphon 'https://example.com/a-page-with-a-video'       # any page with a video
+siphon 'https://example.com/a-post'                    # a post: its video, or every picture
 siphon 'blob:https://site.example/uuid'                # tab-only video: opens the page, records it
 siphon queue add URL URL URL && siphon queue run -N 3  # line them up, three at a time
 siphon setup engine && siphon app                      # background engine and the desktop app
@@ -56,7 +56,7 @@ siphon queue add URL... [flags]     # queue jobs (flags stored per job); list / 
 
 Blocked sites are diagnosed in about 4 s instead of hanging: siphon tells an ISP DNS sinkhole
 (fixable with any proxy) apart from a platform geofence (needs an exit in another country).
-`SIPHON_PROXY_DOMAINS=tiktok.com,streamable.com` routes only those sites through the tunnel.
+`SIPHON_PROXY_DOMAINS=one.example,two.example` routes only those sites through the tunnel.
 
 Every download is appended to `<output>/siphon.jsonl` with the page URL, the media URL, a
 timestamp and the SHA-256: provenance for research use. `--no-log` turns it off.
@@ -110,7 +110,7 @@ siphon URL --to gdrive:siphon       # download, upload, remove the local copy (-
 siphon cloud default gdrive:siphon  # then: --to cloud, and the phone shows it under "Save to"
 ```
 
-Anything [rclone](https://rclone.org/overview/) speaks works: Google Drive, Dropbox, OneDrive, MEGA,
+Anything [rclone](https://rclone.org/overview/) speaks works: the big cloud drives,
 pCloud, Cloudflare R2 (`siphon cloud add r2 --type r2 access_key_id=… secret_access_key=… endpoint=…`),
 S3, B2, WebDAV, SFTP. Your sign-in stays in rclone's own config; siphon never sees or sends it.
 The provenance record keeps the SHA-256 of what was uploaded and where it went.
@@ -139,10 +139,10 @@ and the token from `siphon serve token`. `siphon setup browser` tells you when t
 ## Formats
 
 siphon never re-encodes. It chooses among the streams a site serves and stream-copies them.
-`-P best` (default) takes the highest quality, usually AV1 on YouTube. `-P compat` prefers
+`-P best` (default) takes the highest quality, usually AV1. `-P compat` prefers
 H.264 + AAC in MP4, which is hardware-decoded on GPUs without AV1 support (anything before
-Intel 11th gen / NVIDIA RTX 30). `-P archive` keeps everything in MKV, and for YouTube it
-samples several responses, because the same format ID is served at different bitrates
+Intel 11th gen / NVIDIA RTX 30). `-P archive` keeps everything in MKV, and where
+the same format is served at different bitrates it samples several answers and keeps the richest
 (measured: 374 vs 711 kbps).
 
 See [docs/design.md](design.md) for the decisions behind the server, the clouds and the mark.

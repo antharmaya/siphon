@@ -23,20 +23,20 @@ session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's pr
 - Cloud relay image: Chromium (`SIPHON_CHROME_FLAGS="--no-sandbox --disable-dev-shm-usage"`), deno,
   curl_cffi. Sniff verified in the image at 1 GB / 0.5 CPU.
 - **Embed-player fallback** (engine `resolve/embed.py`, phone `engine/EmbedFinder.kt`): when a known
-  site's page refuses, find its official embed player (oEmbed link, og:video, twitter:player,
+  site's page refuses, find its official embed player (oEmbed link, og:video, player cards,
   extractor-claimed iframes, oembed.com registry) and retry yt-dlp with the page as Referer.
-  Verified on the engine: `vimeo.com/1251800528` (page needs login) downloads via the player.
+  Verified on the engine: a video whose page needs a sign-in downloads via the player.
 
 ## Verified vs not
 
 | Claim | Evidence |
 |---|---|
-| Engine embed fallback works on Vimeo | Laptop download, ffprobe (video+audio), frame looked at |
+| Engine embed fallback works on a real site | Laptop download, ffprobe (video+audio), frame looked at |
 | Python checks | ruff clean; unit 50, e2e/serve/api 61, validation+relay+queue green |
 | Android JVM tests | 30/30 incl. `EmbedFinderTest` (local server, full discovery) |
 | Hub tests | 9/9 Vitest, `npm run check` clean |
 | **Phone: UIDT long downloads, SSE polling, embed fallback** | **Not yet run on the device.** Build and test over adb |
-| **YouTube from the cloud container** | **Unknown**: datacenter IPs may be bot-blocked. Share a YouTube link to the hub and read the job's `tried` |
+| **Big video sites from the cloud container** | Many turn servers away; the hub then points, and the person's own device fetches |
 
 ## Known bugs, ranked
 
@@ -107,7 +107,7 @@ teaching anything new. Not in CI: live sites change and would make CI flaky.
 9. **Look and feel:** calm and polished; Phosphor icons. **Before choosing any visual style, icon
    weight or font, show the owner sample sheets to pick from.**
 10. **Browser extension:** download everything possible everywhere; the Chrome Web Store build
-    alone blocks YouTube (store policy) and the README says why.
+    alone leaves some hosts out (store policy) and the README says why.
 11. **Peer-to-peer:** evaluate iroh (Apache-2.0, has Kotlin/Android and Python bindings) for direct
     phone↔box transfer and pairing without a hub; prototype before adopting.
 
@@ -146,8 +146,7 @@ Engineering notes for it:
   cancellable; create takes `{inspectId, pick:[indexes], options}`; an empty pick means all.
 - **Playlist sheet controls:** select all, invert, reverse order, a from–to range, drag to select,
   and a live "N selected · size" count.
-- **Fast listing:** for a YouTube channel or playlist, the public feed
-  (`youtube.com/feeds/videos.xml?channel_id=` or `?playlist_id=`) gives the latest 15 at once;
+- **Fast listing:** for a channel or playlist, a public feed, where there is one, gives the latest 15 at once;
   yt-dlp `--flat-playlist` gives the full list. Show the feed first, fill in the rest.
 - **Folders by kind:** Videos, Music, Pictures, Documents, Compressed, Programs, chosen by
   extension, each changeable.
@@ -169,7 +168,7 @@ quality review sheet.
 - **Pictures are progress.** `Picture(fill = ...)` is grey above a moving surface and full colour
   below, fed by real bytes. `PagePeek` reads a page's own title and picture in under a second.
 - **Every link has a face.** `data/Faces.kt` remembers titles and pictures per link, fetches what a
-  listing left out (Vimeo channels carry none), and keeps a copy beside each saved file. A machine's
+  listing left out, and keeps a copy beside each saved file. A machine's
   job list has neither, so the app fills them in. `Picture` tries its sources in order and runs light
   along the drawn streams while one is on its way.
 - **Say where it runs.** A new link always starts on "This phone"; anything else is named on the
@@ -186,7 +185,7 @@ quality review sheet.
   `assets/page/listen.js` runs from the first moment in every frame; `engine/page/` (Duet, #16) saves a video that a page builds in
   memory while it plays, see `docs/engine/page-video.md`, and stops at copy protection. The address always comes from the browser,
   never from the page. Not seen on a real phone yet.
-  Settings, Engines has the licences in full. YouTube links are read in full while the person decides (`Ahead`).
+  Settings, Engines has the licences in full. Links that need it are read in full while the person decides (`Ahead`).
 - **0.6.0: the phone sends, too.** `send/`: `DavCarrier` (Nextcloud, NAS; large files in chunks that survive a lost
   connection), `S3Carrier` (R2, S3, B2, MinIO; signed on the phone, large files in parts), `FolderCarrier` (card, USB). A send is
   a `LocalJobRecord` with `sending` files, run by `Sender` in the same queue as downloads. Passwords are locked with a key in Android's
@@ -195,23 +194,25 @@ quality review sheet.
   `engine/open/` reads posts through open formats (Duet, #15). Requests carry Siphon's own name (`named()`): Wikimedia and
   others refuse a library's default one. App data stays out of cloud backups.
 - **0.5.9: a link offers what it holds.** `engine/sites/` has one small reader per place (`Site`): GitHub, GitLab, Codeberg,
-  Hugging Face, Google Drive, Dropbox, OneDrive, MediaFire, Pixeldrain, the Internet Archive, MEGA. `look` says what is there,
+  shared cloud folders and archives. `look` says what is there,
   `address` finds the file at the moment it is needed (some addresses last minutes). `LinkLook.Offer` lists several things
   and one is taken. `PageContents` reads any other page: its pictures at their largest, the files it links to, never a card made
   only for previews. `TorrentEngine` (libtorrent, BSD) lists a magnet's files first and stops sharing when they are here; a
   .torrent file becomes the magnet that stands for it. Checked against the real sites with `SIPHON_LIVE=1` (`LiveLinksTest`):
-  all but Dropbox, OneDrive, MediaFire and Pixeldrain, for which no public link was at hand. Not read yet: Gofile, WeTransfer.
-- **0.5.7: our own engines, no youtubedl-android.** `android/native/build.sh` makes them (python.org's Android Python, FFmpeg as
+  those for which a public link was at hand.
+- **0.5.7: our own engines, no outside Android library for them.** `android/native/build.sh` makes them (python.org's Android Python, FFmpeg as
   LGPL, QuickJS, yt-dlp, a small starter) into `native/out`, which Gradle's `placeEngines` puts in the app; run it once before
   building. `Runner` unpacks, starts, stops and updates them. arm64 only. Nothing in it is GPL since 0.6.3.
   Downloads run side by side (`Choices.atOnce`). `PhoneFit` is the default quality: nothing finer than the screen, nothing the chip
   can't decode (a 4K AV1 film came down for a 1080p phone that couldn't play it). A look tries the site's embed player before it says
-  a sign-in is needed, and reads YouTube without its puzzle. Settings (`SettingsScreen`) shows each choice live. Known: joining and
+  a sign-in is needed, and reads big video sites without their puzzle. Settings (`SettingsScreen`) shows each choice live. Known: joining and
   copying a big file into Downloads still takes a minute or two on Android 10; 11+ moves it.
-- **0.7.2:**
+- **0.7.3:** no site is named in Siphon's own words, in the app, the hub, the command line or the documents: a row shows the address it leads to, and results are told by kind of link.
+  A table of results by site and the store planning left the repo.
+- **0.7.2** (albums and pasted item pages seen working on the owner's phone, 2026-12-23)**:**
   - *Point, don't fetch.* When a link can't give its file (a song of a music service, a video that only plays on its own site) Siphon says why in a line and where the same thing is
-    (`FoundElsewhere`, `Elsewhere`, `LocalJobRecord.elsewhere`/`takeFrom`); nothing comes from another place until the person taps it. Buttons that would use YouTube say so.
-    Desktop: `--from ADDRESS|best`, event `elsewhere`. Hub: the relay's `found`; a server YouTube gives nothing to only links there.
+    (`FoundElsewhere`, `Elsewhere`, `LocalJobRecord.elsewhere`/`takeFrom`); nothing comes from another place until the person taps it. Rows and buttons show the address they lead to.
+    Desktop: `--from ADDRESS|best`, event `elsewhere`. Hub: the relay's `found`; where the server isn't given the file it only links there.
   - *Items of an album, and pasted item pages.* On a phone, 0.7.1 knew the videos of an album but didn't get them. Now an empty player is waited for, may play (muted) out of sight,
     its file is asked for under the browser's name with its cookies, and when one address turns out wrong the next way is tried. The log says what each one answered.
 - **0.7.1:**
@@ -219,8 +220,8 @@ quality review sheet.
     size, length, and whether it is a video. `sites/Wall.kt` reads it; `ChooseScreen` shows it. It only counts when the cards say they are files, so blogs and "watch next" don't.
   - *One thing from its own page.* `assets/page/item.js` + `PageEye.find`: what the player plays, else what the download button gives, up to a few pages in. Windows stay shut.
     Tested in real Chrome through the desktop twin (`tests/test_wall.py`); `PageEye.find` itself has not run on a phone yet.
-  - *Songs:* the recording its label published comes first (`Songs.isIt`: length, name and artist agree), then open copies. Spotify and Deezer albums and playlists, 100 songs of a
-    Spotify list at most. m4a is asked for, so nothing is encoded twice. Desktop: `resolve/songs.py`.
+  - *Songs:* the recording its label published comes first (`Songs.isIt`: length, name and artist agree), then open copies. Albums and playlists too, as many songs as the service's
+    page shows without an account. m4a is asked for, so nothing is encoded twice. Desktop: `resolve/songs.py`.
   - *The hub's viewer* is the app's own, and `scripts/check-page.mjs` reads the page's script as a program before a deploy.
 - **0.7.0:**
   - *Downloads go on when Siphon is closed.* `DownloadPump` owns its loop; `DownloadService` (all phones, sticky) and `DownloadJobService` (Android 14+) are two
@@ -236,7 +237,7 @@ quality review sheet.
     (links that lead away, later `<article>`s, sizes). `sites/Largest.kt` names the larger copies to try, the shown one last. Desktop twin:
     `resolve/pagepost.py`. A site needs at most one line in each. A sign-in page or a robot check is told apart (`PagePeek.isWall`).
   - *Nothing GPL is left,* on the phone or the desktop: no picture engine from elsewhere, no mutagen, and `siphon setup ffmpeg` fetches the LGPL build.
-  - *YouTube is read once, in two or three seconds.* `QUICK` leaves JavaScript out, so yt-dlp picks the player that answers without the puzzle; the
+  - *A video is read once, in two or three seconds.* `QUICK` leaves JavaScript out, so yt-dlp picks the player that answers without the puzzle; the
     answer has every quality and is kept (`Ahead.keep`) for the download. Never name a player: which one works changes every few months.
   - *The engine mends itself:* a failure that looks like a changed site fetches a newer yt-dlp (at most every 6 h) and tries once more.
   - *Songs* (`sites/Songs.kt`), *speed as film or wheel*, tracking parts taken off shared links, ways forward instead of dead ends.
@@ -245,7 +246,7 @@ quality review sheet.
     into the status bar. The finished notification opens the file, shares it, or tries again. Settings can skip the sheet.
   - *Versions a site doesn't describe are measured* (`src/siphon/measure.py`, shipped word for word in the app and run inside yt-dlp): the first bytes
     say size, length and codecs, and at the same size the one that clearly holds more wins. VP9 and AV1 with AAC are joined into MP4.
-  - *Instagram and Threads posts* come whole, every slide, signed out: `sites/Slides.kt`, `pagepost.slides`. Share links are followed first
+  - *Posts with several slides* come whole, every slide, signed out: `sites/Slides.kt`, `pagepost.slides`. Share links are followed first
     (`engine/Follow.kt`, `resolve/follow.py`).
   - *A video that only plays on its own site* is looked for elsewhere: the same name and the same length, or nothing (`Songs.same`, `resolve/elsewhere.py`).
   - *The hub's page* is new (`workers/siphon-hub/src/ui.ts`, `page.css.ts`, `page.js.ts`): a wall, not a table. Not deployed yet.
@@ -256,11 +257,11 @@ quality review sheet.
   the rest. An embeddable card counts as a video only when its oEmbed says so. The look screen is `Rings` with the
   picture or file type in the middle. Play Protect refused the first by-hand install until it was turned off.
 - **0.5.4: the look screen assumes nothing.** `LinkLook` now also knows a `Post` (pictures and videos of one post),
-  sound-only pages and live streams; the video choices show only once a video is found. X closed its embed
-  endpoint (403 for every post, 2026-12-22), so `XPostResolver` asks as a signed-out visitor (guest token, the
+  sound-only pages and live streams; the video choices show only once a video is found. Where a site has no embed
+  endpoint any more, `XPostResolver` asks as a signed-out visitor (guest token, the
   request yt-dlp makes). A page where yt-dlp knows of no video offers its document, else the pictures it declares
-  (`LocalDownloader.lookAtPage`, format id `page-pictures`). Instagram and Imgur declare none to a signed-out phone:
-  their picture posts still need another way (done in 0.6.3).
+  (`LocalDownloader.lookAtPage`, format id `page-pictures`). Some declare none to a signed-out phone:
+  those are read in the browser out of sight (0.6.3).
   Run `SIPHON_LIVE=1 ./gradlew testDebugUnitTest --tests '*LiveLinksTest'` when a site may have changed.
 - **One moving thing at a time** (owner's rule): never put the animated mark on a background that is itself moving.
 - **Places' icons are our own drawings** (`assets/place_icons.py` writes `place_*.xml`; `ui/app/Places.kt` picks one).
@@ -277,9 +278,9 @@ quality review sheet.
 
 ## Next, in order
 
-1. **Phone test** (owner's phone, APK from 2026-12-22): share `https://vimeo.com/1251800528`
+1. **Phone test** (owner's phone, APK from 2026-12-22): share a video whose page needs a sign-in
    on-device → expect `embed` in `tried` and a playable file; a >10 min download with the phone
-   locked; a YouTube link and the Vimeo link to the hub → both jobs `container:cloud`, files in the
+   locked; two video links to the hub → both jobs `container:cloud`, files in the
    vault. When the hub part passes, retire the laptop relay (disable `siphon-serve.service`, the
    `siphon-box` tunnel and the `box-relay.antharmaya.com` route).
 2. **Link intake** (section above). Done: plain files, declared documents and playlists, on the engine

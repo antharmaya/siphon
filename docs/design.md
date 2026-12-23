@@ -58,7 +58,7 @@ a server to run, and every user's traffic passing through it.
 
 rclone supports 70+ storage services and handles each one's sign-in, so siphon shells out to it
 rather than implementing OAuth per provider. Tokens stay in rclone's config. Private expiring
-links are offered only for S3-type storage (R2, S3, B2): for Drive or Dropbox, `rclone link`
+links are offered only for S3-type storage (R2, S3, B2): for other clouds, `rclone link`
 changes the file's sharing settings, which siphon won't do on its own.
 
 ## The mark

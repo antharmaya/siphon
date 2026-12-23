@@ -59,7 +59,7 @@ A job is one thing the user asked for (a URL); it may produce many files.
 | `added`, `started`, `finished` | string | local ISO time, `YYYY-MM-DDTHH:MM:SS` |
 | `files` | string[] | saved paths on the engine's machine |
 | `size` | int or null | total bytes of `files`, once done |
-| `tried` | [name, outcome][] | what each resolver said, e.g. `["ytdlp", "Twitter extractor (0.7s)"]` |
+| `tried` | [name, outcome][] | what each resolver said, e.g. `["ytdlp", "ok (0.7s)"]` |
 | `chosen` | object or null | what was picked: `source`, `kind`, `note` |
 | `remote` | string[] | cloud copies |
 | `error` | string or null | last error, human-readable |

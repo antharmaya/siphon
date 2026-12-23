@@ -75,7 +75,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--proxy", default=os.environ.get("SIPHON_PROXY"),
                    help="http/socks proxy URL, e.g. socks5h://127.0.0.1:1080 (env: SIPHON_PROXY)")
     p.add_argument("--proxy-domains", default=os.environ.get("SIPHON_PROXY_DOMAINS", ""),
-                   help="only use the proxy for these comma-separated domains, e.g. tiktok.com,instagram.com "
+                   help="only use the proxy for these comma-separated domains, e.g. one.example,two.example "
                         "(env: SIPHON_PROXY_DOMAINS; default: proxy everything)")
     p.add_argument("--no-netcheck", action="store_true", help="skip the ISP/geo-block diagnosis before resolving")
     p.add_argument("--impersonate", metavar="TARGET", help="yt-dlp TLS impersonation target, e.g. chrome")
@@ -465,25 +465,25 @@ def _songs(url: str, c: Candidate, args, ydl: YtdlpEngine, outdir: Path, log) ->
     """Songs a service plays only in its own app: why, and where else they are."""
     from .resolve import songs
 
-    info, who = c.info or {}, songs.service(url)
+    info = c.info or {}
     if len(info["songs"]) > 1:
         n = len(info["songs"])
-        some = f"these {n} songs" if n >= info["said"] else f"these songs, and shows the first {n} of {info['said']}"
+        some = f"These {n} songs only play" if n >= info["said"] else f"These songs (the first {n} of {info['said']} are shown) only play"
         first = songs.offers(info["songs"][0], ydl, args.proxy)
-        return _point(url, c.title, f"{who} plays {some} only in its own app.", [{"here": bool(first and first[0]["here"]), "url": "best", "title": f"All {n} songs", "by": "YouTube, each from its artist where there is one"}], args, ydl, outdir)
-    log(f"{who} plays it only in its own app; looking where else it is")
+        return _point(url, c.title, f"{some} in their own app.", [{"here": bool(first and first[0]["here"]), "url": "best", "title": f"All {n} songs", "by": "Each from its artist where there is one"}], args, ydl, outdir)
+    log("it only plays in its own app; looking where else it is")
     there = songs.offers(info["songs"][0], ydl, args.proxy)
     if not there:
-        events.emit("error", message=f"{who} plays this one only in its own app, and no open copy turned up")
-        err.print(f"[red]✗[/] {who} plays this one only in its own app, and no open copy turned up.")
+        events.emit("error", message="This one only plays in its own app, and no open copy turned up")
+        err.print("[red]✗[/] This one only plays in its own app, and no open copy turned up.")
         return False, []
-    return _point(url, c.title, f"{who} plays this song only in its own app.", there, args, ydl, outdir)
+    return _point(url, c.title, "This song only plays in its own app.", there, args, ydl, outdir)
 
 
 def _point(url: str, title: str | None, why: str, places: list[dict], args, ydl: YtdlpEngine, outdir: Path) -> tuple[bool, list[dict]]:
     """Says why a link can't give its file and where the same thing is. Nothing comes from there until the person picks it."""
     events.emit("elsewhere", why=why, title=title, places=places)
-    events.emit("error", message=f"{why} The same is on {_site(urlsplit(places[0]['url']).hostname or 'youtube.com')}")
+    events.emit("error", message=f"{why} The same is open elsewhere.")
     err.print(f"{esc(why)} The same is here:")
     for n, p in enumerate(places, 1):
         long = f", {int(p['seconds'] // 60)}:{int(p['seconds'] % 60):02d}" if p.get("seconds") else ""

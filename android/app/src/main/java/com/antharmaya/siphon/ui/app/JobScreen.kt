@@ -97,7 +97,7 @@ private fun ElsewhereRow(p: com.antharmaya.siphon.model.Elsewhere, onTake: () ->
     Row(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(Night.PanelHigh).padding(18.dp, 13.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(p.title, color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Say(listOfNotNull(p.by?.ifBlank { null }, com.antharmaya.siphon.model.LinkLooks.formatDuration(p.seconds).ifEmpty { null }).joinToString(", ").ifEmpty { "On YouTube" }, size = 14.5.sp, maxLines = 1)
+            Say(listOfNotNull(p.by?.ifBlank { null }, com.antharmaya.siphon.model.LinkLooks.formatDuration(p.seconds).ifEmpty { null }, p.url.takeIf { it.startsWith("http") }?.let { SiphonFormatters.host(it).removePrefix("www.") }).joinToString(", "), size = 14.5.sp, maxLines = 1)
         }
         Ic(R.drawable.ph_download_simple, "Get this one", 24.dp)
     }
@@ -158,7 +158,7 @@ fun JobScreen(
                 }
                 when {
                     job.status == "error" && job.elsewhere.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Say(job.error.orEmpty() + if (job.elsewhere.size > 1) " It is on YouTube too. Tap the one you want." else " It is on YouTube too. Tap to get it from there.", Night.Ink, 18.sp)
+                        Say(job.error.orEmpty() + if (job.elsewhere.size > 1) " It is open here too. Tap the one you want." else " It is open here too. Tap to get it from there.", Night.Ink, 18.sp)
                         job.elsewhere.forEach { p -> ElsewhereRow(p) { onTake(p) } }
                     }
                     job.status == "error" -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

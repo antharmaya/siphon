@@ -44,11 +44,13 @@ const RINGS = '<svg class="rings" viewBox="0 0 92 92" aria-hidden="true"><defs><
     What our server isn't given there, a tap opens instead; a phone at home can get it. */
 function points(j, title) {
   const here = j.found.some((f) => f.here), rows = j.found.map((f, i) => {
-    const said = "<b>" + esc(f.title || title) + "</b><small>" + esc([f.by, f.seconds ? clocked(f.seconds) : "", f.official ? "the artist's own" : ""].filter(Boolean).join(", ")) + "</small>";
+    const said = "<b>" + esc(f.title || title) + "</b><small>" + esc([f.by, whereTo(f.url), f.seconds ? clocked(f.seconds) : "", f.official ? "the artist's own" : ""].filter(Boolean).join(", ")) + "</small>";
     return f.here ? '<button data-do="from" data-n="' + i + '">' + said + icon("save") + "</button>" : /^https:/.test(f.url) ? '<a href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer">' + said + icon("out") + "</a>" : "";
   }).join(""), many = j.found[0].url === "best", they = many ? "They are" : "It is";
-  return '<article class="tile failed points" data-job="' + esc(j.id) + '"><h3>' + esc(title) + "</h3><p>" + esc(j.error) + " " + (here ? they + " on YouTube too:" : they + " on YouTube too, which gives nothing to our server. Siphon on your phone can get " + (many ? "them." : "it.")) + "</p>" + (rows ? "<section>" + rows + "</section>" : "") + '<button class="round" data-do="drop" aria-label="Clear">' + icon("x") + "</button></article>";
+  return '<article class="tile failed points" data-job="' + esc(j.id) + '"><h3>' + esc(title) + "</h3><p>" + esc(j.error) + " " + (here ? they + " open here too:" : they + " open elsewhere too, but not to our server. Siphon on your phone can get " + (many ? "them." : "it.")) + "</p>" + (rows ? "<section>" + rows + "</section>" : "") + '<button class="round" data-do="drop" aria-label="Clear">' + icon("x") + "</button></article>";
 }
+/** The address a row leads to, as it is written: the person should see where they go. */
+const whereTo = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const clocked = (s) => Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
 
 function coming(j) {

@@ -44,7 +44,7 @@ object SettingHelp {
     const val AUDIO_ONLY = "Saves just the sound, as an M4A file."
     const val REVIEW_FIRST = "Shows the qualities and sizes first, and waits for you to pick one."
     const val SECTION = "Saves only this part, like 0:30-1:45."
-    const val SPONSORBLOCK = "Cuts sponsor segments out of YouTube videos, using SponsorBlock's community list."
+    const val SPONSORBLOCK = "Cuts sponsor segments out of videos, using SponsorBlock's community list."
     const val PLAYLIST = "When the link is a playlist, saves every video in it."
     const val RESOLVER = "Leave it on Auto: a plain download, then yt-dlp, then the site's own embed player."
     const val SIGN_IN = "Sends your sign-in from Siphon's browser, for posts that need you logged in."

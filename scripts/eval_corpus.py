@@ -281,7 +281,7 @@ def _last_line(text: str) -> str:
     return lines[-1][:300] if lines else ""
 
 
-def summarize(results: list[Result]) -> str:
+def summarize(results: list[Result], kinds_only: bool = False) -> str:
     rows = []
     for kind, label in KINDS.items():
         mine = [r for r in results if r.kind == kind]
@@ -299,7 +299,7 @@ def summarize(results: list[Result]) -> str:
     passed = sum(r.outcome == "pass" for r in results)
     lines = rows + ["", f"Total: {passed}/{total} pass"]
     failed = [r for r in results if r.outcome != "pass"]
-    if failed:
+    if failed and not kinds_only:
         lines += ["", "Failures:"]
         lines += [f"- [{r.kind}] {r.outcome}: {r.url}\n    {r.detail}" for r in failed]
     return "\n".join(lines)
@@ -311,6 +311,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="extra corpus file (repeatable); SIPHON_CORPUS works too")
     p.add_argument("--no-public", action="store_true", help="skip the public list in eval/")
     p.add_argument("--kind", action="append", choices=sorted(KINDS), help="only these kinds (repeatable)")
+    p.add_argument("--kinds-only", action="store_true", help="say what works by kind of link, without any address")
     p.add_argument("--jobs", type=int, default=2, help="links at a time (default 2, be polite)")
     p.add_argument("--timeout", type=float, default=240, help="seconds per link (default 240)")
     p.add_argument("--max-mb", type=float, default=200, help="stop a link that saves more than this (default 200)")
@@ -349,7 +350,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.keep:
             shutil.rmtree(work, ignore_errors=True)
 
-    print(summarize(results))
+    print(summarize(results, args.kinds_only))
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps({

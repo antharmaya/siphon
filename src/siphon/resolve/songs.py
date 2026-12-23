@@ -308,15 +308,10 @@ def _dress(sound: Path, song: Song, cover: bytes | None) -> Path:
     return out if ok else sound
 
 
-def service(url: str) -> str:
-    host = _parts(url)[0]
-    return next((n for k, n in (("spotify", "Spotify"), ("apple", "Apple Music"), ("tidal", "Tidal"), ("deezer", "Deezer")) if k in host), "This service")
-
-
 def offers(song: Song, engine: Any, proxy: str | None = None) -> list[dict[str, Any]]:
     """Where else the song is, for the person to pick from: the recording its label published first.
 
-    `here`: whether that place gives files to this machine. YouTube doesn't to most servers; it does to a phone at home."""
+    `here`: whether that place gives files to this machine. Many turn servers away and serve a phone at home."""
     out: list[dict[str, Any]] = []
     here: bool | None = None
     try:

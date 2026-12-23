@@ -124,7 +124,7 @@ fun linkFacts(url: String, look: LinkLook?, peek: PagePeek.Peek?): LinkFacts {
         is LinkLook.Gone -> LinkFacts(peek?.title, peek?.image, look.why, LibraryItem.Kind.FILE, false)
         LinkLook.Locked -> LinkFacts(peek?.title, peek?.image, "$host wants you signed in to see this", LibraryItem.Kind.VIDEO, false)
         is LinkLook.Post -> LinkFacts(look.title ?: peek?.title, look.pieces.firstOrNull()?.picture ?: peek?.image, postLine(look) + ", from $host", LibraryItem.Kind.PHOTO, false)
-        is LinkLook.Collection -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, "${count(look)}${total(look)}, from $host" + if (look.entries.firstOrNull()?.kind == "song") "\n${com.antharmaya.siphon.engine.sites.Songs.service(url)} plays them only in its own app. They are on YouTube too." else "", if (look.noun == "files") LibraryItem.Kind.FILE else if (look.noun == "tracks") LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
+        is LinkLook.Collection -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, "${count(look)}${total(look)}, from $host" + if (look.entries.firstOrNull()?.kind == "song") "\nThey only play in their own app. They are open elsewhere too." else "", if (look.noun == "files") LibraryItem.Kind.FILE else if (look.noun == "tracks") LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
         else -> LinkFacts(peek?.title, peek?.image, if (busy && com.antharmaya.siphon.engine.sites.Magnets.isOne(url)) "Asking people what's inside it" else if (busy) "Looking at $host" else "From $host. What's in it shows once it starts", LibraryItem.Kind.VIDEO, busy)
     }
 }
@@ -279,13 +279,13 @@ fun LookScreen(
                         post != null && post.pieces.size > 1 -> "Get all ${post.pieces.size}"
                         review && plays -> "See the qualities"
                         dest != "device" -> "Get it ${places(state).firstOrNull { it.id == dest }?.on.orEmpty()}"
-                        offer?.song != null -> "Get it from YouTube"
+                        offer?.song != null -> "Get it from there"
                         else -> "Get it"
                     },
                     { haptic.performHapticFeedback(HapticFeedbackType.Confirm); if (held?.entries?.size == 1) { if (torrent) onGet(options()) else onAll(options(), held) } else if (many != null) onChoose(options(), many) else onGet(options()) }, enabled = url != null && look !is LinkLook.Gone,
                 )
                 if (held != null && held.entries.size > 1) SmallLink("Get all ${held.entries.size}") { if (torrent) onGet(options()) else onAll(options(), held) }
-                else if (many != null && many.entries.first().kind == "song") SmallLink("Get all ${many.entries.size} from YouTube") { onGet(options().copy(playlist = true, audioOnly = true, formatSelector = Picks.SONG_BEST)) }
+                else if (many != null && many.entries.first().kind == "song") SmallLink("Get all ${many.entries.size} from there") { onGet(options().copy(playlist = true, audioOnly = true, formatSelector = Picks.SONG_BEST)) }
                 else if (many != null && held == null) SmallLink(if (many.truncated) "Get every one, however many" else "Get all ${many.entries.size}") { onGet(options().copy(playlist = true)) }
                 if (look == LinkLook.Locked) SmallLink("Try without signing in") { onGet(options()) }
                 if (post != null && post.pieces.size > 1) SmallLink("Choose which") { onChoose(options().copy(formatSelector = null), post.choices(url.orEmpty())) }
@@ -568,7 +568,7 @@ fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), wher
         }
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg, Night.Bg))).navigationBarsPadding().padding(20.dp, 36.dp, 20.dp, 18.dp)) {
             MainButton(
-                when { chosen.isEmpty() -> "Tap the ones you want"; where != null -> "Get ${chosen.size} $where"; chosen[0].kind == "song" -> "Get ${chosen.size} from YouTube"; length.isEmpty() -> "Get ${chosen.size}"; else -> "Get ${chosen.size}, $length" },
+                when { chosen.isEmpty() -> "Tap the ones you want"; where != null -> "Get ${chosen.size} $where"; chosen[0].kind == "song" -> "Get ${chosen.size} from there"; length.isEmpty() -> "Get ${chosen.size}"; else -> "Get ${chosen.size}, $length" },
                 { haptic.performHapticFeedback(HapticFeedbackType.Confirm); onGet(GroupPick(look.title?.takeIf { it.isNotBlank() } ?: "Playlist", chosen)) }, enabled = chosen.isNotEmpty(),
             )
         }

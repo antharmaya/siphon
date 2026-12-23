@@ -169,7 +169,7 @@ class LocalDownloader(
         val media = Picks.of(job.selectedFormat, post.media)
         media.forEachIndexed { i, m ->
             if (isCancelled()) throw SegmentedDownloader.Paused()
-            onLog("X ${m.kind} ${i + 1}/${media.size}: ${m.fileName}")
+            onLog("${m.kind.replaceFirstChar { it.uppercase() }} ${i + 1}/${media.size}: ${m.fileName}")
             val part = File(dir, "$i.part")
             segmented.download(m.url, part, emptyMap(), isCancelled) { p ->
                 val itemPct = p.total?.takeIf { it > 0 }?.let { p.done.toDouble() / it } ?: 0.0
@@ -404,8 +404,8 @@ class LocalDownloader(
         val (song, copies) = findSong(url, id) ?: return null
         val length = LinkLooks.formatDuration(song.seconds)
         return LinkLook.Offer(song.title, song.cover, copies.take(5).map { c ->
-            Option(Option.Kind.SONG, c.title, listOfNotNull(c.by, LinkLooks.formatDuration(c.seconds).ifEmpty { null }, "on YouTube").joinToString(", "), c.url, LinkLook.Single(song.title, c.seconds, "Youtube", song.cover ?: c.picture, sound = true))
-        }, song = song.artist, line = listOf(song.artist, length).filter { it.isNotEmpty() }.joinToString(", ") + "\n${Songs.service(url)} plays it only in its own app. It is on YouTube too.")
+            Option(Option.Kind.SONG, c.title, listOfNotNull(c.by, LinkLooks.formatDuration(c.seconds).ifEmpty { null }, SiphonFormatters.host(c.url)).joinToString(", "), c.url, LinkLook.Single(song.title, c.seconds, "Youtube", song.cover ?: c.picture, sound = true))
+        }, song = song.artist, line = listOf(song.artist, length).filter { it.isNotEmpty() }.joinToString(", ") + "\nIt only plays in its own app. It is open here too.")
     }
 
     private fun findSong(url: String, id: String): Pair<Song, List<Copy>>? {
@@ -453,7 +453,7 @@ class LocalDownloader(
 
     /** Every song of a list, one after another. What is saved is written down, so a pause costs nothing. */
     private fun bringSongs(job: LocalJobRecord, list: com.antharmaya.siphon.engine.sites.SongList, headers: Map<String, String>, tried: MutableList<List<String>>, onStage: (String) -> Unit, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
-        if (list.said > list.songs.size) onLog("${list.site} shows the first ${list.songs.size} of ${list.said} songs")
+        if (list.said > list.songs.size) onLog("Only the first ${list.songs.size} of ${list.said} songs are shown without an account")
         val files = oneByOne(job, list.songs, { it.page ?: it.name }, { it.name }, onProgress, onLog, isCancelled) { s, shown ->
             onStage("downloading")
             val song = Songs.covered(s, web)
@@ -691,7 +691,7 @@ class LocalDownloader(
                         formats = listOf(FormatOption(id = X_ALL, ext = post.media.first().fileName.substringAfterLast('.'), note = "All media · $note")),
                     ),
                 )
-                onLog("X post: $note")
+                onLog("Post: $note")
                 if (photos > 0) return items to post.title // yt-dlp would only see the video
             }
         }
@@ -762,7 +762,7 @@ class LocalDownloader(
             onStage("resolving")
             runCatching { findSong(job.url, job.id) }.getOrNull()?.let { (song, copies) ->
                 val agreed = Picks.kind(job.selectedFormat) == Picks.SONG_BEST || job.takeFrom == "best"
-                if (!agreed && job.takeFrom == null) throw FoundElsewhere("${Songs.service(job.url)} plays this song only in its own app.", copies.take(4).map { it.place() })
+                if (!agreed && job.takeFrom == null) throw FoundElsewhere("This song only plays in its own app.", copies.take(4).map { it.place() })
                 val from = if (agreed) copies else copies.filter { it.url == job.takeFrom }.ifEmpty { listOf(Copy(job.takeFrom!!, song.title, null, song.seconds, false, null)) }
                 return bringSong(job, song, from, headers, tried, onStage, onProgress, onLog, isCancelled)
             }
@@ -772,7 +772,7 @@ class LocalDownloader(
             onStage("resolving")
             val list = runCatching { Songs.readList(job.url, web) }.getOrNull()
             if (list != null && job.takeFrom == null && Picks.kind(job.selectedFormat) != Picks.SONG_BEST)
-                throw FoundElsewhere("${list.site} plays these songs only in its own app.", listOf(com.antharmaya.siphon.model.Elsewhere("best", "All ${list.songs.size} songs", "Each from its artist where there is one")))
+                throw FoundElsewhere("These songs only play in their own app.", listOf(com.antharmaya.siphon.model.Elsewhere("best", "All ${list.songs.size} songs", "Each from its artist where there is one")))
             list?.let { return bringSongs(job, it, headers, tried, onStage, onProgress, onLog, isCancelled) }
         }
         // A share link stands for a post. A post whose page tells all of it is taken from there.
@@ -811,7 +811,7 @@ class LocalDownloader(
                     throw e
                 } catch (e: Exception) {
                     tried += listOf("x", "failed: ${e.message}")
-                    onLog("X fast path failed (${e.message}); trying yt-dlp")
+                    onLog("The quick way failed (${e.message}); trying yt-dlp")
                 }
             } else {
                 tried += listOf("x", if (post == null) "not public or no media ($elapsed)" else "left to yt-dlp ($elapsed)")

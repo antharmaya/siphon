@@ -155,7 +155,7 @@ object DownloadPump {
                     t is kotlinx.coroutines.CancellationException -> repo.markLocalPaused(job.id)
                 t is FoundElsewhere -> {
                     repo.pointElsewhere(job.id, t.why, t.places)
-                    DownloadNotifications.showDone(context, label, false, "${t.why} It is on YouTube too. Tap to choose.", job.id, again = false)
+                    DownloadNotifications.showDone(context, label, false, "${t.why} It is open elsewhere too. Tap to choose.", job.id, again = false)
                 }
                 else -> {
                     val msg = t.message ?: "Download failed"

@@ -44,11 +44,12 @@ On the phone:
 | | |
 |---|---|
 | **Video and sound** | More than a thousand sites, playlists and channels, live streams, just the sound, or only the part you name |
-| **Songs** | Paste a link from Spotify, Apple Music, Tidal or Deezer: Siphon finds the song where it is open, and puts its name, artist and cover inside |
-| **Pictures** | Every picture of a post at full size, from X, Bluesky, Mastodon and its cousins, Wikimedia Commons, and the digitised books of libraries and museums; and on a computer, whole galleries from hundreds of sites |
+| **Songs** | Paste a link to a song, an album or a playlist. When it only plays in its own app, Siphon shows where the same song is open and you pick; its name, artist and cover go inside |
+| **Pictures** | Every picture of a post at full size, whole galleries, and the digitised books of libraries and museums |
+| **Albums** | A page of small pictures that each lead somewhere: Siphon says which are videos, and brings the real files |
 | **Files and papers** | Any file behind a link, on several connections at once; the PDF behind a paper's page |
-| **Projects** | A GitHub, GitLab or Codeberg link: the whole project, its newest release, one folder, or the app built for your phone |
-| **Shared clouds** | Google Drive files and whole folders, Docs as PDF or Word, MEGA, Dropbox, MediaFire, the Internet Archive |
+| **Projects** | A link to a code project: all of it, its newest release, one folder, or the app built for your phone |
+| **Shared clouds** | Files and whole folders people share from their cloud drives, documents as PDF or Word |
 | **Torrents** | Magnet links and torrent files: see what's inside first, take only what you want |
 | **A whole page** | Every picture it shows, at the largest size, and every file it links to |
 | **What nothing else finds** | Siphon's own browser: play it on the page, and what plays can be kept |
@@ -57,11 +58,11 @@ On the phone:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/antharmaya/siphon/master/install.sh | sh
-siphon 'https://www.youtube.com/watch?v=jNQXAC9IVRw'
+siphon 'https://example.com/a-page-with-a-video'
 ```
 
 No sudo needed. The same engine has a desktop app (`siphon app`), a queue, and a web page your phone can open
-(`siphon serve`). It can send files straight to your own Drive, Dropbox, R2, S3 or NAS.
+(`siphon serve`). It can send files straight to your own cloud storage or NAS.
 [Everything it can do](docs/usage.md)
 
 ## In your browser

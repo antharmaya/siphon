@@ -2,7 +2,7 @@ name: Weekly real links
 
 # Once a week, Siphon downloads short clips from the public base test set (eval/public-corpus.toml) and reports
 # pass or a named reason per kind of site. Sites change without notice; this is how a change shows up before
-# someone pastes a link and it fails. Results are in the run's summary and its report file. A failing link
+# someone pastes a link and it fails. The summary speaks of kinds of links only, never of sites; nothing else is kept. A failing link
 # doesn't turn the run red: a site being down isn't a fault in Siphon. Run it by hand from the Actions tab too.
 
 on:
@@ -31,7 +31,7 @@ jobs:
           mkdir -p eval/reports
           day=$(date -u +%F)
           set +e
-          uv run python scripts/eval_corpus.py --jobs 2 --report "eval/reports/$day.json" > summary.txt 2> progress.txt
+          uv run python scripts/eval_corpus.py --kinds-only --jobs 2 --report "eval/reports/$day.json" > summary.txt 2> /dev/null
           set -e
           {
             echo "## Real links, $day"
@@ -42,14 +42,5 @@ jobs:
             echo
             echo "siphon $(uv run python -c 'import siphon; print(siphon.__version__)'), yt-dlp $(uv run python -c 'import yt_dlp; print(yt_dlp.version.__version__)')"
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: real-links-${{ github.run_id }}
-          path: |
-            eval/reports/
-            summary.txt
-            progress.txt
-          retention-days: 90
       # The runner itself broke (no report at all): that one is ours.
       - run: test -n "$(ls eval/reports/*.json 2>/dev/null)"

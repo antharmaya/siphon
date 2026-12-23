@@ -80,9 +80,6 @@ object Songs {
     /** A song of a list with the cover the list didn't give. */
     fun covered(song: Song, web: Web): Song = if (song.cover != null || song.page == null || "spotify" !in song.page) song else song.copy(cover = picture(player(web.text(song.page.replace(".com/track/", ".com/embed/track/")))))
 
-    /** The service's name, as people say it. */
-    fun service(url: String): String = url.toHttpUrlOrNull()?.host.orEmpty().let { h -> when { "spotify" in h -> "Spotify"; "apple" in h -> "Apple Music"; "tidal" in h -> "Tidal"; "deezer" in h -> "Deezer"; else -> "This service" } }
-
     fun read(url: String, web: Web): Song? {
         val u = url.toHttpUrlOrNull()?.takeIf(::known) ?: return null
         if (u.host.endsWith("deezer.com")) return web.text("https://api.deezer.com/track/${u.parts.last()}").json().let { j ->

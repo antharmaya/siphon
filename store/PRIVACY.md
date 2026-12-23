@@ -17,7 +17,7 @@ siphon is open source (MIT). Everything below can be checked in the code at
 |---|---|---|
 | URLs of media the page loads (video/audio files, HLS and DASH playlists), with their size and type | the browser's network events for the current tab (read-only) | listing the streams in the toolbar popup |
 | `<video>` source URLs and the page title | the page you're on | placing the download button and naming the download |
-| photo URLs and post links on X (twitter.com / x.com) | the page you're on | the button on X photos, at full resolution |
+| photo addresses and post links | the page you're on | the button on photos, at full resolution |
 | when a tab navigates or closes | the browser | clearing that tab's list |
 
 The extension reads nothing else. It doesn't read form fields, messages, passwords or cookies,

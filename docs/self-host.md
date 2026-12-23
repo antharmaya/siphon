@@ -87,7 +87,7 @@ section walks you through a Shortcut. Choose **r2** under *Save to*. When a down
 
 ## Things that go wrong on a server
 
-- **"Sign in to confirm you're not a bot" from YouTube.** Datacenter IP addresses are often
+- **A site asks the server to prove it isn't a bot.** Addresses of data centres are often
   challenged. Export a `cookies.txt` from a browser where you're signed in (see yt-dlp's FAQ on
   exporting cookies), copy it to the box and add `--cookies /path/to/cookies.txt` to the
   `ExecStart` line. A box on a home connection rarely hits this.
