@@ -513,41 +513,25 @@ class LocalDownloader(
     private val doors = Doors()
 
     /**
-     * yt-dlp, as someone the site doesn't know. When it takes this phone for a robot the other ways are tried, and only
-     * when the site shows its door does the person's own sign-in come along: with one, video sites answer a stricter way.
+     * yt-dlp, first without the person's sign-in: with one, video sites answer a stricter way, and an account that asks like
+     * a program can be blocked. When the site takes this phone for a robot the other ways are asked, and a [patient] caller
+     * waits and asks again: which of the many requests of a phone's network is doubted is a matter of chance. Only when the
+     * site shows its door, or nothing else helped, does a sign-in that is there come along.
      * [args] gets what has to be said on the way (headers, address).
      */
     private fun askVideo(url: String, headers: Map<String, String>, id: String, stop: () -> Boolean = { false }, onLog: (String) -> Unit = {}, onLine: ((String) -> Unit)? = null, patient: Boolean = false, args: (List<String>) -> List<String>): Runner.Ran {
-        fun say(h: Map<String, String>) = h.flatMap { (k, v) -> listOf("--add-header", "$k:$v") }
-        fun knows(h: Map<String, String>) = h.keys.any { it.equals("Cookie", true) }
-        val stranger = if (YOUTUBE.containsMatchIn(url)) headers.filterKeys { !it.equals("Cookie", true) } else headers
+        fun ask(h: Map<String, String>, w: Doors.Way) = runner.ytDlp(args(h.flatMap { (k, v) -> listOf("--add-header", "$k:$v") } + w.args), id, onLine)
+        val bare = if (YOUTUBE.containsMatchIn(url)) headers.filterKeys { !it.equals("Cookie", true) } else headers
         val robot = { e: Exception -> FailureReason.isRobotCheck(ytdlpError(e)) }
         val next = { _: Doors.Way -> onLog("The site took this phone for a robot. Asking another way") }
-        val ask = { w: Doors.Way -> runner.ytDlp(args(say(stranger) + w.args), id, onLine) }
-        return try { doors.through(robot, stop, next, ask) } catch (e: IOException) {
-            val why = ytdlpError(e)
-            val doubted = FailureReason.isRobotCheck(why)
-            if (stop() || !doubted && !FailureReason.needsSignIn(why)) throw e
-            // What helps a person helps here: the page opened once in the phone's own browser makes it an ordinary visitor.
-            if (doubted && useInAppSignIn() && System.currentTimeMillis() - visited > VISIT_LASTS_MS) {
-                onLog("Opening the page once, as a visitor")
-                visited = System.currentTimeMillis()
-                runCatching { eye.look(url, true, stop) }
-            }
-            val visitor = withSignIn(url, stranger)
-            if (stop() || !knows(visitor) && !patient) throw e
-            try {
-                if (!knows(visitor)) throw e
-                if (!doubted) onLog("Asking with your sign-in")
-                runner.ytDlp(args(say(visitor)), id, onLine)
-            } catch (e2: IOException) {
-                if (stop() || !patient || !robot(e2)) throw e2
-                doors.patiently(robot, stop, next, { onLog("The site holds back for a moment. Trying again in $it seconds") }, waitFirst = true) { w -> runner.ytDlp(args(say(withSignIn(url, stranger)) + w.args), id, onLine) }
-            }
+        return try {
+            if (patient) doors.patiently(robot, stop, next, { onLog("The site holds back for a moment. Trying again in $it seconds") }) { w -> ask(bare, w) } else doors.through(robot, stop, next) { w -> ask(bare, w) }
+        } catch (e: IOException) {
+            if (stop() || bare.size == headers.size || !(robot(e) || FailureReason.needsSignIn(ytdlpError(e)))) throw e
+            onLog("Asking with your sign-in")
+            ask(headers, Doors.Way.USUAL)
         }
     }
-    /** When a page was last opened only to be let in. */
-    @Volatile private var visited = 0L
 
     /** All a YouTube download needs, in two or three seconds; null when the full way is needed after all. */
     private fun readQuickly(url: String, headers: Map<String, String>, id: String): File? = runCatching {
@@ -1289,7 +1273,6 @@ class LocalDownloader(
         private val OpenPost.hasPictures get() = pieces.any { it.kind == "image" }
         private fun OpenPost.look() = LinkLook.Post(title, pieces.map { Piece(it.url, it.preview ?: it.url.takeIf { _ -> it.kind == "image" }, it.kind != "image") }, author = author, engine = Picks.OPEN, truncated = truncated)
 
-        private const val VISIT_LASTS_MS = 10 * 60_000L
         private val YOUTUBE = Regex("""^https?://(?:[\w-]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be)/""", RegexOption.IGNORE_CASE)
         /**
          * YouTube without its puzzle: three times as fast. Which of YouTube's players still answers that way changes

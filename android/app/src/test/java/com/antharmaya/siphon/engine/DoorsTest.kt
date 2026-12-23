@@ -34,14 +34,16 @@ class DoorsTest {
     }
 
     @Test fun itWaitsAndTriesAgainByItself() {
-        var asked = 0; val waits = mutableListOf<Int>()
-        val r = doors.patiently(::robot, { false }, {}, { waits += it }, pause = {}) { if (++asked < 5) throw IOException(wall); "in" }
-        assertEquals("in" to listOf(20), r to waits)
-        asked = 0; waits.clear()
-        assertThrows(IOException::class.java) { doors.patiently(::robot, { false }, {}, { waits += it }, pause = {}) { asked++; throw IOException(wall) } }
-        assertEquals("and stops some time", listOf(20, 45, 90) to 12, waits to asked)
-        asked = 0
-        assertEquals("in", doors.patiently(::robot, { false }, {}, { assertEquals("not at once again", 0, asked) }, pause = {}, waitFirst = true) { asked++; "in" })
+        val asked = mutableListOf<Way>(); val waits = mutableListOf<Int>()
+        fun ask(letIn: Int) = doors.patiently(::robot, { false }, {}, { waits += it }, pause = {}) { w -> asked += w; if (asked.size < letIn) throw IOException(wall); "in" }
+        assertEquals("in" to listOf(8, 20), ask(5) to waits)
+        assertEquals("all ways, then one at a time", listOf(Way.USUAL, Way.OWN_ADDRESS, Way.SHARED_ADDRESS, Way.USUAL, Way.OWN_ADDRESS), asked)
+        asked.clear(); waits.clear()
+        assertEquals(wall, assertThrows(IOException::class.java) { ask(99) }.message)
+        assertEquals("and stops some time", 5 to 8, waits.size to asked.size)
+    }
+
+    @Test fun waitingEndsWhenThePersonLeavesOrThereIsNothingToWaitFor() {
         var left = false
         assertThrows(InterruptedException::class.java) { doors.patiently(::robot, { left }, {}, { left = true }, pause = {}) { throw IOException(wall) } }
         assertThrows(IOException::class.java) { doors.patiently(::robot, { false }, {}, { throw AssertionError("nothing to wait for") }, pause = {}) { throw IOException("Video unavailable") } }

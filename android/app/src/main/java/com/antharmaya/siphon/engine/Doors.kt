@@ -38,17 +38,21 @@ class Doors(private val now: () -> Long = System::currentTimeMillis) {
     }
 
     /**
-     * [through], and again after a wait when every way met the robot check: it is a matter of a minute or two, and nobody
-     * should have to sit there and press a button for that. [onWait] hears how many seconds the next one is.
+     * [through], and when every way met the robot check, one way after each wait: whether a request is doubted is much a
+     * matter of chance and of a minute or two, and nobody should have to sit there and press a button for that. Few and
+     * further apart, so as not to look like what the site is afraid of. [onWait] hears how many seconds the next one is.
      */
-    fun <T> patiently(isRobotCheck: (Exception) -> Boolean, stop: () -> Boolean, onNext: (Way) -> Unit, onWait: (Int) -> Unit, pause: (Long) -> Unit = Thread::sleep, /** It was asked just now. */ waitFirst: Boolean = false, ask: (Way) -> T): T {
-        for ((n, wait) in WAITS.withIndex()) {
-            if (n > 0 || !waitFirst) try { return through(isRobotCheck, stop, onNext, ask) } catch (e: Exception) { if (stop() || !isRobotCheck(e)) throw e }
+    fun <T> patiently(isRobotCheck: (Exception) -> Boolean, stop: () -> Boolean, onNext: (Way) -> Unit, onWait: (Int) -> Unit, pause: (Long) -> Unit = Thread::sleep, ask: (Way) -> T): T {
+        val met = try { return through(isRobotCheck, stop, onNext, ask) } catch (e: InterruptedException) { throw e } catch (e: Exception) { if (stop() || !isRobotCheck(e)) throw e; e }
+        val ways = order()
+        WAITS.forEachIndexed { n, wait ->
             onWait(wait)
             repeat(wait * 2) { if (stop()) throw InterruptedException("Paused or cancelled"); pause(500) }
+            val w = ways[n % ways.size]
+            try { return ask(w).also { worked(w) } } catch (e: InterruptedException) { throw e } catch (e: Exception) { if (stop()) throw e }
         }
-        return through(isRobotCheck, stop, onNext, ask)
+        throw met
     }
 
-    private companion object { val WAITS = listOf(20, 45, 90); const val KEPT_MS = 30 * 60_000L }
+    private companion object { val WAITS = listOf(8, 20, 40, 60, 90); const val KEPT_MS = 30 * 60_000L }
 }

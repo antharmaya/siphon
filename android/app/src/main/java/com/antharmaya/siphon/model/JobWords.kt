@@ -62,7 +62,6 @@ fun JobWords.Companion.detail(j: UnifiedJob, waited: Long = 0): String? {
     return when (of(j).mark) {
         MarkState.LOOKING -> when {
             j.logs.lastOrNull()?.startsWith("The site holds back") == true -> "$host holds back for a moment. Siphon tries again by itself, you don't have to do anything"
-            j.logs.lastOrNull()?.startsWith("Opening the page once") == true -> "Opening the page once, so $host knows this phone"
             j.logs.takeLast(3).any { "Asking another way" in it } -> "$host took this phone for a robot, so Siphon asks another way"
             j.url.startsWith("magnet") -> if (waited > 20) "Still looking for people who share it. A rare one can take a few minutes" else "Looking for people who share it"
             waited > 12 -> "Still waiting for $host. Some sites take up to a minute"

@@ -123,7 +123,7 @@ fun linkFacts(url: String, look: LinkLook?, peek: PagePeek.Peek?): LinkFacts {
         is LinkLook.Offer -> LinkFacts(look.title ?: peek?.title, look.picture ?: peek?.image, look.line ?: "Take what you came for from $host", LibraryItem.Kind.PHOTO, false)
         is LinkLook.Gone -> LinkFacts(peek?.title, peek?.image, look.why, LibraryItem.Kind.FILE, false)
         LinkLook.Empty -> LinkFacts(peek?.title, peek?.image, "Nothing to download here. Open the page to catch what plays.", LibraryItem.Kind.FILE, false)
-        LinkLook.Doubted -> LinkFacts(peek?.title, peek?.image, "$host isn't sure this phone is a person and holds back for now. Try in a few minutes, or change between Wi-Fi and mobile data", LibraryItem.Kind.VIDEO, false)
+        LinkLook.Doubted -> LinkFacts(peek?.title, peek?.image, "$host isn't sure this phone is a person and holds back for now. That comes and goes: Siphon can keep trying by itself", LibraryItem.Kind.VIDEO, false)
         LinkLook.Locked -> LinkFacts(peek?.title, peek?.image, "$host wants you signed in to see this", LibraryItem.Kind.VIDEO, false)
         is LinkLook.Post -> LinkFacts(look.title ?: peek?.title, look.pieces.firstOrNull()?.picture ?: peek?.image, postLine(look) + ", from $host", LibraryItem.Kind.PHOTO, false)
         is LinkLook.Collection -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, "${count(look)}${total(look)}, from $host" + if (look.entries.firstOrNull()?.kind == "song") "\nThey only play in their own app. They are open elsewhere too." else "", if (look.noun == "files") LibraryItem.Kind.FILE else if (look.noun == "tracks") LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
@@ -281,7 +281,7 @@ fun LookScreen(
                         many != null -> "Choose from ${many.entries.size}"
                         post?.truncated == true -> "Download everything"
                         post != null && post.pieces.size > 1 -> "Download all ${post.pieces.size}"
-                        look == LinkLook.Doubted -> "Try anyway"
+                        look == LinkLook.Doubted -> "Keep trying"
                         review && plays -> "See the qualities"
                         dest != "device" -> "Download ${places(state).firstOrNull { it.id == dest }?.on.orEmpty()}"
                         offer?.song != null -> "Download from there"

@@ -34,7 +34,8 @@ class WalkTest {
     private fun pass(ms: Long = 1600) = ui.mainClock.advanceTimeBy(ms)
     /** Lets the screen take the tap in before time moves on, as a phone does every frame. */
     private fun SemanticsNodeInteraction.tap() {
-        performClick()
+        // Between two pictures there may be nothing to touch yet; a finger waits too.
+        runCatching { performClick() }.onFailure { ui.waitForIdle(); pass(400); performClick() }
         Snapshot.sendApplyNotifications()
         ui.waitForIdle()
         pass()

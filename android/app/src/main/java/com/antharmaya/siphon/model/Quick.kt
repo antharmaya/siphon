@@ -28,7 +28,7 @@ data class Quick(
                 is LinkLook.Gone -> Quick("Close")
                 LinkLook.Locked -> Quick("Sign in once", inApp = true)
                 LinkLook.Empty -> Quick("Open the page", inApp = true)
-                LinkLook.Doubted -> Quick("Try again", at.copy(audioOnly = audio))
+                LinkLook.Doubted -> Quick("Keep trying", at.copy(audioOnly = audio))
                 is LinkLook.File -> Quick("Download", at)
                 is LinkLook.Single -> {
                     val song = offer?.song
