@@ -4,14 +4,26 @@
 set -u
 apk=$(ls "$1"/*.apk | head -1); out=$2; mkdir -p "$out"
 app=com.antharmaya.siphon.debug
-magnet='magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337'
+# Without a name in it: Siphon has to find that out by itself.
+magnet='magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337'
 fell=0; n=0; last=
 
 shot() { n=$((n + 1)); adb exec-out screencap -p > "$out/$(printf %02d $n)-$1.png"; }
+# What the screen says. Another app that hangs puts a notice over everything: it is closed. Were it Siphon, that is a failure.
+look() {
+  local i s
+  for i in 1 2 3; do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; s=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr -d '\r')
+    echo "$s" | grep -q 'aerr_close' || break
+    if echo "$s" | grep -qi 'text="Siphon[^"]*\(responding\|stopp\)'; then echo "SIPHON DOESN'T ANSWER" >&2; echo 1 > "$out/hangs"; fi
+    set -- $(echo "$s" | tr '>' '\n' | grep aerr_close | head -1 | grep -oE '\[[0-9]+,[0-9]+\]' | tr -c '0-9' ' ')
+    adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); sleep 2
+  done
+  echo "$s"
+}
 # Taps what carries these words; quietly does nothing when it isn't there.
 tap() {
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  local at; at=$(adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -E "(text|content-desc)=\"$1" | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+' | tr '\n' ' ')
+  local at; at=$(look | tr '>' '\n' | grep -E "(text|content-desc)=\"$1" | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+' | tr '\n' ' ')
   [ -n "$at" ] || { echo "  not there: $1"; return 1; }
   set -- $at; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); sleep 2
 }
@@ -24,6 +36,7 @@ alive() {
 open() { adb shell am start -W -n $app/com.antharmaya.siphon.MainActivity "$@" > /dev/null; sleep 6; last=$(adb shell pidof $app | tr -d '\r'); }
 
 adb wait-for-device; adb logcat -c; adb logcat -b crash -c
+adb shell settings put secure immersive_mode_confirmations confirmed # Android explains full screen once, right over the film
 adb shell settings put global hide_error_dialogs 1 # another app falling over must not cover this one
 adb install -r -g "$apk" || exit 1
 echo "Android $(adb shell getprop ro.build.version.release), page size $(adb shell getconf PAGE_SIZE)"
@@ -33,7 +46,7 @@ tap 'By kind'; tap 'Keep it'; shot home; alive home
 for s in Connections Library Settings; do tap "$s"; shot "$s"; adb shell input keyevent BACK; sleep 1; done; alive places
 
 echo "in other languages, picked in Siphon's own settings"
-says() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; if adb shell cat /sdcard/ui.xml | grep -q "$1"; then echo "  says: $1"; else echo "DOES NOT SAY: $1"; fell=1; fi; }
+says() { if look | grep -q "$1"; then echo "  says: $1"; else echo "DOES NOT SAY: $1"; fell=1; fi; }
 tap Settings; tap Language; shot languages; tap 'తెలుగు'; sleep 3; says 'సెట్టింగ్స్'; shot telugu-settings; adb shell input keyevent BACK; sleep 2; says 'లింక్ పేస్ట్'; shot telugu; alive telugu
 tap 'సెట్టింగ్స్'; tap 'భాష'; tap 'العربية'; sleep 3; says 'الإعدادات'; shot arabic-settings; adb shell input keyevent BACK; sleep 2; says 'رابط'; shot arabic; alive arabic
 open; says 'رابط'; shot arabic-opened-again
@@ -50,20 +63,24 @@ size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); adb shell input 
 adb shell input keyevent BACK; sleep 2; film; sleep 2; says 'From the start'; shot film-goes-on; adb shell input keyevent BACK; sleep 1; alive film
 
 echo "the phone's own folders, turned on in Settings"
-open; tap Library; shot library-before; if adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb shell cat /sdcard/ui.xml | grep -q 'This phone'; then echo "THE GALLERY IS THERE UNASKED"; fell=1; else echo "  not there until asked for"; fi
+open; tap Library; shot library-before; if look | grep -q 'This phone'; then echo "THE GALLERY IS THERE UNASKED"; fell=1; else echo "  not there until asked for"; fi
 adb shell input keyevent BACK; sleep 1; tap Settings; adb shell input swipe 500 1500 500 700 400; sleep 2; tap 'Phone gallery'; sleep 2; shot gallery-on; adb shell input keyevent BACK; sleep 1
 tap Library; tap 'This phone'; sleep 3; shot folders; says 'All videos'; tap 'Walk'; sleep 2; shot folder; tap 'film'; sleep 5; shot folder-film; tap 'Delete'; sleep 2; shot folder-bin; adb shell input keyevent BACK; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1; alive gallery
 
 echo "a torrent"
 adb shell am start -W -a android.intent.action.VIEW -d "'$magnet'" -n $app/com.antharmaya.siphon.MainActivity > /dev/null; sleep 25; shot torrent-looked; alive torrent-looked
 tap 'Download all' || tap 'Download'; sleep 6; tap 'Not now'; shot torrent-started; alive torrent-started
-tap 'Big Buck'; sleep 2; tap 'See inside'; sleep 2; shot torrent-inside
+tap 'Big Buck'; sleep 2; says 'Big Buck Bunny'; shot torrent-screen
+for i in 1 2 3 4 5 6 7 8; do look | grep -q 'content-desc="Play, ' && break; sleep 5; done
+echo "its film, played while it is downloaded"
+tap 'Play, .*mp4'; sleep 9; shot torrent-film; adb shell input tap 500 700; sleep 1; shot torrent-film-controls; alive torrent-film
+adb shell input keyevent BACK; sleep 2; tap 'See inside'; sleep 2; says 'Files'; shot torrent-inside
 echo "the torrent part falls over; the app stays and the torrent goes on"
 adb root > /dev/null 2>&1; sleep 4; adb wait-for-device
 for how in SEGV KILL; do
   part=$(adb shell pidof $app:torrents | tr -d '\r')
   if [ -z "$part" ]; then echo "  no torrent part is running"; else
-    adb shell kill -s $how "$part"; sleep 9; now=$(adb shell pidof $app:torrents | tr -d '\r'); echo "  ended with $how: was $part, is ${now:-nothing}"
+    adb shell kill -s $how "$part"; now=; for i in 1 2 3 4 5 6; do sleep 4; now=$(adb shell pidof $app:torrents | tr -d '\r'); [ -n "$now" ] && break; done; echo "  ended with $how: was $part, is ${now:-nothing}"
     [ -n "$now" ] && [ "$now" != "$part" ] || { echo "THE TORRENT DID NOT GO ON after $how"; fell=1; }
     shot "torrent-after-$how"; alive "torrent-after-$how"
   fi
@@ -92,4 +109,5 @@ grep -E "reason=|description=" "$out/exits.txt" | head -20
 # 4: crash, 5: crash in native code, 6: didn't answer. An engine that can't start on an emulator isn't the app closing.
 if grep -qE "Process: $app,|>>> $app <<<" "$out/crash.txt"; then echo "--- what it said"; grep -A60 -E "Process: $app,|>>> $app <<<" "$out/crash.txt" | head -80; fell=1; fi
 if grep -A1 "process=$app reason" "$out/exits.txt" | grep -E "reason=(2|3|4|5|6|9|13) "; then fell=1; fi
+[ -e "$out/hangs" ] && fell=1
 exit $fell
