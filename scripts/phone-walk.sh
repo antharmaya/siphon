@@ -73,8 +73,8 @@ tap 'Download all' || tap 'Download'; sleep 6; tap 'Not now'; shot torrent-start
 tap 'Big Buck'; sleep 2; says 'Big Buck Bunny'; shot torrent-screen
 for i in 1 2 3 4 5 6 7 8; do look | grep -q 'content-desc="Play, ' && break; sleep 5; done
 echo "its film, played while it is downloaded"
-tap 'Play, .*mp4'; sleep 9; shot torrent-film; adb shell input tap 500 700; sleep 1; shot torrent-film-controls; alive torrent-film
-adb shell input keyevent BACK; sleep 2; tap 'See inside'; sleep 2; says 'Files'; shot torrent-inside
+tap 'Play, .*mp4'; sleep 25; shot torrent-film; adb shell input tap 500 700; sleep 1; shot torrent-film-controls; alive torrent-film
+adb shell input keyevent BACK; sleep 2; adb shell input swipe 500 1300 500 700 300; sleep 1; tap 'See inside'; sleep 2; says 'Files'; shot torrent-inside
 echo "the torrent part falls over; the app stays and the torrent goes on"
 adb root > /dev/null 2>&1; sleep 4; adb wait-for-device
 for how in SEGV KILL; do

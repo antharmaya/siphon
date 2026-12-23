@@ -187,7 +187,7 @@ fun JobScreen(
                         PieceMap(inside)
                         Say(listOf(inside.giversSay, inside.says).firstOrNull { it.isNotBlank() } ?: w.text, size = 15.sp)
                         // What is in it, there at once; the rest is one tap further.
-                        inside.files.sortedByDescending { it.path.isNotEmpty() }.let { if (it.size > FEW) it.take(FEW - 1) else it }.forEach { f -> FileRow(f) { onPlay(f) } }
+                        inside.files.sortedByDescending { it.path.isNotEmpty() }.take(FEW).forEach { f -> FileRow(f) { onPlay(f) } }
                         if (partsOf(inside, reins).isNotEmpty()) SmallButton(say(R.string.see_inside), { within = true })
                     }
                     else -> Column {
@@ -270,7 +270,7 @@ private fun StepRow(s: Step, last: Boolean, detail: String? = null) {
     }
 }
 
-private const val FEW = 3
+private const val FEW = 2
 
 /** Everything the engine said, following along until you scroll up. */
 @Composable

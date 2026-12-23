@@ -153,7 +153,7 @@ class TorrentEngine(private val kept: File) {
                     if (st != null && st.state() !in READING) {
                         val total = size()
                         if (steer.changes != set) { set = steer.changes; steer.apply(s, h!!, fs.numFiles()); Insides.steer(job, steer.also { r -> r.ask = { runCatching { h!!.forceReannounce(); h!!.forceDHTAnnounce() } } }) }
-                        if (System.nanoTime() - ends > 2_000_000_000L) { ends = System.nanoTime(); runCatching { endsFirst(ti, h!!, want()) } }
+                        if (System.nanoTime() - ends > 2_000_000_000L) { ends = System.nanoTime(); runCatching { endsFirst(ti, h!!, want()) }; if (playing != 0L && System.nanoTime() - playing > WATCHED_NS) watched(false) }
                         steer.eyes = { file, at -> reach(ti, h!!, file, at) }
                         if (Insides.isWatched(job) && System.nanoTime() - drawn > 900_000_000L) { drawn = System.nanoTime(); runCatching { Insides.show(job, inside(ti, h!!, st, real, steer), st.downloadPayloadRate().toLong()) } }
                         s.downloadRateLimit(limit() * 1024)
@@ -174,6 +174,7 @@ class TorrentEngine(private val kept: File) {
             } finally {
                 // Leaving the torrent closes its files; what's on disk stays for the next time. Nobody may ask it anything after that.
                 steer.eyes = null
+                watched(false)
                 h?.let { runCatching { it.pause(); if (whole) soFar(id).delete() else remember(s, it, id, true); s.remove(it) } }
                 Insides.end(job)
                 Thread.sleep(300)
@@ -234,6 +235,17 @@ class TorrentEngine(private val kept: File) {
     }
 
     private var before: Pair<Int, Int>? = null
+    @Volatile private var playing = 0L
+
+    /**
+     * While someone watches, less is asked of each person at a time: what was asked can't be taken back, and the part
+     * that is needed now would wait behind it. Afterwards they are asked for more again, which is a little faster.
+     */
+    private fun watched(now: Boolean) {
+        if (now == (playing != 0L)) { if (now) playing = System.nanoTime(); return }
+        playing = if (now) System.nanoTime() else 0L
+        synchronized(lock) { session }?.applySettings(SettingsPack().setInteger(org.libtorrent4j.swig.settings_pack.int_types.request_queue_time.swigValue(), if (now) 1 else 3))
+    }
 
     /**
      * How much of [file] is here in one piece from [at] on. What is missing from there is asked for with a deadline, the
@@ -253,7 +265,8 @@ class TorrentEngine(private val kept: File) {
             // Someone jumped to another place: what was urgent before no longer is.
             if (before?.let { (f, q) -> f == file && p in q..q + enough } != true) h.clearPieceDeadlines()
             before = file to p
-            for ((n, q) in (p..minOf(last, enough)).withIndex()) if (!h.havePiece(q)) h.setPieceDeadline(q, n * 400)
+            watched(true)
+            for ((n, q) in (p..minOf(last, enough)).withIndex()) if (!h.havePiece(q)) h.setPieceDeadline(q, n * PACE_MS)
         }
         return (p * long - from).coerceIn(0, size - at)
     }
@@ -344,7 +357,11 @@ class TorrentEngine(private val kept: File) {
         private val READING by lazy { setOf(TorrentStatus.State.CHECKING_FILES, TorrentStatus.State.CHECKING_RESUME_DATA) }
         private fun priority(t: Turn) = when (t) { Turn.FIRST -> Priority.TOP_PRIORITY; Turn.YES -> Priority.DEFAULT; Turn.NO -> Priority.IGNORE }
         private const val UP = 200 * 1024
-        private const val AHEAD = 24L * 1024 * 1024
+        // Measured with an open film from real people (WatchLiveTest): 24 MB stood still for 8 s in the first minute, since all of
+        // it was equally urgent and came in any order; 4 MB, asked for in short turns, not once.
+        private const val AHEAD = 4L * 1024 * 1024
+        private const val PACE_MS = 80
+        private const val WATCHED_NS = 120_000_000_000L
         private const val HEAD = 2L * 1024 * 1024
         private const val TAIL = 1024L * 1024
         private const val LOOK_SECONDS = 60
