@@ -7,6 +7,8 @@ import type { JobRow } from "./types.ts";
 export const STALE_UPLOAD_MS = 24 * 60 * 60_000;
 /** A relay job with no progress for this long lost its relay (container stopped, laptop slept). */
 export const STALE_ACTIVE_JOB_MS = 2 * 60 * 60_000;
+/** A phone may be off for a day in the middle of one. */
+export const STALE_PHONE_JOB_MS = 24 * 60 * 60_000;
 const PAIR_LIMIT_KEEP_MS = 2 * 24 * 60 * 60_000;
 
 function isoBefore(ms: number, now = Date.now()): string {
@@ -64,10 +66,10 @@ export async function runMaintenance(env: Env, now = Date.now()): Promise<Mainte
 		`UPDATE jobs
 		 SET status = 'error', stage = 'failed', error = 'The relay stopped responding. Retry to run it again.',
 		     progress_json = NULL, finished = ?1, updated_at = ?1
-		 WHERE status = 'active' AND updated_at < ?2
+		 WHERE status = 'active' AND updated_at < CASE WHEN dest = 'phone' THEN ?3 ELSE ?2 END
 		 RETURNING *`,
 	)
-		.bind(nowIso(), isoBefore(STALE_ACTIVE_JOB_MS, now))
+		.bind(nowIso(), isoBefore(STALE_ACTIVE_JOB_MS, now), isoBefore(STALE_PHONE_JOB_MS, now))
 		.all<JobRow>();
 	for (const row of stuck.results || []) {
 		await appendEvent(env, "job", serializeJob(row));

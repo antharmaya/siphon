@@ -207,6 +207,14 @@ quality review sheet.
   can't decode (a 4K AV1 film came down for a 1080p phone that couldn't play it). A look tries the site's embed player before it says
   a sign-in is needed, and reads big video sites without their puzzle. Settings (`SettingsScreen`) shows each choice live. Known: joining and
   copying a big file into Downloads still takes a minute or two on Android 10; 11+ moves it.
+- **0.7.4:** *a link goes straight to the person's own phone.* Many sites turn a server away and serve a phone at home, so the phone does the fetching.
+  - Hub: `dest: "phone"` keeps a job `held`/`phone`; no relay claims it. `POST /jobs/:id/take` (a paired device; the first one gets it) and `/report` (`takeOnPhone`, `reportFromPhone`
+    in `relay.ts`). Tried again, it waits for a phone again. The file stays on the phone; the hub learns its name and size.
+  - Page: "On my phone" beside the qualities, and on every row or failure our server can't get. In an Android browser the same button opens Siphon's sheet at once
+    (`siphon://get?u=…`, through an `intent:` address); nothing starts until it is tapped.
+  - Phone: taken at once from the live stream while Siphon is open (`takeSent`), else `SentLinks` looks about every 15 minutes (JobScheduler, no push service). When Android doesn't let
+    it start by itself, a notification says a link waits. Not seen on a real phone yet.
+  - The cloud image carries the LGPL FFmpeg now; Debian's own is built with GPL parts. The build fails if one with them gets in.
 - **0.7.3:** no site is named in Siphon's own words, in the app, the hub, the command line or the documents: a row shows the address it leads to, and results are told by kind of link.
   A table of results by site and the store planning left the repo.
 - **0.7.2** (albums and pasted item pages seen working on the owner's phone, 2026-12-23)**:**

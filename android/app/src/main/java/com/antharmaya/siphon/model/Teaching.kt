@@ -50,6 +50,7 @@ object SettingHelp {
     const val SIGN_IN = "Sends your sign-in from Siphon's browser, for posts that need you logged in."
     const val HAND_OFF = "If the phone can't get a link, your paired machine tries it instead."
     const val VAULT = "Copies each finished download to your vault, so it's safe if you lose the phone."
+    const val SENT_LINKS = "Links you send from the web come to this phone, at once while Siphon is open."
     const val AUTO_PULL = "Copies files your paired machine finishes into Downloads/Siphon on this phone."
     const val BOX_PARALLEL = "How many downloads your paired machine runs at once."
     const val PAIRING = "Optional: a computer, server or Cloudflare hub that downloads for this phone."
@@ -61,6 +62,6 @@ object SettingHelp {
     val all: List<String>
         get() = listOf(
             AUDIO_ONLY, REVIEW_FIRST, SECTION, SPONSORBLOCK, PLAYLIST, RESOLVER, SIGN_IN, HAND_OFF,
-            VAULT, AUTO_PULL, BOX_PARALLEL, PAIRING, UPDATE_YTDLP, CLEAR_LIST, NEEDS_PAIRING,
+            VAULT, AUTO_PULL, SENT_LINKS, BOX_PARALLEL, PAIRING, UPDATE_YTDLP, CLEAR_LIST, NEEDS_PAIRING,
         ) + SiphonPreset.entries.flatMap { p -> listOf(Phone(), Phone(2160, plays4k = true), Phone(1080, plays4k = true)).flatMap { listOf(Quality.good(p, it), Quality.cost(p, it)) } } + RunMode.entries.flatMap { listOfNotNull(it.line, it.setupHint) }
 }

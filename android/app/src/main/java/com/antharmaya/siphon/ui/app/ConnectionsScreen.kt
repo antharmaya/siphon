@@ -105,6 +105,11 @@ fun ConnectionsScreen(
                         var pull by remember { mutableStateOf(prefs.autoPullFromBox) }
                         var hand by remember { mutableStateOf(prefs.sendToBoxOnFailure) }
                         var many by remember(state.boxSettings.concurrency) { mutableFloatStateOf(state.boxSettings.concurrency.toFloat().coerceIn(1f, 8f)) }
+                        if (state.boxStatus?.features?.contains("phone") == true) {
+                            val at = androidx.compose.ui.platform.LocalContext.current
+                            var sent by remember { mutableStateOf(prefs.takesSentLinks) }
+                            Toggle("Take links I send from the web", SettingHelp.SENT_LINKS, sent) { sent = it; prefs.takesSentLinks = it; com.antharmaya.siphon.engine.SentLinks.plan(at, it) }
+                        }
                         Toggle("Bring files to this phone", SettingHelp.AUTO_PULL, pull) { pull = it; prefs.autoPullFromBox = it }
                         Toggle("Hand over what fails here", SettingHelp.HAND_OFF, hand) { hand = it; prefs.sendToBoxOnFailure = it }
                         Gap(6.dp)

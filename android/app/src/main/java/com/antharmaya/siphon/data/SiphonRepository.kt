@@ -586,6 +586,7 @@ class SiphonRepository(private val context: Context) {
 
     fun connectBoxStream() {
         sseJob?.cancel()
+        com.antharmaya.siphon.engine.SentLinks.plan(context, prefs.hasBoxConfig && prefs.takesSentLinks)
         if (!prefs.hasBoxConfig) return
         _state.update { it.copy(boxPaired = true) }
         sseJob = scope.launch {
@@ -673,6 +674,7 @@ class SiphonRepository(private val context: Context) {
                     ev.jobs.forEach { boxJobsMap[it.id] = it }
                 }
                 publishJobs()
+                takeSent(ev.jobs)
             }
             is BoxEvent.JobUpdated -> {
                 val prevStatus = synchronized(boxJobsMap) {
@@ -681,6 +683,7 @@ class SiphonRepository(private val context: Context) {
                     prev
                 }
                 publishJobs()
+                takeSent(listOf(ev.job))
                 if (prefs.autoPullFromBox && prevStatus != "done" && ev.job.status == "done" && ev.job.files.isNotEmpty()) {
                     val u = toUnified(ev.job)
                     pullBoxJobToDevice(u)
@@ -702,6 +705,43 @@ class SiphonRepository(private val context: Context) {
                 publishJobs()
             }
         }
+    }
+
+    private val taking: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val told = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Links the person sent from the hub's page: this phone fetches them. */
+    private fun takeSent(jobs: Collection<BoxJob>) {
+        if (prefs.takesSentLinks) jobs.filter { it.waitsForPhone && taking.add(it.id) }.forEach { j -> scope.launch { takeOne(j) } }
+    }
+
+    private suspend fun takeOne(waiting: BoxJob): Boolean {
+        val j = runCatching { boxClient.takeJob(waiting.id) }.getOrElse { taking -= waiting.id; return false }
+        if (!j.url.startsWith("http")) return false
+        val record = LocalJobRecord(
+            id = newJobId(), url = j.url, added = nowIso(), hubJob = j.id, audioOnly = j.audio,
+            // "Best" on the page means what this phone does best with.
+            preset = if (j.preset == null || j.preset == SiphonPreset.BEST.id) prefs.defaultPreset.id else SiphonPreset.fromId(j.preset).id,
+            takeFrom = j.format?.takeIf { it.startsWith("from:") }?.removePrefix("from:")?.takeIf { it == "best" || it.startsWith("https://") || it.startsWith("http://") },
+        )
+        synchronized(localJobsLock) { localJobs.add(0, record); prefs.saveLocalJobs(localJobs) }
+        publishJobs()
+        DownloadService.kick(context)
+        return true
+    }
+
+    /** Asked now and then while Siphon is closed. Takes what waits when Android lets it work then; otherwise gives back what waits, to be shown. */
+    suspend fun lookForSent(may: Boolean = mayRun()): List<BoxJob> {
+        if (!prefs.hasBoxConfig || !prefs.takesSentLinks) return emptyList()
+        val waiting = runCatching { boxClient.listJobs() }.getOrDefault(emptyList()).filter { it.waitsForPhone && it.id !in taking }
+        if (!may) return waiting
+        waiting.forEach { if (taking.add(it.id)) takeOne(it) }
+        return emptyList()
+    }
+
+    private fun tellHub(j: LocalJobRecord?, how: com.antharmaya.siphon.data.PhoneReport) {
+        val id = j?.hubJob ?: return
+        scope.launch { runCatching { boxClient.reportJob(id, how) } }
     }
 
     /** Closed from outside while it worked: swiped away or cleared, not updated, crashed or restarted. */
@@ -773,8 +813,13 @@ class SiphonRepository(private val context: Context) {
     fun updateLocalStage(id: String, stage: String) =
         mutateLocal(id) { it.copy(stage = stage) }
 
-    fun updateLocalProgress(id: String, progress: JobProgress) =
+    fun updateLocalProgress(id: String, progress: JobProgress) {
         mutateLocal(id, persist = false) { it.copy(progress = progress) }
+        val now = System.currentTimeMillis()
+        if (now - (told[id] ?: 0) < 4_000) return
+        told[id] = now
+        getLocal(id)?.takeIf { it.hubJob != null }?.let { tellHub(it, PhoneReport("active", it.title, percent = progress.percent)) }
+    }
 
     fun appendLocalLog(id: String, line: String) =
         mutateLocal(id, persist = false) { it.copy(logs = (it.logs + line).takeLast(200)) }
@@ -796,6 +841,8 @@ class SiphonRepository(private val context: Context) {
             )
         }
         val finished = getLocal(id)
+        told -= id
+        tellHub(finished, PhoneReport("done", finished?.title, finished?.size))
         if (finished != null && finished.sending.isNotEmpty()) return
         if (finished != null) (prefs.ownPlaces.filter { it.always || it.id == finished.sendTo }).forEach { send(finished.savedFiles, it, finished.title, finished.thumb, finished.url) }
         if (finished != null) faces.keep(finished.savedFiles.map { it.uri }, finished.url, finished.title.takeIf { finished.savedFiles.size == 1 || finished.chosen?.source in setOf("x", "page", "gallery") }, finished.thumb)
@@ -846,8 +893,9 @@ class SiphonRepository(private val context: Context) {
     }
 
     /** The link can't give it, and here is where it is. The person picks; nothing is sent on or fetched meanwhile. */
-    fun pointElsewhere(id: String, why: String, places: List<com.antharmaya.siphon.model.Elsewhere>) = mutateLocal(id) {
-        it.copy(status = "error", stage = "elsewhere", error = why, elsewhere = places, finished = nowIso(), progress = null)
+    fun pointElsewhere(id: String, why: String, places: List<com.antharmaya.siphon.model.Elsewhere>) {
+        mutateLocal(id) { it.copy(status = "error", stage = "elsewhere", error = why, elsewhere = places, finished = nowIso(), progress = null) }
+        tellHub(getLocal(id), PhoneReport("active", getLocal(id)?.title))
     }
 
     fun takeFrom(job: UnifiedJob, place: com.antharmaya.siphon.model.Elsewhere) {
@@ -859,6 +907,7 @@ class SiphonRepository(private val context: Context) {
         mutateLocal(id) {
             it.copy(status = "error", stage = "failed", error = error, finished = nowIso(), progress = null)
         }
+        getLocal(id)?.takeIf { it.hubJob != null }?.let { tellHub(it, PhoneReport("error", it.title, error = error)); return } // the hub sent it here: it doesn't go back there
         if (!EscalationRules.shouldEscalate(prefs.sendToBoxOnFailure, prefs.hasBoxConfig, error)) return
         val job = getLocal(id) ?: return
         scope.launch {
@@ -888,7 +937,7 @@ class SiphonRepository(private val context: Context) {
     fun markLocalPaused(id: String) =
         mutateLocal(id) { it.copy(status = "paused", stage = "queued", progress = it.progress?.copy(speed = null, eta = null)) }
 
-    private fun getLocal(id: String): LocalJobRecord? = synchronized(localJobsLock) {
+    internal fun getLocal(id: String): LocalJobRecord? = synchronized(localJobsLock) {
         localJobs.firstOrNull { it.id == id }
     }
 
@@ -907,7 +956,7 @@ class SiphonRepository(private val context: Context) {
 
     private fun publishJobs() {
         val localSnapshot = synchronized(localJobsLock) { localJobs.map(::toUnified) }
-        val boxSnapshot = synchronized(boxJobsMap) { boxJobsMap.values.map(::toUnified) }
+        val boxSnapshot = synchronized(boxJobsMap) { boxJobsMap.values.filter { it.dest != "phone" }.map(::toUnified) } // those are here as this phone's own
         val combined = (localSnapshot + boxSnapshot).sortedWith(
             compareBy<UnifiedJob> { statusRank(it.status) }
                 .thenByDescending { it.added },

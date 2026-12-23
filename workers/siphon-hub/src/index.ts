@@ -11,6 +11,10 @@ import {
 	handleRelayClaim,
 	handleRelayComplete,
 	handleRelayFail,
+	PHONE_WAITS,
+	reportFromPhone,
+	takeOnPhone,
+	waitForPhone,
 	handleRelayHeartbeat,
 	handleRelayProgress,
 	serializeJob,
@@ -163,6 +167,7 @@ export default {
 					"events.resume",
 					"jobs.pause",
 					"jobs.retry",
+					"phone",
 					"jobs.log",
 					"settings",
 					"vault",
@@ -244,7 +249,9 @@ export default {
 
 			const preset = VALID_PRESETS.has(body.preset || "") ? String(body.preset) : "best";
 			const dest = String(body.dest || "r2").slice(0, 40);
-			const hold = Boolean(body.hold);
+			// For the person's own phone: kept here until it takes it. Neither this server nor a relay touches it.
+			const forPhone = dest === "phone";
+			const hold = Boolean(body.hold) || forPhone;
 			const id = randomHex(4);
 			const iso = nowIso();
 
@@ -257,7 +264,7 @@ export default {
 					id,
 					safeUrl.toString(),
 					hold ? "held" : "active",
-					hold ? "inspecting" : "resolving",
+					forPhone ? PHONE_WAITS : hold ? "inspecting" : "resolving",
 					preset,
 					body.audio ? 1 : 0,
 					body.format || null,
@@ -272,6 +279,15 @@ export default {
 					actor.email,
 				)
 				.run();
+
+			if (forPhone) {
+				const row = await env.DB.prepare("SELECT * FROM jobs WHERE id = ?1")
+					.bind(id)
+					.first<JobRow>();
+				const jobObj = serializeJob(row!);
+				await appendEvent(env, "job", jobObj);
+				return jsonResp(jobObj, 201);
+			}
 
 			// Try Edge Funnel synchronously first unless hold=true or caller explicitly forces box-only.
 			if (
@@ -345,7 +361,7 @@ export default {
 		}
 
 		const jobMatch = path.match(
-			/^\/api\/jobs\/([^/]+)(?:\/(start|pause|resume|retry|log|inspect)|\/files\/(\d+))?$/,
+			/^\/api\/jobs\/([^/]+)(?:\/(start|pause|resume|retry|log|inspect|take|report)|\/files\/(\d+))?$/,
 		);
 		if (jobMatch) {
 			const [, jobId, action, fileIdxStr] = jobMatch;
@@ -398,6 +414,9 @@ export default {
 				return jsonResp({ lines });
 			}
 
+			if (action === "take" && method === "POST") return takeOnPhone(jobId, actor, env);
+			if (action === "report" && method === "POST") return reportFromPhone(row, req, actor, env);
+
 			if (action === "pause" && method === "POST") {
 				if (row.status === "done" || row.status === "error")
 					return errResp(409, `cannot pause ${row.status} job`);
@@ -418,6 +437,8 @@ export default {
 				if (action === "start" && row.status !== "held") return errResp(409, "job is not held");
 				if (action === "resume" && row.status !== "paused")
 					return errResp(409, "job is not paused");
+
+				if (row.dest === "phone") return waitForPhone(jobId, env);
 
 				let nextPreset = row.preset;
 				let nextAudio = row.audio;

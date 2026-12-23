@@ -60,6 +60,11 @@ class SiphonPrefs(private val context: Context) {
         get() = prefs.getBoolean("default_sponsorblock", false)
         set(value) = prefs.edit { putBoolean("default_sponsorblock", value) }
 
+    /** Links sent from the hub's page to the person's phone are fetched by this one. */
+    var takesSentLinks: Boolean
+        get() = prefs.getBoolean("takes_sent_links", true)
+        set(value) = prefs.edit { putBoolean("takes_sent_links", value) }
+
     var autoPullFromBox: Boolean
         get() = prefs.getBoolean("auto_pull_from_box", false)
         set(value) = prefs.edit { putBoolean("auto_pull_from_box", value) }

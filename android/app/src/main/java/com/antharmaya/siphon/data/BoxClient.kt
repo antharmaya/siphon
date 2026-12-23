@@ -60,6 +60,9 @@ private data class ProgressEventPayload(
 )
 
 @Serializable
+data class PhoneReport(val status: String, val title: String? = null, val size: Long? = null, val percent: Double? = null, val error: String? = null)
+
+@Serializable
 private data class LogPayload(val lines: List<String> = emptyList())
 
 @Serializable
@@ -186,6 +189,12 @@ class BoxClient(
     suspend fun resumeJob(id: String): BoxJob = postJson("/api/v1/jobs/$id/resume", "{}")
 
     suspend fun retryJob(id: String): BoxJob = postJson("/api/v1/jobs/$id/retry", "{}")
+
+    /** A link that waits on the hub, for this phone from now on. Throws when another phone was faster. */
+    suspend fun takeJob(id: String): BoxJob = postJson("/api/v1/jobs/$id/take", "{}")
+
+    /** How it goes here. The file stays on the phone. */
+    suspend fun reportJob(id: String, how: PhoneReport): BoxJob = postJson("/api/v1/jobs/$id/report", json.encodeToString(how))
 
     suspend fun deleteJob(id: String) {
         delete("/api/v1/jobs/$id")

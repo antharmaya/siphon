@@ -124,7 +124,12 @@ data class BoxJob(
     val progress: JobProgress? = null,
     val preset: String? = null,
     val audio: Boolean = false,
-)
+    /** "phone": it waits for the person's phone, or is on it. */
+    val dest: String? = null,
+    val format: String? = null,
+) {
+    val waitsForPhone: Boolean get() = dest == "phone" && status == "held" && stage == "phone"
+}
 
 @Serializable
 data class BoxSettings(
@@ -218,6 +223,8 @@ data class LocalJobRecord(
     val elsewhere: List<Elsewhere> = emptyList(),
     /** The one of them the person picked. */
     val takeFrom: String? = null,
+    /** Sent here from the hub: the job there that hears how it goes. */
+    val hubJob: String? = null,
 )
 
 data class UnifiedJob(
@@ -300,6 +307,9 @@ object SiphonFormatters {
     private val URL_REGEX = Regex("""https?://[^\s<>"'\)\]]+""", RegexOption.IGNORE_CASE)
 
     private val MAGNET = Regex("""magnet:\?[^\s<>"']+""", RegexOption.IGNORE_CASE)
+
+    /** The link inside "siphon://get?u=…", which the hub's page opens on the phone itself. */
+    fun sentLink(at: android.net.Uri): String? = if (at.scheme != "siphon") null else runCatching { at.getQueryParameter("u") }.getOrNull()?.takeIf { it.startsWith("http://") || it.startsWith("https://") }.orEmpty()
 
     fun extractUrlFromShareText(raw: String?): String? {
         if (raw.isNullOrBlank()) return null

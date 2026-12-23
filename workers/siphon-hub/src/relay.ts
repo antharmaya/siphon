@@ -1,6 +1,6 @@
 import { RELAY_INSTANCE } from "./container.ts";
 import { appendEvent } from "./vault.ts";
-import { type Env, type JobRow, errResp, jsonResp, nowIso } from "./types.ts";
+import { type AuthActor, type Env, type JobRow, errResp, jsonResp, nowIso } from "./types.ts";
 
 export interface RelayHealth {
 	mode: "tunnel" | "container";
@@ -358,4 +358,87 @@ export async function handleRelayFail(id: string, req: Request, env: Env): Promi
 	const job = serializeJob(updated);
 	await appendEvent(env, "job", job);
 	return jsonResp(job);
+}
+
+/** The stage of a job that waits for the person's phone. A relay claims only 'pending' jobs, so none takes it. */
+export const PHONE_WAITS = "phone";
+
+async function changed(env: Env, row: JobRow | null): Promise<Response> {
+	if (!row) return errResp(409, "another phone has it, or it isn't waiting any more");
+	const job = serializeJob(row);
+	await appendEvent(env, "job", job);
+	return jsonResp(job);
+}
+
+/** One phone takes a waiting link. Two that ask at once: the first gets it. */
+export async function takeOnPhone(id: string, actor: AuthActor, env: Env): Promise<Response> {
+	if (actor.kind !== "device") return errResp(403, "only a paired phone can take it");
+	return changed(
+		env,
+		await env.DB.prepare(
+			`UPDATE jobs SET status = 'active', stage = 'on phone', started = ?1, updated_at = ?1, claimed_by = ?2
+			 WHERE id = ?3 AND status = 'held' AND stage = ?4 RETURNING *`,
+		)
+			.bind(nowIso(), `phone:${actor.id}`, id, PHONE_WAITS)
+			.first<JobRow>(),
+	);
+}
+
+/** Back to waiting: tried again, or given back. */
+export async function waitForPhone(id: string, env: Env): Promise<Response> {
+	return changed(
+		env,
+		await env.DB.prepare(
+			`UPDATE jobs SET status = 'held', stage = ?1, error = NULL, progress_json = NULL, claimed_by = NULL, finished = NULL, updated_at = ?2
+			 WHERE id = ?3 RETURNING *`,
+		)
+			.bind(PHONE_WAITS, nowIso(), id)
+			.first<JobRow>(),
+	);
+}
+
+/** How it goes on the phone that took it. The file stays there; the hub only learns its name and size. */
+export async function reportFromPhone(
+	row: JobRow,
+	req: Request,
+	actor: AuthActor,
+	env: Env,
+): Promise<Response> {
+	if (actor.kind !== "device" || row.claimed_by !== `phone:${actor.id}`)
+		return errResp(403, "another phone has it");
+	const b = (await req.json().catch(() => null)) as {
+		status?: string;
+		title?: string;
+		size?: number;
+		percent?: number;
+		error?: string;
+	} | null;
+	const status = b?.status;
+	if (!b || (status !== "active" && status !== "done" && status !== "error"))
+		return errResp(400, "status must be active, done or error");
+	const percent = Number(b.percent);
+	const over = status !== "active";
+	return changed(
+		env,
+		await env.DB.prepare(
+			`UPDATE jobs SET status = ?1, stage = ?2, title = COALESCE(?3, title), size = COALESCE(?4, size), progress_json = ?5,
+			     error = ?6, finished = ?7, updated_at = ?8
+			 WHERE id = ?9 AND claimed_by = ?10 RETURNING *`,
+		)
+			.bind(
+				status,
+				status === "done" ? "saved" : status === "error" ? "failed" : "on phone",
+				b.title ? String(b.title).slice(0, 300) : null,
+				Number.isFinite(b.size) && Number(b.size) >= 0 ? Math.round(Number(b.size)) : null,
+				!over && Number.isFinite(percent)
+					? JSON.stringify({ percent: Math.max(0, Math.min(100, percent)) })
+					: null,
+				status === "error" ? String(b.error || "It didn't work on the phone").slice(0, 400) : null,
+				over ? nowIso() : null,
+				nowIso(),
+				row.id,
+				`phone:${actor.id}`,
+			)
+			.first<JobRow>(),
+	);
 }

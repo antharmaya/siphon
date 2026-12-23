@@ -67,7 +67,7 @@ class GetActivity : ComponentActivity() {
         when (i?.action) {
             Intent.ACTION_SEND -> listOfNotNull(i.getStringExtra(Intent.EXTRA_TEXT), i.getStringExtra(Intent.EXTRA_SUBJECT)).joinToString(" ")
             Intent.ACTION_PROCESS_TEXT -> i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
-            else -> i?.dataString
+            else -> i?.data?.let(SiphonFormatters::sentLink) ?: i?.dataString
         },
     )
 

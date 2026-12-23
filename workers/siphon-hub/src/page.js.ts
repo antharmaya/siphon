@@ -45,18 +45,34 @@ const RINGS = '<svg class="rings" viewBox="0 0 92 92" aria-hidden="true"><defs><
 function points(j, title) {
   const here = j.found.some((f) => f.here), rows = j.found.map((f, i) => {
     const said = "<b>" + esc(f.title || title) + "</b><small>" + esc([f.by, whereTo(f.url), f.seconds ? clocked(f.seconds) : "", f.official ? "the artist's own" : ""].filter(Boolean).join(", ")) + "</small>";
-    return f.here ? '<button data-do="from" data-n="' + i + '">' + said + icon("save") + "</button>" : /^https:/.test(f.url) ? '<a href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer">' + said + icon("out") + "</a>" : "";
+    return f.here ? '<button data-do="from" data-n="' + i + '">' + said + icon("save") + "</button>" : '<button data-do="phone" data-n="' + i + '">' + said + icon("phone") + "</button>";
   }).join(""), many = j.found[0].url === "best", they = many ? "They are" : "It is";
-  return '<article class="tile failed points" data-job="' + esc(j.id) + '"><h3>' + esc(title) + "</h3><p>" + esc(j.error) + " " + (here ? they + " open here too:" : they + " open elsewhere too, but not to our server. Siphon on your phone can get " + (many ? "them." : "it.")) + "</p>" + (rows ? "<section>" + rows + "</section>" : "") + '<button class="round" data-do="drop" aria-label="Clear">' + icon("x") + "</button></article>";
+  return '<article class="tile failed points" data-job="' + esc(j.id) + '"><h3>' + esc(title) + "</h3><p>" + esc(j.error) + " " + (here ? they + " open here too:" : they + " open elsewhere too, but not to our server. Your phone can get " + (many ? "them:" : "it. Tap the one you want:")) + "</p>" + (rows ? "<section>" + rows + "</section>" : "") + '<button class="round" data-do="drop" aria-label="Clear">' + icon("x") + "</button></article>";
 }
 /** The address a row leads to, as it is written: the person should see where they go. */
 const whereTo = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const clocked = (s) => Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
 
+/* The person's own phone does the fetching. On the phone itself its Siphon opens at once; from anywhere else the link waits for it. */
+const ANDROID = /Android/i.test(navigator.userAgent);
+const inApp = (link) => "intent://get?u=" + encodeURIComponent(link) + "#Intent;scheme=siphon;package=com.antharmaya.siphon;S.browser_fallback_url=" + encodeURIComponent(location.origin + "/#no-app") + ";end";
+async function toPhone(link, more) {
+  if (ANDROID) { location.href = inApp(link); return null; }
+  const paired = (await api("/api/devices")).some((d) => !d.revoked_at);
+  if (!paired) { $("#devs").click(); $("#hint").textContent = "Add your phone first. Then links can go straight to it."; return null; }
+  return api("/api/v1/jobs", { method: "POST", body: JSON.stringify(Object.assign({ url: link, dest: "phone" }, more)) });
+}
+/** Waiting for the phone, arriving on it, or there. */
+function onPhone(j, title) {
+  const p = j.progress && j.progress.percent != null ? Math.round(j.progress.percent) : null, said = j.status === "done" ? "On your phone" + (j.size ? ", " + size(j.size) : "") : j.status === "held" ? "Waiting for your phone. It looks when Siphon is open, and now and then when it isn't" : p == null ? "Your phone has it" : "Arriving on your phone, " + p + "%";
+  return '<article class="tile failed phoned" data-job="' + esc(j.id) + '"><h3>' + esc(title) + '</h3><p class="now">' + esc(said) + "</p><span>" + icon("phone") + '</span><button class="round" data-do="drop" aria-label="Clear">' + icon("x") + "</button></article>";
+}
+
 function coming(j) {
   const title = j.title || host(j.url) || "Your link";
+  if (j.dest === "phone" && j.status !== "error") return onPhone(j, title);
   if (j.status === "error" && (j.found || []).some((f) => f.url)) return points(j, title);
-  if (j.status === "error") return '<article class="tile failed" data-job="' + esc(j.id) + '"><h3>' + esc(title) + "</h3><p>" + esc(why(j.error)) + '</p><div><button class="soft" data-do="again">Try again</button><a class="soft" style="line-height:48px;text-decoration:none" href="' + esc(/^https?:/.test(j.url) ? j.url : "#") + '" target="_blank" rel="noopener noreferrer">Open the page</a></div><button class="round" data-do="drop" aria-label="Clear">' + icon("x") + "</button></article>";
+  if (j.status === "error") return '<article class="tile failed" data-job="' + esc(j.id) + '"><h3>' + esc(title) + "</h3><p>" + esc(why(j.error)) + '</p><div><button class="soft" data-do="again">Try again</button>' + (j.dest === "phone" ? "" : '<button class="soft" data-do="phone">Get it on my phone</button>') + '<a class="soft" style="line-height:48px;text-decoration:none" href="' + esc(/^https?:/.test(j.url) ? j.url : "#") + '" target="_blank" rel="noopener noreferrer">Open the page</a></div><button class="round" data-do="drop" aria-label="Clear">' + icon("x") + "</button></article>";
   const p = j.progress && j.progress.percent != null ? Math.max(0, Math.min(100, Number(j.progress.percent) || 0)) : null;
   const now = j.status === "paused" ? "Paused" : p == null ? (j.status === "pending" ? "Getting ready" : "Looking at it") : "Arriving, " + Math.round(p) + "%";
   return '<article class="tile coming' + (p == null ? " look" : "") + '" style="--r:1.6;--p:' + (p || 0) + '" data-job="' + esc(j.id) + '"' + (p == null ? "" : ' role="progressbar" aria-valuenow="' + Math.round(p) + '" aria-label="' + esc(title) + '"') + '><div class="rise"></div>' + (p == null ? RINGS : "") + '<div class="where">' + esc(title) + '</div><div class="now">' + now + "</div></article>";
@@ -74,17 +90,17 @@ const wall = $("#wall");
 const near = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { const v = e.target; near.unobserve(v); v.preload = "metadata"; v.src = v.dataset.src; } }), { rootMargin: "300px" });
 let drawn = "";
 function draw() {
-  const live = query ? [] : jobs.filter((j) => j.status !== "done");
+  const live = query ? [] : jobs.filter((j) => j.status !== "done" || (j.dest === "phone" && Date.now() - time(j.finished) < 864e5));
   document.body.classList.toggle("busy", live.some((j) => j.status === "active" || j.status === "pending"));
   // Progress alone moves the colour in the tile that is there: nothing is drawn again.
   const shape = live.map((j) => j.id + j.status + (j.title || "") + (j.progress && j.progress.percent != null)).join() + "|" + items.map((i) => i.id).join() + "|" + query + ready;
   if (shape === drawn) {
-    live.forEach((j) => { const t = wall.querySelector('[data-job="' + CSS.escape(j.id) + '"]'); if (t && j.progress && j.progress.percent != null) { const p = Math.round(j.progress.percent); t.style.setProperty("--p", p); t.setAttribute("aria-valuenow", p); $(".now", t).textContent = "Arriving, " + p + "%"; } });
+    live.forEach((j) => { const t = wall.querySelector('[data-job="' + CSS.escape(j.id) + '"]'); if (t && j.progress && j.progress.percent != null) { const p = Math.round(j.progress.percent); t.style.setProperty("--p", p); t.setAttribute("aria-valuenow", p); $(".now", t).textContent = (j.dest === "phone" ? "Arriving on your phone, " : "Arriving, ") + p + "%"; } });
     return;
   }
   drawn = shape;
   $("#none").hidden = !ready || live.length + items.length > 0 || !!query;
-  let html = live.length ? '<h2 class="day">' + (live.some((j) => j.status !== "error") ? "On its way" : "Over to you") + "</h2>" + '<div class="row">' + live.map(coming).join("") + "</div>" : "";
+  let html = live.length ? '<h2 class="day">' + (live.some((j) => j.status === "active" || j.status === "pending" || j.status === "held") ? "On its way" : live.some((j) => j.status === "error") ? "Over to you" : "On your phone") + "</h2>" + '<div class="row">' + live.map(coming).join("") + "</div>" : "";
   let at = "";
   items.forEach((it) => { const d = day(time(it.createdAt)); if (d !== at) { html += (at ? "</div>" : "") + '<h2 class="day">' + esc(d) + '</h2><div class="row">'; at = d; } html += tile(it); });
   if (at) html += "</div>";
@@ -120,7 +136,7 @@ let clock = 0;
 function pace() {
   clearTimeout(clock);
   if (document.hidden) return;
-  const busy = jobs.some((j) => j.status === "active" || j.status === "pending");
+  const busy = jobs.some((j) => j.status === "active" || j.status === "pending" || (j.status === "held" && j.dest === "phone"));
   clock = setTimeout(() => (busy ? loadJobs() : Promise.all([loadJobs(), loadItems()])).catch(pace), busy ? 1500 : 30000);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) loadJobs().then(() => loadItems()).catch(pace); });
@@ -133,13 +149,22 @@ url.addEventListener("input", () => { go.disabled = !asLink(url.value); });
 $("#paste").addEventListener("submit", async (e) => {
   e.preventDefault();
   const link = asLink(url.value); if (!link) return;
-  const how = $('input[name="how"]:checked').value;
+  const how = $('input[name="how"]:checked').value, kept = { preset: how === "sound" ? "best" : how, audio: how === "sound" };
+  if (mine.getAttribute("aria-pressed") === "true") {
+    try { const j = await toPhone(link, kept); if (j) { url.value = ""; go.disabled = true; say(""); jobs.unshift(j); draw(); pace(); } } catch (err) { say(err.message); }
+    return;
+  }
   const stand = { id: "new" + Date.now(), url: link, status: "active" };
   url.value = ""; go.disabled = true; say("");
   jobs.unshift(stand); draw(); scrollTo({ top: 0, behavior: "smooth" });
-  try { const j = await api("/api/v1/jobs", { method: "POST", body: JSON.stringify({ url: link, preset: how === "sound" ? "best" : how, audio: how === "sound", dest: "r2" }) }); jobs = jobs.map((x) => x === stand ? j : x); if (j.status === "done") await loadItems(); draw(); pace(); }
+  try { const j = await api("/api/v1/jobs", { method: "POST", body: JSON.stringify(Object.assign({ url: link, dest: "r2" }, kept)) }); jobs = jobs.map((x) => x === stand ? j : x); if (j.status === "done") await loadItems(); draw(); pace(); }
   catch (err) { jobs = jobs.filter((x) => x !== stand); draw(); url.value = link; go.disabled = false; say(err.message); }
 });
+/** Where it goes: here, or straight to the phone. Kept for next time. */
+const mine = $("#mine");
+const press = (on) => { mine.setAttribute("aria-pressed", on); go.textContent = on ? (ANDROID ? "Open in Siphon" : "Send it") : "Get it"; };
+press(localStorage.mine === "1"); mine.onclick = () => { const on = mine.getAttribute("aria-pressed") !== "true"; localStorage.mine = on ? "1" : ""; press(on); };
+if (location.hash === "#no-app") { say("Siphon isn't on this phone yet"); history.replaceState(null, "", "/"); }
 // A link pasted anywhere on the page is a link for Siphon.
 document.addEventListener("paste", (e) => { if (e.target.closest && e.target.closest("input")) return; const l = asLink(e.clipboardData.getData("text")); if (l) { url.value = l; go.disabled = false; $("#paste").requestSubmit(); } });
 document.addEventListener("dragover", (e) => { if ([].includes.call(e.dataTransfer.types, "text/uri-list")) e.preventDefault(); });
@@ -155,7 +180,11 @@ wall.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-do]"), t = e.target.closest(".tile");
   if (b) {
     const id = t.dataset.job;
-    try { if (b.dataset.do === "from") { const j = jobs.find((x) => x.id === id), f = j.found[+b.dataset.n]; b.disabled = true; await api("/api/v1/jobs", { method: "POST", body: JSON.stringify(f.whole ? { url: f.url, dest: "r2" } : { url: j.url, audio: true, format: "from:" + f.url, dest: "r2" }) }); await api("/api/v1/jobs/" + id, { method: "DELETE" }); }
+    try { if (b.dataset.do === "phone") {
+        const j = jobs.find((x) => x.id === id), f = b.dataset.n == null ? null : j.found[+b.dataset.n]; b.disabled = true;
+        const sent = await toPhone(f && f.whole ? f.url : j.url, f && !f.whole ? { audio: true, format: "from:" + f.url } : { preset: j.preset, audio: j.audio });
+        b.disabled = false; if (sent) await api("/api/v1/jobs/" + id, { method: "DELETE" });
+      } else if (b.dataset.do === "from") { const j = jobs.find((x) => x.id === id), f = j.found[+b.dataset.n]; b.disabled = true; await api("/api/v1/jobs", { method: "POST", body: JSON.stringify(f.whole ? { url: f.url, dest: "r2" } : { url: j.url, audio: true, format: "from:" + f.url, dest: "r2" }) }); await api("/api/v1/jobs/" + id, { method: "DELETE" }); }
       else if (b.dataset.do === "again") await api("/api/v1/jobs/" + id + "/retry", { method: "POST" }); else await api("/api/v1/jobs/" + id, { method: "DELETE" }); await loadJobs(); } catch (x) { say(x.message); }
   } else if (t && t.dataset.id) show(t.dataset.id, t);
 });

@@ -90,6 +90,18 @@ object DownloadNotifications {
         manager(context).notify(at, builder.build())
     }
 
+    /** Links wait on the hub, and Android doesn't let Siphon start on them by itself: a tap opens it, and they come. */
+    fun showWaiting(context: Context, jobs: List<com.antharmaya.siphon.model.BoxJob>) {
+        val said = if (jobs.size == 1) "Tap and it comes to this phone" else "Tap and they come to this phone"
+        manager(context).notify(
+            WAITING_ID,
+            NotificationCompat.Builder(context, SiphonApp.CHANNEL_COMPLETE).setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(if (jobs.size == 1) "A link from the web: ${jobs[0].title ?: com.antharmaya.siphon.model.SiphonFormatters.host(jobs[0].url)}" else "${jobs.size} links from the web")
+                .setContentText(said).setColor(MINT).setAutoCancel(true).setOnlyAlertOnce(true).setContentIntent(openApp(context, 3)).build(),
+        )
+    }
+    private const val WAITING_ID = 4203
+
     private fun picture(context: Context, f: SavedFileRef): android.graphics.Bitmap? =
         if (Build.VERSION.SDK_INT < 29 || !(f.mimeType.startsWith("image/") || f.mimeType.startsWith("video/"))) null
         else runCatching { context.contentResolver.loadThumbnail(android.net.Uri.parse(f.uri), android.util.Size(900, 600), null) }.getOrNull()

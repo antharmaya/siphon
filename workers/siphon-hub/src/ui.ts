@@ -37,6 +37,7 @@ export function renderHubPage(): Response {
 	<label><input type="radio" name="how" value="small"><span>Smaller</span></label>
 	<label><input type="radio" name="how" value="compat"><span>Plays anywhere</span></label>
 	<label><input type="radio" name="how" value="sound"><span>Just the sound</span></label>
+	<button id="mine" type="button" class="mine" aria-pressed="false">${icon("phone")}On my phone</button>
 </div>
 <div id="say" class="say" role="status" aria-live="polite"></div>
 <main>
