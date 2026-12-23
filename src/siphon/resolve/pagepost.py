@@ -322,10 +322,6 @@ async def _open(url: str, cookies: list[dict] | None, proxy: str | None, longest
             s = Session(b, p["sessionId"], t.get("targetId", ""), t.get("type", ""), t.get("url", ""), t.get("openerId"))
             b.sessions[s.id] = s
             if s.type != "page" or main.done():
-                if s.type == "page":  # a window nobody asked for
-                    await s.send("Runtime.runIfWaitingForDebugger", timeout=5)
-                    await b.send("Target.closeTarget", {"targetId": s.target_id}, timeout=5)
-                    return
                 await s.send("Runtime.runIfWaitingForDebugger", timeout=5)
                 if s.type == "page":  # a window the page opened: nobody here asked for it
                     try:
@@ -476,6 +472,19 @@ def album(url: str, title: str, w: dict[str, Any], *, cookies: list[dict] | None
                      note=f"{len(cards)} item(s), {films} video", info={"count": len(cards), "videos": films, "cards": cards, "cookies": cookies})
 
 
+def quick(card: dict[str, Any], album_url: str, proxy: str | None) -> Found | None:
+    """Many pages name their file already as they are sent, and then no browser is needed."""
+    from . import itempage
+
+    if itempage.MEDIA_FILE.search(urlsplit(card["url"]).path):
+        return Found(card["url"], album_url)
+    if card["kind"] == "picture":
+        return None
+    page = itempage.fetch(card["url"], album_url, proxy)
+    media = itempage.media_in(*page) if page else None
+    return Found(media, page[0]) if page and media else None
+
+
 def download_album(c: Candidate, outdir: Path, ydl: Any, connections: int, proxy: str | None, log: Callable[[str], None]) -> list[Path]:
     from ..download import download
 
@@ -484,7 +493,7 @@ def download_album(c: Candidate, outdir: Path, ydl: Any, connections: int, proxy
     files: list[Path] = []
     for i, card in enumerate(cards, 1):
         try:
-            got = asyncio.run(find(card["url"], cookies=(c.info or {}).get("cookies"), proxy=proxy, picture=card["kind"] == "picture"))
+            got = quick(card, c.url, proxy) or asyncio.run(find(card["url"], cookies=(c.info or {}).get("cookies"), proxy=proxy, picture=card["kind"] == "picture"))
             if not got or netcheck.inward(got.url, c.url):
                 log(f"{card['name'] or card['url']}: its page didn't give the file")
                 continue

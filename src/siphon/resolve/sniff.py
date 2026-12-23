@@ -151,7 +151,9 @@ NO_WINDOWS_JS = r"""
     try {
       if (!win || win.__siphonShut) return;
       Object.defineProperty(win, '__siphonShut', { value: true });
-      const open = function () { return standIn(win); };
+      // What was asked for is written down: on a file's own page it can be the way to the file (item.js).
+      const asked = win.__siphonAsked = [];
+      const open = function (u) { try { asked.push(new URL(u, win.location.href).href); } catch (e) {} return standIn(win); };
       Object.defineProperty(win, 'open', { value: open, writable: false, configurable: false });
     } catch (e) {}
   };

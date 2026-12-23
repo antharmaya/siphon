@@ -13,7 +13,7 @@
     let u; try { u = new URL(a.href); } catch { continue; }
     const to = u.href.split("#")[0], parts = u.pathname.split("/").filter(Boolean);
     if (!/^https?:$/.test(u.protocol) || to === here || site(u.hostname) !== site(location.hostname) || !parts.length) continue;
-    if (u.pathname === location.pathname || VIDEO.test(u.pathname) || PICTURE.test(u.pathname) || SOUND.test(u.pathname)) continue;
+    if (u.pathname === location.pathname) continue;
     // "/v/abc" and "/i/def" are the same kind of place: sites use one letter for videos and another for pictures.
     const shape = u.hostname + "/" + parts.slice(0, -1).map((p) => (p.length === 1 ? "?" : /^\d+$/.test(p) ? "#" : p)).join("/") + "/" + parts.length + (u.search ? "?" : "");
     if (!groups.has(shape)) groups.set(shape, new Map());
@@ -32,22 +32,27 @@
       for (const k of ["title", "alt", "aria-label", "data-name", "data-filename", "data-title", "download"]) { const v = e.getAttribute(k); if (v) said.push(v); }
       for (const k of ["class", "id", "data-type", "data-kind", "data-icon", "alt", "aria-label"]) { const v = e.getAttribute(k); if (v) marks.push(v); }
     }
-    const words = said.join("\n"), name = (NAME.exec(words) || [""])[0].trim(), size = SIZE.exec(words), long = LONG.exec(text(card)), mark = marks.join(" ");
+    const path = new URL(to).pathname, last = decodeURIComponent(path.split("/").pop().replace(/%(?![0-9a-f]{2})/gi, "%25")), words = said.join("\n");
+    const name = (NAME.exec(words) || NAME.exec(last) || [""])[0].trim(), size = SIZE.exec(words), long = LONG.exec(text(card)), mark = marks.join(" ");
     const img = card.querySelector("img"), back = every.map((e) => /url\(["']?(https?:[^"')]+)/.exec(e.style && e.style.backgroundImage || "")).find(Boolean);
     const picture = img ? img.currentSrc || img.dataset.src || img.src : back ? back[1] : "";
     const kind = VIDEO.test(name) ? "video" : SOUND.test(name) ? "sound" : PICTURE.test(name) ? "picture" : name ? "file"
-      : long || /(^|[^a-z])(video|videos|film|play|movie|duration)([^a-z]|$)/i.test(mark) ? "video" : /(^|[^a-z])(image|photo|picture)([^a-z]|$)/i.test(mark) ? "picture" : "";
+      : long || /\/(v|videos?|watch|embed|clips?|movies?)\//i.test(path) || /(^|[^a-z])(video|videos|film|play|movie|duration)([^a-z]|$)/i.test(mark) ? "video" : /\/(i|images?|photos?|pictures?)\//i.test(path) || /(^|[^a-z])(image|photo|picture)([^a-z]|$)/i.test(mark) ? "picture" : "";
     const bytes = size ? Math.round(parseFloat(size[1].replace(",", ".")) * 1024 ** (" KMGT".indexOf(size[2].toUpperCase()))) : 0;
     const seconds = long ? long[1].split(":").reduce((t, n) => t * 60 + +n, 0) : 0;
     const title = name || (card.querySelector("h1,h2,h3,h4,h5,[class*=title i],[class*=name i]") || links.find((l) => l.innerText.trim()) || { innerText: "" }).innerText.trim().split("\n")[0].slice(0, 200) || (img && img.alt) || "";
-    return { url: to, name: title, picture: /^https?:/.test(picture) ? picture : "", size: bytes, seconds, kind, sure: !!(name || size), box: !!(img || back) };
+    return { url: to, name: title, picture: /^https?:/.test(picture) ? picture : "", size: bytes, seconds, kind, sure: !!(name || size), box: !!(img || back), told: !!kind, still: PICTURE.test(path), card };
   };
   let best = [];
   for (const g of groups.values()) {
     if (g.size > 3000) continue;
     const cards = [...g].map(([to, links]) => read(to, links, g)), sure = cards.filter((c) => c.sure).length, timed = cards.filter((c) => c.seconds && c.box).length;
+    if (cards.every((c) => c.still)) continue; // small pictures of larger ones: the page itself holds those
+    // At an album's address the pictures are enough, when nearly every one leads on, several say what they are, and the page has no large picture of its own.
+    const own = () => [...document.images].some((i) => i.naturalWidth >= 500 && i.naturalHeight >= 300 && !cards.some((c) => c.card.contains(i)));
+    const plain = cards.length > 1 && ALBUM.test(location.pathname) && cards.filter((c) => c.box).length / cards.length >= 0.8 && cards.filter((c) => c.told || c.sure).length / cards.length >= 0.5 && !document.querySelector("video") && !own();
     // Names and sizes are what files have. A length alone is also what "watch next" has, so it needs an album's address.
-    const wall = sure / cards.length >= 0.6 && (cards.length > 1 || ALBUM.test(location.pathname)) || cards.length > 1 && timed / cards.length >= 0.6 && ALBUM.test(location.pathname) && !document.querySelector("video[src],video source");
+    const wall = plain || sure / cards.length >= 0.6 && (cards.length > 1 || ALBUM.test(location.pathname)) || cards.length > 1 && timed / cards.length >= 0.6 && ALBUM.test(location.pathname) && !document.querySelector("video[src],video source");
     if (wall && cards.length > best.length) best = cards;
   }
   const next = [...document.querySelectorAll("a[rel~=next],link[rel~=next],a[href*='page=' i],a[href*='/page/' i]")].find((a) => {
@@ -57,7 +62,7 @@
   document.getElementById("siphon-wall")?.remove();
   if (!best.length) return 0;
   const s = document.createElement("script"); s.type = "application/json"; s.id = "siphon-wall";
-  s.textContent = JSON.stringify({ next: next && next.href !== here ? next.href : "", cards: best.map(({ sure, box, ...c }) => c) }).replace(/</g, "\\u003c");
+  s.textContent = JSON.stringify({ next: next && next.href !== here ? next.href : "", cards: best.map(({ sure, box, told, still, card, ...c }) => c) }).replace(/</g, "\\u003c");
   put.appendChild(s);
   return best.length;
 })()

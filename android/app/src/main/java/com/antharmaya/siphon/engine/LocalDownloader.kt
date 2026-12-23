@@ -11,6 +11,7 @@ import com.antharmaya.siphon.engine.sites.PageContents
 import com.antharmaya.siphon.engine.sites.Slides
 import com.antharmaya.siphon.engine.sites.Copy
 import com.antharmaya.siphon.engine.sites.Sites
+import com.antharmaya.siphon.engine.sites.ItemPage
 import com.antharmaya.siphon.engine.sites.Song
 import com.antharmaya.siphon.engine.sites.Songs
 import com.antharmaya.siphon.engine.sites.Wall
@@ -328,7 +329,10 @@ class LocalDownloader(
             if (isCancelled()) throw InterruptedException("Paused or cancelled")
             if (own != null) { onStage("downloading"); return downloadPagePictures(job.copy(selectedFormat = null, links = listOf(own)), job.headers, onProgress, onLog, isCancelled) }
         }
-        val found = eye.find(job.url, useInAppSignIn(), isCancelled)
+        // A card can lead straight to its file, and many pages name theirs as they are sent. Only the others need the browser.
+        val quick = if (Names.mime(job.url.substringBefore('?').substringBefore('#')) != "application/octet-stream") PageEye.Found(job.url, job.headers["Referer"] ?: job.url, null, null)
+            else web.text(job.url)?.let { ItemPage.mediaIn(job.url, it) { u -> guard.inward(u, job.url) } }?.let { PageEye.Found(it, job.url, null, null) }
+        val found = quick ?: eye.find(job.url, useInAppSignIn(), isCancelled)
         if (isCancelled()) throw InterruptedException("Paused or cancelled")
         if (found == null || guard.inward(found.url, job.url)) { tried += listOf("item", "its page gave no file"); return null }
         tried += listOf("item", SiphonFormatters.host(found.url))

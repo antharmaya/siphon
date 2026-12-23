@@ -11,7 +11,7 @@
   }
   const done = (window.__siphonPressed ||= new Set()), able = [...document.querySelectorAll("a,button,[role=button],input[type=button],input[type=submit]")].filter(seen);
   // Windows a click would open are mostly ads: none opens. One on this same site may be the way to the file, so it is kept for when nothing else came.
-  if (!window.__siphonAsked) { window.__siphonAsked = []; window.open = (u) => { try { window.__siphonAsked.push(new URL(u, location.href).href); } catch { } return null; }; }
+  if (!window.__siphonAsked) { window.__siphonAsked = []; try { window.open = (u) => { try { window.__siphonAsked.push(new URL(u, location.href).href); } catch { } return null; }; } catch { } }
   const press = (key, e) => { done.add(key); if (e.target) e.target = "_self"; e.click(); return "pressed " + (web(e.href) || ""); };
   if (!done.has("play")) {
     const player = document.querySelector("video,audio,[class*=player i],[id*=player i],.plyr");

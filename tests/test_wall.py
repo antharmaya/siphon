@@ -13,7 +13,27 @@ from siphon.resolve.cdp import find_chrome
 PIC = '<img src="/t/{i}.png" width="200" height="200">'
 FILES = ["one.mp4", "two.jpg", "three.mkv", "four.png"]
 
+# A file host's album, built the common way. Half its cards have no name: a length, a play badge or the address says what they are.
+HOST = """<html><head><title>Holiday · Album</title></head><body>
+<header><a href="/"><img src="/logo.png" class="logo"></a><a href="/faq">FAQ</a></header>
+<div class="grid">
+  <div class="theItem"><a href="/f/aa11"><img src="https://cdn.files.example/thumbs/aa11.png"></a>
+    <p class="theName">beach day.mp4</p><p>48.2 MB</p></div>
+  <div class="theItem"><a href="/f/bb22"><img src="https://cdn.files.example/thumbs/bb22.png"></a>
+    <p class="theName">sunset.jpg</p><p>2.1 MB</p><p>2024-12-22 18:45:10</p></div>
+  <div class="theItem"><a href="/f/cc33"><img data-src="https://cdn.files.example/thumbs/cc33.png" src="data:,"></a>
+    <span class="badge">4:21</span></div>
+  <div class="theItem"><a href="/f/dd44"><span class="play-icon"></span><img src="https://cdn.files.example/thumbs/dd44.png"></a></div>
+  <div class="theItem"><a href="/f/ee55" title="notes.png"><img src="https://cdn.files.example/thumbs/ee55.png"></a></div>
+  <div class="theItem"><a href="https://files.example/v/ff66"><img src="https://cdn.files.example/thumbs/ff66.png"></a></div>
+</div>
+<footer><a href="https://elsewhere.example/a"><img src="https://elsewhere.example/ad.png"></a></footer>
+</body></html>"""
+
 PAGES = {
+    "/a/holiday": HOST.replace("https://files.example", "").replace("https://cdn.files.example", ""),
+    "/a/straight": "".join(f'<div><a href="/d/{n}.mp4"><img src="/t{n}.png" width="200" height="200"></a></div>' for n in ("one", "two")),
+    "/album/larger": "".join(f'<div><a href="/full/{n}.jpg"><img src="/t{n}.png" width="200" height="200"></a></div>' for n in ("one", "two")),
     # The link lies over the card; name, size and a date with a clock time stand beside it.
     "/a/over": "<h1>Trip</h1>" + "".join(
         f'<div class="grid"><div class="theItem"><a href="/f/x{i}" class="over"></a>{PIC.format(i=i)}<p>{n}</p><p>{i + 1}.5 MB</p><span>12:3{i}:45 20/01/2025</span></div></div>'
@@ -81,7 +101,16 @@ def test_each_card_says_what_stands_behind_it(site):
 
 
 @pytest.mark.skipif(not find_chrome(), reason="needs Chrome")
+def test_cards_without_names_are_told_apart_too(site):
+    got = {c["url"].rsplit("/", 1)[-1]: c for c in seen(site + "/a/holiday")["cards"]}
+    assert {k for k, c in got.items() if c["kind"] == "video"} == {"aa11", "cc33", "dd44", "ff66"} and got["cc33"]["seconds"] == 261
+    assert {k for k, c in got.items() if c["kind"] == "picture"} == {"bb22", "ee55"}
+    assert [(c["name"], c["kind"]) for c in seen(site + "/a/straight")["cards"]] == [("one.mp4", "video"), ("two.mp4", "video")]
+
+
+@pytest.mark.skipif(not find_chrome(), reason="needs Chrome")
 def test_what_is_not_a_wall(site):
+    assert seen(site + "/album/larger") is None, "small pictures of larger ones are the page's own"
     assert seen(site + "/blog") is None
     assert seen(site + "/watch/1") is None
 
