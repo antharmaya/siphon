@@ -27,7 +27,7 @@ class CaptureInspectorTest {
         #EXT-X-ENDLIST
     """.trimIndent()
 
-    private fun media(url: String, kind: String) = SniffedMedia(url, kind, "video/mp4", "Clip", mapOf("Referer" to "https://page.test/"))
+    private fun media(url: String, kind: String) = SniffedMedia(url, kind, "video/mp4", "Clip", mapOf("Referer" to "http://127.0.0.1/"))
 
     @Test
     fun hlsMasterBecomesQualitiesWithSizes() {
@@ -43,7 +43,7 @@ class CaptureInspectorTest {
             assertEquals("bv*[height<=720]+ba/b[height<=720]/b", hd.formatSelector)
             assertTrue(d.choices.last().audioOnly)
             // The page's Referer went with every manifest request.
-            assertTrue(srv.hits.all { it.headers["referer"] == "https://page.test/" })
+            assertTrue(srv.hits.all { it.headers["referer"] == "http://127.0.0.1/" })
         }
     }
 

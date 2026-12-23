@@ -1,5 +1,6 @@
 package com.antharmaya.siphon.engine
 
+import com.antharmaya.siphon.model.SniffedMedia
 import java.io.File
 import java.net.InetAddress
 import okhttp3.Dns
@@ -50,6 +51,31 @@ class NetGuardTest {
         val doc = DocumentFinder(http).discover(page) { u, h -> DirectProber.probe(http, u, h, Asked(page)) }
         assertNull(doc)
         assertFalse(srv.hits.any { it.path == "/secret" })
+    }
+
+    /** The browser's list of what a page plays reads playlists and sizes on its own, before anyone presses anything. */
+    private fun captured(url: String, kind: String) =
+        SniffedMedia(url, kind, "", null, mapOf("Referer" to "http://public.example/watch", "Cookie" to "sid=secret"))
+
+    @Test
+    fun theBrowsersListFollowsNothingInward() = serve { srv, port ->
+        srv.handle("/master") { TestHttpServer.Reply(200, "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=640x360\n${srv.url("/secret")}\n") }
+        CaptureInspector.inspect(captured("http://public.example:$port/inward", "hls"), http)
+        CaptureInspector.inspect(captured("http://public.example:$port/inward", "video"), http)
+        CaptureInspector.inspect(captured("http://public.example:$port/master", "hls"), http)
+        CaptureInspector.inspect(captured(srv.url("/secret"), "hls"), http)
+        assertEquals(setOf("/inward", "/master"), srv.hits.map { it.path }.toSet())
+        assertTrue("without a client of its own to pass, it still checks", CaptureInspector.client.networkInterceptors.any { it is NetGuard })
+    }
+
+    @Test
+    fun aPlaylistOnAnotherHostNeverGetsTheSignIn() = serve { srv, port ->
+        srv.handle("/master") { TestHttpServer.Reply(200, "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=640x360\nhttp://cdn.example:$port/v\n") }
+        srv.handle("/v") { TestHttpServer.Reply(200, "#EXTM3U\n#EXTINF:6.0,\ns0.ts\n#EXT-X-ENDLIST\n") }
+        val d = CaptureInspector.inspect(captured("http://public.example:$port/master", "hls"), http)
+        assertEquals("sid=secret", srv.hits.first { it.path == "/master" }.headers["cookie"])
+        assertNull(srv.hits.first { it.path == "/v" }.headers["cookie"])
+        assertEquals(6.0, d.durationSec!!, 0.01)
     }
 
     @Test
