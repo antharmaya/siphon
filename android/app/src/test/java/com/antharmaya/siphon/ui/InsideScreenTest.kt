@@ -67,6 +67,14 @@ class InsideScreenTest {
         assertEquals(setOf("2 FIRST", "5 FIRST"), did.toSet())
     }
 
+    @Test fun aFileFillsWhileItIsLookedAt() {
+        var here by mutableStateOf(.18f)
+        rule.setContent { SiphonTheme(Look(motion = Motion.STILL)) { InsideScreen("Optics", torrent.copy(files = files.map { if (it.index == 2) it.copy(here = here) else it }), null, reins, {}) } }
+        rule.onNodeWithText("18%").assertIsDisplayed()
+        here = .71f
+        rule.onNodeWithText("71%").assertIsDisplayed()
+    }
+
     @Test fun itIsSteered() {
         show(InsidePart.STEER)
         rule.onNodeWithText("From start to end").performClick()

@@ -41,14 +41,14 @@ jobs:
   phone:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         # Images that also run apps made for a phone's processor, which start at Android 11.
         include:
           - { api: '30', target: google_apis }
-          - { api: '34', target: google_apis }
+          - { api: '31', target: google_apis }
           - { api: '35', target: google_apis }
           - { api: '36', target: google_apis }
           - { api: '37.2', target: google_apis_ps16k }

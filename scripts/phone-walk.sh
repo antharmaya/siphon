@@ -24,6 +24,7 @@ alive() {
 open() { adb shell am start -W -n $app/com.antharmaya.siphon.MainActivity "$@" > /dev/null; sleep 6; last=$(adb shell pidof $app | tr -d '\r'); }
 
 adb wait-for-device; adb logcat -c; adb logcat -b crash -c
+adb shell settings put global hide_error_dialogs 1 # another app falling over must not cover this one
 adb install -r -g "$apk" || exit 1
 echo "Android $(adb shell getprop ro.build.version.release), page size $(adb shell getconf PAGE_SIZE)"
 

@@ -139,6 +139,8 @@ internal fun partsOf(inside: Inside, reins: Reins?) = InsidePart.entries.filter 
 private fun Wall(files: List<InnerFile>, picked: Set<Int>, onPick: (Set<Int>) -> Unit, canPick: Boolean) {
     val grid = rememberLazyGridState()
     val folders = remember(files.map { it.name }) { files.groupBy { it.name.substringBeforeLast('/', "") }.toList() }
+    // The order is kept while the names stay; how far each file is comes fresh every time.
+    val now = files.associateBy { it.index }
     val order = remember(folders) { folders.flatMap { (_, f) -> f.map { it.index } } }
     val cols = if (sideways()) 5 else if (files.size > 60) 3 else 2
     LazyVerticalGrid(
@@ -147,7 +149,8 @@ private fun Wall(files: List<InnerFile>, picked: Set<Int>, onPick: (Set<Int>) ->
     ) {
         folders.forEach { (folder, inIt) ->
             if (folder.isNotEmpty()) item("folder:$folder", { GridItemSpan(maxLineSpan) }) { Section(folder.replace("/", ", "), Modifier.padding(top = 10.dp, bottom = 2.dp)) }
-            items(inIt, { it.index }) { f ->
+            items(inIt, { it.index }) { was ->
+                val f = now[was.index] ?: was
                 val on = f.index in picked
                 Tap({ if (canPick) onPick(if (on) picked - f.index else picked + f.index) }, slides().semantics { selected = on }, null) { FileTile(f, on, cols) }
             }
