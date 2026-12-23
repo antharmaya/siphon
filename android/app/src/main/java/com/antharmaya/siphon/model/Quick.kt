@@ -23,10 +23,11 @@ data class Quick(
             val offer = look as? LinkLook.Offer
             val option = offer?.options?.firstOrNull()
             val shown = option?.look ?: look
-            val at = base.copy(url = option?.url ?: url, title = (option?.look as? LinkLook.File)?.name ?: base.title)
+            val at = base.copy(url = option?.url ?: url, title = (option?.look as? LinkLook.File)?.name ?: base.title, headers = base.headers + listOfNotNull(option?.referer?.let { "Referer" to it }))
             return when (shown) {
                 is LinkLook.Gone -> Quick("Close")
                 LinkLook.Locked -> Quick("Sign in once", inApp = true)
+                LinkLook.Empty -> Quick("Open the page", inApp = true)
                 is LinkLook.File -> Quick("Get it", at)
                 is LinkLook.Single -> {
                     val song = offer?.song

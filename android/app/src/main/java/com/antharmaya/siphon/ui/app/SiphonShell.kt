@@ -83,7 +83,7 @@ sealed class Screen(val key: String) {
 }
 
 /** A link handed to the app from outside, or null. [consume] is called once it has been opened. */
-class Incoming(val url: String, val headers: Map<String, String> = emptyMap(), val file: android.net.Uri? = null)
+class Incoming(val url: String, val headers: Map<String, String> = emptyMap(), val file: android.net.Uri? = null, val page: Boolean = false)
 
 @Composable
 fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit, opening: Boolean) {
@@ -134,7 +134,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         LaunchedEffect(incoming) {
             if (incoming == null) return@LaunchedEffect
             homeNow()
-            if (incoming.file != null) runCatching { repo.openTorrent(incoming.file) }.onSuccess { open(it) }.onFailure { repo.showBanner(it.message ?: "That file didn't open") } else open(incoming.url, incoming.headers)
+            if (incoming.file != null) runCatching { repo.openTorrent(incoming.file) }.onSuccess { open(it) }.onFailure { repo.showBanner(it.message ?: "That file didn't open") } else if (incoming.page && incoming.url.startsWith("http")) go(Screen.Browser(incoming.url)) else open(incoming.url, incoming.headers)
             consume()
         }
         // The library follows the disk: read it again when a job's files change or a screen needs it.
@@ -202,7 +202,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                 is Screen.Link -> LookScreen(
                                     s.url, s.headers, s.id, repo.prefs, state, onLook = { u, h, i -> repo.look(u, h, i) }, onPeek = { repo.peek(it) }, onCancelLook = repo::cancelLook, onClose = ::back,
                                     onGet = { o -> runCatching { repo.submitGrab(o) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") } },
-                                    onChoose = { o, c -> go(Screen.Choose(c, o)) }, onSignIn = { go(Screen.Browser(it, signIn = true)) },
+                                    onChoose = { o, c -> go(Screen.Choose(c, o)) }, onSignIn = { go(Screen.Browser(it, signIn = true)) }, onBrowse = { go(Screen.Browser(it)) },
                                     onAll = { o, c -> runCatching { repo.submitGroup(o, com.antharmaya.siphon.model.GroupPick(c.title ?: "Files", c.entries)) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") } },
                                     known = s.known,
                                     onOpenFile = { then -> opened = then; openFile.launch(arrayOf("application/x-bittorrent", "application/octet-stream")) },

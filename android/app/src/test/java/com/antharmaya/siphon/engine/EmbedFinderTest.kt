@@ -24,6 +24,28 @@ class EmbedFinderTest {
         assertEquals(listOf("https://video.example/api/oembed.json?url=https%3A%2F%2Fvideo.example%2F42"), oembeds)
     }
 
+    /** The same frames as tests/test_players.py. */
+    private val article = """<main><h1>How to</h1><p>Read this.</p>
+        <iframe title="Watch it" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen src="https://video.example/embed/abc?rel=1&amp;fs=1"></iframe>
+        <iframe class="lazy" data-src="//player.other.example/video/9" src="about:blank"></iframe>
+        <iframe src="https://www.captcha.example/recaptcha/anchor?k=1" allowfullscreen></iframe>
+        <iframe src="https://ads.example/ads/frame" allow="autoplay"></iframe>
+        <iframe src="https://shop.example/newsletter"></iframe><iframe></iframe>
+        <iframe src="https://video.example/embed/abc?rel=1&amp;fs=1"></iframe></main>"""
+
+    @Test
+    fun frames_arePlayersNotTheRestOfAPage() = assertEquals(
+        listOf("https://video.example/embed/abc?rel=1&fs=1", "https://player.other.example/video/9"),
+        EmbedFinder.frames("https://help.example/how-to", article),
+    )
+
+    @Test
+    fun aPlayerElsewhereNeverHearsThePagesSignIn() {
+        val asked = mapOf("Cookie" to "session=1", "authorization" to "Bearer x", "User-Agent" to "U")
+        assertEquals(mapOf("User-Agent" to "U", "Referer" to "https://help.example/a"), EmbedFinder.tells("https://video.example/embed/1", "https://help.example/a", asked))
+        assertEquals(asked + ("Referer" to "https://help.example/a"), EmbedFinder.tells("https://help.example/player/1", "https://help.example/a", asked))
+    }
+
     @Test
     fun registryEndpoints_matchWildcardSchemes() {
         val providers = Json.parseToJsonElement(

@@ -1,5 +1,6 @@
 package com.antharmaya.siphon.engine
 
+import com.antharmaya.siphon.model.SiphonFormatters
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -93,6 +94,11 @@ class EmbedFinder(private val http: OkHttpClient, private val cacheDir: File) {
         private val OEMBED_LINK = Regex("""<link\b[^>]*\btype=["']application/(?:json|xml)\+oembed["'][^>]*>""", RegexOption.IGNORE_CASE)
         private val META = Regex("""<meta\b[^>]*>""", RegexOption.IGNORE_CASE)
         private val IFRAME = Regex("""<iframe\b[^>]*\bsrc=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        private val FRAME = Regex("""<iframe\b[^>]*>""", RegexOption.IGNORE_CASE)
+        /** What a frame that plays something says of itself: it may fill the screen, or its address calls it a player. */
+        private val PLAYS = Regex("""\ballowfullscreen\b|encrypted-media|picture-in-picture|\ballow=["'][^"']*\b(autoplay|fullscreen)\b""", RegexOption.IGNORE_CASE)
+        private val PLAYER_ADDRESS = Regex("""/(embed|player|video|videos|iframe)([/.?_-]|$)|^https?://player\.""", RegexOption.IGNORE_CASE)
+        private val NO_PLAYER = Regex("""captcha|consent|cookie|doubleclick|syndication|adservice|/ads?[/.?]|chat|/maps?[/?]|comments|/login|/oauth|accounts\.""", RegexOption.IGNORE_CASE)
         private val ATTR = Regex("""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
         private val PLAYER_KEYS = listOf("og:video:secure_url", "og:video:url", "og:video", "twitter:player")
 
@@ -110,6 +116,20 @@ class EmbedFinder(private val http: OkHttpClient, private val cacheDir: File) {
             val embeds = PLAYER_KEYS.mapNotNull { metas[it] }.map { resolve(pageUrl, it) }
             return embeds to oembeds
         }
+
+        /** Of what a page is asked with, what its player may hear: on another site never the sign-in. Pure, for tests. */
+        fun tells(player: String, page: String, headers: Map<String, String>): Map<String, String> {
+            val own = SiphonFormatters.host(player) == SiphonFormatters.host(page)
+            return headers.filterKeys { own || !it.equals("Cookie", true) && !it.equals("Authorization", true) } + ("Referer" to page)
+        }
+
+        /** The players in a page's own frames, best guess first. [html]: the page as it stands in the browser. Pure, for tests. */
+        fun frames(pageUrl: String, html: String): List<String> = FRAME.findAll(html).mapNotNull { m ->
+            val a = attrs(m.value)
+            // Many pages name the address in data-src until the frame scrolls into sight.
+            val src = listOf("src", "data-src", "data-lazy-src").firstNotNullOfOrNull { k -> a[k]?.takeIf { it.isNotBlank() && !it.startsWith("about:") } }
+            src?.let { resolve(pageUrl, it) }?.takeIf { it.startsWith("http") && key(it) != key(pageUrl) && !NO_PLAYER.containsMatchIn(it) && (PLAYER_ADDRESS.containsMatchIn(it) || PLAYS.containsMatchIn(m.value)) }
+        }.distinctBy(::key).sortedByDescending { PLAYER_ADDRESS.containsMatchIn(it) }.take(MAX_EMBEDS).toList()
 
         /** oEmbed endpoints whose URL schemes (with `*` wildcards) match the page. Pure, for tests. */
         fun registryEndpoints(pageUrl: String, providers: JsonArray): List<String> = providers.flatMap { p ->

@@ -60,7 +60,12 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_VIEW -> intent.dataString?.let { SiphonFormatters.extractUrlFromShareText(it) ?: it }
             else -> null
         }
-        if (!url.isNullOrBlank()) incoming = Incoming(url)
+        if (!url.isNullOrBlank()) incoming = Incoming(url, page = intent?.getBooleanExtra(OPEN_PAGE, false) == true)
+    }
+
+    companion object {
+        /** Go straight to the page in Siphon's browser: the sheet already looked, and there was nothing to take. */
+        const val OPEN_PAGE = "siphon.page"
     }
 
     /** Asked when there is a download to report on, not before the person has seen the app. */

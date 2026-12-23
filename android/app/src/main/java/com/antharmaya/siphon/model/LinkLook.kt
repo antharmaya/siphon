@@ -51,6 +51,8 @@ sealed class LinkLook {
     data class Gone(val why: String) : LinkLook()
     /** The site wants a sign-in before it shows anything. */
     data object Locked : LinkLook()
+    /** The page was read whole, and there is nothing on it to take. */
+    data object Empty : LinkLook()
     /** Nothing was learned (no answer, an error, or a page yt-dlp doesn't know): download as usual. */
     data object Unknown : LinkLook()
 
@@ -58,8 +60,8 @@ sealed class LinkLook {
     data class Entry(val index: Int, val url: String, val title: String?, val durationSec: Double?, val referer: String? = null, val thumb: String? = null, val size: Long? = null, /** Set for a card of an album: what stands behind it ("video", "picture", "sound", "file", "piece"). */ val kind: String? = null)
 }
 
-/** One thing an [LinkLook.Offer] holds: what it is, in words, and what taking it means. [url] is what gets downloaded. */
-data class Option(val kind: Kind, val name: String, val line: String, val url: String, val look: LinkLook) {
+/** One thing an [LinkLook.Offer] holds: what it is, in words, and what taking it means. [url] is what gets downloaded, [referer] the page it sits on when that has to be said. */
+data class Option(val kind: Kind, val name: String, val line: String, val url: String, val look: LinkLook, val referer: String? = null) {
     enum class Kind { PROJECT, APP, FILES, FILE, PICTURES, VIDEO, SONG }
 }
 

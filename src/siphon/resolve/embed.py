@@ -37,6 +37,7 @@ _MEDIA_TYPES = ("video/", "audio/", "image/", "application/octet-stream")
 _OEMBED_LINK = re.compile(r"<link\b[^>]*\btype=[\"']application/(?:json|xml)\+oembed[\"'][^>]*>", re.I)
 _META = re.compile(r"<meta\b[^>]*>", re.I)
 _IFRAME = re.compile(r"<iframe\b[^>]*\bsrc=[\"']([^\"']+)[\"']", re.I)
+_FRAME = re.compile(r"<iframe\b[^>]*>", re.I)
 _ATTR = re.compile(r"""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 _PLAYER_KEYS = ("og:video:secure_url", "og:video:url", "og:video", "twitter:player")
 
@@ -71,11 +72,20 @@ def parse_page(page_url: str, text: str, claims=None) -> tuple[list[str], list[s
     for key in _PLAYER_KEYS:
         if key in metas:
             embeds.append(urljoin(page_url, metas[key]))
-    for src in _IFRAME.findall(text):
-        src = urljoin(page_url, html.unescape(src))
-        if src.startswith("http") and (claims is None or claims(src)):
-            embeds.append(src)
+    embeds += frames(page_url, text, claims)
     return embeds, oembeds
+
+
+def frames(page_url: str, text: str, claims=None) -> list[str]:
+    """The players in a page's own frames. Many pages name the address in data-src until the frame scrolls into sight."""
+    out: dict[str, str] = {}
+    for tag in _FRAME.findall(text):
+        a = _attrs(tag)
+        named = next((a[k] for k in ("src", "data-src", "data-lazy-src") if a.get(k) and not a[k].startswith("about:")), None)
+        src = urljoin(page_url, named) if named else ""
+        if src.startswith("http") and _key(src) != _key(page_url) and (claims is None or claims(src)):
+            out.setdefault(_key(src), src)
+    return list(out.values())
 
 
 def _registry(client: httpx.Client, cache: Path) -> list[dict]:

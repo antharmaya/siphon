@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable, Literal
 
 from ..media import classify
@@ -52,6 +52,8 @@ def resolve(url: str, engine: Engine, ydl: YtdlpEngine, sopts: SniffOptions, pro
     if engine == "auto" and (there := follow.real(url, proxy)) != url:
         log(f"that link leads to {there}")
         url = there
+    if sopts.claims is None:
+        sopts = replace(sopts, claims=lambda u: dedicated_extractor(u) is not None)
     res = Resolution(url)
     t = time.monotonic()
 
@@ -114,6 +116,7 @@ def resolve(url: str, engine: Engine, ydl: YtdlpEngine, sopts: SniffOptions, pro
         if site:
             res.candidates.append(site)
         _absorb(res, r, took())
+        _players_if_empty(res, url, ydl, took)
         _document_if_empty(res, url, proxy, took)
         if not res.candidates and pictures and pagepost.is_post(url) and (c := pagepost.probe(url, cookies=sopts.cookies, proxy=proxy)):
             res.tried.append(("page", c.note + took()))
@@ -162,8 +165,23 @@ def resolve(url: str, engine: Engine, ydl: YtdlpEngine, sopts: SniffOptions, pro
         else "opening Chrome — browse to the video and play it")
     r = asyncio.run(sniff(url, sopts, on_found))
     _absorb(res, r, took())
+    _players_if_empty(res, url, ydl, took)
     _document_if_empty(res, url, proxy, took)
     return res
+
+
+def _players_if_empty(res: Resolution, url: str, ydl: YtdlpEngine, took: Callable[[], str]) -> None:
+    """The page gave nothing itself, but the finished page holds players from sites an extractor knows."""
+    if res.best is not None or not res.sniffed or not res.sniffed.players:
+        return
+    for player in res.sniffed.players[:embed.MAX_EMBEDS]:
+        try:
+            c = ydl.probe(player, referer=url)
+        except Unsupported as e:
+            res.tried.append(("embed", f"no: {e}"[:110] + took()))
+            continue
+        res.tried.append(("embed", c.note + took()))
+        res.candidates.append(c)
 
 
 def _document_if_empty(res: Resolution, url: str, proxy: str | None, took: Callable[[], str]) -> None:

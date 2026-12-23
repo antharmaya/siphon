@@ -122,6 +122,7 @@ fun linkFacts(url: String, look: LinkLook?, peek: PagePeek.Peek?): LinkFacts {
         is LinkLook.Single -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, listOf(if (look.live) "Live now" else if (look.sound) "One track" else "One video", LinkLooks.formatDuration(look.durationSec)).filter { it.isNotEmpty() }.joinToString(", ") + ", from $host", if (look.sound) LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
         is LinkLook.Offer -> LinkFacts(look.title ?: peek?.title, look.picture ?: peek?.image, look.line ?: "Take what you came for from $host", LibraryItem.Kind.PHOTO, false)
         is LinkLook.Gone -> LinkFacts(peek?.title, peek?.image, look.why, LibraryItem.Kind.FILE, false)
+        LinkLook.Empty -> LinkFacts(peek?.title, peek?.image, "Nothing to download here. Open the page to catch what plays.", LibraryItem.Kind.FILE, false)
         LinkLook.Locked -> LinkFacts(peek?.title, peek?.image, "$host wants you signed in to see this", LibraryItem.Kind.VIDEO, false)
         is LinkLook.Post -> LinkFacts(look.title ?: peek?.title, look.pieces.firstOrNull()?.picture ?: peek?.image, postLine(look) + ", from $host", LibraryItem.Kind.PHOTO, false)
         is LinkLook.Collection -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, "${count(look)}${total(look)}, from $host" + if (look.entries.firstOrNull()?.kind == "song") "\nThey only play in their own app. They are open elsewhere too." else "", if (look.noun == "files") LibraryItem.Kind.FILE else if (look.noun == "tracks") LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
@@ -162,6 +163,7 @@ fun LookScreen(
     onGet: (GrabOptions) -> Unit,
     onChoose: (GrabOptions, LinkLook.Collection) -> Unit,
     onSignIn: (String) -> Unit = {},
+    onBrowse: (String) -> Unit = {},
     /** Every entry of a list of files, each as its own download. */
     onAll: (GrabOptions, LinkLook.Collection) -> Unit = { _, _ -> },
     /** Asks for a torrent file from the phone and gives the link that stands for it. */
@@ -215,7 +217,7 @@ fun LookScreen(
     val side = sideways()
     fun options() = GrabOptions(
         url = many?.link ?: option?.url ?: url.orEmpty(), destination = if (here && !onPhone(dest)) "device" else dest, preset = preset, audioOnly = offer?.song != null || audio && (clip || look == LinkLook.Unknown), reviewFirst = review && plays, sponsorBlock = sponsor && plays,
-        section = section.trim().takeIf { it.isNotBlank() && plays }, headers = headers, engineMode = engine, id = jobId, title = (option?.look as? LinkLook.File)?.name ?: facts.title, thumb = facts.picture,
+        section = section.trim().takeIf { it.isNotBlank() && plays }, headers = headers + listOfNotNull(option?.referer?.let { "Referer" to it }), engineMode = engine, id = jobId, title = (option?.look as? LinkLook.File)?.name ?: facts.title, thumb = facts.picture,
         formatSelector = if (offer?.song != null) Picks.SONG else if (torrent) Picks.TORRENT else post?.engine?.takeIf { onPhone(dest) }, pieces = post?.pieces?.size?.takeIf { !post.truncated }, author = offer?.song ?: post?.author, links = post?.takeIf { it.declared }?.pieces?.map { it.url }.orEmpty(),
     )
 
@@ -246,7 +248,7 @@ fun LookScreen(
                         if (offer?.song != null) Say("Found in open places. The likeliest one is chosen.", size = 15.sp)
                         if (offer != null) Offers(offer.options, taken) { taken = it; panel = "" }
                         if (clip) SegBar(listOf(false to "Video", true to "Just the sound"), audio, { audio = it })
-                        Column {
+                        if (look != LinkLook.Empty) Column {
                             if (clip && !audio) {
                                 Line(R.drawable.ph_sliders_horizontal, Quality.name(preset), Quality.good(preset, phone), panel == "quality") { panel = if (panel == "quality") "" else "quality" }
                                 Panel(panel == "quality") { Qualities(preset, phone) { preset = it; panel = "" } }
@@ -271,6 +273,7 @@ fun LookScreen(
                 }
                 Gap(12.dp)
                 if (look == LinkLook.Locked) MainButton("Sign in to ${SiphonFormatters.host(url.orEmpty())}", { onSignIn(url.orEmpty()) }, icon = R.drawable.ph_sign_in, bg = Night.Warn, ink = Color(0xFF2A1F05))
+                else if (look == LinkLook.Empty) MainButton("Open the page", { onBrowse(url.orEmpty()) }, icon = R.drawable.ph_globe_simple)
                 else MainButton(
                     when {
                         held?.entries?.size == 1 -> "Get it"
@@ -288,6 +291,7 @@ fun LookScreen(
                 else if (many != null && many.entries.first().kind == "song") SmallLink("Get all ${many.entries.size} from there") { onGet(options().copy(playlist = true, audioOnly = true, formatSelector = Picks.SONG_BEST)) }
                 else if (many != null && held == null) SmallLink(if (many.truncated) "Get every one, however many" else "Get all ${many.entries.size}") { onGet(options().copy(playlist = true)) }
                 if (look == LinkLook.Locked) SmallLink("Try without signing in") { onGet(options()) }
+                if (look == LinkLook.Empty) SmallLink("Try anyway") { onGet(options()) }
                 if (post != null && post.pieces.size > 1) SmallLink("Choose which") { onChoose(options().copy(formatSelector = null), post.choices(url.orEmpty())) }
                 Gap(10.dp)
             }

@@ -91,5 +91,6 @@ class GetSheetTest {
     @Test fun videoPicture() = shoot("video", reel, LinkLook.Single("The moon never chases the clouds, yet they always find a way to meet", 9.3, "Instagram", pic))
     @Test fun postPicture() = shoot("post", "https://www.instagram.com/p/DgqSvVqn29N/", LinkLook.Post("NASA (@nasa)", List(7) { Piece("https://c/$it.jpg", pic) }, declared = true))
     @Test fun appPicture() = shoot("app", "https://github.com/Kunzisoft/KeePassDX", LinkLook.Offer("KeePassDX", null, listOf(Option(Option.Kind.APP, "The app, for this phone", "KeePassDX-4.1.apk", "https://g/x.apk", LinkLook.File("KeePassDX-4.1.apk", "application/vnd.android.package-archive", 24_100_000)))))
+    @Test fun emptyPicture() = shoot("empty", "https://help.example/how-to", LinkLook.Empty)
     @Test fun signInPicture() = shoot("signin", "https://www.instagram.com/stories/x/1/", LinkLook.Locked)
 }

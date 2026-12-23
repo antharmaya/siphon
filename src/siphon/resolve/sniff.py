@@ -26,10 +26,11 @@ import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Literal
+from typing import Awaitable, Callable, Literal
 
 from ..media import canonical, classify, is_ad, is_segment, manifest_drm
 from ..models import Candidate
+from . import embed
 from .capture import CaptureSink
 from .cdp import Browser, Session, find_chrome, setup_target, ua_override
 
@@ -257,6 +258,8 @@ class SniffOptions:
     capture_timeout: float = 1800.0  # cap on a play-through (16x => a 1h video takes ~4 min)
     workdir: Path | None = None  # where captured tracks are written
     log: Callable[[str], None] = lambda msg: None
+    # Says of a frame's address whether an extractor knows its player: such a page needs no longer look.
+    claims: Callable[[str], bool] | None = None
 
 
 @dataclass
@@ -269,7 +272,7 @@ class SniffResult:
     mse_seen: bool = False
     error: str | None = None
     workdir: Path | None = None
-
+    players: list[str] = field(default_factory=list)  # players in the finished page's frames, as [claims] knows them
 
 
 def chrome_path() -> str | None:
@@ -472,6 +475,7 @@ async def sniff(url: str, opts: SniffOptions, on_found: Callable[[Candidate], No
     title = None
     error = None
     played: dict = {}
+    players: list[str] = []
     browser = await Browser.launch(
         exe, headless=not opts.headed, profile=opts.profile, proxy=opts.proxy,
         args=["--autoplay-policy=no-user-gesture-required", "--disable-blink-features=AutomationControlled"]
@@ -553,7 +557,14 @@ async def sniff(url: str, opts: SniffOptions, on_found: Callable[[Candidate], No
         else:
             settle = lambda: 1.5 if any(c.is_master or c.kind == "dash"  # noqa: E731
                                         for c in found.values() if c.source == "sniff") else 3.0
-            await _drive(tab, opts.timeout, lambda: state["first_hit"], settle)
+            async def known_player() -> bool:
+                nonlocal players
+                if opts.claims and not state["mse"]:
+                    page = await tab.eval_main("() => document.documentElement.outerHTML") or ""
+                    players = await asyncio.to_thread(embed.frames, url, page, opts.claims)
+                return bool(players)
+
+            await _drive(tab, opts.timeout, lambda: state["first_hit"], settle, known_player)
             title = await tab.title()
             want_capture = opts.capture == "force" or (
                 opts.capture == "auto" and not _usable(list(found.values())) and (state["mse"] or sink.total)
@@ -601,7 +612,7 @@ async def sniff(url: str, opts: SniffOptions, on_found: Callable[[Candidate], No
     if not keep:
         shutil.rmtree(workdir, ignore_errors=True)
     return SniffResult(url, title, cands, drm, state["segments"], state["mse"] or bool(sink.mse_tracks()),
-                       error, workdir if keep else None)
+                       error, workdir if keep else None, players)
 
 
 def _capture_candidates(sink: CaptureSink, url: str, title: str | None, played: dict, drm: set[str]) -> list[Candidate]:
@@ -627,15 +638,20 @@ def _capture_candidates(sink: CaptureSink, url: str, title: str | None, played: 
 
 
 async def _drive(tab: _Tab, timeout: float, first_hit: Callable[[], float | None],
-                 settle: Callable[[], float] = lambda: 3.0) -> None:
+                 settle: Callable[[], float] = lambda: 3.0, known: Callable[[], Awaitable[bool]] | None = None) -> None:
     """Coax the player into requesting media, then stop as soon as results settle."""
     start = time.monotonic()
     nudges = [1.5, 5.0, 10.0]
     clicked_center = False
+    look_again = 6.0
     while (elapsed := time.monotonic() - start) < timeout:
         hit = first_hit()
         if hit is not None and time.monotonic() - hit > settle():
             return  # media found + a quiet spell to collect the rest (variants, audio track)
+        if known and hit is None and elapsed >= look_again:
+            look_again = elapsed + 3
+            if await known():
+                return  # the page's own player gave nothing by now, and one an extractor knows is right there
         if nudges and elapsed >= nudges[0]:
             nudges.pop(0)
             await tab.mouse("wheel", dy=400)

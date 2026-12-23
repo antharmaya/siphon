@@ -34,12 +34,20 @@ class QuickTest {
         assertEquals("Record it", of(LinkLook.Single("L", null, "Youtube", live = true)).button)
     }
 
+    @Test fun aVideoInAPagesFrameIsAskedForWithThePage() {
+        val video = Option(Option.Kind.VIDEO, "Watch it", "1:20", "https://v.example/embed/1", LinkLook.Single("Watch it", 80.0, "Vid"), referer = "https://a.example/x")
+        val q = of(LinkLook.Offer("How to", null, listOf(video)))
+        assertEquals("https://v.example/embed/1" to "https://a.example/x", q.options!!.url to q.options!!.headers["Referer"])
+        assertTrue(q.clip)
+    }
+
     @Test fun manyThingsAreChosenInTheApp() {
         assertTrue(of(LinkLook.Collection("C", null, entries(200), true)).inApp)
         assertEquals("Get all 5", of(LinkLook.Collection("C", null, entries(5), false)).button)
         assertTrue(of(LinkLook.Collection("C", null, entries(5), false)).options!!.playlist)
         assertEquals(3, of(LinkLook.Collection("C", null, entries(3), false, noun = "files")).group!!.entries.size)
         assertTrue(of(LinkLook.Locked).inApp)
+        assertEquals("Open the page" to true, of(LinkLook.Empty).let { it.button to it.inApp })
         assertNull(of(LinkLook.Gone("It isn't there any more")).options)
     }
 }

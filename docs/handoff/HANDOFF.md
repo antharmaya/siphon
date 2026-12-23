@@ -3,6 +3,16 @@
 State of Siphon at the end of the laptop session, for whoever picks it up next (a Claude Duet
 session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's private notes.
 
+## 2026-12-23: 0.7.6, videos inside articles, and pages with nothing to take
+
+- A player in a frame of the finished page is found (`embed.frames`, `EmbedFinder.frames`) and asked for with the page as
+  its referer. The computer takes only frames an extractor knows, and stops watching the page after about 6 s when there
+  is one. The phone opens the page out of sight and keeps what an engine knows by name.
+- `LinkLook.Empty`: the page was read whole and holds nothing. The app says so before the tap and offers to open the page.
+- A player on another site never hears the page's sign-in (`EmbedFinder.tells`). Before 0.7.6 the phone sent the page's
+  cookies along when it tried an embedded player.
+- Next: keep the page itself, as a PDF.
+
 ## 2026-12-23: 0.7.5, where downloads go, and choices in step
 
 - **One question, one answer.** `paths.choose_downloads` writes `downloads` in `~/.local/share/siphon/config.json`. The CLI

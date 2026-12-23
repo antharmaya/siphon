@@ -145,6 +145,11 @@ class LocalDownloader(
         return if (cookie.isNullOrBlank()) headers else headers + ("Cookie" to cookie)
     }
 
+    /** What a player on another site is told: which page it sits on, and that site's own sign-in. Never the page's. */
+    private fun forPlayer(player: String, page: String, headers: Map<String, String>): Map<String, String> {
+        return withSignIn(player, EmbedFinder.tells(player, page, headers))
+    }
+
     private fun xFastPathAllowed(job: LocalJobRecord, post: XPost): Boolean {
         if (job.audioOnly) return false
         if (Picks.kind(job.selectedFormat) == Picks.X) return true
@@ -288,10 +293,11 @@ class LocalDownloader(
         if (seen != null && !wall && (video !is LinkLook.Single || generic)) Wall.read(seen.html)?.let { w -> album(url, w, cap) { lookId in leftLooks } }?.let { return it.look(seen.title) }
         // The page of one thing, with a player: the thing is what the player plays, not the still in front of it.
         if (seen != null && !wall && video is LinkLook.Unknown && PLAYER.containsMatchIn(seen.html) && contents(url, seen.html, seen.url)?.files.isNullOrEmpty())
-            eye.find(url, useInAppSignIn()) { lookId in leftLooks }?.takeUnless { guard.inward(it.url, url) }?.let { f ->
-                val asks = signed + ("Referer" to f.page) + listOfNotNull(f.agent?.let { "User-Agent" to it }, f.cookie?.let { "Cookie" to it })
-                probeDirect(f.url, asks, Asked(f.page, f.url))?.takeIf { it.isDirectDownload }?.let { p -> return LinkLook.File(f.name ?: seen.title?.takeIf { t -> Names.mime(t) != "application/octet-stream" } ?: p.filename, p.mimeType, p.contentLength) }
-            }
+            thing(url, seen, signed, lookId)?.let { return it }
+        // An article with a player in it: the video lives at the player's own address, which the page only shows when finished.
+        if (seen != null && !wall && (video is LinkLook.Unknown || video is LinkLook.Locked)) inFrames(url, seen, lookId, cap).takeIf { it.isNotEmpty() }?.let { videos ->
+            runCatching { offer(url, seen.html, seen.title, null, seen.url, videos) }.getOrNull()?.let { return it }
+        }
         val held = if (seen == null || wall) null else runCatching { offer(url, seen.html, seen.title ?: (video as? LinkLook.Single)?.title, (video as? LinkLook.Single)?.takeIf { generic }, seen.url) }.getOrNull()
         // The quick answer is usually whole, and was kept for the download. When it isn't, the full one is fetched while the person decides.
         if (video is LinkLook.Single && !video.live && YOUTUBE.containsMatchIn(url)) ahead.start(url, signed)
@@ -309,10 +315,32 @@ class LocalDownloader(
         // Turned away at the page: the site's own embed player often shows the same thing to anyone.
         // Only when that says no too is a sign-in really needed.
         val players = runCatching { embedFinder.discover(url, videosOnly = true) }.getOrDefault(emptyList()).filterNot { guard.inward(it, url) }
-        players.take(2).forEach { p -> lookForVideo(p, signed + ("Referer" to url), "$lookId-e", cap).let { if (it is LinkLook.Single || it is LinkLook.Collection) return it } }
+        players.take(2).forEach { p -> lookForVideo(p, forPlayer(p, url, signed), "$lookId-e", cap).let { if (it is LinkLook.Single || it is LinkLook.Collection) return it } }
         if (held != null) return held
         if (video is LinkLook.Locked || wall) return LinkLook.Locked
-        return if (players.isNotEmpty()) LinkLook.Unknown else runCatching { lookAtPage(url) }.getOrDefault(LinkLook.Unknown)
+        if (players.isNotEmpty()) return LinkLook.Unknown
+        val last = runCatching { lookAtPage(url) }.getOrDefault(LinkLook.Unknown)
+        if (last !is LinkLook.Unknown || seen == null) return last
+        // The page was read whole. One more place to look: behind its play or download button. Then it is said, before anyone taps.
+        return thing(url, seen, signed, lookId) ?: LinkLook.Empty
+    }
+
+    /** What the page of one thing gives when its player plays or its button is pressed. */
+    private fun thing(url: String, seen: PageEye.Seen, signed: Map<String, String>, lookId: String): LinkLook.File? {
+        val f = eye.find(url, useInAppSignIn()) { lookId in leftLooks }?.takeUnless { guard.inward(it.url, url) } ?: return null
+        val asks = forPlayer(f.url, f.page, signed) + listOfNotNull(f.agent?.let { "User-Agent" to it }, f.cookie?.let { "Cookie" to it })
+        return probeDirect(f.url, asks, Asked(f.page, f.url))?.takeIf { it.isDirectDownload }?.let { p ->
+            LinkLook.File(f.name ?: seen.title?.takeIf { t -> Names.mime(t) != "application/octet-stream" } ?: p.filename, p.mimeType, p.contentLength)
+        }
+    }
+
+    /** The videos in the frames of a finished page, each with its own address and the page as its referer. Only what an engine knows by name. */
+    private fun inFrames(url: String, seen: PageEye.Seen, lookId: String, cap: Int): List<Option> = EmbedFinder.frames(seen.url, seen.html).filterNot { guard.inward(it, url) }.mapNotNull { p ->
+        if (lookId in leftLooks) return@mapNotNull null
+        val asks = forPlayer(p, url, emptyMap())
+        val quick = lookForVideo(p, asks, "$lookId-f", cap, quick = true)
+        val v = (if (quick is LinkLook.Unknown && YOUTUBE.containsMatchIn(p)) lookForVideo(p, asks, "$lookId-f", cap) else quick) as? LinkLook.Single
+        v?.takeUnless { it.site.equals("Generic", true) }?.let { Option(Option.Kind.VIDEO, it.title ?: "The video", LinkLooks.formatDuration(it.durationSec).ifEmpty { "Picture and sound" }, p, it, referer = url) }
     }
 
     /** An album over several pages, up to [cap] things; nothing that points into the phone's own network. */
@@ -528,9 +556,10 @@ class LocalDownloader(
     private fun offerPage(url: String, video: LinkLook.Single?): LinkLook? = offer(url, null, video?.title ?: pagePeek.peek(url)?.title, video)
 
     /** Everything worth taking from a page: its video, its pictures, its files. One kind is shown as itself. [html]: the page as it stands in the browser, and [at] where it stood. */
-    fun offer(url: String, html: String?, title: String?, video: LinkLook.Single?, at: String = url): LinkLook? {
-        val held = contents(url, html, at) ?: return null
+    fun offer(url: String, html: String?, title: String?, video: LinkLook.Single?, at: String = url, inFrames: List<Option> = emptyList()): LinkLook? {
+        val held = contents(url, html, at) ?: if (inFrames.isEmpty()) return null else PageContents.Found(emptyList(), emptyList(), emptyList())
         val options = buildList {
+            addAll(inFrames)
             if (video != null) add(Option(Option.Kind.VIDEO, "The video", LinkLooks.formatDuration(video.durationSec).ifEmpty { "Picture and sound" }, url, video))
             if (held.pictures.isNotEmpty()) add(Option(Option.Kind.PICTURES, if (held.pictures.size == 1) "Its picture" else "Its pictures", if (held.pictures.size == 1) "The one this page shows" else "All ${held.pictures.size}, at their largest", url, LinkLook.Post(title, held.pictures.map { Piece(it, it) }, declared = true)))
             // A page with one picture of its own and many that lead on is often a gallery's front.
@@ -542,7 +571,7 @@ class LocalDownloader(
         return when {
             options.isEmpty() -> null
             options.size == 1 && options[0].url == url -> options[0].look
-            else -> LinkLook.Offer(title, video?.thumb ?: held.pictures.firstOrNull(), options)
+            else -> LinkLook.Offer(title, video?.thumb ?: inFrames.firstNotNullOfOrNull { (it.look as? LinkLook.Single)?.thumb } ?: held.pictures.firstOrNull(), options)
         }
     }
 
@@ -880,13 +909,14 @@ class LocalDownloader(
             // The page refused; its official embed player, asked with the page as Referer, often doesn't.
             onLog("The page refused ($why). Looking for its official embed player...")
             val players = runCatching { embedFinder.discover(job.url) }.getOrDefault(emptyList())
+                .ifEmpty { eye.look(job.url, useInAppSignIn(), isCancelled)?.let { EmbedFinder.frames(it.url, it.html) }.orEmpty() }
                 .filterNot { guard.inward(it, job.url) }
             if (players.isEmpty()) tried += listOf("embed", "no embed player found")
             for (player in players) {
                 if (isCancelled()) throw InterruptedException("Paused or cancelled")
                 onLog("Trying the embed player: $player")
                 try {
-                    return runYtdlp(job, player, headers + ("Referer" to job.url), true, tried, onStage, onProgress, onLog, isCancelled)
+                    return runYtdlp(job, player, forPlayer(player, job.url, headers), true, tried, onStage, onProgress, onLog, isCancelled)
                 } catch (e2: InterruptedException) {
                     throw e2
                 } catch (e2: Exception) {

@@ -245,6 +245,8 @@ class ScreenshotTest {
     @Test fun ringsFlow() = listOf(.4f, 1.1f, 1.8f, 2.5f, 3.2f).forEach { t -> shoot("rings-$t", t) { look(LinkLook.Looking) } }
     @Test fun lookTrack() = shoot("look-track") { look(LinkLook.Single("Flickermood", 213.0, "Soundcloud", null, sound = true)) }
     @Test fun lookLocked() = shoot("look-locked") { look(LinkLook.Locked) }
+    @Test fun lookEmpty() = shoot("look-empty") { look(LinkLook.Empty) }
+    @Test fun lookFrame() = shoot("look-frame") { look(LinkLook.Offer("How to change the words in a photo", null, listOf(com.antharmaya.siphon.model.Option(com.antharmaya.siphon.model.Option.Kind.VIDEO, "Instruction video", "1:20", "https://v.example/embed/1", LinkLook.Single("Instruction video", 80.0, "Vid"), referer = "https://a.example/")))) }
     @Test fun lookArtist() = shoot("look-artist", photos = true) { look(sixPictures.copy(title = "Spring studies", author = "Lois van Baarle", truncated = true, engine = "gallery")) }
     @Test fun lookUnknown() = shoot("look-unknown") { look(LinkLook.Unknown) }
     @Test fun choosePictures() = shoot("choose-pictures", photos = true) { ChooseScreen(sixPictures.choices("https://x.com/a/status/1"), onClose = {}, onGet = {}) }

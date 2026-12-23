@@ -86,8 +86,8 @@ class GetActivity : ComponentActivity() {
             .onFailure { Toast.makeText(this, it.message ?: "That didn't start", Toast.LENGTH_LONG).show() }.isSuccess
     }
 
-    private fun toApp(@Suppress("UNUSED_PARAMETER") look: LinkLook?) {
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url), this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    private fun toApp(look: LinkLook?) {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url), this, MainActivity::class.java).putExtra(MainActivity.OPEN_PAGE, look == LinkLook.Empty).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         finish()
     }
 
