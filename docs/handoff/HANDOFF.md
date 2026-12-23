@@ -208,6 +208,14 @@ quality review sheet.
   can't decode (a 4K AV1 film came down for a 1080p phone that couldn't play it). A look tries the site's embed player before it says
   a sign-in is needed, and reads YouTube without its puzzle. Settings (`SettingsScreen`) shows each choice live. Known: joining and
   copying a big file into Downloads still takes a minute or two on Android 10; 11+ moves it.
+- **0.7.1:**
+  - *Albums.* `assets/page/wall.js` (the same file as `src/siphon/resolve/wall.js`) finds the cards of an album page while it stands in the browser: what each leads to, its name,
+    size, length, and whether it is a video. `sites/Wall.kt` reads it; `ChooseScreen` shows it. It only counts when the cards say they are files, so blogs and "watch next" don't.
+  - *One thing from its own page.* `assets/page/item.js` + `PageEye.find`: what the player plays, else what the download button gives, up to a few pages in. Windows stay shut.
+    Tested in real Chrome through the desktop twin (`tests/test_wall.py`); `PageEye.find` itself has not run on a phone yet.
+  - *Songs:* the recording its label published comes first (`Songs.isIt`: length, name and artist agree), then open copies. Spotify and Deezer albums and playlists, 100 songs of a
+    Spotify list at most. m4a is asked for, so nothing is encoded twice. Desktop: `resolve/songs.py`.
+  - *The hub's viewer* is the app's own, and `scripts/check-page.mjs` reads the page's script as a program before a deploy.
 - **0.7.0:**
   - *Downloads go on when Siphon is closed.* `DownloadPump` owns its loop; `DownloadService` (all phones, sticky) and `DownloadJobService` (Android 14+) are two
     holds on the app, and it stops only when both are gone. If the phone still ends one, or something long is started, Siphon asks once to be let run (`Allow`).

@@ -58,17 +58,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
         return try {
             onMain { sight.set(open(url, signedIn)) }
             val s = sight.get() ?: return null
-            var last = ""
-            var still = 0
-            // A page can stand still for a while as an empty frame: without a picture yet, it gets longer.
-            while (System.nanoTime() < until && still < (if (last.isEmpty() || last.startsWith("ready 0")) 12 else 2)) {
-                Thread.sleep(450)
-                if (isCancelled()) return null
-                val now = ask(s, SIZE) ?: continue
-                if (!now.startsWith("ready")) continue
-                still = if (now == last) still + 1 else 0
-                last = now
-            }
+            if (!settle(s, until, 12, isCancelled)) return null
             // What waits further down is loaded on the way there.
             for (i in 1..SCREENS) {
                 if (isCancelled()) return null
@@ -76,6 +66,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
                 Thread.sleep(220)
             }
             Thread.sleep(400)
+            ask(s, WALL)
             val said = ask(s, TAKE) ?: return null
             val (at, title, html) = Json.parseToJsonElement(said).jsonArray.map { it.jsonPrimitive.content }
             Seen(at, title.trim().ifEmpty { null }, html)
@@ -88,6 +79,79 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
             one.release()
         }
     }
+
+    /** Waits until the page stands still. A page can do that for a while as an empty frame: without a picture yet, it gets [rounds]. False when it was cancelled. */
+    private fun settle(s: Sight, until: Long, rounds: Int, isCancelled: () -> Boolean): Boolean {
+        var last = ""
+        var still = 0
+        while (System.nanoTime() < until && still < (if (last.isEmpty() || last.startsWith("ready 0")) rounds else 2)) {
+            Thread.sleep(450)
+            if (isCancelled()) return false
+            val now = ask(s, SIZE) ?: continue
+            if (!now.startsWith("ready")) continue
+            still = if (now == last) still + 1 else 0
+            last = now
+        }
+        return true
+    }
+
+    /** The thing a page is about: where it is, the page that gives it, the name it was given, and what that place wants to see again. */
+    class Found(val url: String, val page: String, val name: String?, val cookie: String?)
+
+    /**
+     * Opens the page of one thing and gets to the thing itself: what its player plays, or what its download
+     * button gives, up to a few pages in. The file isn't fetched here. Null when the page has nothing to give.
+     */
+    fun find(url: String, signedIn: Boolean, isCancelled: () -> Boolean = { false }): Found? {
+        if (!url.startsWith("http")) return null
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(FIND_S)
+        if (!one.tryAcquire(FIND_S, TimeUnit.SECONDS)) return null
+        val sight = AtomicReference<Sight?>()
+        val given = AtomicReference<Pair<String, String?>?>()
+        return try {
+            onMain {
+                sight.set(open(url, signedIn))
+                // The button's answer is only written down; Siphon's own downloader brings the file.
+                sight.get()?.view?.setDownloadListener { to, _, said, type, _ -> if (to.startsWith("http")) given.compareAndSet(null, to to said?.takeIf { it.isNotBlank() }?.let { android.webkit.URLUtil.guessFileName(to, it, type) }) }
+            }
+            val s = sight.get() ?: return null
+            fun held(at: String, page: String, name: String?) = Found(at, page, name, cookies(s, at))
+            if (!settle(s, until, 4, isCancelled)) return null
+            var at = ask(s, "location.href") ?: url
+            repeat(4) {
+                var pressed = false
+                for (i in 0 until 16) {
+                    if (isCancelled() || System.nanoTime() > until) return null
+                    given.get()?.let { (to, name) -> return held(to, at, name) }
+                    val media = ask(s, "$ITEM('media')")
+                    val now = ask(s, "location.href") ?: at
+                    if (!media.isNullOrEmpty()) return held(media, now, null)
+                    if (now != at) { at = now; if (!settle(s, until, 4, isCancelled)) return null; break }
+                    if (!pressed) { pressed = true; if (ask(s, "$ITEM('press')") == "") return null }
+                    Thread.sleep(500)
+                }
+            }
+            null
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt(); null
+        } catch (_: Exception) {
+            null
+        } finally {
+            sight.get()?.let { s -> main.post { s.close() } }
+            one.release()
+        }
+    }
+
+    private fun cookies(s: Sight, url: String): String? {
+        var said: String? = null
+        runCatching { onMain { said = if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) WebViewCompat.getProfile(s.view).cookieManager.getCookie(url) else CookieManager.getInstance().getCookie(url) } }
+        return said?.takeIf { it.isNotBlank() }
+    }
+
+    private fun script(name: String) = context.assets.open("page/$name").bufferedReader().use { it.readText().trim() }
+    /** Shared word for word with the desktop (src/siphon/resolve). */
+    private val WALL by lazy { script("wall.js") }
+    private val ITEM by lazy { script("item.js") }
 
     private class Sight(val view: WebView, val window: Presentation?, val display: VirtualDisplay?, val reader: ImageReader?) {
         fun close() {
@@ -172,6 +236,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
         const val TALL = 1830
         const val SCREENS = 14
         const val LONGEST_S = 22L
+        const val FIND_S = 45L
         const val SIZE = "document.readyState==='loading'?'wait':'ready '+[...document.images].filter(i=>i.naturalWidth>=240&&i.naturalHeight>=100).length+' '+document.title.length+' '+Math.round(document.documentElement.outerHTML.length/2000)"
         val TAKE = """
             (()=>{

@@ -364,6 +364,7 @@ class SiphonRepository(private val context: Context) {
                 url = e.url,
                 title = e.title,
                 thumb = e.thumb,
+                selectedFormat = e.kind?.let(com.antharmaya.siphon.model.Picks::item),
                 preset = options.preset.id,
                 audioOnly = options.audioOnly,
                 sponsorBlock = options.sponsorBlock,

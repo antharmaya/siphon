@@ -478,6 +478,17 @@ private fun FileRow(e: LinkLook.Entry, on: Boolean) {
     }
 }
 
+/** What stands behind a card of an album: a video says so, with its length when the page gave it. */
+@Composable
+private fun KindTag(e: LinkLook.Entry, modifier: Modifier) {
+    val (icon, word) = when (e.kind) { "video" -> R.drawable.ph_play_fill to "Video"; "picture" -> R.drawable.ph_image to "Picture"; "sound" -> R.drawable.ph_music_note to "Sound"; "file" -> R.drawable.ph_file to "File"; else -> return }
+    val long = LinkLooks.formatDuration(e.durationSec)
+    Row(modifier.clip(rounded(13.dp)).background(Color.Black.copy(alpha = .72f)).padding(horizontal = 8.dp, vertical = 5.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+        Ic(icon, word, 14.dp, Night.Ink)
+        if (long.isNotEmpty()) Text(long, color = Night.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
 @Composable
 fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), where: String? = null, onWant: (List<String>) -> Unit = {}, onRest: (suspend () -> LinkLook)? = null, onClose: () -> Unit, onGet: (GroupPick) -> Unit) {
     // The first look stops early so it can answer fast; the rest of a long list arrives while you choose.
@@ -496,7 +507,7 @@ fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), wher
     val shown = Selection.filter(all, query)
     val chosen = all.filter { it.index in picked }
     val rows = look.noun == "files" // names matter more than faces
-    val length = if (rows) chosen.sumOf { it.size ?: 0L }.takeIf { it > 0 }?.let(SiphonFormatters::formatBytes).orEmpty() else LinkLooks.formatDuration(chosen.sumOf { it.durationSec ?: 0.0 })
+    val length = if (rows || all.any { it.kind != null && it.size != null }) chosen.sumOf { it.size ?: 0L }.takeIf { it > 0 }?.let(SiphonFormatters::formatBytes).orEmpty() else LinkLooks.formatDuration(chosen.sumOf { it.durationSec ?: 0.0 })
     val names = remember(whole) { Titles.short(all.map { it.title }).zip(all) { n, e -> e.index to n }.toMap() }
     val grid = rememberLazyGridState()
     val side = sideways()
@@ -522,7 +533,9 @@ fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), wher
                 SmallButton("All", { picked = picked + Selection.all(shown) }, ink = Night.Ink)
                 SmallButton("None", { picked = picked - Selection.all(shown) }, ink = Night.Ink)
                 SmallButton("Swap", { picked = Selection.invert(shown, picked) }, ink = Night.Ink)
-                if (all.size > 3 && look.noun != "pictures") SmallButton("From, to", { panel = if (panel == "range") "" else "range" }, ink = Night.Ink)
+                val films = remember(whole) { all.filter { it.kind == "video" }.map { it.index }.toSet() }
+                if (films.isNotEmpty() && films.size < all.size) SmallButton("Videos", { picked = films }, ink = Night.Ink)
+                if (all.size > 3 && look.noun != "pictures" && (films.isEmpty() || films.size == all.size)) SmallButton("From, to", { panel = if (panel == "range") "" else "range" }, ink = Night.Ink)
             }
             AnimatedVisibility(panel == "range") {
                 var r by remember { mutableStateOf(1f..all.size.toFloat()) }
@@ -542,6 +555,7 @@ fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), wher
                             Picture(listOfNotNull(e.thumb ?: faces.of(e.url)?.image), e.url, Modifier.fillMaxSize().graphicsLayer { alpha = dim }, loading = e.url in faces.looking)
                             Shade(.85f)
                             Text(names[e.index]?.ifBlank { null } ?: "Number ${e.index}", Modifier.align(Alignment.BottomStart).padding(10.dp), if (on) Night.Ink else Color(0xFFC9D2DF), fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (e.kind != null) KindTag(e, Modifier.align(Alignment.TopStart).padding(8.dp))
                             androidx.compose.animation.AnimatedVisibility(on, Modifier.align(Alignment.TopEnd).padding(8.dp), androidx.compose.animation.scaleIn(), androidx.compose.animation.scaleOut()) {
                                 Box(Modifier.size(26.dp).clip(CircleShape).background(LocalLook.current.accent.color), Alignment.Center) { Ic(R.drawable.ph_check_bold, "Picked", 15.dp, Color.Black) }
                             }

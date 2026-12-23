@@ -55,7 +55,7 @@ sealed class LinkLook {
     data object Unknown : LinkLook()
 
     /** [referer]: the page the entry's media sits on, when its address is the media itself. */
-    data class Entry(val index: Int, val url: String, val title: String?, val durationSec: Double?, val referer: String? = null, val thumb: String? = null, val size: Long? = null)
+    data class Entry(val index: Int, val url: String, val title: String?, val durationSec: Double?, val referer: String? = null, val thumb: String? = null, val size: Long? = null, /** Set for a card of an album: what stands behind it ("video", "picture", "sound", "file", "piece"). */ val kind: String? = null)
 }
 
 /** One thing an [LinkLook.Offer] holds: what it is, in words, and what taking it means. [url] is what gets downloaded. */

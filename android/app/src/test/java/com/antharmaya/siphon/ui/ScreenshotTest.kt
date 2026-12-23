@@ -134,6 +134,11 @@ class ScreenshotTest {
     @Test fun looking() = shoot("looking") { look(LinkLook.Looking) }
     @Test fun lookList() = shoot("look-list") { look(list) }
     @Test fun lookFile() = shoot("look-file") { look(LinkLook.File("yt-dlp.tar.gz", "application/gzip", 6_048_678)) }
+    /** An album of a site nobody taught Siphon: what stands behind each small picture is said before anything is picked. */
+    @Test fun chooseAlbum() = shoot("choose-album", photos = true) {
+        val kinds = listOf("video" to 192.0, "picture" to null, "video" to 48.0, "picture" to null, "picture" to null, "file" to null, "video" to null, "picture" to null, "sound" to 211.0, "picture" to null, "video" to 3725.0, "picture" to null, "piece" to null)
+        ChooseScreen(LinkLook.Collection("Coast trip", null, kinds.mapIndexed { i, (k, s) -> LinkLook.Entry(i + 1, "https://a.example/f/$i", "Coast ${i + 1}.${when (k) { "video" -> "mp4"; "picture" -> "jpg"; "file" -> "zip"; else -> "m4a" }}", s, thumb = photo(i % 5), size = 3_400_000L * (i + 1), kind = k) }, true, null, "pieces"), onClose = {}, onGet = {})
+    }
     @Test fun choose() = shoot("choose") { ChooseScreen(list, onClose = {}, onGet = {}) }
 
     /** A channel as Vimeo lists it: titles, no pictures. Two have arrived, the rest are on their way. */
