@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.ui.app
 
+import com.antharmaya.siphon.model.row
+import com.antharmaya.siphon.model.say
 import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
@@ -166,7 +168,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
             override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) bars = true }
             override fun onRenderedFirstFrame() { ready = true }
             override fun onVideoSizeChanged(v: VideoSize) { if (v.width > 0 && v.height > 0) aspect = v.width * v.pixelWidthHeightRatio / v.height }
-            override fun onPlayerError(error: PlaybackException) { broken = "This one is more than this phone can play."; bars = true }
+            override fun onPlayerError(error: PlaybackException) { broken = say(R.string.too_much); bars = true }
         }
         player.addListener(l)
         onDispose { view.keepScreenOn = false; player.removeListener(l); player.release() }
@@ -238,7 +240,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                                 i, zoom(i), if (film) (if (here) aspect else 16f / 9) else 0f, still, bars = shown,
                                 onTap = { if (pacing) pacing = false else bars = !bars }, onEdge = ::turn, onAway = onBack,
                                 onSide = if (film && here) ::jump else null,
-                                deeds = if (film && here) listOf("Play or pause" to toggle, "Forward 10 seconds" to { jump(1) }, "Back 10 seconds" to { jump(-1) }) else emptyList(),
+                                deeds = if (film && here) listOf(say(R.string.play_pause) to toggle, say(R.string.forward_10) to { jump(1) }, say(R.string.back_10) to { jump(-1) }) else emptyList(),
                                 onHold = if (film && here) ({ on -> if (on) haptic.performHapticFeedback(HapticFeedbackType.LongPress); held = if (on) Speed.HELD else null }) else null,
                                 onSlide = { n -> if (held != null) { val v = (Speed.HELD + n).coerceIn(Speed.ALL); if (v != held) { held = v; haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) } } },
                                 mayHold = { player.isPlaying },
@@ -266,11 +268,11 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
 
         held?.let { v ->
             Row(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 18.dp).clip(rounded(24.dp)).background(Color.Black.copy(alpha = .72f)).padding(18.dp, 11.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Text(Speed.words(v), color = Night.Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold); Text("while you hold", color = Night.Ink, fontSize = 15.sp)
+                Text(Speed.words(v), color = Night.Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold); Text(say(R.string.while_hold), color = Night.Ink, fontSize = 15.sp)
             }
         }
         jumped?.let { (way, times) ->
-            Row(Modifier.align(if (way > 0) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 34.dp).clip(rounded(24.dp)).background(Color.Black.copy(alpha = .72f)).padding(18.dp, 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Row(Modifier.align(if (way > 0) androidx.compose.ui.AbsoluteAlignment.CenterRight else androidx.compose.ui.AbsoluteAlignment.CenterLeft).padding(horizontal = 34.dp).clip(rounded(24.dp)).background(Color.Black.copy(alpha = .72f)).padding(18.dp, 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Ic(if (way > 0) R.drawable.ph_arrow_clockwise else R.drawable.ph_arrow_counter_clockwise, null, 22.dp)
                 Text("${times * 10} s", color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -280,13 +282,13 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
         if (shown || a > .01f) Box(Modifier.fillMaxSize().sides().graphicsLayer { alpha = a }) {
             val plays = broken == null && (item.kind == LibraryItem.Kind.VIDEO || item.kind == LibraryItem.Kind.SOUND)
             Row(Modifier.statusBarsPadding().padding(20.dp, 12.dp).fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                RoundButton(R.drawable.ph_arrow_left, "Back", { if (filled) filled = false else onBack() }, bg = Color.Black.copy(alpha = .72f))
+                RoundButton(R.drawable.ph_arrow_left, say(R.string.back), { if (filled) filled = false else onBack() }, bg = Color.Black.copy(alpha = .72f))
                 if (!full && item.kind == LibraryItem.Kind.PHOTO) Column(Modifier.weight(1f)) { Say(item.title, Night.Ink, 16.sp, FontWeight.SemiBold, maxLines = 1); Say(whence(item), size = 14.sp, maxLines = 1) } else Box(Modifier.weight(1f))
-                if (plays) Tap({ pacing = !pacing }, Modifier.semantics { contentDescription = "Speed, ${Speed.words(speed).dropLast(1)} times" }, if (pacing) "Close" else "Change it") {
+                if (plays) Tap({ pacing = !pacing }, Modifier.semantics { contentDescription = say(R.string.speed_times, Speed.words(speed).dropLast(1)) }, if (pacing) say(R.string.close) else say(R.string.change_it)) {
                     Box(Modifier.heightIn(min = 48.dp).widthIn(min = 56.dp).clip(rounded(24.dp)).background(if (pacing || speed != Speed.NORMAL) Night.Ink else Color.Black.copy(alpha = .72f)).padding(horizontal = 14.dp), Alignment.Center) { Text(Speed.words(speed), Modifier.clearAndSetSemantics { }, if (pacing || speed != Speed.NORMAL) Color.Black else Night.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
                 }
-                if (zooms[item.uri]?.zoomed == true) RoundButton(R.drawable.ph_corners_in, "Fit the screen", { zoom(item).go(scope, 1f, null, still) }, bg = Color.Black.copy(alpha = .72f))
-                else if (item.kind == LibraryItem.Kind.VIDEO && (filled || !side)) RoundButton(if (full) R.drawable.ph_corners_in else R.drawable.ph_corners_out, if (full) "Leave full screen" else "Fill the screen", { filled = !filled; bars = true }, bg = Color.Black.copy(alpha = .72f))
+                if (zooms[item.uri]?.zoomed == true) RoundButton(R.drawable.ph_corners_in, say(R.string.fit_screen), { zoom(item).go(scope, 1f, null, still) }, bg = Color.Black.copy(alpha = .72f))
+                else if (item.kind == LibraryItem.Kind.VIDEO && (filled || !side)) RoundButton(if (full) R.drawable.ph_corners_in else R.drawable.ph_corners_out, if (full) say(R.string.leave_full) else say(R.string.fill_screen), { filled = !filled; bars = true }, bg = Color.Black.copy(alpha = .72f))
             }
             Column((if (beside) Modifier.align(Alignment.BottomEnd).fillMaxWidth(.54f) else Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .8f))))).navigationBarsPadding().padding(20.dp, 24.dp, 20.dp, 16.dp), Arrangement.spacedBy(12.dp)) {
                 // The wheel takes the place of what the thumb was at, and gives it back.
@@ -297,18 +299,18 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                 }
                 if (!full && item.kind != LibraryItem.Kind.PHOTO) Column { Big(item.title, 24.sp, maxLines = 2); Gap(4.dp); Say(broken ?: whence(item), if (broken != null) Night.Warn else Night.Muted) }
                 if (details) Column(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(Night.Panel).padding(16.dp), Arrangement.spacedBy(4.dp)) {
-                    Say(item.name, Night.Ink, 15.sp); Say("In Downloads, in the Siphon folder", size = 15.sp)
-                    if (length.longValue > 0) Say("${LinkLooks.formatDuration(length.longValue / 1000.0)} long", size = 15.sp)
+                    Say(item.name, Night.Ink, 15.sp); Say(say(R.string.in_downloads), size = 15.sp)
+                    if (length.longValue > 0) Say(say(R.string.x_long, LinkLooks.formatDuration(length.longValue / 1000.0)), size = 15.sp)
                 }
                 if (broken == null && (item.kind == LibraryItem.Kind.VIDEO || item.kind == LibraryItem.Kind.SOUND)) Controls(playing, at, length, toggle, { player.seekTo(it); at.longValue = it }, ::jump)
                 val fit = onFit?.takeIf { broken != null && item.kind == LibraryItem.Kind.VIDEO && item.url != null }
-                if (fit != null) MainButton("Get one that fits", { fit(item) }, icon = R.drawable.ph_download_simple)
-                if (fit != null) QuietButton("Open with another app", { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
-                else if (broken != null || item.kind == LibraryItem.Kind.FILE) MainButton("Open with another app", { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
+                if (fit != null) MainButton(say(R.string.get_fits), { fit(item) }, icon = R.drawable.ph_download_simple)
+                if (fit != null) QuietButton(say(R.string.open_other), { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
+                else if (broken != null || item.kind == LibraryItem.Kind.FILE) MainButton(say(R.string.open_other), { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
                 if (!full) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Act(R.drawable.ph_share_fat, "Share", Modifier.weight(1f)) { onShare(item) }
-                    Act(R.drawable.ph_info, "Details", Modifier.weight(1f)) { details = !details }
-                    Act(R.drawable.ph_trash, if (sure) "Really?" else "Delete", Modifier.weight(1f), if (sure) Night.Bad else Night.Ink) { if (sure) onDelete(item) else sure = true }
+                    Act(R.drawable.ph_share_fat, say(R.string.share), Modifier.weight(1f)) { onShare(item) }
+                    Act(R.drawable.ph_info, say(R.string.details), Modifier.weight(1f)) { details = !details }
+                    Act(R.drawable.ph_trash, if (sure) say(R.string.really) else say(R.string.delete), Modifier.weight(1f), if (sure) Night.Bad else Night.Ink) { if (sure) onDelete(item) else sure = true }
                 }
             }
         }
@@ -339,9 +341,9 @@ private fun Stage(i: LibraryItem, z: ZoomState, shape: Float, still: Boolean, ba
         Modifier.fillMaxSize().onSizeChanged { z.room = Size(it.width.toFloat(), it.height.toFloat()) }
             .semantics {
                 contentDescription = "${i.title}, ${if (i.kind == LibraryItem.Kind.VIDEO) "video" else "photo"}"
-                if (z.zoomed) stateDescription = "${(z.scale * 10).roundToInt() / 10f} times larger"
-                onClick(if (bars) "Hide the controls" else "Show the controls") { tap(); true }
-                customActions = listOfNotNull(("Next" to { edge(1); Unit }).takeIf { next }, ("Previous" to { edge(-1); Unit }).takeIf { before }).plus(deeds).map { (n, f) -> CustomAccessibilityAction(n) { f(); true } } + CustomAccessibilityAction(if (z.zoomed) "Fit the screen" else "Zoom in") { z.toggle(scope, null, calm); true }
+                if (z.zoomed) stateDescription = say(R.string.times_larger, (z.scale * 10).roundToInt() / 10f)
+                onClick(if (bars) say(R.string.hide_controls) else say(R.string.show_controls)) { tap(); true }
+                customActions = listOfNotNull((say(R.string.next) to { edge(1); Unit }).takeIf { next }, (say(R.string.previous) to { edge(-1); Unit }).takeIf { before }).plus(deeds).map { (n, f) -> CustomAccessibilityAction(n) { f(); true } } + CustomAccessibilityAction(if (z.zoomed) say(R.string.fit_screen) else say(R.string.zoom_in)) { z.toggle(scope, null, calm); true }
             }
             .pointerInput(z) {
                 detectTapGestures(onTap = { o ->
@@ -407,7 +409,7 @@ private fun rememberFrames(i: LibraryItem, length: Long): List<String> {
     return frames
 }
 
-private fun whence(i: LibraryItem) = listOfNotNull(i.source?.let { "From $it" }, SiphonFormatters.formatBytes(i.size).takeIf { it.isNotEmpty() }).joinToString(", ")
+private fun whence(i: LibraryItem) = listOfNotNull(i.source?.let { say(R.string.from_x, it) }, SiphonFormatters.formatBytes(i.size).takeIf { it.isNotEmpty() }).row()
 
 @Composable
 private fun Act(icon: Int, label: String, modifier: Modifier, tint: Color = Night.Ink, onClick: () -> Unit) = Tap(onClick, modifier) {
@@ -417,14 +419,18 @@ private fun Act(icon: Int, label: String, modifier: Modifier, tint: Color = Nigh
 }
 
 @Composable
-private fun Controls(playing: Boolean, at: LongState, length: LongState, onToggle: () -> Unit, onSeek: (Long) -> Unit, onJump: (Int) -> Unit) = Column {
+private fun Controls(playing: Boolean, at: LongState, length: LongState, onToggle: () -> Unit, onSeek: (Long) -> Unit, onJump: (Int) -> Unit) = LeftToRight { Column {
     Timeline(at, length, onSeek)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(26.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        RoundButton(R.drawable.ph_arrow_counter_clockwise, "Back 10 seconds", { onJump(-1) }, size = 60.dp, bg = Color.Transparent)
-        RoundButton(if (playing) R.drawable.ph_pause_fill else R.drawable.ph_play_fill, if (playing) "Pause" else "Play", onToggle, size = 78.dp, bg = Night.Ink, tint = Color.Black)
-        RoundButton(R.drawable.ph_arrow_clockwise, "Forward 10 seconds", { onJump(1) }, size = 60.dp, bg = Color.Transparent)
+        RoundButton(R.drawable.ph_arrow_counter_clockwise, say(R.string.back_10), { onJump(-1) }, size = 60.dp, bg = Color.Transparent)
+        RoundButton(if (playing) R.drawable.ph_pause_fill else R.drawable.ph_play_fill, if (playing) say(R.string.pause) else say(R.string.play), onToggle, size = 78.dp, bg = Night.Ink, tint = Color.Black)
+        RoundButton(R.drawable.ph_arrow_clockwise, say(R.string.forward_10), { onJump(1) }, size = 60.dp, bg = Color.Transparent)
     }
-}
+} }
+
+/** Time runs from left to right on every player, also where words start from the right. */
+@Composable
+private fun LeftToRight(content: @Composable () -> Unit) = androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr, content = content)
 
 /** The only part that is drawn again as time passes. */
 @Composable
@@ -433,7 +439,7 @@ private fun Timeline(at: LongState, length: LongState, onSeek: (Long) -> Unit) {
     val now = held?.toLong() ?: at.longValue
     val all = length.longValue
     val c = LocalLook.current.accent.color
-    Slider(now.toFloat().coerceIn(0f, all.coerceAtLeast(1).toFloat()), { held = it }, Modifier.semantics { contentDescription = "Where it is"; stateDescription = "${clock(now)} of ${clock(all)}" }, valueRange = 0f..all.coerceAtLeast(1).toFloat(), onValueChangeFinished = { held?.let { onSeek(it.toLong()) }; held = null },
+    Slider(now.toFloat().coerceIn(0f, all.coerceAtLeast(1).toFloat()), { held = it }, Modifier.semantics { contentDescription = say(R.string.where_it_is); stateDescription = say(R.string.n_of_n, clock(now), clock(all)) }, valueRange = 0f..all.coerceAtLeast(1).toFloat(), onValueChangeFinished = { held?.let { onSeek(it.toLong()) }; held = null },
         colors = SliderDefaults.colors(thumbColor = Night.Ink, activeTrackColor = c, inactiveTrackColor = Night.PanelHigh))
     Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, Arrangement.SpaceBetween) { Say(clock(now), size = 14.sp, weight = FontWeight.SemiBold); Say(clock(all), size = 14.sp, weight = FontWeight.SemiBold) }
 }

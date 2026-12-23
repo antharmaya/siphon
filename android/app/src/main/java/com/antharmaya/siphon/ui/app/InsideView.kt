@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.ui.app
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -47,7 +49,7 @@ internal fun PieceMap(inside: Inside) {
     val full by animateFloatAsState(here, tween(LocalLook.current.ms(700)), label = "here")
     val rows = (inside.map.size + ACROSS - 1) / ACROSS
     Canvas(
-        Modifier.fillMaxWidth().height((rows * 13).dp).semantics { contentDescription = "${(here * 100).toInt()} percent is here" },
+        Modifier.fillMaxWidth().height((rows * 13).dp).semantics { contentDescription = say(R.string.percent_here, (here * 100).toInt()) },
     ) {
         val gap = 3.dp.toPx()
         val w = (size.width - gap * (ACROSS - 1)) / ACROSS
@@ -71,11 +73,11 @@ internal fun From(inside: Inside) = Column(Modifier.fillMaxWidth(), Arrangement.
     if (inside.giversSay.isNotEmpty()) Say(inside.giversSay, Night.Ink, 16.sp, FontWeight.Medium, Modifier.padding(bottom = 6.dp))
     inside.givers.forEach { GiverRow(it) }
     if (inside.lists.isNotEmpty()) {
-        Section("Where it asks for people", Modifier.padding(top = 18.dp, bottom = 4.dp))
+        Section(say(R.string.asks_where), Modifier.padding(top = 18.dp, bottom = 4.dp))
         inside.lists.forEach { (name, answered) ->
             Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Text(name, Modifier.weight(1f), Night.Ink, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Say(when (answered) { true -> "Answers"; false -> "No answer"; null -> "Asking" }, if (answered == true) Night.Good else Night.Muted, 15.sp)
+                Say(when (answered) { true -> say(R.string.answers); false -> say(R.string.no_answer); null -> say(R.string.asking) }, if (answered == true) Night.Good else Night.Muted, 15.sp)
             }
         }
     }
@@ -97,14 +99,14 @@ private fun GiverRow(g: Giver) = Column(Modifier.fillMaxWidth().padding(vertical
 
 @Composable
 internal fun Steer(now: Held, reins: Reins) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-    Toggle("From start to end", "The beginning comes first, instead of whatever is quickest to get.", now.inOrder) { reins.inOrder(it) }
-    Section("How fast it arrives", Modifier.padding(top = 8.dp))
-    SegBar(listOf(512 to "½ MB", 2048 to "2 MB", 5120 to "5 MB", 0 to "Full"), now.downKb, { reins.limits(it, now.upKb) })
-    Section("What you give while it arrives", Modifier.padding(top = 8.dp))
-    SegBar(listOf(20 to "A little", 200 to "Some", 1024 to "A lot", 0 to "All"), now.upKb, { reins.limits(now.downKb, it) })
-    Say("People send faster to those who send back.", size = 14.5.sp)
+    Toggle(say(R.string.in_order), say(R.string.in_order_line), now.inOrder) { reins.inOrder(it) }
+    Section(say(R.string.how_fast), Modifier.padding(top = 8.dp))
+    SegBar(listOf(512 to "0.5 MB", 2048 to "2 MB", 5120 to "5 MB", 0 to say(R.string.full)), now.downKb, { reins.limits(it, now.upKb) })
+    Section(say(R.string.give_title), Modifier.padding(top = 8.dp))
+    SegBar(listOf(20 to say(R.string.give_little), 200 to say(R.string.give_some), 1024 to say(R.string.give_lot), 0 to say(R.string.give_all)), now.upKb, { reins.limits(now.downKb, it) })
+    Say(say(R.string.give_line), size = 14.5.sp)
     Gap(4.dp)
-    QuietButton("Ask for more people", { reins.morePeople() }, Modifier.fillMaxWidth())
+    QuietButton(say(R.string.more_people), { reins.morePeople() }, Modifier.fillMaxWidth())
 }
 
 @Composable
@@ -117,8 +119,8 @@ internal fun Numbers(inside: Inside) = Column(Modifier.fillMaxWidth(), Arrangeme
 @Composable
 private fun Rates(rates: List<Long>) = Column {
     val most = rates.max()
-    Say("Up to ${SiphonFormatters.formatBytes(most)}/s in the last minute", size = 14.5.sp)
-    Canvas(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(64.dp).semantics { contentDescription = "Speed over the last minute" }) {
+    Say(say(R.string.up_to_minute, SiphonFormatters.formatBytes(most)), size = 14.5.sp)
+    Canvas(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(64.dp).semantics { contentDescription = say(R.string.speed_minute) }) {
         val step = size.width / (rates.size - 1)
         val line = Path().apply { rates.forEachIndexed { i, r -> val y = size.height * (1 - r.toFloat() / most * .94f); if (i == 0) moveTo(0f, y) else lineTo(i * step, y) } }
         val under = Path().apply { addPath(line); lineTo(size.width, size.height); lineTo(0f, size.height); close() }

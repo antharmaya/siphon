@@ -64,7 +64,7 @@ import java.time.LocalDate
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "w390dp-h844dp-xhdpi")
 class ScreenshotTest {
-    private val prefs get() = SiphonPrefs(ApplicationProvider.getApplicationContext())
+    internal val prefs get() = SiphonPrefs(ApplicationProvider.getApplicationContext())
 
     private fun shoot(name: String, at: Float = .9f, look: Look = Look(), photos: Boolean = false, content: @Composable () -> Unit) =
         captureRoboImage("build/screens/$name.png") {
@@ -99,19 +99,19 @@ class ScreenshotTest {
     )
     private fun file(n: String, m: String) = SavedFileRef(n, "content://media/$n", "", m, 1)
 
-    private val arriving = job("a", "The open movies exhibition", "active", "downloading", progress = JobProgress(64.0, "3.1 MB/s · 4 connections", 64_000_000, 100_000_000, 52.0))
-    private val locked = job("b", "Private clip", "error", error = "ERROR: [vimeo] 123: This video is private. Use --cookies", tried = listOf("ytdlp" to "x", "embed" to "y"))
-    private val group = listOf(
+    internal val arriving = job("a", "The open movies exhibition", "active", "downloading", progress = JobProgress(64.0, "3.1 MB/s · 4 connections", 64_000_000, 100_000_000, 52.0))
+    internal val locked = job("b", "Private clip", "error", error = "ERROR: [vimeo] 123: This video is private. Use --cookies", tried = listOf("ytdlp" to "x", "embed" to "y"))
+    internal val group = listOf(
         job("g1", "Part one", "done", size = 88_000_000, group = "g", index = 1), job("g2", "Part two: lighting the big scene", "active", "downloading", progress = JobProgress(38.0), group = "g", index = 2),
         job("g3", "Part three", "pending", "queued", group = "g", index = 3),
     )
-    private val saved = listOf(
+    internal val saved = listOf(
         job("c", "Top 5 AI Breakthroughs of November [B4VNA5cZfNo].mp4", "done", size = 241_000_000), job("d", "1706.03762v7.pdf", "done", size = 2_215_244, file = file("1706.03762v7.pdf", "application/pdf")),
         job("e", "Long interview", "done", size = 38_000_000, audio = true), job("f", "Night walk", "done", size = 9_000_000),
     )
 
     @Composable
-    private fun home(jobs: List<UnifiedJob>, rising: Float? = null, looking: Set<String> = emptySet(), onMark: (Offset, Float) -> Unit = { _, _ -> }) = HomeScreen(HomeFeed.of(jobs), null, Night.Good, false, rememberLazyGridState(), rising, onMark, {}, {}, {}, {}, {}, looking) {}
+    internal fun home(jobs: List<UnifiedJob>, rising: Float? = null, looking: Set<String> = emptySet(), onMark: (Offset, Float) -> Unit = { _, _ -> }) = HomeScreen(HomeFeed.of(jobs), null, Night.Good, false, rememberLazyGridState(), rising, onMark, {}, {}, {}, {}, {}, looking) {}
 
     @Test fun home() = shoot("home") { home(listOf(arriving, locked) + saved) }
     @Test fun homeGroup() = shoot("home-group") { home(group + job("p", "Paused one", "paused", progress = JobProgress(40.0)) + job("x", "Gone", "error", error = "HTTP Error 404: Not Found") + saved) }
@@ -128,12 +128,12 @@ class ScreenshotTest {
     @Test fun groupScreen() = shoot("group") { GroupScreen(HomeItem.Many("g", "Open movie talks", group), {}, {}, {}, {}, {}, {}) }
 
     @Composable
-    private fun job(j: UnifiedJob) = JobScreen(j, false, { emptyList() }, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    internal fun job(j: UnifiedJob) = JobScreen(j, false, { emptyList() }, {}, {}, {}, {}, {}, {}, {}, {}, {})
 
-    private val list = LinkLook.Collection("Open movie talks", "YoutubeTab", (1..11).map { LinkLook.Entry(it, "https://video.example/$it", if (it % 3 == 0) "Lighting the big scene, part $it" else "Talk $it", 300.0 + it * 60) }, false)
+    internal val list = LinkLook.Collection("Open movie talks", "YoutubeTab", (1..11).map { LinkLook.Entry(it, "https://video.example/$it", if (it % 3 == 0) "Lighting the big scene, part $it" else "Talk $it", 300.0 + it * 60) }, false)
 
     @Composable
-    private fun look(result: LinkLook) = LookScreen("https://www.youtube.com/watch?v=1", emptyMap(), "zz", prefs, SiphonUiState(), { _, _, _ -> result }, { PagePeek.Peek("The open movies exhibition", null, null) }, {}, {}, {}, { _, _ -> })
+    internal fun look(result: LinkLook) = LookScreen("https://www.youtube.com/watch?v=1", emptyMap(), "zz", prefs, SiphonUiState(), { _, _, _ -> result }, { PagePeek.Peek("The open movies exhibition", null, null) }, {}, {}, {}, { _, _ -> })
 
     @Test fun lookVideo() = shoot("look") { look(LinkLook.Single("The open movies exhibition", 280.0, "Youtube")) }
     @Test fun looking() = shoot("looking") { look(LinkLook.Looking) }
@@ -163,14 +163,14 @@ class ScreenshotTest {
     @Test fun homeLooking() = shoot("home-looking", 1.3f) { home(listOf(arriving, saved[0]), looking = setOf(arriving.url)) }
 
     @Composable
-    private fun links(s: SiphonUiState) = ConnectionsScreen(prefs, s, {}, {}, {}, {}, {}, { _, _ -> })
+    internal fun links(s: SiphonUiState) = ConnectionsScreen(prefs, s, {}, {}, {}, {}, {}, { _, _ -> })
 
     @Test fun connectionsAlone() = shoot("connections-none") { links(SiphonUiState(ytDlpVersion = "2026.12.18")) }
     @Test fun connectionsReady() = shoot("connections-ready") { links(SiphonUiState(boxPaired = true, boxConnected = true, boxStatus = BoxStatus(host = "siphon-hub", features = listOf("vault")))) }
     @Test fun connectionsLost() = shoot("connections-lost") { links(SiphonUiState(boxPaired = true, boxError = "timeout", boxSeenAt = 1_766_370_000_000, boxStatus = BoxStatus(host = "home-pc"))) }
     @Test fun pair() = shoot("pair") { PairScreen(prefs, {}, { _, _ -> Result.failure(Exception()) }, { _, _ -> Result.failure(Exception()) }, {}) }
 
-    private val items = listOf("Night walk.mp4" to "video/mp4", "Long interview.m4a" to "audio/mp4", "paper.pdf" to "application/pdf", "Mountain.jpg" to "image/jpeg", "Talk one.mp4" to "video/mp4", "tool.tar.gz" to "application/gzip", "Song.mp3" to "audio/mpeg", "Clip.webm" to "video/webm")
+    internal val items = listOf("Night walk.mp4" to "video/mp4", "Long interview.m4a" to "audio/mp4", "paper.pdf" to "application/pdf", "Mountain.jpg" to "image/jpeg", "Talk one.mp4" to "video/mp4", "tool.tar.gz" to "application/gzip", "Song.mp3" to "audio/mpeg", "Clip.webm" to "video/webm")
         .mapIndexed { i, (n, m) -> LibraryItem("content://x/$i", n, m, 1_000_000, System.currentTimeMillis() - i * 14_000_000L, n.substringBefore('.'), "vimeo.com", null, if (m.startsWith("video") || m.startsWith("audio")) 100_000L * (i + 1) else null) }
 
     @Test fun library() = shoot("library") { LibraryScreen(items, prefs, rememberLazyGridState(), {}, {}) { _, _ -> } }
@@ -244,7 +244,7 @@ class ScreenshotTest {
         shoot("land-choose") { ChooseScreen(list, onClose = {}, onGet = {}) }
     }
 
-    private val sixPictures get() = LinkLook.Post("5 UI skills by actual design engineers every vibe coder should install.", (0..5).map { com.antharmaya.siphon.model.Piece("https://x/$it", photo(it)) })
+    internal val sixPictures get() = LinkLook.Post("5 UI skills by actual design engineers every vibe coder should install.", (0..5).map { com.antharmaya.siphon.model.Piece("https://x/$it", photo(it)) })
     @Test fun lookPictures() = shoot("look-pictures", photos = true) { look(sixPictures) }
     /** The rings flowing, then closing: frames of one second, to look at the light's ends. */
     @Test fun ringsFlow() = listOf(.4f, 1.1f, 1.8f, 2.5f, 3.2f).forEach { t -> shoot("rings-$t", t) { look(LinkLook.Looking) } }

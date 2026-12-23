@@ -6,7 +6,7 @@
 
 <p align="center">
 Videos, music, pictures, papers, whole playlists. Share the link, see what it is, keep it.<br>
-Free and open, on your phone, your computer and in your browser. No account, no ads, no tracking.
+Free and open, on your phone, your computer and in your browser. No account, no ads, no tracking. The Android app speaks 21 languages.
 </p>
 
 <p align="center">

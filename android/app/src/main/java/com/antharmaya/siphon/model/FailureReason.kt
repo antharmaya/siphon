@@ -1,67 +1,66 @@
 package com.antharmaya.siphon.model
 
+import com.antharmaya.siphon.R
+
 /**
  * Turns a failed job's raw error (yt-dlp, OkHttp, the output check, the hub) into one plain
  * sentence for the job card. The raw text stays on the job's detail sheet.
  */
 object FailureReason {
-    private data class Rule(val pattern: Regex, val text: String)
+    private data class Rule(val pattern: Regex, val word: Int)
 
-    private fun rule(pattern: String, text: String) = Rule(Regex(pattern, RegexOption.IGNORE_CASE), text)
-
-    private const val SIGN_IN = "The site wants you signed in to get this one."
-
-    private const val ROBOT = "The site isn't sure this phone is a person, so it holds this back. Siphon tried for a few minutes. It usually passes with a little more time, or right away on another network: Wi-Fi instead of mobile data, or the other way round."
-
-    private const val LOCKED = "This one only plays in the site's own app or player."
+    private fun rule(pattern: String, word: Int) = Rule(Regex(pattern, RegexOption.IGNORE_CASE), word)
 
     // First match wins, so the more specific causes come first.
     private val RULES = listOf(
         rule("""\bDRM\b|widevine|playready|fairplay|only plays in the site.s own""",
-            LOCKED),
+            R.string.why_locked),
         // Its text says "sign in" too, but signing in isn't what is asked.
         rule("""not a (ro)?bot|(are|re) human|unusual traffic|automated (queries|requests)|\bcaptcha\b""",
-            ROBOT),
+            R.string.why_robot),
         rule("""more local network""",
-            "This link leads into a private network, so Siphon didn't follow it."),
+            R.string.why_private),
         rule("""isn't valid media:.*\bHTML\b|isn't valid media:.*\bpage\b""",
-            "The site sent a web page instead of the file, often a sign-in or error page."),
+            R.string.why_page),
         rule("""isn't valid media:.*\b(init|no media payload|mdat)\b""",
-            "Only the start of the stream came through, not the video itself."),
+            R.string.why_start_only),
         rule("""isn't valid media|not valid media|invalid media|corrupt""",
-            "What came back isn't a playable file."),
+            R.string.why_not_playable),
         rule("""no space left|ENOSPC|not enough (storage|space)""",
-            "Your phone is out of storage."),
+            R.string.why_full),
         rule("""(not|made this video) available in your (country|region)|geo.?(restrict|block)""",
-            "This isn't available in your country."),
+            R.string.why_country),
         rule("""sign in|log ?in|login required|private video|members.only|\b401\b|cookies|age.?(restrict|gate|verif)|confirm your age""",
-            SIGN_IN),
+            R.string.why_sign_in),
         rule("""\b429\b|too many requests|rate.?limit""",
-            "The site is limiting requests. Wait a bit, then retry."),
+            R.string.why_limit),
         rule("""\b403\b|forbidden""",
-            "The site refused the download. It may need its player page or a sign-in."),
+            R.string.why_refused),
         rule("""\b404\b|\b410\b|not found|does not exist|has been removed|no longer available|video unavailable|this video is unavailable""",
-            "The link is gone or the video was removed."),
+            R.string.why_gone),
         rule("""unable to resolve host|unknownhost|no address associated|network is unreachable|failed to connect|connection (reset|refused|abort)|software caused connection abort|ssl ?handshake""",
-            "Couldn't reach the site. Check your connection, then retry."),
+            R.string.why_unreachable),
         rule("""timed? ?out|timeout""",
-            "The site took too long to answer."),
+            R.string.why_slow),
         rule("""unsupported url|no media found|no output files|no video formats|nothing to download|could not inspect""",
-            "Siphon couldn't find a video or file on that page."),
+            R.string.why_nothing),
         rule("""ffmpeg exited|conversion failed|postprocessing""",
-            "It came, but putting it together on this phone went wrong. Trying again often helps."),
+            R.string.why_join),
         rule("""relay stopped responding""",
-            "The cloud runner stopped before it finished."),
+            R.string.why_runner),
     )
 
     /** The one failure the person can fix themselves: signing in to the site. */
-    fun needsSignIn(error: String?): Boolean = !error.isNullOrBlank() && plain(error) == SIGN_IN
+    fun needsSignIn(error: String?): Boolean = !error.isNullOrBlank() && rule(error) == R.string.why_sign_in
 
     /** The site takes this phone for a program. Another way of asking, another network or a little time helps. */
-    fun isRobotCheck(error: String?): Boolean = !error.isNullOrBlank() && plain(error) == ROBOT
+    fun isRobotCheck(error: String?): Boolean = !error.isNullOrBlank() && rule(error) == R.string.why_robot
 
     /** Trying again won't change it. */
-    fun isLocked(error: String?): Boolean = !error.isNullOrBlank() && plain(error) == LOCKED
+    fun isLocked(error: String?): Boolean = !error.isNullOrBlank() && rule(error) == R.string.why_locked
+
+    /** Which known cause this is. A name a machine compares, so it holds in every language. */
+    private fun rule(error: String?): Int? = error?.trim()?.takeIf { it.isNotEmpty() }?.let { e -> RULES.firstOrNull { it.pattern.containsMatchIn(e) }?.word }
 
     private val PREFIXES = listOf(
         Regex("""^(?:[a-z]+\.)+[A-Za-z]*(?:Exception|Error):\s*"""),
@@ -74,23 +73,17 @@ object FailureReason {
         if (text.isEmpty()) {
             val steps = tried.map { it.first }.filter { it.isNotBlank() }.distinct()
             return if (steps.isEmpty()) {
-                "The download stopped without saying why."
+                say(R.string.why_silent)
             } else {
-                "Tried ${joinSteps(steps)}, and none of them found the file."
+                say(R.string.why_tried, sayAll(steps))
             }
         }
         // A bare code like "pa0" is the engine failing to start, not something the user can act on.
         if (text.length <= 4 && text.none { it == ' ' }) {
-            return "The download engine didn't start. Retry, or reinstall if it keeps happening."
+            return say(R.string.why_engine)
         }
-        RULES.firstOrNull { it.pattern.containsMatchIn(text) }?.let { return it.text }
+        rule(text)?.let { return say(it) }
         return firstLine(text)
-    }
-
-    private fun joinSteps(steps: List<String>): String = when (steps.size) {
-        1 -> steps[0]
-        2 -> "${steps[0]} and ${steps[1]}"
-        else -> steps.dropLast(1).joinToString(", ") + " and " + steps.last()
     }
 
     private fun firstLine(text: String): String {
@@ -106,9 +99,9 @@ object FailureReason {
                 }
             }
         }
-        if (line.isEmpty()) return "The download stopped without saying why."
-        if (line.length > 140) line = line.take(137).trimEnd() + "…"
+        if (line.isEmpty()) return say(R.string.why_silent)
+        if (line.length > 240) line = line.take(237).trimEnd() + "…"
         line = line.replaceFirstChar { it.uppercaseChar() }
-        return if (line.last() in ".!?…") line else "$line."
+        return if (line.last() in ".!?…。।۔؟！？") line else "$line."
     }
 }

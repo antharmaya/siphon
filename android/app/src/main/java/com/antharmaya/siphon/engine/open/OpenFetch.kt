@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.engine.open
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import com.antharmaya.siphon.engine.Asked
 import com.antharmaya.siphon.engine.SegmentedDownloader
 import java.io.File
@@ -27,7 +29,7 @@ class OpenFetch(private val segmented: SegmentedDownloader) {
             onLog("${i + 1}/${pieces.size}: ${piece.name}")
             try {
                 segmented.download(piece.url, part, mapOf("Referer" to page), isCancelled, Asked(page)) { onProgress(i, it) }
-                if (!part.renameTo(done)) throw IOException("Couldn't keep ${piece.name}")
+                if (!part.renameTo(done)) throw IOException(say(R.string.err_keep, piece.name))
                 SegmentedDownloader.stateFile(part).delete()
             } catch (e: IOException) {
                 val refused = (e as? SegmentedDownloader.HttpStatus)?.code in GONE
@@ -36,7 +38,7 @@ class OpenFetch(private val segmented: SegmentedDownloader) {
             }
         }
         why?.let { throw it }
-        if (gone == pieces.size) throw IOException(if (gone == 0) "The post holds nothing to save" else "HTTP 404: the site no longer has this post's files")
+        if (gone == pieces.size) throw IOException(if (gone == 0) say(R.string.err_post_empty) else "HTTP 404: the site no longer has this post's files")
         return gone
     }
 

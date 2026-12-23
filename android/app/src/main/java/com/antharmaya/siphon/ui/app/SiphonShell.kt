@@ -2,6 +2,10 @@
 
 package com.antharmaya.siphon.ui.app
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
+import com.antharmaya.siphon.model.sayMany
+import com.antharmaya.siphon.model.sayThings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -121,7 +125,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         var held by remember { mutableStateOf<HomeItem?>(null) }
         var opened by remember { mutableStateOf<((String) -> Unit)?>(null) }
         val openFile = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) scope.launch { runCatching { repo.openTorrent(uri) }.onSuccess { opened?.invoke(it) }.onFailure { repo.showBanner(it.message ?: "That file didn't open") } }
+            if (uri != null) scope.launch { runCatching { repo.openTorrent(uri) }.onSuccess { opened?.invoke(it) }.onFailure { repo.showBanner(it.message ?: say(R.string.file_didnt_open)) } }
         }
 
         fun go(s: Screen) { if (stack.last().key != s.key) stack.add(s) }
@@ -134,7 +138,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         LaunchedEffect(incoming) {
             if (incoming == null) return@LaunchedEffect
             homeNow()
-            if (incoming.file != null) runCatching { repo.openTorrent(incoming.file) }.onSuccess { open(it) }.onFailure { repo.showBanner(it.message ?: "That file didn't open") } else if (incoming.page && incoming.url.startsWith("http")) go(Screen.Browser(incoming.url)) else open(incoming.url, incoming.headers)
+            if (incoming.file != null) runCatching { repo.openTorrent(incoming.file) }.onSuccess { open(it) }.onFailure { repo.showBanner(it.message ?: say(R.string.file_didnt_open)) } else if (incoming.page && incoming.url.startsWith("http")) go(Screen.Browser(incoming.url)) else open(incoming.url, incoming.headers)
             consume()
         }
         // The library follows the disk: read it again when a job's files change or a screen needs it.
@@ -146,7 +150,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
             scope.launch {
                 val all = repo.library().also { library = it }
                 val mine = all.filter { i -> j.savedFiles.any { it.uri == i.uri } }
-                if (mine.isEmpty()) repo.showBanner("That file isn't in Downloads any more") else go(Screen.Viewer(mine.map { it.uri }, mine[0].uri))
+                if (mine.isEmpty()) repo.showBanner(say(R.string.file_gone)) else go(Screen.Viewer(mine.map { it.uri }, mine[0].uri))
             }
         }
         fun openItem(i: HomeItem) {
@@ -157,17 +161,17 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         // Files on their way to a place: which one, when there are several; how to add one, when there is none.
         fun sendOff(files: List<com.antharmaya.siphon.model.SavedFileRef>, title: String?, thumb: String?) {
             val all = state.ownPlaces
-            fun to(p: com.antharmaya.siphon.send.OwnPlace) { repo.send(files, p, title, thumb); repo.showBanner("Sending to ${p.name}") }
+            fun to(p: com.antharmaya.siphon.send.OwnPlace) { repo.send(files, p, title, thumb); repo.showBanner(say(R.string.sending_to, p.name)) }
             if (all.isEmpty()) { waiting = { p -> to(p) }; go(Screen.AddPlace) } else if (all.size == 1) to(all[0]) else sending = Triple(files, title, thumb)
         }
-        state.askToKeepGoing?.let { stopped -> AskSheet("Let downloads finish when Siphon is closed?", if (stopped) "This phone stopped one when you closed the app. What had arrived is kept, and it goes on now." else "This one may take a while. Some phones stop it as soon as the app is closed.", "Let them finish", "Not now", repo::keepGoing) }
+        state.askToKeepGoing?.let { stopped -> AskSheet(say(R.string.keep_going), if (stopped) say(R.string.keep_going_stopped) else say(R.string.keep_going_long), say(R.string.let_finish), say(R.string.not_now), repo::keepGoing) }
         var closed by remember { mutableStateOf<com.antharmaya.siphon.engine.WhyClosed.Report?>(null) }
         LaunchedEffect(Unit) { closed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { repo.closedByItself() } }
         val here2 = androidx.compose.ui.platform.LocalContext.current
         if (start == null) closed?.let { r ->
-            AskSheet("Siphon closed by itself", "What happened is written down on this phone, without your links or file names. Sent on, it shows what to mend.", "Send what happened", "Not now") { yes ->
+            AskSheet(say(R.string.closed_itself), say(R.string.closed_line), say(R.string.closed_send), say(R.string.not_now)) { yes ->
                 closed = null
-                if (yes) runCatching { here2.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_SUBJECT, "Siphon closed by itself").putExtra(android.content.Intent.EXTRA_TEXT, r.text), null)) }
+                if (yes) runCatching { here2.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_SUBJECT, say(R.string.closed_itself)).putExtra(android.content.Intent.EXTRA_TEXT, r.text), null)) }
             }
         }
         LaunchedEffect(state.looks) { if (state.looks > 0) look = Look.from(repo.prefs) } // changed on another device
@@ -178,12 +182,12 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
             where = false
         }
         sending?.let { (files, title, thumb) ->
-            DeedSheet(title ?: "${files.size} files", "Where to?", state.ownPlaces.map { p -> Deed(Places.icon(p), p.name) { repo.send(files, p, title, thumb); repo.showBanner("Sending to ${p.name}") } }, { sending = null }) { Picture(listOfNotNull(thumb), title.orEmpty(), Modifier.fillMaxSize(), label = files.firstOrNull()?.name?.let(::extension)) }
+            DeedSheet(title ?: sayThings("files", files.size), say(R.string.where_to), state.ownPlaces.map { p -> Deed(Places.icon(p), p.name) { repo.send(files, p, title, thumb); repo.showBanner(say(R.string.sending_to, p.name)) } }, { sending = null }) { Picture(listOfNotNull(thumb), title.orEmpty(), Modifier.fillMaxSize(), label = files.firstOrNull()?.name?.let(::extension)) }
         }
         held?.let { i ->
             val lead = i.jobs[0]
             DeedSheet(if (i is HomeItem.Many) i.title else lead.displayTitle, (if (i is HomeItem.Many) i.words else com.antharmaya.siphon.model.JobWords.of(lead)).text, deeds(
-                i, { openItem(i) }, { jobs -> repo.shareFiles(jobs.flatMap { it.savedFiles }.map { it.uri to it.mimeType }) }, { clip.setText(androidx.compose.ui.text.AnnotatedString(it)); repo.showBanner("Copied") },
+                i, { openItem(i) }, { jobs -> repo.shareFiles(jobs.flatMap { it.savedFiles }.map { it.uri to it.mimeType }) }, { clip.setText(androidx.compose.ui.text.AnnotatedString(it)); repo.showBanner(say(R.string.copied)) },
                 { open(it.url) }, repo::pauseJob, repo::resumeJob, repo::retryJob, { it.forEach(repo::deleteJob) }, { jobs -> sendOff(jobs.flatMap { it.savedFiles }, if (i is HomeItem.Many) i.title else lead.displayTitle, lead.pictures().firstOrNull()) },
             ), { held = null }) { Picture(lead.pictures(), lead.id, Modifier.fillMaxSize(), lead.kind(), label = lead.pictureLabel()) }
         }
@@ -202,7 +206,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     HomeScreen(
                                         feed, moment, when (m) { is Machine.OutOfReach -> Night.Warn; is Machine.Ready -> Night.Good; Machine.Contacting -> Night.Live; Machine.None -> null },
                                         state.boxPaired, homeGrid, start, { o, z -> if (start != null) mark = o to z },
-                                        pasteLabel = if (copied) "Paste copied link" else "Paste a link",
+                                        pasteLabel = if (copied) say(R.string.paste_copied) else say(R.string.paste_link),
                                         onPaste = { usedCopy = copiedAt; copied = false; open(SiphonFormatters.extractUrlFromShareText(clip.getText()?.text).orEmpty()) },
                                         onLibrary = { go(Screen.Library) }, onConnections = { go(Screen.Connections) }, onYours = { go(Screen.Yours) }, onBrowser = { go(Screen.Browser("https://duckduckgo.com")) },
                                         onOpen = ::openItem, onHold = { held = it }, looking = faces.looking, onRefresh = { repo.connectBoxStream() },
@@ -210,16 +214,16 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                 }
                                 is Screen.Link -> LookScreen(
                                     s.url, s.headers, s.id, repo.prefs, state, onLook = { u, h, i -> repo.look(u, h, i) }, onPeek = { repo.peek(it) }, onCancelLook = repo::cancelLook, onClose = ::back,
-                                    onGet = { o -> runCatching { repo.submitGrab(o) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") } },
+                                    onGet = { o -> runCatching { repo.submitGrab(o) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: say(R.string.didnt_start)) } },
                                     onChoose = { o, c -> go(Screen.Choose(c, o)) }, onSignIn = { go(Screen.Browser(it, signIn = true)) }, onBrowse = { go(Screen.Browser(it)) },
-                                    onAll = { o, c -> runCatching { repo.submitGroup(o, com.antharmaya.siphon.model.GroupPick(c.title ?: "Files", c.entries)) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") } },
+                                    onAll = { o, c -> runCatching { repo.submitGroup(o, com.antharmaya.siphon.model.GroupPick(c.title ?: say(R.string.files), c.entries)) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: say(R.string.didnt_start)) } },
                                     known = s.known,
                                     onOpenFile = { then -> opened = then; openFile.launch(arrayOf("application/x-bittorrent", "application/octet-stream")) },
                                 )
-                                is Screen.Choose -> ChooseScreen(s.look, faces, places(state).firstOrNull { it.id == s.options.destination && it.id != "device" }?.on, repo.faces::want, { val id = "rest-${System.nanoTime() % 1_000_000_000}"; var done = false; try { repo.look(s.options.url, s.options.headers, id, com.antharmaya.siphon.model.LinkLooks.MAX_ENTRIES).also { done = true }.let { if (it is LinkLook.Post) it.choices(s.options.url) else it } } finally { if (!done) repo.cancelLook(id) } }, ::back) { pick ->
+                                is Screen.Choose -> ChooseScreen(s.look, faces, places(state).firstOrNull { it.id == s.options.destination && it.id != "device" }?.name, repo.faces::want, { val id = "rest-${System.nanoTime() % 1_000_000_000}"; var done = false; try { repo.look(s.options.url, s.options.headers, id, com.antharmaya.siphon.model.LinkLooks.MAX_ENTRIES).also { done = true }.let { if (it is LinkLook.Post) it.choices(s.options.url) else it } } finally { if (!done) repo.cancelLook(id) } }, ::back) { pick ->
                                     // Pieces of one post stay one download; a playlist's picks are one each.
                                     val piece = s.look.pieceOf?.takeIf { onPhone(s.options.destination) }
-                                    runCatching { if (piece != null) repo.submitGrab(s.options.copy(formatSelector = Picks.tag(piece, pick.entries.map { it.index }), pieces = pick.entries.size)) else repo.submitGroup(s.options, pick) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: "That didn't start") }
+                                    runCatching { if (piece != null) repo.submitGrab(s.options.copy(formatSelector = Picks.tag(piece, pick.entries.map { it.index }), pieces = pick.entries.size)) else repo.submitGroup(s.options, pick) }.onSuccess { scope.launch { homeGrid.scrollToItem(0) }; homeNow() }.onFailure { repo.showBanner(it.message ?: say(R.string.didnt_start)) }
                                 }
                                 is Screen.Job -> {
                                     val j = state.jobs.firstOrNull { it.key == s.jobKey }
@@ -235,7 +239,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                 is Screen.Group -> {
                                     val jobs = state.jobs.filter { it.groupId == s.id }.sortedBy { it.groupIndex ?: Int.MAX_VALUE }
                                     if (jobs.isEmpty()) LaunchedEffect(Unit) { if (stack.last() == s) back() } else GroupScreen(
-                                        HomeItem.Many(s.id, jobs[0].groupTitle ?: "Playlist", jobs), ::back, { openItem(HomeItem.One(it)) },
+                                        HomeItem.Many(s.id, jobs[0].groupTitle ?: say(R.string.playlist), jobs), ::back, { openItem(HomeItem.One(it)) },
                                         { jobs.filter { it.status == "active" || it.status == "pending" }.sortedBy { it.status != "pending" }.forEach(repo::pauseJob) },
                                         { jobs.filter { it.status == "paused" }.forEach(repo::resumeJob) }, { jobs.filter { it.status == "error" }.forEach(repo::retryJob) }, { back(); jobs.forEach(repo::deleteJob) },
                                     )
@@ -244,27 +248,27 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     val items = library.orEmpty().let { all -> s.uris.mapNotNull { u -> all.firstOrNull { it.uri == u } } }
                                     ViewerScreen(items, items.indexOfFirst { it.uri == s.start }.coerceAtLeast(0), ::back, onPace = { look = look.copy(pace = it); look.save(repo.prefs) }, onShare = { repo.shareSavedFile(it.uri, it.mimeType) }, onOpenWith = { repo.openSavedFile(it.uri, it.mimeType) }, onDelete = { i ->
                                         scope.launch {
-                                            if (repo.deleteSaved(i)) { library = repo.library(); repo.showBanner("Deleted ${i.title}") } else repo.showBanner("Android won't let Siphon delete that one. Use your Files app")
+                                            if (repo.deleteSaved(i)) { library = repo.library(); repo.showBanner(say(R.string.deleted_x, i.title)) } else repo.showBanner(say(R.string.delete_refused))
                                         }
                                     }) { i ->
-                                        i.url?.let { u -> repo.submitGrab(GrabOptions(u, preset = com.antharmaya.siphon.model.SiphonPreset.FIT, title = i.title, thumb = i.pictures.firstOrNull()), rememberChoices = false); homeNow(); repo.showBanner("Getting one that fits") }
+                                        i.url?.let { u -> repo.submitGrab(GrabOptions(u, preset = com.antharmaya.siphon.model.SiphonPreset.FIT, title = i.title, thumb = i.pictures.firstOrNull()), rememberChoices = false); homeNow(); repo.showBanner(say(R.string.getting_fits)) }
                                     }
                                 }
                                 Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = { d, list ->
                                     when (d) {
                                         LibraryDeed.SHARE -> repo.shareFiles(list.map { it.uri to it.mimeType })
                                         LibraryDeed.SEND -> sendOff(list.map { com.antharmaya.siphon.model.SavedFileRef(it.name, it.uri, mimeType = it.mimeType, sizeBytes = it.size) }, list.singleOrNull()?.title, list[0].pictures.firstOrNull())
-                                        LibraryDeed.COPY_LINK -> { clip.setText(androidx.compose.ui.text.AnnotatedString(list.mapNotNull { it.url }.distinct().joinToString("\n"))); repo.showBanner("Copied") }
+                                        LibraryDeed.COPY_LINK -> { clip.setText(androidx.compose.ui.text.AnnotatedString(list.mapNotNull { it.url }.distinct().joinToString("\n"))); repo.showBanner(say(R.string.copied)) }
                                         LibraryDeed.DELETE -> scope.launch {
                                             val gone = list.count { repo.deleteSaved(it) }
                                             library = repo.library()
-                                            repo.showBanner(if (gone == list.size) "Deleted $gone" else "Deleted $gone. Android keeps the other ${list.size - gone}; use your Files app for those")
+                                            repo.showBanner(if (gone == list.size) say(R.string.deleted_n, gone) else say(R.string.deleted_some, gone, list.size - gone))
                                         }
                                     }
                                 }) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
                                 Screen.Connections -> ConnectionsScreen(repo.prefs, state, ::back, { go(Screen.Browser("https://duckduckgo.com")) }, { go(Screen.Pair) }, { repo.connectBoxStream() }, { repo.disconnectBox() }, { c, r -> repo.updateBoxSettings(c, r) }, { waiting = null; go(Screen.AddPlace) }, repo::savePlaces)
-                                Screen.AddPlace -> AddPlaceScreen(::back, { p, s -> repo.addPlace(p, s) }) { p -> back(); repo.showBanner("${p.name} is connected"); waiting?.invoke(p); waiting = null }
-                                Screen.Pair -> PairScreen(repo.prefs, ::back, { u, c -> repo.pairBox(u, c) }, { u, t -> repo.connectWithToken(u, t) }) { back(); repo.showBanner("Paired") }
+                                Screen.AddPlace -> AddPlaceScreen(::back, { p, s -> repo.addPlace(p, s) }) { p -> back(); repo.showBanner(say(R.string.x_connected, p.name)); waiting?.invoke(p); waiting = null }
+                                Screen.Pair -> PairScreen(repo.prefs, ::back, { u, c -> repo.pairBox(u, c) }, { u, t -> repo.connectWithToken(u, t) }) { back(); repo.showBanner(say(R.string.paired)) }
                                 Screen.Yours -> SettingsScreen(look, { look = it; it.save(repo.prefs) }, repo.prefs, state.jobs, state.ytDlpVersion.takeIf { it.isNotBlank() }?.let { "yt-dlp $it" }.orEmpty(), state.updatingYtDlp,
                                     repo::updateYtDlp, repo::clearFinishedLocal, { android.webkit.CookieManager.getInstance().removeAllCookies(null) }, { repo.networkChanged(); repo.carryOn() }, ::back, onLicences = { go(Screen.Licences) }, vault = Places.isHub(state))
                                 Screen.Licences -> LicencesScreen(::back)
@@ -284,7 +288,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     newRecording = { repo.localDownloader.recording(repo.newJobId()) },
                                     onRecorded = { r, m ->
                                         runCatching { repo.submitGrab(GrabOptions(m.url, "device", headers = m.headers, formatSelector = Picks.RECORDED, id = r.dir.name, title = m.title), rememberChoices = false) }
-                                            .onSuccess { repo.showBanner("Putting it together") }.onFailure { r.dir.deleteRecursively(); repo.showBanner(it.message ?: "That couldn't be saved") }
+                                            .onSuccess { repo.showBanner(say(R.string.putting_together)) }.onFailure { r.dir.deleteRecursively(); repo.showBanner(it.message ?: say(R.string.couldnt_save)) }
                                     },
                                     signIn = s.signIn,
                                 )
@@ -310,7 +314,7 @@ private fun grab(repo: SiphonRepository, picks: List<CapturePick>): String {
         }.isFailure
     }
     val n = picks.size - failed
-    return if (failed > 0) "Added $n, $failed couldn't be added" else if (n == 1) "Added 1 download" else "Added $n downloads"
+    return if (failed > 0) say(R.string.added_some, n, failed) else sayMany(R.plurals.added, n)
 }
 
 /**

@@ -40,6 +40,8 @@ import com.antharmaya.siphon.ui.theme.SiphonTheme
 class BenchActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The checks read what the app says, so it speaks one language here.
+        com.antharmaya.siphon.model.Words.use(createConfigurationContext(android.content.res.Configuration().apply { setLocale(java.util.Locale.ENGLISH) }))
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val app = application as SiphonApp

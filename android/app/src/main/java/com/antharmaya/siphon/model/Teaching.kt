@@ -1,38 +1,22 @@
 package com.antharmaya.siphon.model
 
+import com.antharmaya.siphon.R
+
 /**
  * How someone runs Siphon, asked once on first open. Phone only needs nothing else; the rest
  * add another machine for big jobs, paired from Settings. Any of them can change later.
  */
-enum class RunMode(val id: String, val title: String, val line: String, val setupHint: String?) {
-    PHONE(
-        "phone", "Just this phone",
-        "Downloads run here, with no account and no other device.",
-        null,
-    ),
-    HOME(
-        "home", "Phone and a computer at home",
-        "A computer on the same Wi-Fi takes the big jobs.",
-        "On the computer, run siphon serve, then pair with the code it shows.",
-    ),
-    COMPUTER(
-        "computer", "Phone and my computer, anywhere",
-        "Your computer takes the big jobs, even when you're out.",
-        "Run siphon serve on the computer, reach it with Tailscale or a Cloudflare Tunnel, then pair.",
-    ),
-    SERVER(
-        "server", "Phone and my server or NAS",
-        "A machine that's always on takes the big jobs.",
-        "Run siphon serve on the server, then pair with the code it shows.",
-    ),
-    CLOUD(
-        "cloud", "Phone and my Cloudflare hub",
-        "Your own Cloudflare account takes the big jobs and keeps backups.",
-        "Open your hub page, copy its pair code, and enter it here.",
-    ),
+enum class RunMode(val id: String, private val what: Int, private val how: Int?) {
+    PHONE("phone", R.string.run_phone, null),
+    HOME("home", R.string.run_home, R.string.run_home_how),
+    COMPUTER("computer", R.string.run_computer, R.string.run_computer_how),
+    SERVER("server", R.string.run_server, R.string.run_server_how),
+    CLOUD("cloud", R.string.run_cloud, R.string.run_cloud_how),
     ;
 
-    val needsPairing: Boolean get() = setupHint != null
+    val line get() = say(what)
+    val setupHint get() = how?.let { say(it) }
+    val needsPairing: Boolean get() = how != null
 
     companion object {
         fun fromId(id: String?): RunMode? = entries.firstOrNull { it.id == id }
@@ -41,27 +25,17 @@ enum class RunMode(val id: String, val title: String, val line: String, val setu
 
 /** One plain sentence per setting: what happens when it's on, shown right under the control. */
 object SettingHelp {
-    const val AUDIO_ONLY = "Saves just the sound, as an M4A file."
-    const val REVIEW_FIRST = "Shows the qualities and sizes first, and waits for you to pick one."
-    const val SECTION = "Saves only this part, like 0:30-1:45."
-    const val SPONSORBLOCK = "Cuts sponsor segments out of videos, using SponsorBlock's community list."
-    const val PLAYLIST = "When the link is a playlist, saves every video in it."
-    const val RESOLVER = "Leave it on Auto: a plain download, then yt-dlp, then the site's own embed player."
-    const val SIGN_IN = "Sends your sign-in from Siphon's browser, for posts that need you logged in."
-    const val HAND_OFF = "If the phone can't get a link, your paired machine tries it instead."
-    const val VAULT = "Copies each finished download to your vault, so it's safe if you lose the phone."
-    const val SENT_LINKS = "Links you send from the web come to this phone, at once while Siphon is open."
-    const val AUTO_PULL = "Copies files your paired machine finishes into Downloads/Siphon on this phone."
-    const val BOX_PARALLEL = "How many downloads your paired machine runs at once."
-    const val PAIRING = "Optional: a computer, server or Cloudflare hub that downloads for this phone."
-    const val UPDATE_YTDLP = "Gets the newest yt-dlp, which fixes sites that changed."
-    const val CLEAR_LIST = "Removes finished and failed jobs from the list, and keeps your files."
-    const val NEEDS_PAIRING = "Pair a machine above to use this."
+    val REVIEW_FIRST get() = say(R.string.help_review)
+    val SPONSORBLOCK get() = say(R.string.help_sponsors)
+    val RESOLVER get() = say(R.string.help_resolver)
+    val SIGN_IN get() = say(R.string.help_sign_in)
+    val HAND_OFF get() = say(R.string.help_hand_off)
+    val VAULT get() = say(R.string.help_vault)
+    val SENT_LINKS get() = say(R.string.help_sent)
+    val AUTO_PULL get() = say(R.string.help_pull)
+    val CLEAR_LIST get() = say(R.string.help_clear)
 
     /** Every sentence, for tests that keep them short and plain. */
     val all: List<String>
-        get() = listOf(
-            AUDIO_ONLY, REVIEW_FIRST, SECTION, SPONSORBLOCK, PLAYLIST, RESOLVER, SIGN_IN, HAND_OFF,
-            VAULT, AUTO_PULL, SENT_LINKS, BOX_PARALLEL, PAIRING, UPDATE_YTDLP, CLEAR_LIST, NEEDS_PAIRING,
-        ) + SiphonPreset.entries.flatMap { p -> listOf(Phone(), Phone(2160, plays4k = true), Phone(1080, plays4k = true)).flatMap { listOf(Quality.good(p, it), Quality.cost(p, it)) } } + RunMode.entries.flatMap { listOfNotNull(it.line, it.setupHint) }
+        get() = listOf(REVIEW_FIRST, SPONSORBLOCK, RESOLVER, SIGN_IN, HAND_OFF, VAULT, AUTO_PULL, SENT_LINKS, CLEAR_LIST) + SiphonPreset.entries.flatMap { p -> listOf(Phone(), Phone(2160, plays4k = true), Phone(1080, plays4k = true)).flatMap { listOf(Quality.good(p, it), Quality.cost(p, it)) } } + RunMode.entries.flatMap { listOfNotNull(it.line, it.setupHint) }
 }

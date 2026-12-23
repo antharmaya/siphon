@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.data
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import android.content.Context
 import com.antharmaya.siphon.engine.MediaStoreSaver
 import com.antharmaya.siphon.model.BoxJob
@@ -116,9 +118,9 @@ class BoxClient(
 
     suspend fun pair(rawUrl: String, rawCode: String): BoxStatus = withContext(Dispatchers.IO) {
         val normalized = SiphonPrefs.normalizeUrl(rawUrl)
-        if (normalized.isBlank()) throw IOException("Enter the Siphon Box address")
+        if (normalized.isBlank()) throw IOException(say(R.string.box_address))
         val code = PairCodes.normalize(rawCode)
-            ?: throw IOException("Enter the pairing code (8 digits from a Box, or 10 characters from the hub)")
+            ?: throw IOException(say(R.string.box_code))
 
         val deviceName = listOf(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
             .filter { it.isNotBlank() }.joinToString(" ").take(60).ifBlank { "Android" }

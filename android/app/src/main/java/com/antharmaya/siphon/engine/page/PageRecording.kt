@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.engine.page
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -52,10 +54,10 @@ class PageRecording(val dir: File, private val free: () -> Long = { dir.usableSp
         val t = tracks[id] ?: return
         if (!open || base64.length > PIECE) return
         val data = try { Base64.getDecoder().decode(base64) } catch (_: IllegalArgumentException) { return }
-        if (size + data.size > MOST) { full = "This is longer than Siphon can save from a page"; return }
-        if (size / CHECK != (size + data.size) / CHECK && free() < SPARE) { full = "The phone is almost full"; return }
+        if (size + data.size > MOST) { full = say(R.string.err_too_long); return }
+        if (size / CHECK != (size + data.size) / CHECK && free() < SPARE) { full = say(R.string.err_almost_full); return }
         if (fresh) t.marks += Mark(t.size, shift.takeIf { it.isFinite() } ?: 0.0)
-        try { t.out.write(data) } catch (e: IOException) { full = "The phone couldn't write any more"; return }
+        try { t.out.write(data) } catch (e: IOException) { full = say(R.string.err_write); return }
         t.size += data.size
         size += data.size
     }

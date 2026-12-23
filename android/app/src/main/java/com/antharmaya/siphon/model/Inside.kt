@@ -1,5 +1,6 @@
 package com.antharmaya.siphon.model
 
+import com.antharmaya.siphon.R
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -82,8 +83,8 @@ object Insides {
         put(id, Inside(
             map = p.percent?.let(::plain).orEmpty(),
             numbers = listOfNotNull(
-                p.done?.let { "Arrived" to SiphonFormatters.formatBytes(it) + (p.total?.let { t -> " of " + SiphonFormatters.formatBytes(t) } ?: "") },
-                p.speed?.let { "Coming in" to it }, p.eta?.let { "Left" to SiphonFormatters.formatDuration(it) },
+                p.done?.let { say(R.string.num_arrived) to (p.total?.let { t -> say(R.string.n_of_n, SiphonFormatters.formatBytes(it), SiphonFormatters.formatBytes(t)) } ?: SiphonFormatters.formatBytes(it)) },
+                p.speed?.let { say(R.string.num_coming_in) to it }, p.eta?.let { say(R.string.num_left) to SiphonFormatters.formatDuration(it) },
             ),
         ), p.speed?.let(::bytes) ?: 0)
     }

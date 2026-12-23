@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.ui.app
 
+import com.antharmaya.siphon.model.row
+import com.antharmaya.siphon.model.say
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -90,10 +92,10 @@ fun InsideScreen(title: String, inside: Inside, speed: String?, reins: Reins?, o
     Box(Modifier.fillMaxSize().background(Night.Bg)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(20.dp, 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                RoundButton(if (picked.isEmpty()) R.drawable.ph_arrow_left else R.drawable.ph_x, if (picked.isEmpty()) "Back" else "Pick none", { if (picked.isEmpty()) onBack() else picked = emptySet() })
+                RoundButton(if (picked.isEmpty()) R.drawable.ph_arrow_left else R.drawable.ph_x, if (picked.isEmpty()) say(R.string.back) else say(R.string.pick_none), { if (picked.isEmpty()) onBack() else picked = emptySet() })
                 Column(Modifier.weight(1f)) {
-                    Text(if (picked.isEmpty()) title else "${picked.size} picked", color = Night.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Say(if (picked.isEmpty()) listOfNotNull(speed, inside.says.ifBlank { null }).joinToString(", ") else SiphonFormatters.formatBytes(inside.files.filter { it.index in picked }.sumOf { it.size }), size = 14.5.sp, maxLines = 1)
+                    Text(if (picked.isEmpty()) title else say(R.string.n_picked, picked.size), color = Night.Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Say(if (picked.isEmpty()) listOfNotNull(speed, inside.says.ifBlank { null }).row() else SiphonFormatters.formatBytes(inside.files.filter { it.index in picked }.sumOf { it.size }), size = 14.5.sp, maxLines = 1)
                 }
             }
             if (inside.map.isNotEmpty()) Box(Modifier.padding(horizontal = 20.dp)) { PieceMap(inside) }
@@ -113,9 +115,9 @@ fun InsideScreen(title: String, inside: Inside, speed: String?, reins: Reins?, o
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, .3f to Night.Bg)).navigationBarsPadding().padding(20.dp, 34.dp, 20.dp, 14.dp)) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                     fun all(t: Turn) { picked.forEach { reins?.turn(it, t) }; picked = emptySet() }
-                    MainButton("First", { all(Turn.FIRST) }, Modifier.weight(1f))
-                    QuietButton("In turn", { all(Turn.YES) }, Modifier.weight(1f))
-                    QuietButton("Leave out", { all(Turn.NO) }, Modifier.weight(1.15f))
+                    MainButton(say(R.string.turn_first), { all(Turn.FIRST) }, Modifier.weight(1f))
+                    QuietButton(say(R.string.turn_in), { all(Turn.YES) }, Modifier.weight(1f))
+                    QuietButton(say(R.string.turn_out), { all(Turn.NO) }, Modifier.weight(1.15f))
                 }
             }
         }
@@ -123,7 +125,7 @@ fun InsideScreen(title: String, inside: Inside, speed: String?, reins: Reins?, o
 }
 
 /** The parts of an inside that a screen can show. */
-enum class InsidePart(val label: String) { FILES("Files"), FROM("People"), STEER("Steer"), NUMBERS("Numbers") }
+enum class InsidePart(private val word: Int) { FILES(R.string.files), FROM(R.string.inside_people), STEER(R.string.inside_steer), NUMBERS(R.string.inside_numbers); val label get() = say(word) }
 
 internal fun partsOf(inside: Inside, reins: Reins?) = InsidePart.entries.filter {
     when (it) {
@@ -171,7 +173,7 @@ private fun FileTile(f: InnerFile, on: Boolean, cols: Int) {
         Column(Modifier.fillMaxSize().padding(14.dp, 12.dp), Arrangement.SpaceBetween) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Ic(when (kind) { LibraryItem.Kind.VIDEO -> R.drawable.ph_play; LibraryItem.Kind.SOUND -> R.drawable.ph_music_note; LibraryItem.Kind.PHOTO -> R.drawable.ph_images_square; else -> R.drawable.ph_file }, null, 22.dp, if (quiet) Night.Muted else Night.Ink)
-                Text(when { quiet -> "Left out"; f.here >= 1f -> "Here"; f.turn == Turn.FIRST -> "First, ${(f.here * 100).toInt()}%"; else -> "${(f.here * 100).toInt()}%" }, color = if (quiet) Night.Muted else Night.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(when { quiet -> say(R.string.left_out); f.here >= 1f -> say(R.string.here); f.turn == Turn.FIRST -> say(R.string.first_at, (f.here * 100).toInt()); else -> "${(f.here * 100).toInt()}%" }, color = if (quiet) Night.Muted else Night.Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
             Column {
                 Text(name, color = if (quiet) Night.Muted else Night.Ink, fontSize = if (cols > 2) 13.5.sp else 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -1,5 +1,6 @@
 package com.antharmaya.siphon.ui.app
 
+import com.antharmaya.siphon.model.say
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -20,7 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -139,7 +140,7 @@ fun GetSheet(
 
     Box(Modifier.fillMaxSize()) {
         // The app underneath stays in sight; a touch outside gives it back.
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = up.value.coerceIn(0f, 1f) }.background(Color.Black.copy(alpha = .5f)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Leave it") { leave(onGone) })
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = up.value.coerceIn(0f, 1f) }.background(Color.Black.copy(alpha = .5f)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = say(R.string.leave_it)) { leave(onGone) })
         Column(
             Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).fillMaxWidth()
                 .onSizeChanged { tall = it.height.toFloat() }
@@ -161,10 +162,10 @@ fun GetSheet(
                     Say(line, size = 15.sp, maxLines = 2, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 }
             }
-            if (quick.clip) SegBar(listOf(false to "Video", true to "Just the sound"), audio, { audio = it })
+            if (quick.clip) SegBar(listOf(false to say(R.string.video), true to say(R.string.just_sound)), audio, { audio = it })
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 MainButton(quick.button, ::get, Modifier.weight(1f))
-                if (quick.options != null) RoundButton(R.drawable.ph_sliders_horizontal, "More choices", { leave { onApp(look) } }, bg = Night.PanelHigh, size = 60.dp)
+                if (quick.options != null) RoundButton(R.drawable.ph_sliders_horizontal, say(R.string.more_choices), { leave { onApp(look) } }, bg = Night.PanelHigh, size = 60.dp)
             }
         }
         // The one thing that moves: the picture itself, up to where its notification is.
@@ -173,7 +174,7 @@ fun GetSheet(
             val dp = LocalDensity.current
             val t = away.value
             Box(
-                Modifier.offset { IntOffset(from.left.roundToInt(), from.top.roundToInt()) }.graphicsLayer {
+                Modifier.absoluteOffset { IntOffset(from.left.roundToInt(), from.top.roundToInt()) }.graphicsLayer {
                     val e = FastOutSlowInEasing.transform(t)
                     val size = with(dp) { 92.dp.toPx() }
                     // It leans out a little first, then goes straight up and grows small, as if drawn in.

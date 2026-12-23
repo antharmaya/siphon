@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.data
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -128,7 +130,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
                     if (j.status != "active") return@map j
                     val falls = j.falls + if (fell) 1 else 0
                     // Started again each time, one bad download would close the app for ever.
-                    if (falls >= FALLS) j.copy(status = "error", stage = "failed", progress = null, falls = 0, error = "Siphon closed twice while getting this, so it waits for you now.")
+                    if (falls >= FALLS) j.copy(status = "error", stage = "failed", progress = null, falls = 0, error = say(R.string.closed_twice))
                     else j.copy(status = "pending", stage = "queued", progress = null, falls = falls)
                 },
             )
@@ -217,7 +219,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         val place = ownPlace(options.destination)
         if (place == null && options.destination != "device") {
             if (!prefs.hasBoxConfig) {
-                throw IllegalStateException("Connect a Siphon Box in Settings first")
+                throw IllegalStateException(say(R.string.box_first))
             }
             scope.launch {
                 runCatching {
@@ -236,7 +238,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
                         ),
                     )
                 }.onFailure { e ->
-                    showBanner(e.message ?: "Box request failed")
+                    showBanner(e.message ?: say(R.string.box_failed))
                 }
             }
             return "box"
@@ -326,7 +328,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
 
     /** A torrent file on this phone, kept by Siphon; gives the magnet link that stands for it. */
     suspend fun openTorrent(uri: android.net.Uri): String = withContext(Dispatchers.IO) {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { s -> s.readBytes().also { if (it.size > 20_000_000) throw IllegalArgumentException("That's too large to be a torrent file") } } ?: throw IllegalArgumentException("That file didn't open")
+        val bytes = context.contentResolver.openInputStream(uri)?.use { s -> s.readBytes().also { if (it.size > 20_000_000) throw IllegalArgumentException(say(R.string.tor_too_large)) } } ?: throw IllegalArgumentException(say(R.string.file_didnt_open))
         localDownloader.torrents.keep(bytes)
     }
 
@@ -349,7 +351,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         faces.want(pick.entries.filter { it.referer == null }.map { it.url })
         val place = ownPlace(options.destination)
         if (place == null && options.destination != "device") {
-            if (!prefs.hasBoxConfig) throw IllegalStateException("Connect a Siphon Box in Settings first")
+            if (!prefs.hasBoxConfig) throw IllegalStateException(say(R.string.box_first))
             scope.launch {
                 var failed = 0
                 pick.entries.forEach { e ->
@@ -367,7 +369,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
                         )
                     }.onFailure { failed++ }
                 }
-                if (failed > 0) showBanner("$failed of ${pick.entries.size} couldn't be sent to the box")
+                if (failed > 0) showBanner(say(R.string.box_not_sent, failed, pick.entries.size))
             }
             return pick.entries.size
         }
@@ -428,7 +430,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
                     it.copy(
                         status = "held",
                         stage = "failed",
-                        error = e.message ?: "Could not inspect link",
+                        error = e.message ?: say(R.string.box_refused_link),
                     )
                 }
             }
@@ -440,7 +442,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
             scope.launch {
                 runCatching {
                     boxClient.startJob(job.id, StartJobRequest(preset = SiphonPreset.away(preset).id, audio = audioOnly, format = formatId))
-                }.onFailure { e -> showBanner(e.message ?: "Could not start Box job") }
+                }.onFailure { e -> showBanner(e.message ?: say(R.string.box_refused_link)) }
             }
             return
         }
@@ -459,7 +461,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
 
     fun pauseJob(job: UnifiedJob) {
         if (job.origin == JobOrigin.BOX) {
-            scope.launch { runCatching { boxClient.pauseJob(job.id) }.onFailure { showBanner(it.message ?: "Pause failed") } }
+            scope.launch { runCatching { boxClient.pauseJob(job.id) }.onFailure { showBanner(it.message ?: say(R.string.box_action)) } }
             return
         }
         if (job.status == "active") {
@@ -474,7 +476,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
 
     fun resumeJob(job: UnifiedJob) {
         if (job.origin == JobOrigin.BOX) {
-            scope.launch { runCatching { boxClient.resumeJob(job.id) }.onFailure { showBanner(it.message ?: "Resume failed") } }
+            scope.launch { runCatching { boxClient.resumeJob(job.id) }.onFailure { showBanner(it.message ?: say(R.string.box_action)) } }
             return
         }
         mutateLocal(job.id) { it.copy(status = "pending", stage = "queued", error = null) }
@@ -483,7 +485,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
 
     fun retryJob(job: UnifiedJob) {
         if (job.origin == JobOrigin.BOX) {
-            scope.launch { runCatching { boxClient.retryJob(job.id) }.onFailure { showBanner(it.message ?: "Retry failed") } }
+            scope.launch { runCatching { boxClient.retryJob(job.id) }.onFailure { showBanner(it.message ?: say(R.string.box_action)) } }
             return
         }
         if (job.status == "held") {
@@ -498,7 +500,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
 
     fun deleteJob(job: UnifiedJob) {
         if (job.origin == JobOrigin.BOX) {
-            scope.launch { runCatching { boxClient.deleteJob(job.id) }.onFailure { showBanner(it.message ?: "Delete failed") } }
+            scope.launch { runCatching { boxClient.deleteJob(job.id) }.onFailure { showBanner(it.message ?: say(R.string.box_action)) } }
             return
         }
         if (job.status == "active") {
@@ -531,9 +533,9 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
                 }
                 faces.keep(saved, job.url, job.title.takeIf { saved.size == 1 }, job.thumb)
                 _state.update { it.copy(broughtHere = it.broughtHere + 1) }
-                showBanner(if (saved.size == 1) "It's on this phone now" else "${saved.size} files are on this phone now")
+                showBanner(if (saved.size == 1) say(R.string.on_phone_now) else say(R.string.n_on_phone_now, saved.size))
             } catch (e: Throwable) {
-                showBanner("Save failed: ${e.message}")
+                showBanner(say(R.string.save_failed, e.message))
             } finally {
                 _state.update { it.copy(pullingBoxIds = it.pullingBoxIds - job.id) }
             }
@@ -575,7 +577,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
             runCatching {
                 val updated = boxClient.patchSettings(concurrency, rateLimit)
                 _state.update { it.copy(boxSettings = updated) }
-            }.onFailure { e -> showBanner(e.message ?: "Failed to update settings") }
+            }.onFailure { e -> showBanner(e.message ?: say(R.string.box_action)) }
         }
     }
 
@@ -593,7 +595,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
                 it.copy(
                     updatingYtDlp = false,
                     ytDlpVersion = ver.ifBlank { it.ytDlpVersion },
-                    bannerMessage = res.getOrElse { it.message ?: "yt-dlp update failed" },
+                    bannerMessage = res.getOrElse { it.message ?: say(R.string.box_action) },
                 )
             }
         }
@@ -1056,7 +1058,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         thumb = j.thumb ?: faces.state.value.of(j.url)?.image,
         pieces = j.pieces,
         elsewhere = j.elsewhere,
-        sendingTo = if (j.sending.isEmpty()) null else prefs.ownPlaces.firstOrNull { it.id == j.sendTo }?.name ?: j.chosen?.note ?: "a place that's gone",
+        sendingTo = if (j.sending.isEmpty()) null else prefs.ownPlaces.firstOrNull { it.id == j.sendTo }?.name ?: j.chosen?.note ?: say(R.string.place_gone_low),
     )
 
     private fun toUnified(j: BoxJob): UnifiedJob {
@@ -1099,7 +1101,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
             }
             context.startActivity(intent)
         }.onFailure {
-            Toast.makeText(context, "No app found to open ${mimeType}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, say(R.string.no_app, mimeType), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1111,7 +1113,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
                 putExtra(Intent.EXTRA_STREAM, Uri.parse(fileUri))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            val chooser = Intent.createChooser(share, "Share file").apply {
+            val chooser = Intent.createChooser(share, say(R.string.share_file)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(chooser)
@@ -1126,11 +1128,11 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         val type = types.singleOrNull() ?: types.map { it.substringBefore('/') }.distinct().singleOrNull()?.takeIf { it != "*" }?.let { "$it/*" } ?: "*/*"
         runCatching {
             val share = Intent(Intent.ACTION_SEND_MULTIPLE).setType(type).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(real.map { Uri.parse(it.first) })).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            context.startActivity(Intent.createChooser(share, "Share ${real.size} files").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.onFailure { showBanner("Too many to share at once. Try fewer") }
+            context.startActivity(Intent.createChooser(share, say(R.string.share_n, real.size)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { showBanner(say(R.string.share_too_many)) }
     }
 
-    private fun ownPlace(destination: String) = destination.removePrefix("place:").takeIf { it != destination }?.let { id -> prefs.ownPlaces.firstOrNull { it.id == id } ?: throw IllegalStateException("That place isn't connected any more") }
+    private fun ownPlace(destination: String) = destination.removePrefix("place:").takeIf { it != destination }?.let { id -> prefs.ownPlaces.firstOrNull { it.id == id } ?: throw IllegalStateException(say(R.string.place_gone)) }
 
     /** Puts a send in the queue: it runs, pauses and carries on like a download. */
     fun send(files: List<SavedFileRef>, place: com.antharmaya.siphon.send.OwnPlace, title: String? = null, thumb: String? = null, url: String? = null) {
@@ -1138,7 +1140,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         if (real.isEmpty()) return
         val first = real[0]
         val record = LocalJobRecord(
-            id = newJobId(), url = url ?: "file:${first.name}", title = if (real.size == 1) title ?: SiphonFormatters.cleanTitle(first.name) else title?.takeIf { it.isNotBlank() } ?: "${real.size} files",
+            id = newJobId(), url = url ?: "file:${first.name}", title = if (real.size == 1) title ?: SiphonFormatters.cleanTitle(first.name) else title?.takeIf { it.isNotBlank() } ?: com.antharmaya.siphon.model.sayThings("files", real.size),
             thumb = thumb ?: first.uri.takeIf { first.mimeType.startsWith("image/") || first.mimeType.startsWith("video/") }, added = nowIso(), sendTo = place.id, sending = real, pieces = real.size.takeIf { it > 1 },
         )
         synchronized(localJobsLock) { localJobs.add(0, record); prefs.saveLocalJobs(localJobs) }
@@ -1149,7 +1151,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
     /** Tries the place first; only one that answers is kept. */
     suspend fun addPlace(place: com.antharmaya.siphon.send.OwnPlace, secret: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            try { sender.carrier(place, secret).check() } catch (e: java.net.UnknownHostException) { throw java.io.IOException("Nothing answers at that address. Check it, and that this phone is online") } catch (e: javax.net.ssl.SSLException) { throw java.io.IOException("That address isn't secured properly, so nothing was sent to it") }
+            try { sender.carrier(place, secret).check() } catch (e: java.net.UnknownHostException) { throw java.io.IOException(say(R.string.place_nothing)) } catch (e: javax.net.ssl.SSLException) { throw java.io.IOException(say(R.string.place_insecure)) }
             savePlaces(prefs.ownPlaces.filterNot { it.id == place.id } + place.copy(secret = if (secret.isEmpty()) "" else com.antharmaya.siphon.send.Secrets.lock(secret)))
         }
     }

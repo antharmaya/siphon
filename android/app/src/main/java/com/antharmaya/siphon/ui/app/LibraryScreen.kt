@@ -1,5 +1,6 @@
 package com.antharmaya.siphon.ui.app
 
+import com.antharmaya.siphon.model.say
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -91,7 +92,7 @@ import kotlinx.coroutines.launch
 /** From one picture across to five. */
 private val COLUMNS = 1..5
 
-private val KINDS = listOf(null to "All", LibraryItem.Kind.VIDEO to "Video", LibraryItem.Kind.SOUND to "Sound", LibraryItem.Kind.PHOTO to "Photos", LibraryItem.Kind.FILE to "Files")
+private val KINDS get() = listOf(null to say(R.string.all), LibraryItem.Kind.VIDEO to say(R.string.video), LibraryItem.Kind.SOUND to say(R.string.sound), LibraryItem.Kind.PHOTO to say(R.string.photos), LibraryItem.Kind.FILE to say(R.string.files))
 
 /**
  * Everything you kept, as pictures. Swipe sideways, or slide the bar, to go between kinds; pinch, or
@@ -117,17 +118,17 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
     Column(Modifier.fillMaxSize().background(Night.Bg).statusBarsPadding(), Arrangement.spacedBy(14.dp)) {
         val side = sideways()
         Row(Modifier.padding(20.dp, 12.dp, 20.dp, 0.dp).fillMaxWidth().height(52.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            RoundButton(if (picking) R.drawable.ph_x else R.drawable.ph_arrow_left, if (picking) "Stop picking" else "Back", { if (picking) pick(emptySet()) else onBack() })
-            Box(Modifier.weight(1f).padding(start = 6.dp)) { if (side) Big(if (picking) pickedLine(chosen) else "Everything you kept", 22.sp, maxLines = 1) }
+            RoundButton(if (picking) R.drawable.ph_x else R.drawable.ph_arrow_left, if (picking) say(R.string.stop_picking) else say(R.string.back), { if (picking) pick(emptySet()) else onBack() })
+            Box(Modifier.weight(1f).padding(start = 6.dp)) { if (side) Big(if (picking) pickedLine(chosen) else say(R.string.everything_kept), 22.sp, maxLines = 1) }
             if (picking) {
                 val kind = KINDS[pager.currentPage].first
-                SmallButton("All", { pick(picked + items.orEmpty().filter { (kind == null || it.kind == kind) && (query.isBlank() || it.title.contains(query.trim(), true) || it.source.orEmpty().contains(query.trim(), true)) }.map { it.uri }) }, ink = Night.Ink)
-            } else RoundButton(R.drawable.ph_magnifying_glass, "Search your library", { find = !find; query = "" })
-            RoundButton(R.drawable.ph_minus, "Smaller pictures", { set(cols + 1) }, tint = if (cols < COLUMNS.last) Night.Ink else Night.Muted)
-            RoundButton(R.drawable.ph_plus, "Bigger pictures", { set(cols - 1) }, tint = if (cols > COLUMNS.first) Night.Ink else Night.Muted)
+                SmallButton(say(R.string.all), { pick(picked + items.orEmpty().filter { (kind == null || it.kind == kind) && (query.isBlank() || it.title.contains(query.trim(), true) || it.source.orEmpty().contains(query.trim(), true)) }.map { it.uri }) }, ink = Night.Ink)
+            } else RoundButton(R.drawable.ph_magnifying_glass, say(R.string.search_library), { find = !find; query = "" })
+            RoundButton(R.drawable.ph_minus, say(R.string.smaller_pictures), { set(cols + 1) }, tint = if (cols < COLUMNS.last) Night.Ink else Night.Muted)
+            RoundButton(R.drawable.ph_plus, say(R.string.bigger_pictures), { set(cols - 1) }, tint = if (cols > COLUMNS.first) Night.Ink else Night.Muted)
         }
-        if (!side) Big(if (picking) pickedLine(chosen) else "Everything you kept", modifier = Modifier.padding(horizontal = 20.dp))
-        AnimatedVisibility(find) { Field(query, { query = it }, "A title or a site", Modifier.padding(horizontal = 20.dp), focus = true) }
+        if (!side) Big(if (picking) pickedLine(chosen) else say(R.string.everything_kept), modifier = Modifier.padding(horizontal = 20.dp))
+        AnimatedVisibility(find) { Field(query, { query = it }, say(R.string.find_hint), Modifier.padding(horizontal = 20.dp), focus = true) }
         SegBar(
             KINDS, KINDS[pager.targetPage].first,
             { k -> scope.launch { KINDS.indexOfFirst { it.first == k }.let { if (still) pager.scrollToPage(it) else pager.animateScrollToPage(it) } } },
@@ -139,7 +140,7 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
             val coming = remember(arriving, query) { arriving.filter { (kind == null || it.kind() == kind) && (query.isBlank() || it.displayTitle.contains(query.trim(), true) || it.url.contains(query.trim(), true)) } }
             if (items != null && shown.isEmpty() && coming.isEmpty()) Column(Modifier.fillMaxSize().padding(20.dp, 50.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
                 StreamMark(MarkState.REST, 120.dp)
-                Say(if (items.isEmpty()) "What you download shows up here, with its picture." else "Nothing like that here yet.", size = 17.sp)
+                Say(if (items.isEmpty()) say(R.string.library_empty) else say(R.string.library_none), size = 17.sp)
             } else Wall(shown, coming, onJob, onHoldJob, cols, ::set, if (p == 0) grid else rememberLazyGridState(), looking, travels = p == pager.currentPage, picked = picked, onPick = ::pick) { onOpen(shown, it) }
         }
             androidx.compose.animation.AnimatedVisibility(picking, Modifier.align(Alignment.BottomCenter), slideInVertically { it } + fadeIn(), slideOutVertically { it } + fadeOut()) {
@@ -152,17 +153,17 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
 /** What can be done with what's picked. */
 enum class LibraryDeed { SHARE, SEND, COPY_LINK, DELETE }
 
-private fun pickedLine(chosen: List<LibraryItem>) = "${chosen.size} picked" + (chosen.sumOf { it.size ?: 0L }.takeIf { it > 0 }?.let { ", ${SiphonFormatters.formatBytes(it)}" } ?: "")
+private fun pickedLine(chosen: List<LibraryItem>) = say(R.string.n_picked, chosen.size) + (chosen.sumOf { it.size ?: 0L }.takeIf { it > 0 }?.let { ", ${SiphonFormatters.formatBytes(it)}" } ?: "")
 
 /** The bar that rises while picking. Deleting asks once more, in the same place. */
 @Composable
 private fun PickBar(chosen: List<LibraryItem>, sure: Boolean, onDo: (LibraryDeed) -> Unit) {
     val links = chosen.count { it.url != null }
     val deeds = listOfNotNull(
-        Deed(R.drawable.ph_share_fat, "Share") { onDo(LibraryDeed.SHARE) },
-        Deed(R.drawable.ph_paper_plane_tilt, "Send") { onDo(LibraryDeed.SEND) },
-        if (links > 0) Deed(R.drawable.ph_copy, if (links == 1) "Copy link" else "Copy links") { onDo(LibraryDeed.COPY_LINK) } else null,
-        Deed(R.drawable.ph_trash, if (sure) "Delete ${chosen.size}?" else "Delete", if (sure) Color.Black else Night.Ink) { onDo(LibraryDeed.DELETE) },
+        Deed(R.drawable.ph_share_fat, say(R.string.share)) { onDo(LibraryDeed.SHARE) },
+        Deed(R.drawable.ph_paper_plane_tilt, say(R.string.send)) { onDo(LibraryDeed.SEND) },
+        if (links > 0) Deed(R.drawable.ph_copy, if (links == 1) say(R.string.copy_link) else say(R.string.copy_links)) { onDo(LibraryDeed.COPY_LINK) } else null,
+        Deed(R.drawable.ph_trash, if (sure) say(R.string.delete_n, chosen.size) else say(R.string.delete), if (sure) Color.Black else Night.Ink) { onDo(LibraryDeed.DELETE) },
     )
     Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg.copy(alpha = .94f), Night.Bg))).navigationBarsPadding().padding(20.dp, 36.dp, 20.dp, 16.dp), Alignment.Center) {
         Row(Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(rounded(34.dp)).background(Night.PanelHigh).padding(6.dp), Arrangement.spacedBy(4.dp)) {
@@ -252,17 +253,17 @@ private fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Uni
         grid, PaddingValues(20.dp, 0.dp, 20.dp, if (picking) 130.dp else 40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (coming.isNotEmpty()) {
-            item("coming", { GridItemSpan(maxLineSpan) }) { Section("On the way", slides().padding(top = 2.dp, bottom = 4.dp)) }
+            item("coming", { GridItemSpan(maxLineSpan) }) { Section(say(R.string.on_the_way), slides().padding(top = 2.dp, bottom = 4.dp)) }
             items(coming, { "job:${it.key}" }) { j ->
                 val w = JobWords.of(j)
-                Tap({ onJob(j) }, slides(), j.displayTitle, onHold = { onHoldJob(j) }, holdLabel = "What you can do with it") {
+                Tap({ onJob(j) }, slides(), j.displayTitle, onHold = { onHoldJob(j) }, holdLabel = say(R.string.what_you_can_do)) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1f).travels(j.pictureKey().takeIf { travels }).clip(rounded(if (cols > 3) 12.dp else 20.dp))) {
                         Picture(j.pictures(), j.id, Modifier.fillMaxSize(), j.kind(), w.progress ?: 0f, w.tone == Tone.LIVE, label = j.pictureLabel(), loading = j.url in looking)
                         Shade(.85f)
                         val percent = j.progress?.percent?.let { "${it.toInt()}%" }
                         if (cols < 5) Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
                             Text(j.displayTitle, color = Night.Ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = if (cols > 2) 1 else 2, overflow = TextOverflow.Ellipsis)
-                            Text(if (cols > 2 && percent != null) (if (j.status == "paused") "Paused, $percent" else percent) else w.text, color = w.tone.color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (cols > 2 && percent != null) (if (j.status == "paused") say(R.string.paused_percent, percent) else percent) else w.text, color = w.tone.color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -275,7 +276,7 @@ private fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Uni
                 val on = i.uri in picked
                 val shrink by animateFloatAsState(if (on) .9f else 1f, label = "picked")
                 val accent = LocalLook.current.accent.color
-                Tap({ if (picking) onPick(if (on) picked - i.uri else picked + i.uri) else onOpen(i) }, slides().semantics { contentDescription = i.title + ", " + when (i.kind) { LibraryItem.Kind.VIDEO -> "video"; LibraryItem.Kind.SOUND -> "sound"; LibraryItem.Kind.PHOTO -> "photo"; else -> "file" }; if (picking) selected = on; onLongClick("Pick several") { onPick(picked + i.uri); true } }, i.title) {
+                Tap({ if (picking) onPick(if (on) picked - i.uri else picked + i.uri) else onOpen(i) }, slides().semantics { contentDescription = i.title + ", " + say(when (i.kind) { LibraryItem.Kind.VIDEO -> R.string.video; LibraryItem.Kind.SOUND -> R.string.sound; LibraryItem.Kind.PHOTO -> R.string.picture; else -> R.string.file }); if (picking) selected = on; onLongClick(say(R.string.pick_several)) { onPick(picked + i.uri); true } }, i.title) {
                     Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 2.03f else 1f).graphicsLayer { scaleX = shrink; scaleY = shrink }.travels("pic:${i.uri}".takeIf { travels && !picking }).clip(rounded(if (cols > 3) 12.dp else 20.dp)).then(if (on) Modifier.border(3.dp, accent, rounded(if (cols > 3) 12.dp else 20.dp)) else Modifier)) {
                         Picture(i.pictures, i.name, Modifier.fillMaxSize(), i.kind, label = extension(i.name).takeIf { i.kind == LibraryItem.Kind.FILE }, loading = i.url != null && i.url in looking)
                         val note = i.durationMs?.let { LinkLooks.formatDuration(it / 1000.0) } ?: ""

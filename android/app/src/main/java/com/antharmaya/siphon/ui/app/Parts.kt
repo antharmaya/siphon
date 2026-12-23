@@ -2,6 +2,7 @@
 
 package com.antharmaya.siphon.ui.app
 
+import com.antharmaya.siphon.model.say
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -201,8 +202,8 @@ fun WhereSheet(onAnswer: (Choices.Folders?) -> Unit) =
 fun WhereTo(onAnswer: (Choices.Folders?) -> Unit) = Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp), Arrangement.spacedBy(10.dp)) {
     var pick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(Choices.Folders.ONE) }
     val accent = LocalLook.current.accent.color
-    Big("Where should downloads go?", 26.sp)
-    Say("All of it lands in Downloads, Siphon. Asked once; Settings has it whenever you want another way.", size = 16.sp)
+    Big(say(R.string.folder_ask), 26.sp)
+    Say(say(R.string.folder_ask_line), size = 16.sp)
     Gap(4.dp)
     Choices.Folders.entries.forEach { f ->
         val on = f == pick
@@ -213,14 +214,14 @@ fun WhereTo(onAnswer: (Choices.Folders?) -> Unit) = Column(Modifier.fillMaxWidth
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(f.label, color = Night.Ink, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-                    Say(when (f) { Choices.Folders.ONE -> "One folder for everything"; Choices.Folders.KIND -> "Videos, Sound, Pictures, Files"; Choices.Folders.SITE -> "A folder for each site" }, size = 14.5.sp)
+                    Say(when (f) { Choices.Folders.ONE -> say(R.string.folder_one_line); Choices.Folders.KIND -> say(R.string.folder_kind_line); Choices.Folders.SITE -> say(R.string.folder_site_line) }, size = 14.5.sp)
                 }
                 Box(Modifier.size(24.dp).clip(CircleShape).background(if (on) accent else Night.PanelHigh), Alignment.Center) { if (on) Ic(R.drawable.ph_check_bold, null, 14.dp, Color.Black) }
             }
         }
     }
     Gap(4.dp)
-    MainButton("Keep it", { onAnswer(pick) }, Modifier.fillMaxWidth())
+    MainButton(say(R.string.keep_it), { onAnswer(pick) }, Modifier.fillMaxWidth())
 }
 
 /** What can be done with one thing, held down: its picture and name, then the deeds. */
@@ -261,6 +262,13 @@ fun Big(text: String, size: TextUnit = 34.sp, modifier: Modifier = Modifier, col
     style = (if (needsRoom(text)) 1.34f to 0.em else 1.14f to (-.02).em).let { (line, gap) -> TextStyle(fontSize = size, lineHeight = size * line, fontWeight = FontWeight.SemiBold, letterSpacing = gap, lineBreak = LineBreak.Heading) }, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
 )
 
+/** So far from the side where reading starts. */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.along(x: Dp) = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - x.toPx() else x.toPx()
+
+/** A picture beside its words fades towards them: they stand on the other side where reading starts from the right. */
+@Composable
+internal fun fadesToWords(from: Float) = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Night.Bg, 1 - from to Color.Transparent) else androidx.compose.ui.graphics.Brush.horizontalGradient(from to Color.Transparent, 1f to Night.Bg)
+
 /** Scripts with signs above and below the line, or letters that join (Telugu, Hindi, Tamil, Thai, Arabic): set as tight as Latin, their lines touch. */
 internal fun needsRoom(text: String) = text.any { it.code in 0x0590..0x109F || it.code in 0x1780..0x17FF || it.code in 0xFB50..0xFDFF || it.code in 0xFE70..0xFEFE }
 
@@ -281,7 +289,7 @@ fun MainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
         ) {
             val c = if (enabled) ink else Night.Muted
             if (icon != null) Ic(icon, null, 22.dp, c)
-            Text(text, color = c, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, color = c, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
         }
     }
 
@@ -292,7 +300,7 @@ fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
 @Composable
 fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, ink: Color = LocalLook.current.accent.color, enabled: Boolean = true) =
     Tap(onClick, modifier, enabled = enabled) {
-        Text(text, Modifier.clip(rounded(24.dp)).background(Night.Panel).heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 13.dp), if (enabled) ink else Night.Muted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(text, Modifier.clip(rounded(24.dp)).background(Night.Panel).heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 13.dp), if (enabled) ink else Night.Muted, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
     }
 
 /**
@@ -303,29 +311,40 @@ fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
 @Composable
 fun <T> SegBar(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, modifier: Modifier = Modifier, at: (() -> Float)? = null) {
     val index = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val still = LocalLook.current.motion == Motion.STILL
     val haptic = LocalHapticFeedback.current
     val pick by rememberUpdatedState(onPick)
     val now by rememberUpdatedState(index)
     val own by animateFloatAsState(index.toFloat(), if (still) tween(0) else spring(dampingRatio = .81f, stiffness = Spring.StiffnessMediumLow), label = "seg")
     BoxWithConstraints(
-        modifier.fillMaxWidth().height(56.dp).clip(rounded(28.dp)).background(Night.Panel).padding(4.dp).pointerInput(options) {
+        modifier.fillMaxWidth().height(56.dp).clip(rounded(28.dp)).background(Night.Panel).padding(4.dp).pointerInput(options, rtl) {
             detectHorizontalDragGestures { change, _ ->
                 change.consume()
-                val to = (change.position.x / (size.width / options.size)).toInt().coerceIn(0, options.lastIndex)
+                val from = if (rtl) size.width - change.position.x else change.position.x
+                val to = (from / (size.width / options.size)).toInt().coerceIn(0, options.lastIndex)
                 if (to != now) { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); pick(options[to].first) }
             }
         },
     ) {
         val w = maxWidth / options.size
-        // Large text grows only as far as the longest word still fits its share.
-        val text = with(LocalDensity.current) { minOf((if (options.size > 3) 15.sp else 16.sp).toDp(), (w - 10.dp) / (options.maxOf { it.second.length } * .56f)).toSp() }
-        Box(Modifier.width(w).fillMaxHeight().graphicsLayer { translationX = (at?.invoke() ?: own) * w.toPx() }.clip(rounded(24.dp)).background(Night.Ink))
+        // As large as the longest word still fits its share, measured: letters are not equally wide in every script. Too small to read, it takes two lines.
+        val most = if (options.size > 3) 15.sp else 16.sp
+        val (text, lines) = with(LocalDensity.current) {
+            val room = (w - 10.dp).toPx()
+            fun wide(of: (String) -> List<String>) = options.maxOf { o -> of(o.second).maxOf { measurer.measure(it, TextStyle(fontSize = most, fontWeight = FontWeight.SemiBold), maxLines = 1).size.width } }.coerceAtLeast(1)
+            val one = room / wide { listOf(it) }
+            // Someone who set large text sees it as large as fits, never smaller than others do.
+            if (one * most.value >= 12.5f || options.none { ' ' in it.second }) (most.value * one.coerceAtMost(1f)).sp to 1
+            else (most.value * (room / wide { it.split(' ') }).coerceAtMost(.86f)).sp to 2
+        }
+        Box(Modifier.width(w).fillMaxHeight().offset { androidx.compose.ui.unit.IntOffset(((at?.invoke() ?: own) * w.toPx()).toInt(), 0) }.clip(rounded(24.dp)).background(Night.Ink))
         Row {
             options.forEachIndexed { i, (v, label) ->
                 val c by animateColorAsState(if (i == index) Color.Black else Night.Ink, tween(180), label = "segText")
                 Box(Modifier.width(w).fillMaxHeight().selectable(i == index, remember { MutableInteractionSource() }, null, role = Role.Tab) { onPick(v) }, Alignment.Center) {
-                    Text(label, color = c, fontSize = text, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(label, color = c, fontSize = text, lineHeight = text * 1.25f, fontWeight = FontWeight.SemiBold, maxLines = lines, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
         }

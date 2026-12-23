@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.engine
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -46,7 +48,7 @@ class DownloadService : Service() {
 
     /** False when Android won't have it: brought back by itself in the background, or its hours for today are used up. What is in line waits for the next open. */
     private fun goForeground(): Boolean = try {
-        val notif = DownloadNotifications.progress(this, null, "Siphon", "Preparing download...", null)
+        val notif = DownloadNotifications.progress(this, null, "Siphon", say(R.string.note_preparing), null)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(DownloadNotifications.PROGRESS_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {

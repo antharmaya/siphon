@@ -32,7 +32,7 @@ class PlacesTest {
         fun post(vararg video: Boolean, declared: Boolean = false) = postLine(LinkLook.Post(null, video.map { Piece("u", null, it) }, declared))
         assertEquals("6 pictures", post(false, false, false, false, false, false))
         assertEquals("One picture", post(false))
-        assertEquals("2 pictures and a video", post(false, true, false))
+        assertEquals("2 pictures and 1 video", post(false, true, false))
         assertEquals("The picture this page shows", post(false, declared = true))
     }
 }

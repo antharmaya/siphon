@@ -1,5 +1,6 @@
 package com.antharmaya.siphon.ui.app
 
+import com.antharmaya.siphon.model.say
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationManager
@@ -36,9 +37,12 @@ import com.antharmaya.siphon.ui.theme.Night
  * What the phone may let Siphon do. Each is asked for once, at the moment it is good for something; here they stand
  * together, to be seen and changed. Everything else works without any of them.
  */
-enum class Allow(@param:DrawableRes val icon: Int, val title: String, val good: String) {
-    SHOW(R.drawable.ph_bell, "Show how downloads are going", "A quiet line while one arrives, and a word when it's here."),
-    RUN(R.drawable.ph_battery_charging, "Finish when Siphon is closed", "Long downloads and torrents go on after you leave.");
+enum class Allow(@param:DrawableRes val icon: Int, private val name1: Int, private val good1: Int) {
+    SHOW(R.drawable.ph_bell, R.string.allow_show, R.string.allow_show_line),
+    RUN(R.drawable.ph_battery_charging, R.string.allow_run, R.string.allow_run_line);
+
+    val title get() = say(name1)
+    val good get() = say(good1)
 
     fun given(c: Context): Boolean = when (this) {
         SHOW -> c.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
@@ -82,7 +86,7 @@ fun Allowed(given: ((Allow) -> Boolean)? = null) {
                         Text(a.title, color = Night.Ink, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
                         Say(a.good, size = 14.5.sp)
                     }
-                    Text(if (on) "On" else "Allow", color = if (on) Night.Muted else LocalLook.current.accent.color, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (on) say(R.string.on) else say(R.string.allow), color = if (on) Night.Muted else LocalLook.current.accent.color, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

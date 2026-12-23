@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.model
 
+import com.antharmaya.siphon.R
+
 /**
  * What one tap takes, from a link and what is known about it so far: the likeliest wish, with the person's own
  * settings. The sheet over other apps has one button; this is what stands on it and what it does.
@@ -25,28 +27,28 @@ data class Quick(
             val shown = option?.look ?: look
             val at = base.copy(url = option?.url ?: url, title = (option?.look as? LinkLook.File)?.name ?: base.title, headers = base.headers + listOfNotNull(option?.referer?.let { "Referer" to it }))
             return when (shown) {
-                is LinkLook.Gone -> Quick("Close")
-                LinkLook.Locked -> Quick("Sign in once", inApp = true)
-                LinkLook.Empty -> Quick("Open the page", inApp = true)
-                LinkLook.Doubted -> Quick("Keep trying", at.copy(audioOnly = audio))
-                is LinkLook.File -> Quick("Download", at)
+                is LinkLook.Gone -> Quick(say(R.string.close))
+                LinkLook.Locked -> Quick(say(R.string.sign_in_once), inApp = true)
+                LinkLook.Empty -> Quick(say(R.string.open_page), inApp = true)
+                LinkLook.Doubted -> Quick(say(R.string.keep_trying), at.copy(audioOnly = audio))
+                is LinkLook.File -> Quick(say(R.string.download), at)
                 is LinkLook.Single -> {
                     val song = offer?.song
                     val clip = !shown.sound && !shown.live && song == null
-                    Quick(if (shown.live) "Record it" else if (song != null) "Download from there" else "Download", at.copy(audioOnly = song != null || audio && clip, formatSelector = if (song != null) Picks.SONG else null, author = song), clip = clip)
+                    Quick(if (shown.live) say(R.string.record_it) else if (song != null) say(R.string.download_there) else say(R.string.download), at.copy(audioOnly = song != null || audio && clip, formatSelector = if (song != null) Picks.SONG else null, author = song), clip = clip)
                 }
                 is LinkLook.Post -> Quick(
-                    if (shown.pieces.size > 1) "Download all ${shown.pieces.size}" else "Download",
+                    if (shown.pieces.size > 1) say(R.string.download_all, shown.pieces.size) else say(R.string.download),
                     at.copy(formatSelector = shown.engine, pieces = shown.pieces.size.takeIf { !shown.truncated }, author = shown.author, links = if (shown.declared) shown.pieces.map { it.url } else emptyList(), audioOnly = false),
                 )
                 is LinkLook.Collection -> when {
-                    shown.pieceOf != null || shown.truncated || shown.entries.size > WHOLE -> Quick("Choose from ${shown.entries.size}${if (shown.truncated) "+" else ""}", inApp = true)
-                    shown.noun == "files" -> Quick(if (shown.entries.size == 1) "Download" else "Download all ${shown.entries.size}", at, GroupPick(shown.title ?: "Files", shown.entries))
-                    shown.entries.first().kind == "song" -> Quick("Download all ${shown.entries.size} from there", at.copy(playlist = true, audioOnly = true, formatSelector = Picks.SONG_BEST))
-                    else -> Quick("Download all ${shown.entries.size}", at.copy(playlist = true, audioOnly = audio), clip = shown.noun == "videos")
+                    shown.pieceOf != null || shown.truncated || shown.entries.size > WHOLE -> Quick(say(R.string.choose_from, "${shown.entries.size}${if (shown.truncated) "+" else ""}"), inApp = true)
+                    shown.noun == "files" -> Quick(if (shown.entries.size == 1) say(R.string.download) else say(R.string.download_all, shown.entries.size), at, GroupPick(shown.title ?: say(R.string.files), shown.entries))
+                    shown.entries.first().kind == "song" -> Quick(say(R.string.download_all_there, shown.entries.size), at.copy(playlist = true, audioOnly = true, formatSelector = Picks.SONG_BEST))
+                    else -> Quick(say(R.string.download_all, shown.entries.size), at.copy(playlist = true, audioOnly = audio), clip = shown.noun == "videos")
                 }
                 // Not known yet, or never learned: the engine finds out while it works.
-                else -> Quick("Download", at.copy(audioOnly = audio))
+                else -> Quick(say(R.string.download), at.copy(audioOnly = audio))
             }
         }
     }

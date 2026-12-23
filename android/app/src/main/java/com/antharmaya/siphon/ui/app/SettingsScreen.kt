@@ -1,5 +1,8 @@
 package com.antharmaya.siphon.ui.app
 
+import com.antharmaya.siphon.model.row
+import com.antharmaya.siphon.model.say
+import com.antharmaya.siphon.model.sayMany
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -87,7 +91,7 @@ import androidx.compose.ui.semantics.semantics
 import com.antharmaya.siphon.ui.engine.rememberStill
 import kotlinx.coroutines.launch
 
-enum class SettingsPart(val label: String) { LOOK("Look"), DOWNLOADS("Downloads"), FILES("Files"), ENGINES("Engines") }
+enum class SettingsPart(private val word: Int) { LOOK(R.string.part_look), DOWNLOADS(R.string.part_downloads), FILES(R.string.files), ENGINES(R.string.part_engines); val label get() = say(word) }
 
 /**
  * Everything that can be changed, in four parts. Each has its effect above it, live: the real Home in
@@ -122,11 +126,11 @@ fun SettingsScreen(
             SettingsPart.LOOK -> LookPart(look, onLook)
             SettingsPart.DOWNLOADS -> DownloadsPart(prefs, c, ::set)
             SettingsPart.FILES -> FilesPart(prefs, vault, c, ::set)
-            SettingsPart.ENGINES -> { EnginesPart(prefs, engines, updating, onUpdate, onClearList, onForgetSignIns); Gap(18.dp); SmallButton("What Siphon is made of", onLicences, ink = Night.Ink) }
+            SettingsPart.ENGINES -> { EnginesPart(prefs, engines, updating, onUpdate, onClearList, onForgetSignIns); Gap(18.dp); SmallButton(say(R.string.made_of), onLicences, ink = Night.Ink) }
         }
     }
     Column(Modifier.fillMaxSize().background(Night.Bg).statusBarsPadding()) {
-        Row(Modifier.padding(20.dp, 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { RoundButton(R.drawable.ph_arrow_left, "Back", onBack); Big("Settings", 26.sp) }
+        Row(Modifier.padding(20.dp, 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { RoundButton(R.drawable.ph_arrow_left, say(R.string.back), onBack); Big(say(R.string.settings), 26.sp) }
         SegBar(
             SettingsPart.entries.map { it to it.label }, SettingsPart.entries[pager.targetPage], { p -> scope.launch { if (still) pager.scrollToPage(p.ordinal) else pager.animateScrollToPage(p.ordinal) } },
             Modifier.padding(horizontal = 20.dp), at = { pager.currentPage + pager.currentPageOffsetFraction },
@@ -155,9 +159,34 @@ private fun Label(text: String, value: String? = null) = Row(Modifier.fillMaxWid
 
 // ---- look
 
+/** The language Siphon speaks, each written in itself: whoever is lost in the wrong one still finds their own. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun LanguageRow() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val activity = androidx.activity.compose.LocalActivity.current
+    var open by remember { mutableStateOf(false) }
+    val picked = remember(open) { com.antharmaya.siphon.model.Words.picked(context) }
+    val names = com.antharmaya.siphon.model.Words.LANGUAGES
+    Tap({ open = true }, Modifier.fillMaxWidth()) { Label(say(R.string.language), names.firstOrNull { it.first == picked }?.second ?: say(R.string.language_phone)) }
+    if (open) androidx.compose.material3.ModalBottomSheet({ open = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Night.Panel) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            (listOf("" to say(R.string.language_phone)) + names).forEach { (tag, name) ->
+                Tap({ open = false; if (com.antharmaya.siphon.model.Words.pick(context, tag)) activity?.recreate() }, Modifier.fillMaxWidth().semantics { selected = tag == picked; role = Role.RadioButton }) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        Text(name, color = if (tag == picked) LocalLook.current.accent.color else Night.Ink, fontSize = 18.sp, lineHeight = 26.sp, fontWeight = if (tag == picked) FontWeight.SemiBold else FontWeight.Medium)
+                        if (tag == picked) Ic(R.drawable.ph_check_bold, null, 20.dp, LocalLook.current.accent.color)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun LookPart(look: Look, onLook: (Look) -> Unit) = Column {
-    Label("Colour", look.accent.label)
+    LanguageRow()
+    Label(say(R.string.colour), look.accent.label)
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
         Accent.entries.forEach { a ->
             Tap({ onLook(look.copy(accent = a)) }, Modifier.semantics { contentDescription = a.label; selected = a == look.accent; role = Role.RadioButton }) {
@@ -165,18 +194,18 @@ private fun LookPart(look: Look, onLook: (Look) -> Unit) = Column {
             }
         }
     }
-    Label("Home")
+    Label(say(R.string.home))
     SegBar(HomeStyle.entries.map { it to it.label }, look.home, { onLook(look.copy(home = it)) })
-    Label("Beside \u201cPaste a link\u201d")
+    Label(say(R.string.beside_paste))
     SegBar(Beside.entries.map { it to it.label }, look.beside, { onLook(look.copy(beside = it)) })
-    Label("Which side")
+    Label(say(R.string.which_side))
     SegBar(Hand.entries.map { it to it.label }, look.hand, { onLook(look.copy(hand = it)) })
-    Label("Playing speed")
+    Label(say(R.string.playing_speed))
     SegBar(Pace.entries.map { it to it.label }, look.pace, { onLook(look.copy(pace = it)) })
-    Say(if (look.pace == Pace.WHEEL) "Roll a wheel under your thumb." else "Squeeze the film: closer frames play faster.", size = 14.5.sp, modifier = Modifier.padding(6.dp, 8.dp))
-    Label("Corners")
+    Say(if (look.pace == Pace.WHEEL) say(R.string.wheel_line) else say(R.string.film_line), size = 14.5.sp, modifier = Modifier.padding(6.dp, 8.dp))
+    Label(say(R.string.corners))
     SegBar(Corners.entries.map { it to it.label }, look.corners, { onLook(look.copy(corners = it)) })
-    Label("Movement")
+    Label(say(R.string.movement))
     SegBar(Motion.entries.map { it to it.label }, look.motion, { onLook(look.copy(motion = it)) })
 }
 
@@ -184,7 +213,7 @@ private fun LookPart(look: Look, onLook: (Look) -> Unit) = Column {
 @Composable
 private fun SmallHome(look: Look, jobs: List<UnifiedJob>) {
     val d = LocalDensity.current
-    val feed = remember(jobs) { HomeFeed.of(jobs.filter { it.status != "error" }.take(5).let { own -> if (own.any { it.status == "active" }) own else listOf(sample("s0", "Something on its way", "active", 62.0)) + own.ifEmpty { listOf(sample("s1", "Night walk", "done"), sample("s2", "A long talk", "done", sound = true)) } }) }
+    val feed = remember(jobs) { HomeFeed.of(jobs.filter { it.status != "error" }.take(5).let { own -> if (own.any { it.status == "active" }) own else listOf(sample("s0", say(R.string.sample_coming), "active", 62.0)) + own.ifEmpty { listOf(sample("s1", say(R.string.sample_night), "done"), sample("s2", say(R.string.sample_talk), "done", sound = true)) } }) }
     Box(Modifier.fillMaxSize().clearAndSetSemantics { }, Alignment.Center) {
         Box(Modifier.width(214.dp).fillMaxHeight().clip(RoundedCornerShape(30.dp)).border(2.dp, Night.Line, RoundedCornerShape(30.dp)).padding(2.dp).clip(RoundedCornerShape(28.dp))) {
             CompositionLocalProvider(LocalDensity provides Density(d.density * .54f, 1f), LocalLook provides look, LocalShared provides null, LocalVisibility provides null) {
@@ -207,21 +236,21 @@ private fun sample(id: String, title: String, status: String, percent: Double? =
 private fun DownloadsPart(prefs: SiphonPrefs, c: Choices, set: (Choices) -> Unit) = Column {
     var preset by remember { mutableStateOf(prefs.defaultPreset) }
     var sponsor by remember { mutableStateOf(prefs.defaultSponsorBlock) }
-    Label("How many at once", if (c.atOnce == 1) "One by one" else "${c.atOnce} together")
+    Label(say(R.string.how_many), if (c.atOnce == 1) say(R.string.one_by_one) else say(R.string.n_together, c.atOnce))
     SegBar((1..Choices.MOST_AT_ONCE).map { it to "$it" }, c.atOnce, { set(c.copy(atOnce = it)) })
-    Label("Speed of each", if (c.limitKb == 0) "As fast as it can" else "Up to ${c.limitKb / 1024} MB a second")
-    SegBar(listOf(1024 to "1 MB", 2048 to "2 MB", 5120 to "5 MB", 0 to "Full"), c.limitKb, { set(c.copy(limitKb = it)) })
+    Label(say(R.string.speed_each), if (c.limitKb == 0) say(R.string.speed_most) else say(R.string.speed_up_to, c.limitKb / 1024))
+    SegBar(listOf(1024 to "1 MB", 2048 to "2 MB", 5120 to "5 MB", 0 to say(R.string.full)), c.limitKb, { set(c.copy(limitKb = it)) })
     Gap(12.dp)
-    Toggle("Only on Wi-Fi", "Off Wi-Fi, downloads wait and keep what they have.", c.wifiOnly) { set(c.copy(wifiOnly = it)) }
-    Label("What this phone allows")
+    Toggle(say(R.string.only_wifi), say(R.string.only_wifi_line), c.wifiOnly) { set(c.copy(wifiOnly = it)) }
+    Label(say(R.string.phone_allows))
     Allowed()
     var straight by remember { mutableStateOf(prefs.shareStraight) }
-    Toggle("Shared links start at once", "No sheet: share, and it's on its way. Off, a small sheet lets you choose first.", straight) { straight = it; prefs.shareStraight = it }
-    Label("Quality", Quality.name(preset))
+    Toggle(say(R.string.start_at_once), say(R.string.start_at_once_line), straight) { straight = it; prefs.shareStraight = it }
+    Label(say(R.string.quality), Quality.name(preset))
     Qualities(preset, rememberPhone()) { preset = it; prefs.defaultPreset = it }
     Gap(8.dp)
-    Toggle("Subtitles", "Puts them inside the video, in your language and English, when the site has them.", c.subtitles) { set(c.copy(subtitles = it)) }
-    Toggle("Skip sponsors", SettingHelp.SPONSORBLOCK, sponsor) { sponsor = it; prefs.defaultSponsorBlock = it }
+    Toggle(say(R.string.subtitles), say(R.string.subtitles_line), c.subtitles) { set(c.copy(subtitles = it)) }
+    Toggle(say(R.string.skip_sponsors), SettingHelp.SPONSORBLOCK, sponsor) { sponsor = it; prefs.defaultSponsorBlock = it }
 }
 
 /** Five lanes, as many of them open as downloads will run, at the pace the limit allows. */
@@ -253,7 +282,7 @@ private fun Lanes(c: Choices) {
             }
         }
         Gap(16.dp)
-        Text((if (c.atOnce == 1) "One download at a time" else "${c.atOnce} downloads side by side") + if (c.wifiOnly) ", only on Wi-Fi" else "", color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(listOfNotNull(sayMany(R.plurals.side_by_side, c.atOnce), if (c.wifiOnly) say(R.string.only_wifi_too) else null).row(), color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -261,17 +290,17 @@ private fun Lanes(c: Choices) {
 
 @Composable
 private fun FilesPart(prefs: SiphonPrefs, hasVault: Boolean, c: Choices, set: (Choices) -> Unit) = Column {
-    Label("Folders")
+    Label(say(R.string.folders))
     SegBar(Choices.Folders.entries.map { it to it.label }, c.folders, { set(c.copy(folders = it)) })
-    Say(when (c.folders) { Choices.Folders.ONE -> "Everything in Downloads, Siphon."; Choices.Folders.KIND -> "Videos, Sound, Pictures and Files each get their own."; Choices.Folders.SITE -> "One folder for each site." }, size = 14.5.sp, modifier = Modifier.padding(6.dp, 8.dp))
-    Label("Names")
+    Say(when (c.folders) { Choices.Folders.ONE -> say(R.string.folders_one_long); Choices.Folders.KIND -> say(R.string.folders_kind_long); Choices.Folders.SITE -> say(R.string.folders_site_long) }, size = 14.5.sp, modifier = Modifier.padding(6.dp, 8.dp))
+    Label(say(R.string.names))
     SegBar(Choices.Names.entries.map { it to it.label }, c.names, { set(c.copy(names = it)) })
-    Say(if (c.names == Choices.Names.MAKER) "Who made it, then the title, when the site says who." else "The title, as the site gives it. Files that come with a name of their own keep it.", size = 14.5.sp, modifier = Modifier.padding(6.dp, 8.dp))
-    Say("Files already saved stay where they are.", size = 14.5.sp, modifier = Modifier.padding(6.dp, 0.dp))
+    Say(if (c.names == Choices.Names.MAKER) say(R.string.names_maker_long) else say(R.string.names_title_long), size = 14.5.sp, modifier = Modifier.padding(6.dp, 8.dp))
+    Say(say(R.string.files_stay), size = 14.5.sp, modifier = Modifier.padding(6.dp, 0.dp))
     if (hasVault) {
         var vault by remember { mutableStateOf(prefs.backupToVault) }
         Gap(10.dp)
-        Toggle("Keep a copy in your vault", SettingHelp.VAULT, vault) { vault = it; prefs.backupToVault = it }
+        Toggle(say(R.string.vault_copy), SettingHelp.VAULT, vault) { vault = it; prefs.backupToVault = it }
     }
 }
 
@@ -280,7 +309,7 @@ private fun FilesPart(prefs: SiphonPrefs, hasVault: Boolean, c: Choices, set: (C
 private fun WhereItLands(c: Choices) = Column(Modifier.fillMaxSize().clip(rounded(30.dp)).background(Night.Panel).padding(22.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Ic(R.drawable.ph_folder_simple, null, 26.dp, LocalLook.current.accent.color)
-        Text("Downloads, Siphon", color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(say(R.string.downloads_siphon), color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
     listOf(
         Sample("video/mp4", "Living with a Visionary.mp4", "Sundance", "https://vimeo.com/1"), Sample("image/jpeg", "Spring studies.jpg", "Lois", "https://www.artstation.com/1"), Sample("audio/mp4", "Flickermood.m4a", "Forss", "https://soundcloud.com/1"),
@@ -289,7 +318,7 @@ private fun WhereItLands(c: Choices) = Column(Modifier.fillMaxSize().clip(rounde
         Row(Modifier.padding(start = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Box(Modifier.size(46.dp).clip(rounded(14.dp))) { Picture(emptyList(), f.name, Modifier.fillMaxSize(), com.antharmaya.siphon.data.LibraryItem.kindOf(f.mime, f.name)) }
             Column(Modifier.weight(1f)) {
-                AnimatedContent(folder, label = "folder", transitionSpec = { fadeIn() togetherWith fadeOut() }) { Say(it.ifEmpty { "No folder of its own" }, if (it.isEmpty()) Night.Muted else LocalLook.current.accent.color, 14.sp, FontWeight.SemiBold, maxLines = 1) }
+                AnimatedContent(folder, label = "folder", transitionSpec = { fadeIn() togetherWith fadeOut() }) { Say(it.ifEmpty { say(R.string.no_folder) }, if (it.isEmpty()) Night.Muted else LocalLook.current.accent.color, 14.sp, FontWeight.SemiBold, maxLines = 1) }
                 Text(if (c.names == Choices.Names.MAKER) "${f.maker} - ${f.name}" else f.name, color = Night.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -306,13 +335,13 @@ private fun EnginesPart(prefs: SiphonPrefs, engines: String, updating: Boolean, 
     var cleared by remember { mutableStateOf(false) }
     var forgot by remember { mutableStateOf(false) }
     Gap(14.dp)
-    MainButton(if (updating) "Looking for newer ones" else "Update the engines", onUpdate, icon = R.drawable.ph_arrow_clockwise, enabled = !updating)
-    Say("Sites change often. New engines come by themselves; this asks right now." + engines.takeIf { it.isNotBlank() }?.let { " You have $it." }.orEmpty(), size = 14.5.sp, modifier = Modifier.padding(6.dp, 8.dp))
-    Toggle("Use my sign-in", SettingHelp.SIGN_IN, signIn) { signIn = it; prefs.useInAppSignIn = it }
+    MainButton(if (updating) say(R.string.engines_looking) else say(R.string.engines_update), onUpdate, icon = R.drawable.ph_arrow_clockwise, enabled = !updating)
+    Say(say(R.string.engines_line) + engines.takeIf { it.isNotBlank() }?.let { " " + say(R.string.engines_have, it) }.orEmpty(), size = 14.5.sp, modifier = Modifier.padding(6.dp, 8.dp))
+    Toggle(say(R.string.use_sign_in), SettingHelp.SIGN_IN, signIn) { signIn = it; prefs.useInAppSignIn = it }
     Gap(8.dp)
-    QuietButton(if (forgot) "Signed out everywhere" else "Sign out of every site", { onForgetSignIns(); forgot = true })
+    QuietButton(if (forgot) say(R.string.signed_out) else say(R.string.sign_out_all), { onForgetSignIns(); forgot = true })
     Gap(10.dp)
-    QuietButton(if (cleared) "Home is clear" else "Clear finished from Home", { onClearList(); cleared = true })
+    QuietButton(if (cleared) say(R.string.home_clear) else say(R.string.clear_home), { onClearList(); cleared = true })
     Say(SettingHelp.CLEAR_LIST, size = 14.5.sp, modifier = Modifier.padding(6.dp, 8.dp))
     Say("Siphon ${BuildConfig.VERSION_NAME}", Color(0xFF6B778F), 14.sp, modifier = Modifier.padding(6.dp, 8.dp))
 }
@@ -321,7 +350,7 @@ private fun EnginesPart(prefs: SiphonPrefs, engines: String, updating: Boolean, 
 @Composable
 private fun Together() = Column(Modifier.fillMaxSize().clip(rounded(30.dp)).background(Night.Panel).padding(22.dp), Arrangement.SpaceEvenly) {
     listOf(
-        "The link itself" to "Files, projects, clouds and torrents", "Video and sound" to "yt-dlp, and Siphon's own streams", "Pictures and posts" to "At full size, by who made them", "Siphon's browser" to "What no engine knows, as you play it",
+        say(R.string.eng_link) to say(R.string.eng_link_line), say(R.string.eng_video) to say(R.string.eng_video_line), say(R.string.eng_pictures) to say(R.string.eng_pictures_line), say(R.string.eng_browser) to say(R.string.eng_browser_line),
     ).forEachIndexed { i, (name, line) ->
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(14.dp).clip(CircleShape).background(rgb(Streams.LAGOON[i])))

@@ -1,5 +1,6 @@
 package com.antharmaya.siphon
 
+import com.antharmaya.siphon.model.say
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -19,6 +20,7 @@ class SiphonApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.antharmaya.siphon.model.Words.use(this)
         val why = WhyClosed(this)
         if (!isTheApp()) return why.listen(aside = true) // the torrent process: none of the app is needed there
         why.listen()
@@ -45,14 +47,14 @@ class SiphonApp : Application() {
             nm.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_PROGRESS,
-                    "Active downloads",
+                    say(R.string.note_active),
                     NotificationManager.IMPORTANCE_LOW,
                 ),
             )
             nm.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_COMPLETE,
-                    "Completed downloads",
+                    say(R.string.note_done),
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ),
             )

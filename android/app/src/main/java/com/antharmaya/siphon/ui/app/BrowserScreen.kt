@@ -1,5 +1,6 @@
 package com.antharmaya.siphon.ui.app
 
+import com.antharmaya.siphon.model.say
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
@@ -89,10 +90,10 @@ class Written(val bytes: Long, val place: PageRecording.Place?) {
     val done get() = bytes > 0 && place != null && (place.ended || place.length > 0 && place.at >= place.length - 0.6)
     val part get() = place?.takeIf { it.length > 0 }?.let { (it.at / it.length).toFloat().coerceIn(0f, 1f) } ?: 0f
     val words: String get() {
-        if (bytes == 0L) return "Press play on the page to begin"
+        if (bytes == 0L) return say(R.string.press_play)
         val at = SiphonFormatters.formatDuration(place?.at ?: 0.0).ifBlank { "0:00" }
         val of = SiphonFormatters.formatDuration(place?.length)
-        return "$at${if (of.isBlank()) "" else " of $of"}, ${SiphonFormatters.formatBytes(bytes)}. Keep this page open"
+        return say(R.string.keep_page_open, if (of.isBlank()) at else say(R.string.n_of_n, at, of), SiphonFormatters.formatBytes(bytes))
     }
 }
 
@@ -101,19 +102,19 @@ class Written(val bytes: Long, val place: PageRecording.Place?) {
 fun BrowserActions(found: Int, inMemory: Boolean, locked: Boolean, saving: Written?, signIn: Boolean, busy: Boolean, onDone: () -> Unit, onPage: () -> Unit, onSee: () -> Unit, onSave: () -> Unit, onStop: (keep: Boolean) -> Unit) =
     Column(Modifier.fillMaxWidth().padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
         if (saving != null) Say(saving.words, Night.Ink, 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
-        else if (locked && !signIn) Say("This video only plays in the site's own player. The rest of the page can be taken.", Night.Ink, 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
+        else if (locked && !signIn) Say(say(R.string.page_locked), Night.Ink, 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
             when {
-                signIn -> MainButton("I'm signed in, try the download again", onDone)
+                signIn -> MainButton(say(R.string.signed_in_retry), onDone)
                 saving != null -> {
-                    QuietButton("Cancel", { onStop(false) }, Modifier.weight(1f))
-                    MainButton("Keep this much", { onStop(true) }, Modifier.weight(1f), enabled = saving.bytes > 0)
+                    QuietButton(say(R.string.cancel), { onStop(false) }, Modifier.weight(1f))
+                    MainButton(say(R.string.keep_this_much), { onStop(true) }, Modifier.weight(1f), enabled = saving.bytes > 0)
                 }
-                found == 0 && !inMemory -> MainButton(if (busy) "Looking at the page" else "Take from this page", onPage, enabled = !busy)
+                found == 0 && !inMemory -> MainButton(if (busy) say(R.string.looking_page) else say(R.string.take_page), onPage, enabled = !busy)
                 else -> {
-                    QuietButton(if (busy) "Looking" else "This page", onPage, Modifier.weight(1f))
-                    if (found == 0) MainButton("Save as it plays", onSave, Modifier.weight(1f))
-                    else (found + if (inMemory) 1 else 0).let { n -> MainButton(if (n == 1) "Get what plays" else "See $n playing", onSee, Modifier.weight(1f)) }
+                    QuietButton(if (busy) say(R.string.looking) else say(R.string.this_page), onPage, Modifier.weight(1f))
+                    if (found == 0) MainButton(say(R.string.save_plays), onSave, Modifier.weight(1f))
+                    else (found + if (inMemory) 1 else 0).let { n -> MainButton(if (n == 1) say(R.string.get_plays) else say(R.string.see_playing, n), onSee, Modifier.weight(1f)) }
                 }
             }
         }
@@ -182,7 +183,7 @@ fun BrowserScreen(
         PageBridge(
             onPlays = { webViewRef?.let { v -> v.post { addCaptured(onPageNow(IN_MEMORY)) } } },
             onLocked = { webViewRef?.let { v -> v.post { locked = true; quiet(); captured.removeAll { it.kind == IN_MEMORY } } } },
-            onShut = { webViewRef?.let { v -> v.post { onSay("Kept an ad window shut") } } },
+            onShut = { webViewRef?.let { v -> v.post { onSay(say(R.string.ad_window)) } } },
         )
     }
     /** From the beginning: a player is handed each piece only once, so the page starts again with someone listening. */
@@ -199,7 +200,7 @@ fun BrowserScreen(
         val r = saving ?: return
         bridge.stop()
         quiet()
-        if (!keep) r.drop() else if (r.finish()) onRecorded(r, onPageNow("page")) else onSay("Nothing had played yet")
+        if (!keep) r.drop() else if (r.finish()) onRecorded(r, onPageNow("page")) else onSay(say(R.string.nothing_played))
     }
     saving?.let { r ->
         LaunchedEffect(r) {
@@ -238,23 +239,23 @@ fun BrowserScreen(
 
     Column(Modifier.fillMaxSize().background(Night.Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(16.dp, 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            RoundButton(R.drawable.ph_x, "Close the browser", onDismiss)
+            RoundButton(R.drawable.ph_x, say(R.string.close_browser), onDismiss)
             BasicTextField(
-                urlInput, { urlInput = it }, Modifier.weight(1f).height(48.dp).clip(rounded(24.dp)).background(Night.Panel).semantics { contentDescription = "Address" },
+                urlInput, { urlInput = it }, Modifier.weight(1f).height(48.dp).clip(rounded(24.dp)).background(Night.Panel).semantics { contentDescription = say(R.string.address) },
                 textStyle = TextStyle(color = Night.Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium), singleLine = true, cursorBrush = SolidColor(LocalLook.current.accent.color),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { stop(keep = true); normalizeWebUrl(urlInput).let { urlInput = it; webViewRef?.loadUrl(it) }; focus.clearFocus() }),
                 decorationBox = { inner -> Box(Modifier.padding(horizontal = 18.dp), Alignment.CenterStart) { inner() } },
             )
-            RoundButton(R.drawable.ph_dots_three, "More", { menu = true })
+            RoundButton(R.drawable.ph_dots_three, say(R.string.more), { menu = true })
         }
         Box(Modifier.fillMaxWidth().height(3.dp)) {
             val part = if (saving != null) written.part else (progress / 100f).takeIf { progress in 1..99 }
             if (part != null) Box(Modifier.fillMaxHeight().fillMaxWidth(part).background(Brush.horizontalGradient(Streams.LAGOON.map { rgb(it) })))
         }
         if (heavy) Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
-            Say(if (falls == 0) "This phone's web part is missing or being updated. Try again in a moment." else "This page is too heavy for this phone and fell over.", color = Night.Ink, size = 18.sp)
-            SmallButton("Load it again", { if (webThere(context)) { heavy = false; fellAt = 0 } })
+            Say(if (falls == 0) say(R.string.web_missing) else say(R.string.web_heavy), color = Night.Ink, size = 18.sp)
+            SmallButton(say(R.string.load_again), { if (webThere(context)) { heavy = false; fellAt = 0 } })
         } else androidx.compose.runtime.key(falls) { Box(Modifier.weight(1f).fillMaxWidth()) { AndroidView(
             modifier = Modifier.fillMaxSize(),
             onRelease = { if (webViewRef === it) webViewRef = null; if (it.tag != FELL) { kept.clear(); it.saveState(kept) }; runCatching { it.destroy() } }, // or its sound would play on after the browser is gone
@@ -300,7 +301,7 @@ fun BrowserScreen(
                                     val u = request.url.toString()
                                     val h = request.url.host
                                     view.post { stand.destroy() }
-                                    if (h != null && block && blocker.rules.blocksWindow(h, host(at.get()))) onSay("Kept an ad window shut") else if (u.startsWith("http")) view.loadUrl(u)
+                                    if (h != null && block && blocker.rules.blocksWindow(h, host(at.get()))) onSay(say(R.string.ad_window)) else if (u.startsWith("http")) view.loadUrl(u)
                                     return true
                                 }
                             }
@@ -330,8 +331,8 @@ fun BrowserScreen(
                             return when {
                                 u.startsWith("magnet:", true) -> { onPickMedia(SniffedMedia(u, "page", "text/html", null, emptyMap())); true }
                                 // A page may not start other apps from here.
-                                !u.startsWith("http") -> { if (request.hasGesture()) onSay("That link opens another app, so Siphon left it"); true }
-                                block && request.isForMainFrame && h != null && !request.hasGesture() && blocker.rules.blocksWindow(h, host(at.get())) -> { onSay("Stopped the page from sending you to an ad"); true }
+                                !u.startsWith("http") -> { if (request.hasGesture()) onSay(say(R.string.opens_app)); true }
+                                block && request.isForMainFrame && h != null && !request.hasGesture() && blocker.rules.blocksWindow(h, host(at.get())) -> { onSay(say(R.string.stopped_ad)); true }
                                 else -> false
                             }
                         }
@@ -361,7 +362,7 @@ fun BrowserScreen(
                     // A file the page hands over goes the same way as any other link.
                     setDownloadListener { url, agent, _, mime, _ ->
                         val headers = buildMap { put("Referer", at.get()); put("User-Agent", agent); CookieManager.getInstance().getCookie(url)?.let { put("Cookie", it) } }
-                        if (url.startsWith("http")) onPickMedia(SniffedMedia(url, "page", mime.orEmpty(), null, headers)) else onSay("The page made this file inside itself. Siphon can't take those yet")
+                        if (url.startsWith("http")) onPickMedia(SniffedMedia(url, "page", mime.orEmpty(), null, headers)) else onSay(say(R.string.page_made))
                     }
                     setOnLongClickListener {
                         val r = hitTestResult
@@ -384,10 +385,10 @@ fun BrowserScreen(
         )
             lost?.let { why ->
                 Column(Modifier.fillMaxSize().background(Night.Bg).padding(24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
-                    Big("This phone couldn't reach ${SiphonFormatters.host(shown)}", 26.sp)
+                    Big(say(R.string.phone_no_reach, SiphonFormatters.host(shown)), 26.sp)
                     Say(why, size = 17.sp)
                     Gap(8.dp)
-                    MainButton("Load it again", { webViewRef?.loadUrl(shown) }, Modifier.fillMaxWidth(), icon = R.drawable.ph_arrow_clockwise)
+                    MainButton(say(R.string.load_again), { webViewRef?.loadUrl(shown) }, Modifier.fillMaxWidth(), icon = R.drawable.ph_arrow_clockwise)
                 }
             }
         } }
@@ -408,18 +409,18 @@ fun BrowserScreen(
         },
     )
     if (menu) DeedSheet(pageTitle.ifBlank { SiphonFormatters.host(urlInput) }, SiphonFormatters.host(urlInput), listOf(
-        Deed(R.drawable.ph_arrow_clockwise, "Load it again") { stop(keep = true); webViewRef?.reload() },
-        Deed(R.drawable.ph_shield_check, if (block) "Let ads through" else "Keep ads out") { block = !block; prefs.blockAds = block; webViewRef?.reload(); onSay(if (block) "Ads and trackers stay out" else "Ads and trackers are let through") },
-        Deed(R.drawable.ph_copy, "Copy the address") { clip.setText(AnnotatedString(urlInput)); onSay("Copied") },
-        Deed(R.drawable.ph_arrow_square_out, "Open in another browser") { runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(urlInput)), null)) } },
+        Deed(R.drawable.ph_arrow_clockwise, say(R.string.load_again)) { stop(keep = true); webViewRef?.reload() },
+        Deed(R.drawable.ph_shield_check, if (block) say(R.string.ads_let) else say(R.string.ads_keep)) { block = !block; prefs.blockAds = block; webViewRef?.reload(); onSay(if (block) say(R.string.ads_out) else say(R.string.ads_in)) },
+        Deed(R.drawable.ph_copy, say(R.string.copy_address)) { clip.setText(AnnotatedString(urlInput)); onSay(say(R.string.copied)) },
+        Deed(R.drawable.ph_arrow_square_out, say(R.string.other_browser)) { runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(urlInput)), null)) } },
     ), { menu = false }) { Box(Modifier.fillMaxSize().background(Night.PanelHigh), Alignment.Center) { Ic(R.drawable.ph_globe_simple, null, 32.dp) } }
     touched?.let { t ->
         val page = urlInput
-        DeedSheet(if (t.picture != null) "This picture" else "This link", SiphonFormatters.host(t.link ?: t.picture.orEmpty()), listOfNotNull(
-            t.picture?.let { p -> Deed(R.drawable.ph_image, "Get the picture") { onPickMedia(SniffedMedia(p, "page", "image/*", null, from(page))) } },
-            t.link?.takeIf { it.startsWith("http") || it.startsWith("magnet:") }?.let { l -> Deed(R.drawable.ph_download_simple, "Get what the link holds") { onPickMedia(SniffedMedia(l, "page", "text/html", null, from(page))) } },
-            t.link?.takeIf { it.startsWith("http") }?.let { l -> Deed(R.drawable.ph_globe_simple, "Open it") { webViewRef?.loadUrl(l) } },
-            Deed(R.drawable.ph_copy, if (t.link != null) "Copy the link" else "Copy its address") { clip.setText(AnnotatedString(t.link ?: t.picture.orEmpty())); onSay("Copied") },
+        DeedSheet(if (t.picture != null) say(R.string.this_picture) else say(R.string.this_link), SiphonFormatters.host(t.link ?: t.picture.orEmpty()), listOfNotNull(
+            t.picture?.let { p -> Deed(R.drawable.ph_image, say(R.string.get_picture)) { onPickMedia(SniffedMedia(p, "page", "image/*", null, from(page))) } },
+            t.link?.takeIf { it.startsWith("http") || it.startsWith("magnet:") }?.let { l -> Deed(R.drawable.ph_download_simple, say(R.string.get_link)) { onPickMedia(SniffedMedia(l, "page", "text/html", null, from(page))) } },
+            t.link?.takeIf { it.startsWith("http") }?.let { l -> Deed(R.drawable.ph_globe_simple, say(R.string.open_it)) { webViewRef?.loadUrl(l) } },
+            Deed(R.drawable.ph_copy, if (t.link != null) say(R.string.copy_the_link) else say(R.string.copy_its_address)) { clip.setText(AnnotatedString(t.link ?: t.picture.orEmpty())); onSay(say(R.string.copied)) },
         ), { touched = null }) { if (t.picture != null) Picture(listOf(t.picture), t.picture, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Night.PanelHigh), Alignment.Center) { Ic(R.drawable.ph_globe_simple, null, 32.dp) } }
     }
 }
@@ -428,11 +429,11 @@ private const val FELL = "fell"
 
 /** Why a page didn't come, and what helps. */
 internal fun lostWords(code: Int): String = when (code) {
-    WebViewClient.ERROR_HOST_LOOKUP -> "There is no such address, or the internet connection is gone for a moment."
-    WebViewClient.ERROR_TIMEOUT -> "The site took too long to answer. It may be busy, or the connection is weak here."
-    WebViewClient.ERROR_CONNECT, WebViewClient.ERROR_IO, WebViewClient.ERROR_UNKNOWN -> "The connection didn't get through. This often passes in a moment; if not, change from mobile data to Wi-Fi, or the other way round."
-    WebViewClient.ERROR_FAILED_SSL_HANDSHAKE -> "The site's secure connection doesn't work, so the page wasn't opened."
-    else -> "The page didn't come. Check the connection, then load it again."
+    WebViewClient.ERROR_HOST_LOOKUP -> say(R.string.lost_address)
+    WebViewClient.ERROR_TIMEOUT -> say(R.string.lost_slow)
+    WebViewClient.ERROR_CONNECT, WebViewClient.ERROR_IO, WebViewClient.ERROR_UNKNOWN -> say(R.string.lost_connect)
+    WebViewClient.ERROR_FAILED_SSL_HANDSHAKE -> say(R.string.lost_secure)
+    else -> say(R.string.lost_other)
 }
 
 /** Android draws pages with a part of its own, which can be switched off or in the middle of an update. */

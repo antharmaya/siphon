@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.send
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import java.io.IOException
 import java.security.MessageDigest
 import java.time.Instant
@@ -21,7 +23,7 @@ import okhttp3.Response
  */
 class S3Carrier(http: OkHttpClient, private val place: OwnPlace, private val secret: String, private val now: () -> Instant = Instant::now) : Carrier {
     private val http = sendingClient(http)
-    private val home: HttpUrl = place.address.trim().trimEnd('/').let { if ("://" in it) it else "https://$it" }.toHttpUrlOrNull()?.newBuilder()?.addPathSegment(place.bucket)?.build() ?: throw PlaceRefused("That address doesn't look right")
+    private val home: HttpUrl = place.address.trim().trimEnd('/').let { if ("://" in it) it else "https://$it" }.toHttpUrlOrNull()?.newBuilder()?.addPathSegment(place.bucket)?.build() ?: throw PlaceRefused(say(R.string.place_address))
     /** R2 calls it "auto"; Amazon and Backblaze name it in the address. */
     private val region: String = Regex("""s3[.-]([a-z]{2}-[a-z]+-\d+)\.""").find(home.host + ".")?.groupValues?.get(1) ?: if (home.host.endsWith("r2.cloudflarestorage.com")) "auto" else "us-east-1"
 
@@ -52,12 +54,12 @@ class S3Carrier(http: OkHttpClient, private val place: OwnPlace, private val sec
     private fun refused(r: Response): IOException {
         val said = runCatching { r.body.string() }.getOrDefault("")
         val code = Regex("<Code>([^<]+)</Code>").find(said)?.groupValues?.get(1).orEmpty()
-        return if (r.code >= 500) IOException("${place.name} is having trouble (${r.code})") else PlaceRefused(when {
-            code == "InvalidAccessKeyId" || code == "SignatureDoesNotMatch" || r.code == 401 -> "${place.name} didn't accept those keys"
-            code == "NoSuchBucket" -> "There is no bucket called ${place.bucket} there"
-            code == "RequestTimeTooSkewed" -> "This phone's clock is off, so ${place.name} refused. Set the time to automatic"
-            r.code == 403 -> "Those keys may not write to ${place.bucket}"
-            else -> "${place.name} answered with an error (${code.ifEmpty { r.code.toString() }})"
+        return if (r.code >= 500) IOException(say(R.string.place_error, place.name, r.code)) else PlaceRefused(when {
+            code == "InvalidAccessKeyId" || code == "SignatureDoesNotMatch" || r.code == 401 -> say(R.string.place_keys, place.name)
+            code == "NoSuchBucket" -> say(R.string.place_no_bucket, place.bucket)
+            code == "RequestTimeTooSkewed" -> say(R.string.place_clock, place.name)
+            r.code == 403 -> say(R.string.place_keys_write, place.bucket)
+            else -> say(R.string.place_error, place.name, code.ifEmpty { r.code.toString() })
         })
     }
 
@@ -86,14 +88,14 @@ class S3Carrier(http: OkHttpClient, private val place: OwnPlace, private val sec
                 ask("PUT", to, Piece(file, 0, file.size, stop) { counted += it; sent(it) }).use { if (!it.isSuccessful) throw refused(it) }
             }
         } else parts(file, to, stop, sent)
-        sizeOf(to)?.let { if (it >= 0 && it != file.size) throw IOException("${place.name} has only part of ${file.name}") }
+        sizeOf(to)?.let { if (it >= 0 && it != file.size) throw IOException(say(R.string.place_partial, place.name, file.name)) }
         return name
     }
 
     private fun parts(file: Outgoing, to: HttpUrl, stop: () -> Boolean, sent: (Long) -> Unit) {
         val id = ask("POST", to.newBuilder().addQueryParameter("uploads", "").build()).use { r ->
             if (!r.isSuccessful) throw refused(r)
-            Regex("<UploadId>([^<]+)</UploadId>").find(r.body.string())?.groupValues?.get(1) ?: throw IOException("${place.name} didn't start the upload")
+            Regex("<UploadId>([^<]+)</UploadId>").find(r.body.string())?.groupValues?.get(1) ?: throw IOException(say(R.string.place_unconfirmed, place.name))
         }
         val size = maxOf(PART, (file.size / 9_000 / PART + 1) * PART) // at most 10,000 parts
         val tags = mutableListOf<String>()
@@ -105,14 +107,14 @@ class S3Carrier(http: OkHttpClient, private val place: OwnPlace, private val sec
                 var counted = 0L
                 tags += again(5, stop) {
                     sent(-counted); counted = 0
-                    ask("PUT", u, Piece(file, at, length, stop) { counted += it; sent(it) }).use { r -> if (!r.isSuccessful) throw refused(r) else r.header("ETag") ?: throw IOException("${place.name} didn't confirm a part") }
+                    ask("PUT", u, Piece(file, at, length, stop) { counted += it; sent(it) }).use { r -> if (!r.isSuccessful) throw refused(r) else r.header("ETag") ?: throw IOException(say(R.string.place_unconfirmed, place.name)) }
                 }
                 at += length
             }
             val list = tags.mapIndexed { i, t -> "<Part><PartNumber>${i + 1}</PartNumber><ETag>${t.replace("\"", "&quot;")}</ETag></Part>" }.joinToString("", "<CompleteMultipartUpload>", "</CompleteMultipartUpload>")
             again(stop = stop) {
                 // This one can say "200" and still carry an error inside.
-                ask("POST", to.newBuilder().addQueryParameter("uploadId", id).build(), list.toByteArray().toRequestBody()).use { r -> if (!r.isSuccessful) throw refused(r) else if ("<Error>" in r.body.string()) throw IOException("${place.name} couldn't put the file together") }
+                ask("POST", to.newBuilder().addQueryParameter("uploadId", id).build(), list.toByteArray().toRequestBody()).use { r -> if (!r.isSuccessful) throw refused(r) else if ("<Error>" in r.body.string()) throw IOException(say(R.string.place_joining, place.name)) }
             }
         } catch (e: Exception) {
             // Unfinished parts are kept, and charged for, until someone clears them.

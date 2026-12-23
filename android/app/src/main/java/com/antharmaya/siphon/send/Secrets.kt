@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.send
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyStore
@@ -27,5 +29,5 @@ object Secrets {
     fun open(s: String): String = runCatching {
         val b = Base64.getDecoder().decode(s)
         Cipher.getInstance("AES/GCM/NoPadding").run { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, b, 0, 12)); String(doFinal(b, 12, b.size - 12)) }
-    }.getOrElse { throw PlaceRefused("This phone can't open that place's password any more. Add the place again") }
+    }.getOrElse { throw PlaceRefused(say(R.string.place_secret)) }
 }

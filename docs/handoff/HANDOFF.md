@@ -3,11 +3,16 @@
 State of Siphon at the end of the laptop session, for whoever picks it up next (a Claude Duet
 session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's private notes.
 
-## 2026-12-23: phones in other languages (after 0.7.9, not in a build yet)
+## 2026-12-23: 0.8.0, Siphon in 21 languages
 
-- Sizes, speeds and lengths are written the same on every phone (`Locale.ROOT`), because they are read back: a German phone wrote "1,3 MB/s" and the speed line read 3. `OtherPhonesTest` checks 17 phone languages; `-Ptongue=fa-IR` runs any test as on such a phone.
-- `Big` gives Telugu, Hindi, Tamil, Thai, Arabic and similar scripts more room between lines (`needsRoom`); look at `build/screens/scripts.png`.
-- The app's own words are still English and still in the code.
+- English and Hindi, Telugu, Tamil, Bengali, Marathi, Urdu, Indonesian, Vietnamese, Thai, Arabic, Persian, Turkish, Spanish, Portuguese, French, German, Russian, Swahili, Japanese, Simplified Chinese. It follows the phone, or Settings, Look, Language (`Words.pick`; Android 13 and newer also list it per app).
+- **Every sentence lives in `res/values*/strings.xml`**, whole. In code: `say(R.string.x, ...)`, `sayMany` for how many, `sayThings("files", n)`, `list.row()` for facts side by side. These work without a screen, so engines use them too. Never glue sentences from pieces and never compare a finished sentence: `FailureReason` compares the cause.
+- Still English on purpose: the log, folder names on disk, and messages `FailureReason` recognises (they are translated when shown).
+- Tone: how people talk on their phones today, with the English words they really use. Not line by line from English.
+- Checks: `tests/test_words.py` (nothing missing, values in place, right plural forms) and `LanguagesTest` (16 screens in every language on a 360 dp phone; cut-off words fail it; look at `build/screens/words/`). `SIPHON_TONGUES=te,ar` runs a few. `scripts/phone-walk.sh` switches to Telugu and Arabic on a phone.
+- Right to left: arrows, lines, the tab bar and fades mirror; the player's timeline doesn't.
+- Sizes, speeds and lengths are written the same on every phone (`Locale.ROOT`), because they are read back. `OtherPhonesTest`; `-Ptongue=fa-IR` runs any test as on such a phone.
+- Not done: native readers for each language except Telugu's first lines; hub page, extension and desktop app are English.
 
 ## 2026-12-23: measured on phones, and what it found (0.7.9)
 

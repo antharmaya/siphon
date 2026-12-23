@@ -1,18 +1,17 @@
 package com.antharmaya.siphon.model
 
+import com.antharmaya.siphon.R
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 enum class SiphonPreset(
     val id: String,
-    val label: String,
-    val subtitle: String,
 ) {
-    FIT("fit", "Fits this phone", "The best this screen can show and this chip can play"),
-    BEST("best", "Best", "Highest video + audio quality"),
-    COMPAT("compat", "Compat", "H.264 / AAC MP4 for every player"),
-    SMALL("small", "Small", "Up to 720p, compact size"),
-    ARCHIVE("archive", "Archive", "Best + metadata, subs & thumbnail");
+    FIT("fit"),
+    BEST("best"),
+    COMPAT("compat"),
+    SMALL("small"),
+    ARCHIVE("archive");
 
     companion object {
         /** What to ask of another machine: it has no idea of this phone's screen. */
@@ -28,10 +27,10 @@ enum class JobOrigin {
     BOX,
 }
 
-enum class LocalEngineMode(val id: String, val label: String) {
-    AUTO("auto", "Auto (Direct -> yt-dlp)"),
-    YTDLP("ytdlp", "Force yt-dlp"),
-    DIRECT("direct", "Direct HTTP"),
+enum class LocalEngineMode(val id: String) {
+    AUTO("auto"),
+    YTDLP("ytdlp"),
+    DIRECT("direct"),
 }
 
 @Serializable
@@ -267,7 +266,7 @@ data class UnifiedJob(
 ) {
     /** The title people know: without the "[id]" and extension a saved video's file name carries. */
     val displayTitle: String
-        get() = title?.takeIf { it.isNotBlank() && !SiphonFormatters.isOnlyADate(it) }?.let(SiphonFormatters::cleanTitle) ?: if (title.isNullOrBlank()) urlHostOrRaw(url) else "From ${SiphonFormatters.host(url)}, $title"
+        get() = title?.takeIf { it.isNotBlank() && !SiphonFormatters.isOnlyADate(it) }?.let(SiphonFormatters::cleanTitle) ?: if (title.isNullOrBlank()) urlHostOrRaw(url) else say(R.string.from_title, SiphonFormatters.host(url), title)
 
     val isRunningOrPending: Boolean
         get() = status == "active" || status == "pending" || (status == "held" && stage == "inspecting")
@@ -354,7 +353,7 @@ object SiphonFormatters {
     fun cleanTitle(name: String): String =
         name.replace(ID_TAIL, "").replace(MEDIA_TAIL, "").trim().ifBlank { name }
 
-    fun host(url: String): String = if (url.startsWith("magnet:", true)) "a torrent" else
+    fun host(url: String): String = if (url.startsWith("magnet:", true)) say(R.string.a_torrent) else
         url.substringAfter("://", url).substringBefore("/").substringBefore("?").removePrefix("www.").removePrefix("m.").removePrefix("mobile.")
 
     fun urlHostOrRaw(url: String): String {

@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.engine
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -72,7 +74,7 @@ class Torrents(private val door: Door, /** Shared with the other process: the to
 
     /** Keeps a .torrent file and gives the magnet link that stands for it from now on. */
     fun keep(torrent: ByteArray): String {
-        val t = TorrentFile.read(torrent) ?: throw IOException("This isn't a torrent file Siphon can read")
+        val t = TorrentFile.read(torrent) ?: throw IOException(say(R.string.tor_unreadable))
         val magnet = "magnet:?xt=urn:btih:${t.id}&dn=${java.net.URLEncoder.encode(t.name, "UTF-8")}"
         kept.mkdirs()
         File(kept, "${Magnets.id(magnet)!!}.torrent").writeBytes(torrent)
@@ -97,7 +99,7 @@ class Torrents(private val door: Door, /** Shared with the other process: the to
 
     /** Fetches the [chosen] files (1-based; null is all) into [dir], and gives them once each is whole. */
     fun download(magnet: String, chosen: List<Int>?, dir: File, limit: () -> Int, job: String, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, stop: () -> Boolean): List<File> {
-        if (Magnets.id(magnet) == null) throw IOException("This magnet link is missing its address")
+        if (Magnets.id(magnet) == null) throw IOException(say(R.string.tor_no_address))
         val falls = ArrayDeque<Long>()
         while (true) {
             var at: ITorrents? = null
@@ -124,7 +126,7 @@ class Torrents(private val door: Door, /** Shared with the other process: the to
             val now = System.nanoTime()
             falls += now
             while (now - falls.first() > TimeUnit.MINUTES.toNanos(5)) falls.removeFirst()
-            if (falls.size > FALLS) throw IOException("The torrent part of Siphon keeps stopping with this one. What arrived is kept; try again later")
+            if (falls.size > FALLS) throw IOException(say(R.string.tor_keeps_stopping))
             onLog("The torrent part of Siphon stopped and starts again. What arrived is kept.")
             Thread.sleep(700L * falls.size)
         }
@@ -163,7 +165,7 @@ class Torrents(private val door: Door, /** Shared with the other process: the to
                 // As important as the app that asks: a phone short of memory keeps both or neither.
                 if (!bound) bound = context.bindService(Intent(context, TorrentService::class.java), this, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)
                 val left = TimeUnit.NANOSECONDS.toMillis(until - System.nanoTime())
-                if (left <= 0) { letGo(); throw IOException("The torrent part of Siphon didn't start. Try again in a moment") }
+                if (left <= 0) { letGo(); throw IOException(say(R.string.tor_no_start)) }
                 lock.wait(minOf(left, 1_000))
             }
             @Suppress("UNREACHABLE_CODE") error("")

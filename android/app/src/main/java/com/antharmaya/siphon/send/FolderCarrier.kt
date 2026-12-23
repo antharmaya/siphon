@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.send
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -15,14 +17,14 @@ class FolderCarrier(private val context: Context, private val place: OwnPlace) :
     private fun list(): Map<String, Long> = runCatching {
         val kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         context.contentResolver.query(kids, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_SIZE), null, null, null)!!.use { c -> buildMap { while (c.moveToNext()) put(c.getString(0).orEmpty(), c.getLong(1)) } }
-    }.getOrElse { throw PlaceRefused("${place.name} isn't there right now. If it's a card or a drive, plug it in; otherwise add it again") }
+    }.getOrElse { throw PlaceRefused(say(R.string.place_away, place.name)) }
 
     override fun send(file: Outgoing, stop: () -> Boolean, sent: (Long) -> Unit): String {
         val there = list()
         var n = 1
         var name = file.name
         while (true) { val s = there[name] ?: break; if (s == file.size) { sent(file.size); return name }; name = Names.next(file.name, ++n) }
-        val made = DocumentsContract.createDocument(context.contentResolver, top, file.mime.ifBlank { "application/octet-stream" }, name) ?: throw PlaceRefused("${place.name} doesn't let Siphon write there")
+        val made = DocumentsContract.createDocument(context.contentResolver, top, file.mime.ifBlank { "application/octet-stream" }, name) ?: throw PlaceRefused(say(R.string.place_no_write, place.name))
         try {
             context.contentResolver.openOutputStream(made, "w")!!.use { out ->
                 file.open().use { s ->

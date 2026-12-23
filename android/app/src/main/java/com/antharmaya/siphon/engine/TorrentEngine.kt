@@ -1,5 +1,9 @@
 package com.antharmaya.siphon.engine
 
+import com.antharmaya.siphon.model.row
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
+import com.antharmaya.siphon.model.sayMany
 import com.antharmaya.siphon.engine.sites.Magnets
 import com.antharmaya.siphon.model.Giver
 import com.antharmaya.siphon.model.Held
@@ -90,7 +94,7 @@ class TorrentEngine(private val kept: File) {
     private fun keptFile(id: String) = File(kept, "$id.torrent")
 
     private fun info(magnet: String, seconds: Int, stop: () -> Boolean): TorrentInfo {
-        val id = Magnets.id(magnet) ?: throw IOException("This magnet link is missing its address")
+        val id = Magnets.id(magnet) ?: throw IOException(say(R.string.tor_no_address))
         keptFile(id).takeIf { it.isFile }?.let { f -> runCatching { TorrentInfo(f.readBytes()) }.getOrNull()?.takeIf { it.isValid }?.let { return it } }
         kept.mkdirs()
         val bytes = withSession { s ->
@@ -99,7 +103,7 @@ class TorrentEngine(private val kept: File) {
             val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds.toLong())
             while (got == null && System.nanoTime() < end && !stop()) got = s.fetchMagnet(magnet, 20, kept)
             got
-        } ?: throw if (stop()) InterruptedException("Paused or cancelled") else IOException("Nobody is sharing this torrent right now. Try again later")
+        } ?: throw if (stop()) InterruptedException("Paused or cancelled") else IOException(say(R.string.tor_nobody))
         val ti = TorrentInfo(bytes)
         keptFile(id).writeBytes(bytes)
         return ti
@@ -124,7 +128,7 @@ class TorrentEngine(private val kept: File) {
         val id = Magnets.id(magnet)!!
         val steer = Steering(File(kept, "$id.reins"), real.filter { chosen == null || it + 1 in chosen }.toSet())
         fun want() = real.filter { steer.turn(it) != Turn.NO }
-        if (want().isEmpty()) throw IOException("None of the chosen files are in this torrent")
+        if (want().isEmpty()) throw IOException(say(R.string.tor_none_chosen))
         dir.mkdirs()
         return withSession { s ->
             s.download(ti, dir, soFar(id).takeIf { it.isFile && dir.list()?.isNotEmpty() == true }, Array(fs.numFiles()) { priority(steer.turn(it)) }, null, TorrentFlags.UPDATE_SUBSCRIBE)
@@ -149,7 +153,7 @@ class TorrentEngine(private val kept: File) {
                         if (steer.changes != set) { set = steer.changes; steer.apply(s, h!!, fs.numFiles()); Insides.steer(job, steer.also { r -> r.ask = { runCatching { h!!.forceReannounce(); h!!.forceDHTAnnounce() } } }) }
                         if (Insides.isWatched(job) && System.nanoTime() - drawn > 900_000_000L) { drawn = System.nanoTime(); runCatching { Insides.show(job, inside(ti, h!!, st, real, steer), st.downloadPayloadRate().toLong()) } }
                         s.downloadRateLimit(limit() * 1024)
-                        if (st.errorCode().isError) throw IOException("The torrent stopped: ${st.errorCode().message}")
+                        if (st.errorCode().isError) throw IOException(say(R.string.tor_stopped_why, st.errorCode().message))
                         val done = st.totalWantedDone().coerceAtMost(total) // whole pieces can reach past a small file
                         if (done != last) { last = done; moved = System.nanoTime() }
                         // Said when it changes the picture, not each time someone comes or goes.
@@ -160,7 +164,7 @@ class TorrentEngine(private val kept: File) {
                         onProgress(JobProgress((done * 100.0 / total.coerceAtLeast(1)).coerceIn(0.0, 100.0), if (rate > 0) "${SiphonFormatters.formatBytes(rate)}/s" else null, done, total, if (rate > 0) (total - done).toDouble() / rate else null))
                         if (st.isFinished) { whole = true; break }
                     }
-                    if (System.nanoTime() - moved > TimeUnit.SECONDS.toNanos(STALL_SECONDS)) throw IOException("Nobody is sharing the rest of this torrent right now. What arrived is kept; try again later")
+                    if (System.nanoTime() - moved > TimeUnit.SECONDS.toNanos(STALL_SECONDS)) throw IOException(say(R.string.tor_nobody_rest))
                     Thread.sleep(500)
                 }
             } finally {
@@ -169,7 +173,7 @@ class TorrentEngine(private val kept: File) {
                 Insides.end(job)
                 Thread.sleep(300)
             }
-            want().map { File(dir, fs.filePath(it)) }.onEach { f -> if (!f.isFile) throw IOException("${f.name} didn't arrive whole") }
+            want().map { File(dir, fs.filePath(it)) }.onEach { f -> if (!f.isFile) throw IOException(say(R.string.tor_not_whole, f.name)) }
         }
     }
 
@@ -235,27 +239,27 @@ class TorrentEngine(private val kept: File) {
             map = Insides.map(n) { if (had[it]) 1f else 0f },
             common = if (spread.size == n) Insides.map(n) { if (had[it]) 1f else (spread[it] / 5f).coerceAtMost(1f) } else null,
             now = coming.map { (it.toLong() * cells / n).toInt() }.toSet(),
-            says = "${had.count { it }} of $n pieces are here",
+            says = say(R.string.pieces_here, had.count { it }, n),
             givers = people.take(40).map { p ->
                 val all = p.progress() >= .999f
-                Giver(p.client().ifBlank { "Someone" }.take(40), listOfNotNull(if (all) "Has all of it" else "Has ${(p.progress() * 100).toInt()}%", p.totalDownload().takeIf { it > 0 }?.let { "gave ${size(it)}" }, p.totalUpload().takeIf { it > 0 }?.let { "got ${size(it)}" }).joinToString(", "), p.progress(), p.downSpeed().toLong(), p.upSpeed().toLong())
+                Giver(p.client().ifBlank { say(R.string.someone) }.take(40), listOfNotNull(if (all) say(R.string.giver_all) else say(R.string.giver_has, (p.progress() * 100).toInt()), p.totalDownload().takeIf { it > 0 }?.let { say(R.string.giver_gave, size(it)) }, p.totalUpload().takeIf { it > 0 }?.let { say(R.string.giver_got, size(it)) }).row(), p.progress(), p.downSpeed().toLong(), p.upSpeed().toLong())
             },
             giversSay = when {
-                people.isEmpty() -> "Looking for people who have it"
-                else -> "${people.size} ${if (people.size == 1) "person" else "people"}, ${people.count { it.downSpeed() > 0 }} giving right now"
-            } + when { out <= 0f -> ""; out < 1f -> ". Nobody has the last ${((1 - out) * 100).toInt().coerceAtLeast(1)}% at the moment"; out < 2f -> ". All of it is out there"; else -> ". All of it is out there, ${out.toInt()} times over" },
+                people.isEmpty() -> say(R.string.givers_looking)
+                else -> sayMany(R.plurals.people_giving, people.size, people.size, people.count { it.downSpeed() > 0 })
+            }.let { who -> val rest = when { out <= 0f -> null; out < 1f -> say(R.string.out_missing, ((1 - out) * 100).toInt().coerceAtLeast(1)); out < 2f -> say(R.string.out_whole); else -> say(R.string.out_times, out.toInt()) }; listOfNotNull(who, rest).joinToString(" ") },
             lists = h.trackers().map { t -> t.url().substringAfter("://").substringBefore('/').substringBefore(':') to if (t.isVerified) true else if (t.endpoints().any { e -> e.infohashV1().let { it.fails() > 0 } }) false else null }.distinctBy { it.first },
             files = real.map { i -> InnerFile(i, fs.filePath(i).removePrefix("${ti.name()}/"), fs.fileSize(i), if (fs.fileSize(i) <= 0) 1f else (done.getOrElse(i) { 0L }.toFloat() / fs.fileSize(i)).coerceIn(0f, 1f), steer.turn(i)) },
             numbers = listOfNotNull(
-                "Arrived" to "${size(st.totalWantedDone())} of ${size(st.totalWanted())}",
-                "Coming in" to "${size(st.downloadPayloadRate().toLong())}/s",
-                "Given" to size(given) + if (taken > 0) ", ${given * 100 / taken}% of what you took" else "",
-                "Going out" to "${size(st.uploadPayloadRate().toLong())}/s",
-                "Known people" to "${st.listPeers()}, ${st.numPeers()} connected",
-                "Pieces" to "$n of ${size(ti.pieceLength().toLong())}",
-                (st.totalFailedBytes() + st.totalRedundantBytes()).takeIf { it > 0 }?.let { "Thrown away" to size(it) },
-                "Working for" to SiphonFormatters.formatDuration(st.activeDuration() / 1000.0).ifEmpty { "a moment" },
-                "Its address" to ti.infoHash().toHex(),
+                say(R.string.num_arrived) to say(R.string.n_of_n, size(st.totalWantedDone()), size(st.totalWanted())),
+                say(R.string.num_coming_in) to "${size(st.downloadPayloadRate().toLong())}/s",
+                say(R.string.num_given) to if (taken > 0) say(R.string.given_share, size(given), given * 100 / taken) else size(given),
+                say(R.string.num_going_out) to "${size(st.uploadPayloadRate().toLong())}/s",
+                say(R.string.num_known) to say(R.string.known_connected, st.listPeers(), st.numPeers()),
+                say(R.string.num_pieces) to say(R.string.n_of_n, n, size(ti.pieceLength().toLong())),
+                (st.totalFailedBytes() + st.totalRedundantBytes()).takeIf { it > 0 }?.let { say(R.string.num_thrown) to size(it) },
+                say(R.string.num_working) to SiphonFormatters.formatDuration(st.activeDuration() / 1000.0).ifEmpty { say(R.string.a_moment) },
+                say(R.string.num_address) to ti.infoHash().toHex(),
             ),
             held = steer.held,
         )

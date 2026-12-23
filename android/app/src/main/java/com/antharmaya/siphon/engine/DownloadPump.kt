@@ -1,5 +1,8 @@
 package com.antharmaya.siphon.engine
 
+import com.antharmaya.siphon.model.row
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import android.content.Context
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +41,7 @@ object DownloadPump {
         if (one != null) DownloadNotifications.showProgress(context, one.key, one.value.title, one.value.text, one.value.percent)
         else if (all.isNotEmpty()) {
             val percent = all.values.sumOf { it.percent ?: 0 } / all.size
-            DownloadNotifications.showProgress(context, null, "${all.size} downloading", "$percent%: " + all.values.joinToString(", ") { it.title }, percent)
+            DownloadNotifications.showProgress(context, null, com.antharmaya.siphon.model.sayMany(R.plurals.n_downloading, all.size), "$percent%: " + all.values.map { it.title }.row(), percent)
         }
     }
 
@@ -123,21 +126,21 @@ object DownloadPump {
         val stop = AtomicReference<Stop?>(null)
         stops[job.id] = stop
         val label = job.title?.takeIf { it.isNotBlank() } ?: job.url.substringAfter("://").take(42)
-        show(context, job.id, Showing(label, "Getting the details", null))
+        show(context, job.id, Showing(label, say(R.string.getting_details), null))
         try {
-            var word = if (job.sending.isEmpty()) "Downloading" else "Sending"
+            var word = if (job.sending.isEmpty()) say(R.string.downloading) else say(R.string.sending)
             val run = if (job.sending.isEmpty()) repo.localDownloader::executeJob else repo.sender::run
             val result = run(
                 job,
                 { st ->
                     repo.updateLocalStage(job.id, st)
-                    if (st == "live") word = "Recording live" else if (word == "Recording live") word = "Downloading"
-                    show(context, job.id, Showing(label, if (st == "uploading" && job.sending.isEmpty()) "Saving to Downloads" else if (st == "downloading" || st == "uploading" || st == "live") word else "Getting the details", null))
+                    if (st == "live") word = say(R.string.recording) else if (word == say(R.string.recording)) word = say(R.string.downloading)
+                    show(context, job.id, Showing(label, if (st == "uploading" && job.sending.isEmpty()) say(R.string.saving) else if (st == "downloading" || st == "uploading" || st == "live") word else say(R.string.getting_details), null))
                 },
                 { p: JobProgress ->
                     repo.updateLocalProgress(job.id, p)
                     com.antharmaya.siphon.model.Insides.showPlain(job.id, p)
-                    val detail = listOfNotNull(word, p.percent?.let { "${it.toInt()}%" }, p.speed?.substringBefore(" · ")?.takeIf { it.isNotBlank() }).joinToString(", ")
+                    val detail = listOfNotNull(word, p.percent?.let { "${it.toInt()}%" }, p.speed?.substringBefore(" · ")?.takeIf { it.isNotBlank() }).row()
                     show(context, job.id, Showing(label, detail, p.percent?.toInt()))
                 },
                 { line -> repo.appendLocalLog(job.id, line) },
@@ -155,10 +158,10 @@ object DownloadPump {
                     t is kotlinx.coroutines.CancellationException -> repo.markLocalPaused(job.id)
                 t is FoundElsewhere -> {
                     repo.pointElsewhere(job.id, t.why, t.places)
-                    DownloadNotifications.showDone(context, label, false, "${t.why} It is open elsewhere too. Tap to choose.", job.id, again = false)
+                    DownloadNotifications.showDone(context, label, false, t.why + " " + say(R.string.open_elsewhere_tap), job.id, again = false)
                 }
                 else -> {
-                    val msg = t.message ?: "Download failed"
+                    val msg = t.message ?: say(R.string.download_failed)
                     repo.failLocalJob(job.id, msg)
                     DownloadNotifications.showDone(context, label, false, msg, job.id)
                 }

@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.engine
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import java.io.IOException
 import java.math.BigInteger
 import java.security.KeyFactory
@@ -14,7 +16,7 @@ import java.util.Base64
  */
 class UpdateRefused(reason: String) : IOException(reason) {
     companion object {
-        const val SHOWN = "That update didn't check out, so Siphon keeps the one that works and looks again later."
+        val SHOWN get() = say(R.string.engines_unsure)
     }
 }
 

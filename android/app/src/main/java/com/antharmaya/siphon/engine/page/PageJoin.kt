@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.engine.page
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -24,7 +26,7 @@ object PageJoin {
     fun plan(dir: File): Plan {
         dir.listFiles { f -> f.name.startsWith(MADE) }?.forEach { it.delete() }
         val all = dir.listFiles { f -> f.name.endsWith(PageRecording.ABOUT) }.orEmpty().sortedBy { it.name.substringBefore('.').toIntOrNull() ?: 0 }.mapNotNull(::taken)
-        if (all.isEmpty()) throw IOException("What the page played is no longer here. Play it again to save it")
+        if (all.isEmpty()) throw IOException(say(R.string.err_play_again))
         if (all.any { it.map?.locked == true }) throw Locked()
         // A page can play several things: an advert, then what someone came for. The longest is the one.
         val held = all.groupBy { it.media }.values.maxBy { m -> m.maxOf { maxOf(it.seconds, if (it.map == null && it.raw.length() > 0) 0.01 else 0.0) } * 1e6 + m.sumOf { it.raw.length() } / 1e6 }
@@ -51,7 +53,7 @@ object PageJoin {
     }
 
     private const val MADE = "made"
-    private const val NOTHING = "The page didn't play enough to save. Start it from the beginning"
+    private val NOTHING get() = say(R.string.err_not_enough)
 
     private fun taken(about: File): Taken? = runCatching {
         val raw = File(about.parentFile, about.name.removeSuffix(PageRecording.ABOUT) + PageRecording.RAW)
@@ -60,7 +62,7 @@ object PageJoin {
     }.getOrNull()
 
     private fun wholeFile(t: Taken): Plan {
-        if (t.raw.length() != t.whole) throw IOException("The page didn't hand over the whole file. Try again")
+        if (t.raw.length() != t.whole) throw IOException(say(R.string.err_not_whole))
         return Plan(emptyList(), t.raw, EXT[t.mime.substringBefore(';').trim().lowercase()] ?: if (t.picture) "mp4" else "m4a", t.length, t.length, 0.0)
     }
 
@@ -139,7 +141,7 @@ object PageJoin {
         f.seek(at)
         val b = ByteArray(1 shl 16)
         var left = size
-        while (left > 0) { val n = f.read(b, 0, minOf(left, b.size.toLong()).toInt()); if (n < 0) throw IOException("The recording is cut short"); out.write(b, 0, n); left -= n }
+        while (left > 0) { val n = f.read(b, 0, minOf(left, b.size.toLong()).toInt()); if (n < 0) throw IOException(say(R.string.err_cut)); out.write(b, 0, n); left -= n }
     }
 
     private val EXT = mapOf("video/mp4" to "mp4", "video/webm" to "webm", "video/quicktime" to "mov", "video/x-matroska" to "mkv", "audio/mp4" to "m4a", "audio/mpeg" to "mp3", "audio/ogg" to "ogg", "audio/webm" to "webm", "audio/wav" to "wav", "audio/x-wav" to "wav", "audio/flac" to "flac", "audio/aac" to "aac")

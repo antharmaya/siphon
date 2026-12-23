@@ -1,5 +1,6 @@
 package com.antharmaya.siphon.ui.app
 
+import com.antharmaya.siphon.model.say
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -46,12 +47,12 @@ fun LicencesScreen(onBack: () -> Unit) {
     val shown = remember(open) { paragraphs(read(context, open.ifEmpty { "NOTICE" })) }
     BackHandler(open.isNotEmpty()) { open = "" }
     LazyColumn(Modifier.fillMaxSize().background(Night.Bg).statusBarsPadding(), contentPadding = PaddingValues(20.dp, 0.dp, 20.dp, 60.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Row(Modifier.padding(vertical = 12.dp)) { RoundButton(R.drawable.ph_arrow_left, "Back", { if (open.isNotEmpty()) open = "" else onBack() }) } }
-        item { Big(if (open.isEmpty()) "What Siphon is made of" else open.removeSuffix(".txt").removeSuffix("-only"), 30.sp) }
-        if (open.isEmpty()) item { Say("Siphon itself is MIT: use it, change it, share it. These are the parts it stands on.", size = 17.sp) }
+        item { Row(Modifier.padding(vertical = 12.dp)) { RoundButton(R.drawable.ph_arrow_left, say(R.string.back), { if (open.isNotEmpty()) open = "" else onBack() }) } }
+        item { Big(if (open.isEmpty()) say(R.string.made_of) else open.removeSuffix(".txt").removeSuffix("-only"), 30.sp) }
+        if (open.isEmpty()) item { Say(say(R.string.made_of_line), size = 17.sp) }
         items(shown) { Say(it, Night.Ink.copy(alpha = .86f), 14.5.sp) }
         if (open.isEmpty()) {
-            item { Section("The terms in full", Modifier.padding(top = 12.dp)) }
+            item { Section(say(R.string.terms_full), Modifier.padding(top = 12.dp)) }
             items(texts) { t ->
                 Tap({ open = t }, Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Text(t.removeSuffix(".txt").removeSuffix("-only"), color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.Medium); Ic(R.drawable.ph_caret_right, null, 20.dp, Night.Muted) }

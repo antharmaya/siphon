@@ -1,5 +1,9 @@
 package com.antharmaya.siphon.engine.sites
 
+import com.antharmaya.siphon.model.row
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
+import com.antharmaya.siphon.model.sayThings
 import com.antharmaya.siphon.engine.DirectProbe
 import com.antharmaya.siphon.model.LinkLook
 import com.antharmaya.siphon.model.LinkLooks
@@ -44,9 +48,9 @@ object GoogleDrive : Site {
         val name = pdf.filename.removeSuffix(".pdf")
         fun option(what: String, line: String, f: String) = Option(Option.Kind.FILE, what, line, to(f), file("$name.$f"))
         return LinkLook.Offer(name, null, listOf(
-            option("A PDF", "Looks the same everywhere", "pdf"),
-            when (kind) { "document" -> option("A Word file", "To go on writing", "docx"); "spreadsheets" -> option("An Excel file", "Every sheet, with its formulas", "xlsx"); else -> option("A PowerPoint file", "To go on editing", "pptx") },
-        ) + if (kind == "spreadsheets") listOf(option("Just the first sheet", "As plain CSV", "csv")) else emptyList())
+            option(say(R.string.opt_pdf), say(R.string.opt_pdf_line), "pdf"),
+            when (kind) { "document" -> option(say(R.string.opt_word), say(R.string.opt_word_line), "docx"); "spreadsheets" -> option(say(R.string.opt_excel), say(R.string.opt_excel_line), "xlsx"); else -> option(say(R.string.opt_slides), say(R.string.opt_slides_line), "pptx") },
+        ) + if (kind == "spreadsheets") listOf(option(say(R.string.opt_sheet), say(R.string.opt_sheet_line), "csv")) else emptyList())
     }
 
     private val ENTRY = Regex("""id="entry-([\w-]+)".*?<a href="([^"]+)".*?class="flip-entry-title">([^<]*)<""", RegexOption.DOT_MATCHES_ALL)
@@ -135,8 +139,8 @@ object Archive : Site {
         val face = "https://archive.org/services/img/$id"
         val own = all.filter { it["source"].str == "original" }.mapNotNull { f -> f["name"].str?.let { Held(it, at(it), f["size"].long) } }
         fun first(name: String, line: String, ext: String) = all.filter { it["name"].str.orEmpty().endsWith(".$ext", true) }.maxByOrNull { it["size"].long ?: 0 }
-            ?.let { f -> val n = f["name"].str!!; Option(Option.Kind.FILE, name, listOfNotNull(line, sizeWords(f["size"].long)).joinToString(", "), at(n), file(n, f["size"].long)) }
-        val options = listOfNotNull(first("The PDF", "Every page", "pdf"), first("The e-book", "For a reading app", "epub"), own.takeIf { it.isNotEmpty() }?.let { Option(Option.Kind.FILES, "All its files", "${it.size} ${if (it.size == 1) "file" else "files"}, one by one", url.toString(), files(title, it)) })
+            ?.let { f -> val n = f["name"].str!!; Option(Option.Kind.FILE, name, listOfNotNull(line, sizeWords(f["size"].long)).row(), at(n), file(n, f["size"].long)) }
+        val options = listOfNotNull(first(say(R.string.opt_the_pdf), say(R.string.opt_every_page), "pdf"), first(say(R.string.opt_ebook), say(R.string.opt_ebook_line), "epub"), own.takeIf { it.isNotEmpty() }?.let { Option(Option.Kind.FILES, say(R.string.opt_all_files), say(R.string.x_one_by_one, sayThings("files", it.size)), url.toString(), files(title, it)) })
         return when { options.isEmpty() -> null; else -> LinkLook.Offer(title, face, options) }
     }
 }

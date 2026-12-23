@@ -1,5 +1,6 @@
 package com.antharmaya.siphon.ui.app
 
+import com.antharmaya.siphon.model.say
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,26 +79,26 @@ fun ConnectionsScreen(
     var sure by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Night.Bg).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Row(Modifier.padding(vertical = 12.dp).fillMaxWidth(), Arrangement.SpaceBetween) {
-            RoundButton(R.drawable.ph_arrow_left, "Back", onBack)
-            if (m == Machine.None) RoundButton(R.drawable.ph_plus, "Add a machine", onPair)
+            RoundButton(R.drawable.ph_arrow_left, say(R.string.back), onBack)
+            if (m == Machine.None) RoundButton(R.drawable.ph_plus, say(R.string.add_machine), onPair)
         }
         Big(m.headline, 32.sp)
         Gap(10.dp)
         Column(Modifier.drawBehind {
             drawLine(
-                Brush.verticalGradient(Streams.LAGOON.map { rgb(it) }), Offset(24.dp.toPx(), 24.dp.toPx()), Offset(24.dp.toPx(), size.height - 40.dp.toPx()), 7.dp.toPx(), StrokeCap.Round,
+                Brush.verticalGradient(Streams.LAGOON.map { rgb(it) }), Offset(along(24.dp), 24.dp.toPx()), Offset(along(24.dp), size.height - 40.dp.toPx()), 7.dp.toPx(), StrokeCap.Round,
             )
         }) {
-            Part("Links come in from")
-            Node(R.drawable.ph_share_network, "Any app on this phone", "Share, then pick Siphon", Night.Good)
-            Node(R.drawable.ph_globe_simple, "Siphon's own browser", "For pages that hide their video", Night.Muted, "Open", onBrowser)
-            Part("Work runs on")
-            Node(R.drawable.ph_device_mobile, "This phone", "Ready", Night.Good)
+            Part(say(R.string.links_from))
+            Node(R.drawable.ph_share_network, say(R.string.any_app), say(R.string.any_app_line), Night.Good)
+            Node(R.drawable.ph_globe_simple, say(R.string.own_browser), say(R.string.own_browser_line), Night.Muted, say(R.string.open), onBrowser)
+            Part(say(R.string.work_on))
+            Node(R.drawable.ph_device_mobile, say(R.string.this_phone), say(R.string.ready), Night.Good)
             when (m) {
-                Machine.None -> Node(R.drawable.ph_desktop_tower, "A computer or server", "Not added. It's optional", Night.Muted, "Add", onPair, joined = false)
-                Machine.Contacting -> Node(R.drawable.ph_hard_drives, "Your other machine", "Getting in touch", Night.Live, mark = MarkState.CONTACTING)
-                is Machine.Ready -> Node(if (vault) R.drawable.place_cloudflare else R.drawable.ph_hard_drives, m.name, "Connected", Night.Good, if (open == "box") "Close" else "Manage", { open = if (open == "box") "" else "box" })
-                is Machine.OutOfReach -> Node(if (state.boxStatus?.features?.contains("vault") == true) R.drawable.place_cloudflare else R.drawable.ph_hard_drives, m.name, m.since?.let { "Can't reach it since $it" } ?: "Can't reach it", Night.Warn, "Retry", onRetry, joined = false)
+                Machine.None -> Node(R.drawable.ph_desktop_tower, say(R.string.a_computer), say(R.string.a_computer_line), Night.Muted, say(R.string.add), onPair, joined = false)
+                Machine.Contacting -> Node(R.drawable.ph_hard_drives, say(R.string.other_machine), say(R.string.getting_touch), Night.Live, mark = MarkState.CONTACTING)
+                is Machine.Ready -> Node(if (vault) R.drawable.place_cloudflare else R.drawable.ph_hard_drives, m.name, say(R.string.connected), Night.Good, if (open == "box") say(R.string.close) else say(R.string.manage), { open = if (open == "box") "" else "box" })
+                is Machine.OutOfReach -> Node(if (state.boxStatus?.features?.contains("vault") == true) R.drawable.place_cloudflare else R.drawable.ph_hard_drives, m.name, m.since?.let { say(R.string.no_reach_since, it) } ?: say(R.string.no_reach), Night.Warn, say(R.string.retry), onRetry, joined = false)
             }
             AnimatedVisibility(open == "box" || m is Machine.OutOfReach) {
                 Column(Modifier.padding(start = 64.dp, bottom = 10.dp).fillMaxWidth().clip(rounded(26.dp)).background(Night.Panel).padding(16.dp, 10.dp)) {
@@ -108,37 +109,37 @@ fun ConnectionsScreen(
                         if (state.boxStatus?.features?.contains("phone") == true) {
                             val at = androidx.compose.ui.platform.LocalContext.current
                             var sent by remember { mutableStateOf(prefs.takesSentLinks) }
-                            Toggle("Take links I send from the web", SettingHelp.SENT_LINKS, sent) { sent = it; prefs.takesSentLinks = it; com.antharmaya.siphon.engine.SentLinks.plan(at, it) }
+                            Toggle(say(R.string.take_web_links), SettingHelp.SENT_LINKS, sent) { sent = it; prefs.takesSentLinks = it; com.antharmaya.siphon.engine.SentLinks.plan(at, it) }
                         }
-                        Toggle("Bring files to this phone", SettingHelp.AUTO_PULL, pull) { pull = it; prefs.autoPullFromBox = it }
-                        Toggle("Hand over what fails here", SettingHelp.HAND_OFF, hand) { hand = it; prefs.sendToBoxOnFailure = it }
+                        Toggle(say(R.string.bring_files), SettingHelp.AUTO_PULL, pull) { pull = it; prefs.autoPullFromBox = it }
+                        Toggle(say(R.string.hand_over), SettingHelp.HAND_OFF, hand) { hand = it; prefs.sendToBoxOnFailure = it }
                         Gap(6.dp)
-                        Say("${many.roundToInt()} at once", Night.Ink, 17.sp, FontWeight.SemiBold)
+                        Say(say(R.string.n_at_once, many.roundToInt()), Night.Ink, 17.sp, FontWeight.SemiBold)
                         Slider(many, { many = it }, valueRange = 1f..8f, steps = 6, onValueChangeFinished = { onMachineSettings(many.roundToInt(), state.boxSettings.rateLimit) })
                     } else state.boxError?.let { Say(it, size = 14.sp, maxLines = 3); Gap(8.dp) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SmallButton("Pair again", onPair, ink = Night.Ink)
-                        SmallButton(if (sure) "Yes, disconnect" else "Disconnect", { if (sure) { onDisconnect(); sure = false; open = "" } else sure = true }, ink = Night.Bad)
+                        SmallButton(say(R.string.pair_again), onPair, ink = Night.Ink)
+                        SmallButton(if (sure) say(R.string.yes_disconnect) else say(R.string.disconnect), { if (sure) { onDisconnect(); sure = false; open = "" } else sure = true }, ink = Night.Bad)
                     }
                 }
             }
-            Part("Files land in")
-            Node(R.drawable.ph_folder_simple, "This phone", "In Downloads, in the Siphon folder", Night.Good)
+            Part(say(R.string.files_land))
+            Node(R.drawable.ph_folder_simple, say(R.string.this_phone), say(R.string.in_downloads), Night.Good)
             state.ownPlaces.forEach { p ->
                 val at = "place:${p.id}"
-                Node(Places.icon(p), p.name, if (p.always) "Gets a copy of everything" else "When you choose it", Night.Good, if (open == at) "Close" else "Manage", { sure = false; open = if (open == at) "" else at })
+                Node(Places.icon(p), p.name, if (p.always) say(R.string.copy_all) else say(R.string.when_chosen), Night.Good, if (open == at) say(R.string.close) else say(R.string.manage), { sure = false; open = if (open == at) "" else at })
                 AnimatedVisibility(open == at) {
                     Column(Modifier.padding(start = 64.dp, bottom = 10.dp).fillMaxWidth().clip(rounded(26.dp)).background(Night.Panel).padding(16.dp, 10.dp)) {
-                        Toggle("Send a copy of everything", "Each download also goes to ${p.name}, by itself.", p.always) { on -> onPlaces(state.ownPlaces.map { if (it.id == p.id) it.copy(always = on) else it }) }
-                        SmallButton(if (sure) "Yes, remove it" else "Remove", { if (sure) { open = ""; sure = false; onPlaces(state.ownPlaces.filterNot { it.id == p.id }) } else sure = true }, ink = Night.Bad)
+                        Toggle(say(R.string.send_copy_all), say(R.string.send_copy_line, p.name), p.always) { on -> onPlaces(state.ownPlaces.map { if (it.id == p.id) it.copy(always = on) else it }) }
+                        SmallButton(if (sure) say(R.string.yes_remove_it) else say(R.string.remove), { if (sure) { open = ""; sure = false; onPlaces(state.ownPlaces.filterNot { it.id == p.id }) } else sure = true }, ink = Night.Bad)
                     }
                 }
             }
-            Node(R.drawable.ph_plus, "A place of your own", "Nextcloud, a NAS, R2, S3, a memory card", Night.Muted, "Add", onAddPlace, joined = false)
-            if (vault) Node(R.drawable.ph_vault, "Your vault", if (backup) "Keeping a copy of what you save" else "Off", if (backup) Night.Good else Night.Muted, if (backup) "Turn off" else "Turn on", { backup = !backup; prefs.backupToVault = backup }, joined = backup)
+            Node(R.drawable.ph_plus, say(R.string.own_place), say(R.string.own_place_line), Night.Muted, say(R.string.add), onAddPlace, joined = false)
+            if (vault) Node(R.drawable.ph_vault, say(R.string.your_vault), if (backup) say(R.string.vault_on) else say(R.string.off), if (backup) Night.Good else Night.Muted, if (backup) say(R.string.turn_off) else say(R.string.turn_on), { backup = !backup; prefs.backupToVault = backup }, joined = backup)
             if (state.boxPaired) Places.clouds(state).forEach { c ->
-                val through = (m as? Machine.Ready)?.name ?: (m as? Machine.OutOfReach)?.name ?: "your other machine"
-                Node(Places.icon(c.type, c.name), c.name, if (state.boxConnected) "Through $through" else "Waiting for $through", if (state.boxConnected) Night.Good else Night.Muted, joined = state.boxConnected)
+                val through = (m as? Machine.Ready)?.name ?: (m as? Machine.OutOfReach)?.name ?: say(R.string.other_machine_low)
+                Node(Places.icon(c.type, c.name), c.name, if (state.boxConnected) say(R.string.through, through) else say(R.string.waiting_through, through), if (state.boxConnected) Night.Good else Night.Muted, joined = state.boxConnected)
             }
         }
         Gap(24.dp)
@@ -184,19 +185,19 @@ fun PairScreen(
         scope.launch {
             val r = if (token) onToken(url, code) else onPairCode(url, code)
             busy = false
-            r.onSuccess { prefs.runMode = where; onPaired() }.onFailure { said = (it.message ?: "It didn't answer.") to false }
+            r.onSuccess { prefs.runMode = where; onPaired() }.onFailure { said = (it.message ?: say(R.string.box_no_answer)) to false }
         }
     }
     Column(Modifier.fillMaxSize().background(Night.Bg).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(16.dp)) {
-        Row(Modifier.padding(top = 12.dp)) { RoundButton(R.drawable.ph_arrow_left, "Back", { if (where != null) where = null else onBack() }) }
+        Row(Modifier.padding(top = 12.dp)) { RoundButton(R.drawable.ph_arrow_left, say(R.string.back), { if (where != null) where = null else onBack() }) }
         val w = where
         if (w == null) {
-            Big("Where is it?")
+            Big(say(R.string.where_is_it))
             listOf(
-                Triple(RunMode.HOME, R.drawable.ph_house_line, "At home, on the same Wi-Fi"),
-                Triple(RunMode.COMPUTER, R.drawable.ph_desktop_tower, "My computer, from anywhere"),
-                Triple(RunMode.SERVER, R.drawable.ph_hard_drives, "My server or NAS"),
-                Triple(RunMode.CLOUD, R.drawable.place_cloudflare, "My Cloudflare hub"),
+                Triple(RunMode.HOME, R.drawable.ph_house_line, say(R.string.at_home)),
+                Triple(RunMode.COMPUTER, R.drawable.ph_desktop_tower, say(R.string.my_computer)),
+                Triple(RunMode.SERVER, R.drawable.ph_hard_drives, say(R.string.my_server)),
+                Triple(RunMode.CLOUD, R.drawable.place_cloudflare, say(R.string.my_hub)),
             ).forEach { (mode, icon, name) ->
                 Tap({ where = mode }, Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().clip(rounded(28.dp)).background(Night.Panel).padding(18.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
@@ -207,14 +208,14 @@ fun PairScreen(
                 }
             }
         } else {
-            Big(if (busy) "Getting in touch" else "What does it show?")
+            Big(if (busy) say(R.string.getting_touch) else say(R.string.what_shows))
             w.setupHint?.let { Say(it, size = 17.sp) }
             if (busy) Box(Modifier.fillMaxWidth().padding(20.dp), Alignment.Center) { StreamMark(MarkState.CONTACTING, 120.dp) }
-            Field(url, { url = it }, "Its address", keyboard = KeyboardType.Uri)
-            SegBar(listOf(false to "Pair code", true to "Token"), token, { token = it; code = "" })
-            Field(code, { code = if (token) it else it.uppercase() }, if (token) "The token" else "ABCDE-23456", keyboard = KeyboardType.Ascii, onDone = ::go)
+            Field(url, { url = it }, say(R.string.num_address), keyboard = KeyboardType.Uri)
+            SegBar(listOf(false to say(R.string.pair_code), true to say(R.string.token)), token, { token = it; code = "" })
+            Field(code, { code = if (token) it else it.uppercase() }, if (token) say(R.string.the_token) else "ABCDE-23456", keyboard = KeyboardType.Ascii, onDone = ::go)
             said?.let { Say(it.first, Night.Bad, 16.sp) }
-            MainButton("Pair", ::go, enabled = !busy && code.isNotBlank() && url.length > 9)
+            MainButton(say(R.string.pair), ::go, enabled = !busy && code.isNotBlank() && url.length > 9)
         }
         Gap(20.dp)
     }

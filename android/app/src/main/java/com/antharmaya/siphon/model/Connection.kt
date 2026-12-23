@@ -1,5 +1,6 @@
 package com.antharmaya.siphon.model
 
+import com.antharmaya.siphon.R
 import com.antharmaya.siphon.data.SiphonUiState
 import java.time.Instant
 import java.time.ZoneId
@@ -14,7 +15,7 @@ sealed class Machine {
 
     companion object {
         fun of(s: SiphonUiState, zone: ZoneId = ZoneId.systemDefault()): Machine {
-            val name = s.boxStatus?.host?.takeIf { it.isNotBlank() } ?: "Your other machine"
+            val name = s.boxStatus?.host?.takeIf { it.isNotBlank() } ?: say(R.string.other_machine)
             return when {
                 !s.boxPaired -> None
                 s.boxConnected -> Ready(name)
@@ -26,9 +27,9 @@ sealed class Machine {
 
     /** The Connections headline, true to what's listed under it. */
     val headline: String get() = when (this) {
-        None -> "This phone does it all"
-        Contacting -> "Getting in touch"
-        is Ready -> "Everything is connected"
-        is OutOfReach -> "One machine is out of reach"
+        None -> say(R.string.one_does_all)
+        Contacting -> say(R.string.getting_touch)
+        is Ready -> say(R.string.all_connected)
+        is OutOfReach -> say(R.string.one_away)
     }
 }

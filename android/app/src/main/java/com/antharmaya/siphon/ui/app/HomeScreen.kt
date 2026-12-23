@@ -1,5 +1,6 @@
 package com.antharmaya.siphon.ui.app
 
+import com.antharmaya.siphon.model.say
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -110,7 +111,7 @@ fun HomeScreen(
     looking: Set<String> = emptySet(),
     onBrowser: () -> Unit = {},
     onHold: (HomeItem) -> Unit = {},
-    pasteLabel: String = "Paste a link",
+    pasteLabel: String = say(R.string.paste_link),
     /** False inside the preview in Settings: no room is kept for the phone's own bars. */
     bars: Boolean = true,
     onRefresh: () -> Unit,
@@ -160,7 +161,7 @@ fun HomeScreen(
                 .then(if (bars) Modifier.navigationBarsPadding() else Modifier).padding(start = 20.dp, end = 20.dp, top = 44.dp, bottom = 18.dp),
             Alignment.Center,
         ) { Row(Modifier.widthIn(max = 520.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            val beside = @Composable { if (look.beside == Beside.LIBRARY) RoundButton(R.drawable.ph_images_square, "Library", onLibrary, size = 64.dp, bg = Night.PanelHigh) else RoundButton(R.drawable.ph_globe_simple, "Browser", onBrowser, size = 64.dp, bg = Night.PanelHigh) }
+            val beside = @Composable { if (look.beside == Beside.LIBRARY) RoundButton(R.drawable.ph_images_square, say(R.string.library), onLibrary, size = 64.dp, bg = Night.PanelHigh) else RoundButton(R.drawable.ph_globe_simple, say(R.string.browser), onBrowser, size = 64.dp, bg = Night.PanelHigh) }
             if (look.hand == Hand.LEFT) beside()
             Tap(onPaste, Modifier.weight(1f), pasteLabel) {
                 Row(Modifier.fillMaxWidth().height(64.dp).clip(rounded(32.dp)).background(LocalLook.current.accent.color).padding(start = 24.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -198,20 +199,20 @@ private fun Header(library: (() -> Unit)?, feed: HomeFeed, moment: MarkState?, p
             }
         }
         Box(Modifier.weight(1f))
-        if (library != null) RoundButton(R.drawable.ph_images_square, "Library", library)
-        RoundButton(R.drawable.ph_plugs_connected, "Connections", onConnections, dot = dot)
-        RoundButton(R.drawable.ph_gear_six, "Settings", onYours)
+        if (library != null) RoundButton(R.drawable.ph_images_square, say(R.string.library), library)
+        RoundButton(R.drawable.ph_plugs_connected, say(R.string.connections), onConnections, dot = dot)
+        RoundButton(R.drawable.ph_gear_six, say(R.string.settings), onYours)
     }
 
 @Composable
 private fun Empty(onConnections: () -> Unit) = Column(Modifier.fillMaxWidth().padding(top = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     StreamMark(MarkState.REST, 236.dp)
     Gap(44.dp)
-    Big("Found something worth keeping?", 36.sp, Modifier.fillMaxWidth())
+    Big(say(R.string.home_empty), 36.sp, Modifier.fillMaxWidth())
     Gap(12.dp)
-    Say("Share it to Siphon from any app, or paste the link here. It downloads on this phone, with no account.", size = 18.sp, modifier = Modifier.fillMaxWidth())
+    Say(say(R.string.home_empty_line), size = 18.sp, modifier = Modifier.fillMaxWidth())
     Gap(22.dp)
-    Box(Modifier.fillMaxWidth()) { SmallButton("Add a computer or server", onConnections, ink = Night.Ink) }
+    Box(Modifier.fillMaxWidth()) { SmallButton(say(R.string.add_machine_long), onConnections, ink = Night.Ink) }
 }
 
 /** What can be done with one download, held down on Home. */
@@ -222,15 +223,15 @@ fun deeds(i: HomeItem, open: () -> Unit, share: (List<UnifiedJob>) -> Unit, copy
     val here = i.jobs.filter { it.savedFiles.isNotEmpty() }
     val one = i.jobs.singleOrNull()
     return listOfNotNull(
-        Deed(R.drawable.ph_arrow_square_out, "Open", act = open),
-        if (live.isNotEmpty()) Deed(R.drawable.ph_pause, if (live.size == 1) "Pause" else "Pause all ${live.size}") { live.sortedBy { it.status != "pending" }.forEach(pause) } else null,
-        if (paused.isNotEmpty()) Deed(R.drawable.ph_play, if (paused.size == 1) "Carry on" else "Carry on with ${paused.size}") { paused.forEach(resume) } else null,
-        if (failed.isNotEmpty()) Deed(R.drawable.ph_arrow_clockwise, if (failed.size == 1) "Try again" else "Try ${failed.size} again") { failed.forEach(retry) } else null,
-        if (here.isNotEmpty()) Deed(R.drawable.ph_share_fat, "Share") { share(here) } else null,
-        if (here.isNotEmpty()) Deed(R.drawable.ph_paper_plane_tilt, "Send to a place of yours") { send(here) } else null,
-        one?.takeIf { it.url.startsWith("http") || it.url.startsWith("magnet") }?.let { j -> Deed(R.drawable.ph_copy, "Copy its link") { copy(j.url) } },
-        one?.takeIf { it.status == "done" && it.sendingTo == null }?.let { j -> Deed(R.drawable.ph_arrow_counter_clockwise, "Get it another way") { again(j) } },
-        Deed(R.drawable.ph_x, if (i.jobs.any { it.status in HomeItem.OPEN }) "Stop and remove" else "Remove from this list", Night.Bad) { remove(i.jobs) },
+        Deed(R.drawable.ph_arrow_square_out, say(R.string.open), act = open),
+        if (live.isNotEmpty()) Deed(R.drawable.ph_pause, if (live.size == 1) say(R.string.pause) else say(R.string.pause_all_n, live.size)) { live.sortedBy { it.status != "pending" }.forEach(pause) } else null,
+        if (paused.isNotEmpty()) Deed(R.drawable.ph_play, if (paused.size == 1) say(R.string.carry_on) else say(R.string.carry_on_n, paused.size)) { paused.forEach(resume) } else null,
+        if (failed.isNotEmpty()) Deed(R.drawable.ph_arrow_clockwise, if (failed.size == 1) say(R.string.try_again) else say(R.string.try_n_again, failed.size)) { failed.forEach(retry) } else null,
+        if (here.isNotEmpty()) Deed(R.drawable.ph_share_fat, say(R.string.share)) { share(here) } else null,
+        if (here.isNotEmpty()) Deed(R.drawable.ph_paper_plane_tilt, say(R.string.send_to_place)) { send(here) } else null,
+        one?.takeIf { it.url.startsWith("http") || it.url.startsWith("magnet") }?.let { j -> Deed(R.drawable.ph_copy, say(R.string.copy_its_link)) { copy(j.url) } },
+        one?.takeIf { it.status == "done" && it.sendingTo == null }?.let { j -> Deed(R.drawable.ph_arrow_counter_clockwise, say(R.string.get_another_way)) { again(j) } },
+        Deed(R.drawable.ph_x, if (i.jobs.any { it.status in HomeItem.OPEN }) say(R.string.stop_remove) else say(R.string.remove_from_list), Night.Bad) { remove(i.jobs) },
     )
 }
 
@@ -245,7 +246,7 @@ fun WideCard(i: HomeItem, loading: Boolean = false, onHold: (() -> Unit)? = null
     val w = words(i)
     val j = lead(i)
     val open = i.jobs.any { it.status in HomeItem.OPEN }
-    Tap(onClick, Modifier.fillMaxWidth(), onHold = onHold, holdLabel = "What you can do with it") {
+    Tap(onClick, Modifier.fillMaxWidth(), onHold = onHold, holdLabel = say(R.string.what_you_can_do)) {
         if (i is HomeItem.Many) Stack(i.jobs, Modifier.matchParentSize())
         Box(Modifier.fillMaxWidth().padding(top = if (i is HomeItem.Many) 22.dp else 0.dp).height(214.dp).travels(j.pictureKey().takeIf { i is HomeItem.One }).clip(rounded(32.dp))) {
             Picture(j.pictures(), j.id, Modifier.fillMaxSize(), j.kind(), if (open) w.progress ?: 0f else null, w.tone == Tone.LIVE, label = j.pictureLabel(), loading = loading)
@@ -255,7 +256,7 @@ fun WideCard(i: HomeItem, loading: Boolean = false, onHold: (() -> Unit)? = null
                 Gap(3.dp)
                 Row(Modifier.fillMaxWidth()) {
                     Text(w.text, Modifier.weight(1f), w.tone.color, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    (speed(j) ?: away(j)?.takeIf { it.removePrefix("On ") !in w.text })?.let { Text(it, color = Night.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+                    (speed(j) ?: away(j)?.takeIf { j.subtitleSource.removePrefix("Box · ") !in w.text })?.let { Text(it, color = Night.Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
                 }
             }
         }
@@ -263,7 +264,7 @@ fun WideCard(i: HomeItem, loading: Boolean = false, onHold: (() -> Unit)? = null
 }
 
 /** Which machine is doing it, when it isn't this phone. */
-fun away(j: UnifiedJob): String? = if (j.origin == JobOrigin.BOX) "On ${j.subtitleSource.removePrefix("Box · ")}" else null
+fun away(j: UnifiedJob): String? = if (j.origin == JobOrigin.BOX) say(R.string.on_machine, j.subtitleSource.removePrefix("Box · ")) else null
 
 /** "1 min left" when it's known, else the speed. */
 fun speed(j: UnifiedJob): String? {
@@ -285,7 +286,7 @@ private fun Stack(jobs: List<UnifiedJob>, modifier: Modifier) = Box(modifier) {
 @Composable
 private fun NeedsCard(i: HomeItem, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     val w = words(i)
-    Tap(onClick, Modifier.fillMaxWidth(), onHold = onHold, holdLabel = "What you can do with it") {
+    Tap(onClick, Modifier.fillMaxWidth(), onHold = onHold, holdLabel = say(R.string.what_you_can_do)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).clip(rounded(28.dp)).background(if (w.tone == Tone.BAD) Color(0xFF210F0B) else Night.WarnPanel).padding(start = 16.dp, end = 18.dp, top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             StreamMark(w.mark, 50.dp)
             Column(Modifier.weight(1f)) {
@@ -302,7 +303,7 @@ private fun NeedsCard(i: HomeItem, onHold: (() -> Unit)? = null, onClick: () -> 
 private fun SmallCard(i: HomeItem, alone: Boolean, loading: Boolean, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     val w = words(i)
     val j = lead(i)
-    Tap(onClick, Modifier.fillMaxWidth(), onHold = onHold, holdLabel = "What you can do with it") {
+    Tap(onClick, Modifier.fillMaxWidth(), onHold = onHold, holdLabel = say(R.string.what_you_can_do)) {
         Box(Modifier.fillMaxWidth().height(if (alone) 196.dp else 156.dp).travels(j.pictureKey().takeIf { i is HomeItem.One }).clip(rounded(26.dp))) {
             Picture(j.pictures(), j.id, Modifier.fillMaxSize(), j.kind(), if (i.jobs.any { it.status in HomeItem.OPEN }) w.progress ?: 0f else null, w.tone == Tone.LIVE, label = j.pictureLabel(), loading = loading)
             Shade(if (alone) .62f else .8f)
@@ -320,7 +321,7 @@ private fun SmallCard(i: HomeItem, alone: Boolean, loading: Boolean, onHold: (()
 fun ListRow(i: HomeItem, loading: Boolean = false, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     val w = words(i)
     val j = lead(i)
-    Tap(onClick, Modifier.fillMaxWidth(), onHold = onHold, holdLabel = "What you can do with it") {
+    Tap(onClick, Modifier.fillMaxWidth(), onHold = onHold, holdLabel = say(R.string.what_you_can_do)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 76.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Picture(j.pictures(), j.id, Modifier.size(96.dp, 66.dp).travels(j.pictureKey().takeIf { i is HomeItem.One }).clip(rounded(18.dp)), j.kind(), if (i.jobs.any { it.status in HomeItem.OPEN }) w.progress ?: 0f else null, w.tone == Tone.LIVE, label = j.pictureLabel(), loading = loading)
             Column(Modifier.weight(1f)) {

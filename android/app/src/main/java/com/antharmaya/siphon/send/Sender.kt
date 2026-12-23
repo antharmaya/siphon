@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.send
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import android.content.Context
 import android.net.Uri
 import com.antharmaya.siphon.engine.LocalDownloadResult
@@ -22,9 +24,9 @@ class Sender(private val context: Context, private val places: () -> List<OwnPla
     }
 
     fun run(job: LocalJobRecord, onStage: (String) -> Unit, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
-        val place = places().firstOrNull { it.id == job.sendTo } ?: throw IOException("That place isn't connected any more")
+        val place = places().firstOrNull { it.id == job.sendTo } ?: throw IOException(say(R.string.place_gone))
         onStage("uploading")
-        val files = job.sending.map { f -> Outgoing(f.name, sizeOf(f.uri) ?: throw IOException("${f.name} isn't on this phone any more"), f.mimeType) { context.contentResolver.openInputStream(Uri.parse(f.uri)) ?: throw IOException("${f.name} isn't on this phone any more") } }
+        val files = job.sending.map { f -> Outgoing(f.name, sizeOf(f.uri) ?: throw IOException(say(R.string.file_not_here, f.name)), f.mimeType) { context.contentResolver.openInputStream(Uri.parse(f.uri)) ?: throw IOException(say(R.string.file_not_here, f.name)) } }
         val total = files.sumOf { it.size }
         var done = 0L
         var mark = System.nanoTime()

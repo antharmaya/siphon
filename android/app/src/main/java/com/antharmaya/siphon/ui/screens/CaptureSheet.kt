@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.ui.screens
 
+import com.antharmaya.siphon.model.row
+import com.antharmaya.siphon.model.say
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -77,7 +79,7 @@ fun CaptureChoices(captured: List<SniffedMedia>, details: Map<String, CaptureIns
     val picked = remember { mutableStateListOf<String>().apply { captured.singleOrNull()?.let { add(it.url) } } }
     var open by remember { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
-        Big("Found on this page", 26.sp)
+        Big(say(R.string.found_here), 26.sp)
         Gap(14.dp)
         LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(captured, { it.url }) { m ->
@@ -86,7 +88,7 @@ fun CaptureChoices(captured: List<SniffedMedia>, details: Map<String, CaptureIns
         }
         Gap(14.dp)
         val chosen = captured.filter { it.url in picked }
-        MainButton(if (chosen.isEmpty()) "Tap the ones you want" else if (chosen.size == 1) "Download" else "Download ${chosen.size}", { onGrab(chosen.map { CapturePick(it, null) }) }, enabled = chosen.isNotEmpty())
+        MainButton(if (chosen.isEmpty()) say(R.string.tap_wanted) else if (chosen.size == 1) say(R.string.download) else say(R.string.download_n, chosen.size), { onGrab(chosen.map { CapturePick(it, null) }) }, enabled = chosen.isNotEmpty())
     }
 }
 
@@ -102,21 +104,21 @@ private fun Found(media: SniffedMedia, details: CaptureInspector.Details?, on: B
                     Text(captureTitle(media), color = Night.Ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Say(captureSummary(media, details), size = 14.sp, maxLines = 2)
                 }
-                Box(Modifier.size(28.dp).clip(CircleShape).background(if (on) accent else Night.PanelHigh), Alignment.Center) { if (on) Ic(R.drawable.ph_check_bold, "Picked", 16.dp, Color.Black) }
+                Box(Modifier.size(28.dp).clip(CircleShape).background(if (on) accent else Night.PanelHigh), Alignment.Center) { if (on) Ic(R.drawable.ph_check_bold, say(R.string.picked), 16.dp, Color.Black) }
             }
         }
-        Tap(onOpen, Modifier.fillMaxWidth()) { Text(if (open) "Close" else "Qualities and more", Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp), accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        Tap(onOpen, Modifier.fillMaxWidth()) { Text(if (open) say(R.string.close) else say(R.string.qualities_more), Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp), accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
         AnimatedVisibility(open) {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 14.dp), Arrangement.spacedBy(6.dp)) {
                 details?.choices.orEmpty().forEach { c ->
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         Say(choiceLine(c), Night.Ink, 15.sp, modifier = Modifier.weight(1f))
-                        SmallButton("Get", { onGrab(c) })
+                        SmallButton(say(R.string.get), { onGrab(c) })
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SmallButton("Copy link", { clipboard.setText(AnnotatedString(media.url)) }, ink = Night.Ink)
-                    SmallButton("More options", onMore, ink = Night.Ink)
+                    SmallButton(say(R.string.copy_link), { clipboard.setText(AnnotatedString(media.url)) }, ink = Night.Ink)
+                    SmallButton(say(R.string.more_options), onMore, ink = Night.Ink)
                 }
             }
         }
@@ -128,8 +130,8 @@ private fun captureTitle(media: SniffedMedia): String =
 
 /** "720p, H.264, 24.0 MB, 3 qualities", or as much of it as is known. */
 private fun captureSummary(media: SniffedMedia, d: CaptureInspector.Details?): String {
-    if (d == null) return "${CaptureInspector.formatOf(media)}, checking"
-    if (media.kind == "blob-hint") return "Saved while it plays"
+    if (d == null) return listOf(CaptureInspector.formatOf(media), say(R.string.looking)).row()
+    if (media.kind == "blob-hint") return say(R.string.saved_while_plays)
     val best = d.choices.firstOrNull()
     val parts = mutableListOf<String>()
     best?.label?.takeIf { it != "Original" }?.let { parts += it }
@@ -137,13 +139,12 @@ private fun captureSummary(media: SniffedMedia, d: CaptureInspector.Details?): S
     SiphonFormatters.formatBytes(d.bestSize).takeIf { it.isNotBlank() }?.let { parts += if (d.sizeBytes == null) "~$it" else it }
     SiphonFormatters.formatDuration(d.durationSec).takeIf { it.isNotBlank() }?.let { parts += it }
     val qualities = d.choices.count { !it.audioOnly }
-    if (qualities > 1) parts += "$qualities qualities"
-    return parts.distinct().joinToString(", ")
+    return parts.distinct().row()
 }
 
 private fun choiceLine(c: CaptureInspector.Choice): String {
     // Sizes worked out from a stream's bitrate are estimates; a plain file's is exact.
     val size = SiphonFormatters.formatBytes(c.sizeBytes).takeIf { it.isNotBlank() }
         ?.let { if (c.bandwidth != null) "~$it" else it }
-    return listOfNotNull(c.label, c.format, size).joinToString(", ")
+    return listOfNotNull(c.label, c.format, size).row()
 }

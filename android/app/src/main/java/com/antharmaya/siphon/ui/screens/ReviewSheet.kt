@@ -1,5 +1,8 @@
 package com.antharmaya.siphon.ui.screens
 
+import com.antharmaya.siphon.model.row
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,14 +53,14 @@ fun Qualities(job: UnifiedJob, onStartChoice: (preset: SiphonPreset, audioOnly: 
     val formats = item?.details?.formats.orEmpty()
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
         Big(job.displayTitle, 24.sp, maxLines = 2)
-        listOfNotNull(SiphonFormatters.host(job.url), LinkLooks.formatDuration(item?.details?.duration).takeIf { it.isNotBlank() }).joinToString(", ").let { Gap(4.dp); Say(it) }
+        listOfNotNull(SiphonFormatters.host(job.url), LinkLooks.formatDuration(item?.details?.duration).takeIf { it.isNotBlank() }).row().let { Gap(4.dp); Say(it) }
         Gap(16.dp)
         MainButton(Quality.name(SiphonPreset.FIT), { onStartChoice(SiphonPreset.FIT, false, null) })
         Gap(10.dp)
-        QuietButton("Just the sound", { onStartChoice(SiphonPreset.BEST, true, null) })
+        QuietButton(say(R.string.just_sound), { onStartChoice(SiphonPreset.BEST, true, null) })
         if (formats.isNotEmpty()) {
             Gap(20.dp)
-            Section("Or one of these")
+            Section(say(R.string.or_these))
             Gap(10.dp)
             LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(formats) { f ->
@@ -65,7 +68,7 @@ fun Qualities(job: UnifiedJob, onStartChoice: (preset: SiphonPreset, audioOnly: 
                         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(rounded(22.dp)).background(Night.Panel).padding(18.dp, 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(headline(f), color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                                listOfNotNull(f.ext.takeIf { it.isNotBlank() }, f.vcodec?.substringBefore('.'), f.acodec?.substringBefore('.'), "no sound of its own, Siphon adds it".takeIf { f.vcodec != null && f.acodec == null }).joinToString(", ").takeIf { it.isNotEmpty() }?.let { Say(it, size = 14.sp, maxLines = 2) }
+                                listOfNotNull(f.ext.takeIf { it.isNotBlank() }, f.vcodec?.substringBefore('.'), f.acodec?.substringBefore('.'), if (f.vcodec != null && f.acodec == null) say(R.string.no_own_sound) else null).row().takeIf { it.isNotEmpty() }?.let { Say(it, size = 14.sp, maxLines = 2) }
                             }
                             Text(f.size?.let { (if (f.approx) "about " else "") + SiphonFormatters.formatBytes(it) }.orEmpty(), color = LocalLook.current.accent.color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
@@ -77,7 +80,7 @@ fun Qualities(job: UnifiedJob, onStartChoice: (preset: SiphonPreset, audioOnly: 
 }
 
 private fun headline(f: FormatOption): String = when {
-    f.height != null -> "${f.height}p" + (f.fps?.takeIf { it >= 45 }?.let { ", ${it.toInt()} frames a second" } ?: "")
-    f.vcodec == null && f.acodec != null -> "Sound only"
-    else -> f.ext.uppercase().ifBlank { "One more version" }
+    f.height != null -> "${f.height}p" + (f.fps?.takeIf { it >= 45 }?.let { ", " + say(R.string.frames_a_second, it.toInt()) } ?: "")
+    f.vcodec == null && f.acodec != null -> say(R.string.sound_only)
+    else -> f.ext.uppercase().ifBlank { say(R.string.one_more_version) }
 }

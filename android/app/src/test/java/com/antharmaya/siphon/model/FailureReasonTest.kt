@@ -52,7 +52,7 @@ class FailureReasonTest {
         assertEquals("A download is using yt-dlp. Try again when it finishes.",
             plain("java.lang.IllegalStateException: A download is using yt-dlp. Try again when it finishes."))
         val long = plain("x".repeat(300))
-        assertEquals(138, long.length)
+        assertEquals(238, long.length)
         assertEquals('…', long.last())
     }
 }

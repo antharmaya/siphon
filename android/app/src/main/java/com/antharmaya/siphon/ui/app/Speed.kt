@@ -1,5 +1,6 @@
 package com.antharmaya.siphon.ui.app
 
+import com.antharmaya.siphon.model.say
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -116,8 +117,8 @@ fun SpeedWheel(tenths: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier
         Canvas(
             Modifier.fillMaxWidth().height(128.dp)
                 .semantics {
-                    contentDescription = "Speed"
-                    stateDescription = "${Speed.words(said).dropLast(1)} times"
+                    contentDescription = say(R.string.speed)
+                    stateDescription = "${Speed.words(said).dropLast(1)}×"
                     progressBarRangeInfo = ProgressBarRangeInfo(said.toFloat(), low..high, Speed.ALL.last - Speed.ALL.first - 1)
                     setProgress { v -> rest(v); true }
                 }
@@ -155,7 +156,7 @@ fun SpeedWheel(tenths: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier
             // Where it is read: it stands still and the wheel turns under it.
             drawLine(Night.Ink, Offset(size.width / 2, 0f), Offset(size.width / 2, 46.dp.toPx()), 5.dp.toPx(), StrokeCap.Round)
         }
-        Under(said, { rest(Speed.NORMAL.toFloat()) }, R.drawable.ph_film_strip, "Use the film instead", onSwap)
+        Under(said, { rest(Speed.NORMAL.toFloat()) }, R.drawable.ph_film_strip, say(R.string.use_film), onSwap)
     }
 }
 
@@ -163,7 +164,7 @@ fun SpeedWheel(tenths: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier
 @Composable
 private fun Under(said: Int, onNormal: () -> Unit, icon: Int, other: String, onSwap: (() -> Unit)?) = Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
     Tap(onNormal, Modifier.graphicsLayer { alpha = if (said == Speed.NORMAL) .35f else 1f }, enabled = said != Speed.NORMAL) {
-        Text("Normal speed", Modifier.clip(rounded(24.dp)).background(Night.PanelHigh).padding(18.dp, 13.dp), Night.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(say(R.string.normal_speed), Modifier.clip(rounded(24.dp)).background(Night.PanelHigh).padding(18.dp, 13.dp), Night.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
     if (onSwap != null) RoundButton(icon, other, onSwap, bg = Night.PanelHigh)
 }
@@ -202,8 +203,8 @@ fun SpeedFilm(tenths: Int, frames: List<String>, seed: String, sound: Boolean, o
             { repeat(CELLS) { n -> Box(Modifier.clip(rounded(12.dp))) { Picture(listOfNotNull(frames.getOrNull(n % FRAMES)), seed + n % FRAMES, Modifier.fillMaxSize(), if (sound) LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO) } } },
             Modifier.fillMaxWidth().height(104.dp).clipToBounds()
                 .semantics {
-                    contentDescription = "Speed"
-                    stateDescription = "${Speed.words(said).dropLast(1)} times"
+                    contentDescription = say(R.string.speed)
+                    stateDescription = "${Speed.words(said).dropLast(1)}×"
                     progressBarRangeInfo = ProgressBarRangeInfo(said.toFloat(), low..high, Speed.ALL.last - Speed.ALL.first - 1)
                     setProgress { v -> rest(v); true }
                 }
@@ -237,7 +238,7 @@ fun SpeedFilm(tenths: Int, frames: List<String>, seed: String, sound: Boolean, o
             }
         }
         Gap(14.dp)
-        Under(said, { rest(Speed.NORMAL.toFloat()) }, R.drawable.ph_gauge, "Use the wheel instead", onSwap)
+        Under(said, { rest(Speed.NORMAL.toFloat()) }, R.drawable.ph_gauge, say(R.string.use_wheel), onSwap)
     }
 }
 

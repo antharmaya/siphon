@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.engine.stream
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import com.antharmaya.siphon.engine.Asked
 import com.antharmaya.siphon.engine.LocalNetworkRefused
 import com.antharmaya.siphon.engine.SegmentedDownloader
@@ -112,7 +114,7 @@ class StreamFetch(
                     val r = try { k.track.read(k.from).also { failing = 0 } } catch (e: IOException) {
                         if (!stream.live || e is Protected || e is LocalNetworkRefused) throw e
                         if (failing == 0L) failing = now
-                        if (now - failing > LOST * second) why = "The stream stopped answering"
+                        if (now - failing > LOST * second) why = say(R.string.err_stream_stopped)
                         k.due = now + 3 * second
                         continue
                     }
@@ -131,9 +133,9 @@ class StreamFetch(
                         moved = System.nanoTime()
                         take(k, p)
                     }
-                    if (stream.live && !k.ended && (System.nanoTime() - moved) / 1_000_000 > maxOf(STILL, r.again * 8) * second) why = "The stream stopped"
+                    if (stream.live && !k.ended && (System.nanoTime() - moved) / 1_000_000 > maxOf(STILL, r.again * 8) * second) why = say(R.string.err_stream_stopped)
                 }
-                if (free(dir) < SPARE) { if (!stream.live) throw IOException("The phone is almost full"); why = "The phone is almost full" }
+                if (free(dir) < SPARE) { if (!stream.live) throw IOException(say(R.string.err_almost_full)); why = say(R.string.err_almost_full) }
                 if (why != null || tracks.all { it.ended } && busy.get() == 0) break
                 if (now - last > 400) { last = now; show() }
                 Thread.sleep(minOf(100, second / 5))
@@ -151,7 +153,7 @@ class StreamFetch(
             runCatching { pool.awaitTermination(5, TimeUnit.SECONDS) }
         }
         if (why != null) onLog(why!!)
-        if (tracks[0].seconds <= 0 && tracks[0].lines.values.none { it.here }) throw IOException(why ?: "The stream sent nothing to save")
+        if (tracks[0].seconds <= 0 && tracks[0].lines.values.none { it.here }) throw IOException(why ?: say(R.string.err_stream_empty))
         return Had(tracks[0].seconds, tracks.maxOf { it.missed }, why)
     }
 

@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.engine
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
@@ -24,7 +26,7 @@ class DownloadJobService : JobService() {
         setNotification(
             params,
             DownloadNotifications.PROGRESS_ID,
-            DownloadNotifications.progress(this, null, "Siphon", "Preparing download...", null),
+            DownloadNotifications.progress(this, null, "Siphon", say(R.string.note_preparing), null),
             JOB_END_NOTIFICATION_POLICY_REMOVE,
         )
         val repo = (application as SiphonApp).repository

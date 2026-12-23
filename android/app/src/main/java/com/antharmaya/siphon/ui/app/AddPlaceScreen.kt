@@ -1,5 +1,6 @@
 package com.antharmaya.siphon.ui.app
 
+import com.antharmaya.siphon.model.say
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -61,7 +62,7 @@ fun AddPlaceScreen(onBack: () -> Unit, onTry: suspend (OwnPlace, String) -> Resu
         if (busy) return
         busy = true
         said = null
-        scope.launch { val r = onTry(p, s); busy = false; r.onSuccess { onAdded(p) }.onFailure { said = it.message ?: "It didn't answer" } }
+        scope.launch { val r = onTry(p, s); busy = false; r.onSuccess { onAdded(p) }.onFailure { said = it.message ?: say(R.string.box_no_answer) } }
     }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) {
@@ -77,27 +78,27 @@ fun AddPlaceScreen(onBack: () -> Unit, onTry: suspend (OwnPlace, String) -> Resu
     fun go() { if (ready) attempt(OwnPlace(newId(), kind!!, name.trim().ifEmpty { guess(kind!!, address) }, address.trim(), user.trim(), bucket = bucket.trim(), folder = folder.trim().trim('/')), secret.trim()) }
 
     Column(Modifier.fillMaxSize().background(Night.Bg).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(16.dp)) {
-        Row(Modifier.padding(top = 12.dp)) { RoundButton(R.drawable.ph_arrow_left, "Back", { if (kind != null && startWith == null) { kind = null; said = null } else onBack() }) }
+        Row(Modifier.padding(top = 12.dp)) { RoundButton(R.drawable.ph_arrow_left, say(R.string.back), { if (kind != null && startWith == null) { kind = null; said = null } else onBack() }) }
         if (kind == null) {
-            Big(if (busy) "Having a look" else "Where should files go?")
-            Say("This phone sends them there by itself. Nothing passes through anyone else.", size = 17.sp)
-            Way(R.drawable.place_nextcloud, "Nextcloud or a NAS", "Any place that speaks WebDAV") { kind = OwnPlace.DAV }
-            Way(R.drawable.place_cloudflare, "R2, S3 or Backblaze", "A bucket of your own") { kind = OwnPlace.S3 }
-            Way(R.drawable.ph_folder_simple, "A folder or a card", "A memory card, a USB drive, another folder") { pickFolder.launch(null) }
+            Big(if (busy) say(R.string.having_look) else say(R.string.files_go))
+            Say(say(R.string.files_go_line), size = 17.sp)
+            Way(R.drawable.place_nextcloud, say(R.string.way_dav), say(R.string.way_dav_line)) { kind = OwnPlace.DAV }
+            Way(R.drawable.place_cloudflare, say(R.string.way_s3), say(R.string.way_s3_line)) { kind = OwnPlace.S3 }
+            Way(R.drawable.ph_folder_simple, say(R.string.way_folder), say(R.string.way_folder_line)) { pickFolder.launch(null) }
         } else {
-            Big(if (busy) "Getting in touch" else if (s3) "Your bucket" else "Your WebDAV place")
-            Say(if (s3) "Make a key that may read and write this one bucket, and use that." else "For Nextcloud, make an app password in its security settings, and use that instead of your own.", size = 17.sp)
+            Big(if (busy) say(R.string.getting_touch) else if (s3) say(R.string.your_bucket) else say(R.string.your_dav))
+            Say(if (s3) say(R.string.key_hint) else say(R.string.password_hint), size = 17.sp)
             if (busy) Box(Modifier.fillMaxWidth().padding(20.dp), Alignment.Center) { StreamMark(MarkState.CONTACTING, 120.dp) } else {
-                Field(address, { address = it }, if (s3) "Endpoint, like abc.r2.cloudflarestorage.com" else "Address, like cloud.example.com", named = true, keyboard = KeyboardType.Uri)
-                if (s3) Field(bucket, { bucket = it }, "Bucket", named = true, keyboard = KeyboardType.Ascii)
-                Field(user, { user = it }, if (s3) "Access key ID" else "Your name there", named = true, keyboard = KeyboardType.Ascii)
-                Field(secret, { secret = it }, if (s3) "Secret access key" else "Password", named = true, keyboard = KeyboardType.Password, onDone = ::go)
-                Field(folder, { folder = it }, "Folder inside it", named = true)
-                Field(name, { name = it }, "What to call it (optional)", named = true, onDone = ::go)
+                Field(address, { address = it }, if (s3) say(R.string.field_endpoint) else say(R.string.field_address), named = true, keyboard = KeyboardType.Uri)
+                if (s3) Field(bucket, { bucket = it }, say(R.string.field_bucket), named = true, keyboard = KeyboardType.Ascii)
+                Field(user, { user = it }, if (s3) say(R.string.field_key) else say(R.string.field_user), named = true, keyboard = KeyboardType.Ascii)
+                Field(secret, { secret = it }, if (s3) say(R.string.field_secret) else say(R.string.field_password), named = true, keyboard = KeyboardType.Password, onDone = ::go)
+                Field(folder, { folder = it }, say(R.string.field_folder), named = true)
+                Field(name, { name = it }, say(R.string.field_name), named = true, onDone = ::go)
             }
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ic(R.drawable.ph_vault, null, 22.dp, Night.Muted); Say("Kept locked on this phone, and used only to sign in there.", size = 14.5.sp) }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Ic(R.drawable.ph_vault, null, 22.dp, Night.Muted); Say(say(R.string.kept_locked), size = 14.5.sp) }
             said?.let { Say(it, Night.Bad, 16.sp) }
-            MainButton("Connect", ::go, enabled = ready && !busy)
+            MainButton(say(R.string.connect), ::go, enabled = ready && !busy)
         }
         if (kind == null) said?.let { Say(it, Night.Bad, 16.sp) }
         Gap(20.dp)

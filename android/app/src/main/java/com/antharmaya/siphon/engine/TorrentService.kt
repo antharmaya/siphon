@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.engine
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import android.app.Service
 import android.content.Intent
 import android.os.IBinder
@@ -61,7 +63,7 @@ class TorrentService : Service() {
         // The app is gone: nobody waits for this any more.
         runCatching { say.asBinder().linkToDeath({ stops += id }, 0) }.onFailure { return }
         work.execute {
-            val (how, text) = try { "done" to what() } catch (e: InterruptedException) { "stopped" to "" } catch (e: Throwable) { "failed" to (e.message ?: "The torrent stopped") }
+            val (how, text) = try { "done" to what() } catch (e: InterruptedException) { "stopped" to "" } catch (e: Throwable) { "failed" to (e.message ?: say(R.string.tor_stopped)) }
             runCatching { say.ended(how, Parcels.pack(text, notes, "end-$id")) }
             stops -= id
         }

@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.engine.stream
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import com.antharmaya.siphon.engine.page.Mark
 import com.antharmaya.siphon.engine.page.PageJoin
 import com.antharmaya.siphon.engine.page.PageRecording
@@ -21,7 +23,7 @@ object StreamJoin {
         dir.listFiles { f -> f.isFile }?.forEach { it.delete() }
         val lines = stream.tracks.indices.map { i -> StreamFetch.read(File(dir, "t$i")).filter { it.here && StreamFetch.file(File(dir, "t$i"), it.key).isFile }.associateBy { it.key }.toSortedMap().values.toList() }
         val some = stream.tracks.indices.filter { lines[it].isNotEmpty() }
-        if (some.isEmpty()) throw IOException("The stream sent nothing to save")
+        if (some.isEmpty()) throw IOException(say(R.string.err_stream_empty))
         val forms = some.associateWith { form(File(dir, "t$it"), lines[it]) }
         val plan = if (forms.values.all { it == Form.PIECES }) {
             some.forEach { i -> write(dir, i, stream, lines[i], tight) }

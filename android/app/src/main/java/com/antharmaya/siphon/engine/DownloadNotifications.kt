@@ -1,5 +1,6 @@
 package com.antharmaya.siphon.engine
 
+import com.antharmaya.siphon.model.say
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -55,7 +56,7 @@ object DownloadNotifications {
                 pause,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            builder.addAction(0, "Pause", pi)
+            builder.addAction(0, say(R.string.pause), pi)
         }
         return builder.build()
     }
@@ -67,7 +68,7 @@ object DownloadNotifications {
     /** How a download ended. A tap opens the file itself; sharing it or trying again is right there. */
     fun showDone(context: Context, title: String, ok: Boolean, error: String?, id: String? = null, files: List<SavedFileRef> = emptyList(), again: Boolean = true) {
         val first = files.firstOrNull { it.uri.isNotBlank() }
-        val said = if (ok && files.size > 1) "${files.size} saved. Tap to open" else doneText(ok, error)
+        val said = if (ok && files.size > 1) say(R.string.note_n_saved, files.size) else doneText(ok, error)
         val builder = NotificationCompat.Builder(context, SiphonApp.CHANNEL_COMPLETE)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
@@ -80,23 +81,23 @@ object DownloadNotifications {
             picture(context, first)?.let { p ->
                 builder.setLargeIcon(p).setStyle(NotificationCompat.BigPictureStyle().bigPicture(p).bigLargeIcon(null as android.graphics.Bitmap?).setSummaryText(said))
             }
-            builder.addAction(0, "Share", share(context, files.filter { it.uri.isNotBlank() }))
+            builder.addAction(0, say(R.string.share), share(context, files.filter { it.uri.isNotBlank() }))
         }
         val at = id?.hashCode()?.and(0xFFFFFF)?.plus(100) ?: ((System.currentTimeMillis() % 100000).toInt() + 100)
         if (!ok && again && id != null && !FailureReason.isLocked(error)) {
             val again = Intent(context, PauseReceiver::class.java).setAction(ACTION_AGAIN).putExtra(EXTRA_JOB_ID, id).putExtra(EXTRA_NOTICE, at)
-            builder.addAction(0, "Try again", PendingIntent.getBroadcast(context, id.hashCode() + 1, again, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            builder.addAction(0, say(R.string.try_again), PendingIntent.getBroadcast(context, id.hashCode() + 1, again, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         }
         manager(context).notify(at, builder.build())
     }
 
     /** Links wait on the hub, and Android doesn't let Siphon start on them by itself: a tap opens it, and they come. */
     fun showWaiting(context: Context, jobs: List<com.antharmaya.siphon.model.BoxJob>) {
-        val said = if (jobs.size == 1) "Tap and it comes to this phone" else "Tap and they come to this phone"
+        val said = if (jobs.size == 1) say(R.string.note_bring_one) else say(R.string.note_bring_many)
         manager(context).notify(
             WAITING_ID,
             NotificationCompat.Builder(context, SiphonApp.CHANNEL_COMPLETE).setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(if (jobs.size == 1) "A link from the web: ${jobs[0].title ?: com.antharmaya.siphon.model.SiphonFormatters.host(jobs[0].url)}" else "${jobs.size} links from the web")
+                .setContentTitle(if (jobs.size == 1) say(R.string.web_link_one, jobs[0].title ?: com.antharmaya.siphon.model.SiphonFormatters.host(jobs[0].url)) else say(R.string.web_links, jobs.size))
                 .setContentText(said).setColor(MINT).setAutoCancel(true).setOnlyAlertOnce(true).setContentIntent(openApp(context, 3)).build(),
         )
     }
@@ -120,7 +121,7 @@ object DownloadNotifications {
         return PendingIntent.getActivity(context, files[0].uri.hashCode() + 1, Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    fun doneText(ok: Boolean, error: String?) = if (ok) "Saved. Tap to open" else FailureReason.plain(error)
+    fun doneText(ok: Boolean, error: String?) = if (ok) say(R.string.note_saved) else FailureReason.plain(error)
 
     private const val OPAQUE = 0xFF shl 24
     private const val MINT = 0x35DBA6 or OPAQUE

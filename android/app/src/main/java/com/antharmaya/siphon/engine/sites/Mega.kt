@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.engine.sites
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import com.antharmaya.siphon.model.LinkLook
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -41,11 +43,11 @@ object Mega : Site {
     }
 
     internal fun why(code: Long): String = when (code.toInt()) {
-        -9 -> "MEGA says this link's file is gone"
-        -16 -> "MEGA has closed the account behind this link"
-        -17, -24, -509 -> "MEGA's free allowance is used up for now. It comes back in a few hours"
-        -14 -> "The key in this MEGA link isn't right. Copy the whole link again"
-        else -> "MEGA didn't answer with the file (error $code)"
+        -9 -> say(R.string.mega_gone)
+        -16 -> say(R.string.mega_closed)
+        -17, -24, -509 -> say(R.string.mega_allowance)
+        -14 -> say(R.string.mega_key)
+        else -> say(R.string.mega_error, code)
     }
 
     override fun look(url: HttpUrl, web: Web): LinkLook? {
@@ -121,7 +123,7 @@ object Mega : Site {
             }
         }
         val found = ByteArray(8) { i -> val at = if (i < 4) i else i + 4; (whole[at].toInt() xor whole[at + 4].toInt()).toByte() }
-        if (!found.contentEquals(key.copyOfRange(24, 32))) { to.delete(); throw IOException("The file from MEGA arrived damaged. Try again") }
+        if (!found.contentEquals(key.copyOfRange(24, 32))) { to.delete(); throw IOException(say(R.string.mega_damaged)) }
     }
 
     /** InputStream.readNBytes(int) exists from Android 13 only. */

@@ -1,5 +1,6 @@
 package com.antharmaya.siphon
 
+import com.antharmaya.siphon.model.say
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
@@ -31,6 +32,8 @@ import com.antharmaya.siphon.ui.theme.SiphonTheme
  * selected text, the Quick Settings tile or a hold on the app's icon, and leaves as soon as the download is on its way.
  */
 class GetActivity : ComponentActivity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(com.antharmaya.siphon.model.Words.wrap(base))
+
     private var url by mutableStateOf<String?>(null)
     private var clip = false // the link is the copied one, readable once this window has the focus
 
@@ -73,7 +76,7 @@ class GetActivity : ComponentActivity() {
 
     private fun open(link: String?) {
         when {
-            link == null -> { Toast.makeText(this, "No link there yet. Copy or share one", Toast.LENGTH_SHORT).show(); finish() }
+            link == null -> { Toast.makeText(this, say(R.string.no_link_yet), Toast.LENGTH_SHORT).show(); finish() }
             // A torrent's files are chosen, which takes the whole app.
             Magnets.isOne(link) -> { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link), this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
             else -> url = link
@@ -83,7 +86,7 @@ class GetActivity : ComponentActivity() {
     private fun start(q: Quick): Boolean {
         val repo = (application as SiphonApp).repository
         return runCatching { q.group?.let { repo.submitGroup(q.options!!, it) } ?: repo.submitGrab(q.options!!) }
-            .onFailure { Toast.makeText(this, it.message ?: "That didn't start", Toast.LENGTH_LONG).show() }.isSuccess
+            .onFailure { Toast.makeText(this, it.message ?: say(R.string.didnt_start), Toast.LENGTH_LONG).show() }.isSuccess
     }
 
     private fun toApp(look: LinkLook?) {

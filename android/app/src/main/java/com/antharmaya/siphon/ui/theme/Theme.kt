@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.ui.theme
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -31,26 +33,28 @@ object Night {
     val WarnPanel = Color(0xFF221A08)
 }
 
-enum class Accent(val id: String, val label: String, val color: Color) {
-    LIME("lime", "Lime", Color(0xFFDCF763)),
-    MINT("mint", "Mint", Color(0xFF4FE3B4)),
-    SKY("sky", "Sky", Color(0xFF6CC5FF)),
-    PEACH("peach", "Peach", Color(0xFFFFB38A)),
-    VIOLET("violet", "Violet", Color(0xFFC0A9FF)),
+enum class Accent(val id: String, private val word: Int, val color: Color) {
+    LIME("lime", R.string.colour_lime, Color(0xFFDCF763)),
+    MINT("mint", R.string.colour_mint, Color(0xFF4FE3B4)),
+    SKY("sky", R.string.colour_sky, Color(0xFF6CC5FF)),
+    PEACH("peach", R.string.colour_peach, Color(0xFFFFB38A)),
+    VIOLET("violet", R.string.colour_violet, Color(0xFFC0A9FF));
+
+    val label get() = say(word)
 }
 
-enum class Corners(val id: String, val label: String, val scale: Float) { ROUND("round", "Round", 1f), SOFT("soft", "Soft", .5f), SQUARE("square", "Square", .12f) }
-enum class Motion(val id: String, val label: String) { FULL("full", "Full"), CALM("calm", "Calm"), STILL("still", "Still") }
+enum class Corners(val id: String, private val word: Int, val scale: Float) { ROUND("round", R.string.corners_round, 1f), SOFT("soft", R.string.corners_soft, .5f), SQUARE("square", R.string.corners_square, .12f); val label get() = say(word) }
+enum class Motion(val id: String, private val word: Int) { FULL("full", R.string.motion_full), CALM("calm", R.string.motion_calm), STILL("still", R.string.motion_still); val label get() = say(word) }
 
 /** Home as big pictures, a tighter grid, or quiet rows. */
-enum class HomeStyle(val id: String, val label: String) { BIG("pictures", "Big"), GRID("grid", "Grid"), LIST("list", "List") }
+enum class HomeStyle(val id: String, private val word: Int) { BIG("pictures", R.string.home_big), GRID("grid", R.string.home_grid), LIST("list", R.string.home_list); val label get() = say(word) }
 /** Which hand holds the phone: the button used most sits under that thumb. */
-enum class Hand(val id: String, val label: String) { LEFT("left", "Left"), RIGHT("right", "Right") }
+enum class Hand(val id: String, private val word: Int) { LEFT("left", R.string.hand_left), RIGHT("right", R.string.hand_right); val label get() = say(word) }
 /** What sits beside "Paste a link". */
-enum class Beside(val id: String, val label: String) { LIBRARY("library", "Library"), BROWSER("browser", "Browser") }
+enum class Beside(val id: String, private val word: Int) { LIBRARY("library", R.string.library), BROWSER("browser", R.string.browser); val label get() = say(word) }
 
 /** How speed is set while something plays: a wheel under the thumb, or the film itself, squeezed. */
-enum class Pace(val id: String, val label: String) { WHEEL("wheel", "Wheel"), FILM("film", "Film") }
+enum class Pace(val id: String, private val word: Int) { WHEEL("wheel", R.string.pace_wheel), FILM("film", R.string.pace_film); val label get() = say(word) }
 
 /** What the person chose under Settings, Look. */
 @Immutable

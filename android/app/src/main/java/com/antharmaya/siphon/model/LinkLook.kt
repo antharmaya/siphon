@@ -1,5 +1,6 @@
 package com.antharmaya.siphon.model
 
+import com.antharmaya.siphon.R
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -28,7 +29,7 @@ sealed class LinkLook {
         val author: String? = null, val engine: String = if (declared) Picks.PAGE else Picks.X, val truncated: Boolean = false,
     ) : LinkLook() {
         /** The same pieces as something to pick from. */
-        fun choices(page: String) = Collection(title, null, pieces.mapIndexed { i, p -> Entry(i + 1, p.url, "${if (p.video) "Video" else "Picture"} ${i + 1}", null, page, p.picture) }, truncated, pieces.firstOrNull()?.picture, noun, engine)
+        fun choices(page: String) = Collection(title, null, pieces.mapIndexed { i, p -> Entry(i + 1, p.url, say(if (p.video) R.string.video_n else R.string.picture_n, i + 1), null, page, p.picture) }, truncated, pieces.firstOrNull()?.picture, noun, engine)
         val noun: String get() = when { pieces.all { it.video } -> "videos"; pieces.none { it.video } -> "pictures"; else -> "pieces" }
     }
     data class Collection(
@@ -151,7 +152,7 @@ object LinkLooks {
         val m = (s % 3600) / 60
         val sec = s % 60
         return when {
-            h >= 1 && s >= 3 * 3600 -> "$h h ${"%02d".format(java.util.Locale.ROOT, m)} min"
+            h >= 1 && s >= 3 * 3600 -> say(R.string.h_min, h, "%02d".format(java.util.Locale.ROOT, m))
             h >= 1 -> "$h:${"%02d".format(java.util.Locale.ROOT, m)}:${"%02d".format(java.util.Locale.ROOT, sec)}"
             else -> "$m:${"%02d".format(java.util.Locale.ROOT, sec)}"
         }

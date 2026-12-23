@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.model
 
+import com.antharmaya.siphon.R
+
 /** What the device in hand can do, found out on that device: how sharp its screen is, and what its chip plays. */
 data class Phone(
     /** The finest video height worth fetching here: 1080 for a full-HD screen. */
@@ -15,27 +17,27 @@ data class Phone(
 /** The qualities in plain words: the name, what's good about it here, and what it costs. */
 object Quality {
     fun name(p: SiphonPreset): String = when (p) {
-        SiphonPreset.FIT -> "Fits this phone"
-        SiphonPreset.BEST -> "Best there is"
-        SiphonPreset.COMPAT -> "Plays anywhere"
-        SiphonPreset.SMALL -> "Small"
-        SiphonPreset.ARCHIVE -> "Everything"
+        SiphonPreset.FIT -> say(R.string.q_fit)
+        SiphonPreset.BEST -> say(R.string.q_best)
+        SiphonPreset.COMPAT -> say(R.string.q_any)
+        SiphonPreset.SMALL -> say(R.string.q_small)
+        SiphonPreset.ARCHIVE -> say(R.string.q_all)
     }
 
     fun good(p: SiphonPreset, on: Phone): String = when (p) {
-        SiphonPreset.FIT -> "${size(on.height)}, as sharp as this screen goes, and it always plays."
-        SiphonPreset.BEST -> if (on.plays4k && on.height < 2160) "The finest the site has, up to 4K, which this phone plays too." else "The finest the site has, for a TV or a big screen."
-        SiphonPreset.COMPAT -> "An MP4 that opens on any phone, TV or editor."
-        SiphonPreset.SMALL -> "720p at most, quick to get and easy on your data."
-        SiphonPreset.ARCHIVE -> "The finest, with subtitles, cover and details inside."
+        SiphonPreset.FIT -> say(R.string.q_fit_good, size(on.height))
+        SiphonPreset.BEST -> if (on.plays4k && on.height < 2160) say(R.string.q_best_good_4k) else say(R.string.q_best_good)
+        SiphonPreset.COMPAT -> say(R.string.q_any_good)
+        SiphonPreset.SMALL -> say(R.string.q_small_good)
+        SiphonPreset.ARCHIVE -> say(R.string.q_all_good)
     }
 
     fun cost(p: SiphonPreset, on: Phone): String = when (p) {
-        SiphonPreset.FIT -> if (on.height >= 2160) "4K files are big." else "Less than a 4K TV could show."
-        SiphonPreset.BEST -> if (on.plays4k) "Much bigger and slower to arrive." else "Much bigger, and this phone may not play it."
-        SiphonPreset.COMPAT -> "Sometimes a step less sharp."
-        SiphonPreset.SMALL -> "Soft on a big screen."
-        SiphonPreset.ARCHIVE -> "The biggest files of all."
+        SiphonPreset.FIT -> if (on.height >= 2160) say(R.string.q_fit_cost_4k) else say(R.string.q_fit_cost)
+        SiphonPreset.BEST -> if (on.plays4k) say(R.string.q_best_cost_4k) else say(R.string.q_best_cost)
+        SiphonPreset.COMPAT -> say(R.string.q_any_cost)
+        SiphonPreset.SMALL -> say(R.string.q_small_cost)
+        SiphonPreset.ARCHIVE -> say(R.string.q_all_cost)
     }
 
     fun size(height: Int) = if (height >= 2160) "4K" else "${height}p"

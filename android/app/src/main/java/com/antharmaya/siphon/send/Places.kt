@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.send
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import java.io.IOException
 import java.io.InputStream
 import kotlinx.serialization.Serializable
@@ -61,13 +63,13 @@ internal class Piece(private val file: Outgoing, private val from: Long, private
     override fun writeTo(sink: BufferedSink) {
         file.open().use { s ->
             var skip = from
-            while (skip > 0) { val n = s.skip(skip); if (n > 0) skip -= n else if (s.read() >= 0) skip-- else throw IOException("${file.name} is shorter than it was") }
+            while (skip > 0) { val n = s.skip(skip); if (n > 0) skip -= n else if (s.read() >= 0) skip-- else throw IOException(say(R.string.file_shorter, file.name)) }
             val buf = ByteArray(64 * 1024)
             var left = length
             while (left > 0) {
                 if (stop()) throw InterruptedException("Paused or cancelled")
                 val n = s.read(buf, 0, minOf(left, buf.size.toLong()).toInt())
-                if (n < 0) throw IOException("${file.name} is shorter than it was")
+                if (n < 0) throw IOException(say(R.string.file_shorter, file.name))
                 sink.write(buf, 0, n)
                 left -= n
                 sent(n.toLong())

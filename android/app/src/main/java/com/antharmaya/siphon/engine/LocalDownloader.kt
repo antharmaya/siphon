@@ -1,5 +1,10 @@
 package com.antharmaya.siphon.engine
 
+import com.antharmaya.siphon.model.row
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
+import com.antharmaya.siphon.model.sayMany
+import com.antharmaya.siphon.model.sayThings
 import android.content.Context
 import com.antharmaya.siphon.engine.sites.Address
 import com.antharmaya.siphon.engine.sites.HttpWeb
@@ -125,10 +130,10 @@ class LocalDownloader(
     fun updateYtDlp(waitSeconds: Long = 3): Result<String> = runCatching {
         ensureInitialized().getOrThrow()
         val lock = ytDlpLock.writeLock()
-        if (!lock.tryLock(waitSeconds, TimeUnit.SECONDS)) throw IllegalStateException("A download is using the engines. Try again when it finishes.")
+        if (!lock.tryLock(waitSeconds, TimeUnit.SECONDS)) throw IllegalStateException(say(R.string.engines_busy))
         try {
             val new = runner.updateYtDlp()
-            if (new == null) "Already up to date (${runner.ytDlpVersion()})" else "Updated: yt-dlp $new"
+            if (new == null) say(R.string.engines_new, runner.ytDlpVersion()) else say(R.string.engines_updated, new)
         } catch (e: UpdateRefused) {
             // The exact reason is for whoever reads the log; on screen it's one plain line.
             android.util.Log.w("Siphon", "yt-dlp update refused: ${e.message}")
@@ -219,13 +224,13 @@ class LocalDownloader(
         ytDlpLock.readLock().lock()
         val out = try { runner.ytDlp(listOf("--flat-playlist", "--dump-single-json", "--no-warnings", "--", "ytsearch10:$title"), job.id).out } finally { ytDlpLock.readLock().unlock() }
         val twin = Songs.same(title, seconds, Songs.copies(out)) ?: return
-        throw FoundElsewhere("This one only plays on its own site.", listOf(twin.place()))
+        throw FoundElsewhere(say(R.string.own_site_only), listOf(twin.place()))
     }
 
     private fun Copy.place() = com.antharmaya.siphon.model.Elsewhere(url, title, by?.trim(), seconds)
 
     private fun speedLabel(bps: Long, connections: Int): String =
-        "${SiphonFormatters.formatBytes(bps)}/s" + if (connections > 1) " · $connections connections" else ""
+        "${SiphonFormatters.formatBytes(bps)}/s" + if (connections > 1) " · " + say(R.string.n_connections, connections) else ""
 
     fun ytDlpVersion(): String = runner.ytDlpVersion()
 
@@ -344,7 +349,7 @@ class LocalDownloader(
         val asks = forPlayer(p, url, emptyMap())
         val quick = lookForVideo(p, asks, "$lookId-f", cap, quick = true)
         val v = (if (quick is LinkLook.Unknown && YOUTUBE.containsMatchIn(p)) lookForVideo(p, asks, "$lookId-f", cap) else quick) as? LinkLook.Single
-        v?.takeUnless { it.site.equals("Generic", true) }?.let { Option(Option.Kind.VIDEO, it.title ?: "The video", LinkLooks.formatDuration(it.durationSec).ifEmpty { "Picture and sound" }, p, it, referer = url) }
+        v?.takeUnless { it.site.equals("Generic", true) }?.let { Option(Option.Kind.VIDEO, it.title ?: say(R.string.opt_video), LinkLooks.formatDuration(it.durationSec).ifEmpty { say(R.string.opt_picture_sound) }, p, it, referer = url) }
     }
 
     /** An album over several pages, up to [cap] things; nothing that points into the phone's own network. */
@@ -404,7 +409,7 @@ class LocalDownloader(
         val files = oneByOne(job, wall.cards, { it.url }, { it.name.ifEmpty { it.url } }, onProgress, onLog, isCancelled) { c, shown ->
             bringItem(job.copy(id = "${job.id}-${wall.cards.indexOf(c)}", url = c.url, title = c.name), c.name, c.kind == "picture", tried, { onStage("downloading") }, shown, onLog, isCancelled)?.files?.firstOrNull()
         }
-        if (files.isEmpty()) throw IOException("None of the album's pages gave its file")
+        if (files.isEmpty()) throw IOException(say(R.string.err_album))
         return LocalDownloadResult(title ?: job.title, files, files.sumOf { it.sizeBytes ?: 0L }, tried, JobChoice(source = "album", kind = "file", note = if (files.size == wall.cards.size) "${files.size} files" else "${files.size} of ${wall.cards.size} files"))
     }
 
@@ -415,7 +420,7 @@ class LocalDownloader(
         all.forEachIndexed { i, t ->
             if (key(t) in saved) return@forEachIndexed
             if (isCancelled()) throw InterruptedException("Paused or cancelled")
-            fun shown(part: Double) = onProgress(JobProgress(percent = (i + part) * 100 / all.size, speed = "${i + 1} of ${all.size}"))
+            fun shown(part: Double) = onProgress(JobProgress(percent = (i + part) * 100 / all.size, speed = say(R.string.n_of_n, i + 1, all.size)))
             shown(0.0)
             try {
                 bring(t) { p -> shown((p.percent ?: 0.0) / 100) }?.let { saved[key(t)] = it; had.writeText(CAME.encodeToString<Map<String, SavedFileRef>>(saved)) } ?: onLog("${name(t)}: nothing came")
@@ -436,8 +441,8 @@ class LocalDownloader(
         val (song, copies) = findSong(url, id) ?: return null
         val length = LinkLooks.formatDuration(song.seconds)
         return LinkLook.Offer(song.title, song.cover, copies.take(5).map { c ->
-            Option(Option.Kind.SONG, c.title, listOfNotNull(c.by, LinkLooks.formatDuration(c.seconds).ifEmpty { null }, SiphonFormatters.host(c.url)).joinToString(", "), c.url, LinkLook.Single(song.title, c.seconds, "Youtube", song.cover ?: c.picture, sound = true))
-        }, song = song.artist, line = listOf(song.artist, length).filter { it.isNotEmpty() }.joinToString(", ") + "\nIt only plays in its own app. It is open here too.")
+            Option(Option.Kind.SONG, c.title, listOfNotNull(c.by, LinkLooks.formatDuration(c.seconds).ifEmpty { null }, SiphonFormatters.host(c.url)).row(), c.url, LinkLook.Single(song.title, c.seconds, "Youtube", song.cover ?: c.picture, sound = true))
+        }, song = song.artist, line = listOf(song.artist, length).filter { it.isNotEmpty() }.row() + "\n" + say(R.string.song_elsewhere))
     }
 
     private fun findSong(url: String, id: String): Pair<Song, List<Copy>>? {
@@ -480,7 +485,7 @@ class LocalDownloader(
                 workDir(job.id).deleteRecursively()
             }
         }
-        throw last ?: IOException("No open copy of ${song.name} turned up")
+        throw last ?: IOException(say(R.string.err_no_copy, song.name))
     }
 
     /** Every song of a list, one after another. What is saved is written down, so a pause costs nothing. */
@@ -491,7 +496,7 @@ class LocalDownloader(
             val song = Songs.covered(s, web)
             bringSong(job, song, places(song, job.id), headers, tried, {}, shown, onLog, isCancelled).files.firstOrNull()
         }
-        if (files.isEmpty()) throw IOException("None of these songs turned up in an open place")
+        if (files.isEmpty()) throw IOException(say(R.string.err_no_songs))
         val note = if (files.size == list.songs.size) "${files.size} songs" else "${files.size} of ${list.songs.size} songs"
         return LocalDownloadResult(list.title, files, files.sumOf { it.sizeBytes ?: 0L }, tried, JobChoice(source = "songs", kind = "audio", note = note))
     }
@@ -571,7 +576,7 @@ class LocalDownloader(
         return offerPage(url, null) ?: LinkLook.Unknown
     }
 
-    private fun lostPage(code: Int) = if (code > 0) "This page isn't there any more. The link may be old or mistyped." else "This phone couldn't reach the page. " + com.antharmaya.siphon.ui.app.lostWords(code)
+    private fun lostPage(code: Int) = if (code > 0) say(R.string.err_page_lost) else say(R.string.page_unreachable) + " " + com.antharmaya.siphon.ui.app.lostWords(code)
 
     /** The pictures a page shows and the files it links to, best copies first; nothing that points into the phone's own network. */
     private fun contents(url: String, html: String? = null, at: String = url): PageContents.Found? {
@@ -587,11 +592,11 @@ class LocalDownloader(
         val held = contents(url, html, at) ?: if (inFrames.isEmpty()) return null else PageContents.Found(emptyList(), emptyList(), emptyList())
         val options = buildList {
             addAll(inFrames)
-            if (video != null) add(Option(Option.Kind.VIDEO, "The video", LinkLooks.formatDuration(video.durationSec).ifEmpty { "Picture and sound" }, url, video))
-            if (held.pictures.isNotEmpty()) add(Option(Option.Kind.PICTURES, if (held.pictures.size == 1) "Its picture" else "Its pictures", if (held.pictures.size == 1) "The one this page shows" else "All ${held.pictures.size}, at their largest", url, LinkLook.Post(title, held.pictures.map { Piece(it, it) }, declared = true)))
+            if (video != null) add(Option(Option.Kind.VIDEO, say(R.string.opt_video), LinkLooks.formatDuration(video.durationSec).ifEmpty { say(R.string.opt_picture_sound) }, url, video))
+            if (held.pictures.isNotEmpty()) add(Option(Option.Kind.PICTURES, if (held.pictures.size == 1) say(R.string.opt_picture) else say(R.string.opt_pictures), if (held.pictures.size == 1) say(R.string.opt_one_shown) else say(R.string.opt_all_largest, held.pictures.size), url, LinkLook.Post(title, held.pictures.map { Piece(it, it) }, declared = true)))
             // A page with one picture of its own and many that lead on is often a gallery's front.
-            if (held.pictures.size in 1..2 && held.others.size >= 6) add(Option(Option.Kind.PICTURES, "The pictures around it", "All ${held.others.size}, as this page shows them", "$url#around", LinkLook.Post(title, held.others.map { Piece(it, it) }, declared = true)))
-            if (held.files.isNotEmpty()) add(Option(Option.Kind.FILES, if (held.files.size == 1) "The file it links to" else "The files it links to", if (held.files.size == 1) held.files[0].second else "${held.files.size} files", if (held.files.size == 1) held.files[0].first else url,
+            if (held.pictures.size in 1..2 && held.others.size >= 6) add(Option(Option.Kind.PICTURES, say(R.string.opt_around), say(R.string.opt_all_shown, held.others.size), "$url#around", LinkLook.Post(title, held.others.map { Piece(it, it) }, declared = true)))
+            if (held.files.isNotEmpty()) add(Option(Option.Kind.FILES, if (held.files.size == 1) say(R.string.opt_file) else say(R.string.opt_files), if (held.files.size == 1) held.files[0].second else sayThings("files", held.files.size), if (held.files.size == 1) held.files[0].first else url,
                 held.files.singleOrNull()?.let { (u, n) -> if (Magnets.isOne(u)) null else LinkLook.File(n, Names.mime(n), null) }
                     ?: LinkLook.Collection(title, null, held.files.mapIndexed { i, (u, n) -> LinkLook.Entry(i + 1, u, n, null, url.takeIf { !Magnets.isOne(u) }) }, false, null, "files")))
         }
@@ -625,8 +630,8 @@ class LocalDownloader(
         val host = SiphonFormatters.host(job.url)
         val asked = Asked(job.url, a.url)
         val headers = withSignIn(a.url, job.headers)
-        val found = probeDirect(a.url, headers, asked) ?: throw IOException("$host didn't answer with the file. The link may have ended, or too many people used it today")
-        if (!found.isDirectDownload) throw IOException("$host shows a page instead of the file. It may need you to sign in, or its owner to share it")
+        val found = probeDirect(a.url, headers, asked) ?: throw IOException(say(R.string.err_host_silent, host))
+        if (!found.isDirectDownload) throw IOException("$host shows a page instead of the file: sign in")
         val probe = if (a.name != null) found.copy(filename = a.name, mimeType = Names.mime(a.name)) else found
         onLog("From $host: ${probe.filename}")
         val saved = downloadDirectResumable(job.id, probe, headers, asked, onProgress, isCancelled, a.key)
@@ -635,19 +640,19 @@ class LocalDownloader(
 
     /** Saves the pictures a page declares: only when the person was shown them and said yes. */
     private fun downloadPagePictures(job: LocalJobRecord, headers: Map<String, String>, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
-        val images = Picks.of(job.selectedFormat, job.links.ifEmpty { picturesAt(job.url, isCancelled) }).ifEmpty { throw IOException("The page doesn't show a picture any more") }
+        val images = Picks.of(job.selectedFormat, job.links.ifEmpty { picturesAt(job.url, isCancelled) }).ifEmpty { throw IOException(say(R.string.err_no_picture)) }
         val asked = Asked(job.url)
         val h = headers + ("Referer" to job.url)
         var why: IOException? = null
         val files = images.mapIndexedNotNull { i, link ->
             if (isCancelled()) throw InterruptedException("Paused or cancelled")
             try {
-                val probe = Largest.copies(link).filterNot { guard.inward(it, job.url) }.firstNotNullOfOrNull { c -> runCatching { probeDirect(c, h, asked) }.getOrNull()?.takeIf { it.isDirectDownload && (it.mimeType.startsWith("image/") || it.mimeType.startsWith("video/")) } } ?: throw IOException("Picture ${i + 1} of ${images.size} didn't answer with a picture")
+                val probe = Largest.copies(link).filterNot { guard.inward(it, job.url) }.firstNotNullOfOrNull { c -> runCatching { probeDirect(c, h, asked) }.getOrNull()?.takeIf { it.isDirectDownload && (it.mimeType.startsWith("image/") || it.mimeType.startsWith("video/")) } } ?: throw IOException(say(R.string.err_picture_n, i + 1, images.size))
                 onLog("Picture ${i + 1}/${images.size}: ${probe.filename}")
                 downloadDirectResumable("${job.id}-$i", probe, h, asked, { p -> onProgress(p.copy(percent = (i * 100.0 + (p.percent ?: 0.0)) / images.size, eta = null)) }, isCancelled)
             } catch (e: IOException) { onLog("Left out: ${e.message}"); why = why ?: e; null }
         }
-        if (files.isEmpty()) throw why ?: IOException("None of the pictures came")
+        if (files.isEmpty()) throw why ?: IOException(say(R.string.err_no_pictures))
         return LocalDownloadResult(job.title ?: files[0].name, files, files.sumOf { it.sizeBytes ?: 0L }, listOf(listOf("page", "${files.size} of ${images.size} picture(s)")), JobChoice(source = "page", kind = "image", note = "${files.size} file(s)"))
     }
 
@@ -657,8 +662,8 @@ class LocalDownloader(
 
     /** A post with pictures and a video in it: both are offered, since either may be what it was opened for. */
     private fun withVideo(url: String, pictures: LinkLook.Post, video: LinkLook): LinkLook = LinkLook.Offer(pictures.title, pictures.pieces.firstOrNull()?.picture, listOf(
-        Option(Option.Kind.VIDEO, if (video is LinkLook.Collection) "The videos" else "The video", (video as? LinkLook.Single)?.let { LinkLooks.formatDuration(it.durationSec) }.orEmpty().ifEmpty { "Picture and sound" }, url, video),
-        Option(Option.Kind.PICTURES, if (pictures.pieces.size == 1) "Its picture" else "Its pictures", if (pictures.pieces.size == 1) "The one this page shows" else "All ${pictures.pieces.size}, at their largest", url, pictures),
+        Option(Option.Kind.VIDEO, if (video is LinkLook.Collection) say(R.string.opt_videos) else say(R.string.opt_video), (video as? LinkLook.Single)?.let { LinkLooks.formatDuration(it.durationSec) }.orEmpty().ifEmpty { say(R.string.opt_picture_sound) }, url, video),
+        Option(Option.Kind.PICTURES, if (pictures.pieces.size == 1) say(R.string.opt_picture) else say(R.string.opt_pictures), if (pictures.pieces.size == 1) say(R.string.opt_one_shown) else say(R.string.opt_all_largest, pictures.pieces.size), url, pictures),
     ))
 
     /** Where the in-app browser writes what a page plays; it becomes the job [id] when it ends. */
@@ -703,7 +708,7 @@ class LocalDownloader(
     private fun saveStream(job: LocalJobRecord, stream: Stream, want: Want, dir: File, headers: Map<String, String>, asked: Asked, tried: MutableList<List<String>>, onStage: (String) -> Unit, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
         val had = streams.bring(stream, dir, headers, asked, isCancelled, { job.id in finishing }, onLog) { now ->
             val left = if (now.percent != null && now.percent > 1 && now.perSecond > 0) now.bytes * (100 - now.percent) / now.percent / now.perSecond else null
-            onProgress(if (stream.live) JobProgress(speed = "${SiphonFormatters.formatDuration(now.seconds).ifEmpty { "0:00" }} so far", done = now.bytes) else JobProgress(percent = now.percent, speed = speedLabel(now.perSecond, 1), done = now.bytes, eta = left))
+            onProgress(if (stream.live) JobProgress(speed = SiphonFormatters.formatDuration(now.seconds).ifEmpty { "0:00" }, done = now.bytes) else JobProgress(percent = now.percent, speed = speedLabel(now.perSecond, 1), done = now.bytes, eta = left))
         }
         if (stream.live) onStage("downloading")
         onLog("[Merger] Putting ${had.seconds.toInt()} seconds together")
@@ -799,11 +804,11 @@ class LocalDownloader(
 
         when (Picks.kind(job.selectedFormat)) {
             Picks.SONG -> { onStage("downloading"); return runYtdlp(job.copy(audioOnly = true), job.url, headers, false, tried, onStage, onProgress, onLog, isCancelled) }
-            Picks.ITEM -> return bringItem(job, job.title, Picks.chosen(job.selectedFormat)?.first() == 2, tried, onStage, onProgress, onLog, isCancelled) ?: throw IOException("Its page didn't give the file")
+            Picks.ITEM -> return bringItem(job, job.title, Picks.chosen(job.selectedFormat)?.first() == 2, tried, onStage, onProgress, onLog, isCancelled) ?: throw IOException(say(R.string.err_page_file))
             Picks.RECORDED -> { onStage("downloading"); return saveRecorded(job, onLog) }
             Picks.PAGE -> { onStage("downloading"); return downloadPagePictures(job, headers, onProgress, onLog, isCancelled) }
             Picks.OPEN -> {
-                val post = openWeb.read(job.url, if (job.pieces == null) OPEN_ALL else maxOf(OpenPosts.CAP, Picks.chosen(job.selectedFormat)?.max() ?: 0, job.pieces)) ?: throw IOException("The post doesn't answer any more")
+                val post = openWeb.read(job.url, if (job.pieces == null) OPEN_ALL else maxOf(OpenPosts.CAP, Picks.chosen(job.selectedFormat)?.max() ?: 0, job.pieces)) ?: throw IOException(say(R.string.err_post))
                 onStage("downloading")
                 return downloadOpenPost(job, post, tried, onProgress, onLog, isCancelled)
             }
@@ -818,7 +823,7 @@ class LocalDownloader(
             onStage("resolving")
             runCatching { findSong(job.url, job.id) }.getOrNull()?.let { (song, copies) ->
                 val agreed = Picks.kind(job.selectedFormat) == Picks.SONG_BEST || job.takeFrom == "best"
-                if (!agreed && job.takeFrom == null) throw FoundElsewhere("This song only plays in its own app.", copies.take(4).map { it.place() })
+                if (!agreed && job.takeFrom == null) throw FoundElsewhere(say(R.string.song_own_app), copies.take(4).map { it.place() })
                 val from = if (agreed) copies else copies.filter { it.url == job.takeFrom }.ifEmpty { listOf(Copy(job.takeFrom!!, song.title, null, song.seconds, false, null)) }
                 return bringSong(job, song, from, headers, tried, onStage, onProgress, onLog, isCancelled)
             }
@@ -828,7 +833,7 @@ class LocalDownloader(
             onStage("resolving")
             val list = runCatching { Songs.readList(job.url, web) }.getOrNull()
             if (list != null && job.takeFrom == null && Picks.kind(job.selectedFormat) != Picks.SONG_BEST)
-                throw FoundElsewhere("These songs only play in their own app.", listOf(com.antharmaya.siphon.model.Elsewhere("best", "All ${list.songs.size} songs", "Each from its artist where there is one")))
+                throw FoundElsewhere(say(R.string.songs_own_app), listOf(com.antharmaya.siphon.model.Elsewhere("best", say(R.string.opt_songs, list.songs.size), say(R.string.opt_songs_line))))
             list?.let { return bringSongs(job, it, headers, tried, onStage, onProgress, onLog, isCancelled) }
         }
         // A share link stands for a post. A post whose page tells all of it is taken from there.
@@ -850,7 +855,7 @@ class LocalDownloader(
             onStage("resolving")
             val t0 = System.currentTimeMillis()
             val post = runCatching { xResolver.resolve(job.url) }.getOrNull()
-            val elapsed = String.format("%.1fs", (System.currentTimeMillis() - t0) / 1000.0)
+            val elapsed = String.format(java.util.Locale.ROOT, "%.1fs", (System.currentTimeMillis() - t0) / 1000.0)
             if (post != null && xFastPathAllowed(job, post)) {
                 tried += listOf("x", "${post.media.size} item(s) ($elapsed)")
                 onStage("downloading")
@@ -879,7 +884,7 @@ class LocalDownloader(
             val t0 = System.currentTimeMillis()
             var stream = Streams.left(workDir(job.id))
             val probe = probeDirect(job.url, headers) { stream = true }
-            val elapsed = String.format("%.1fs", (System.currentTimeMillis() - t0) / 1000.0)
+            val elapsed = String.format(java.util.Locale.ROOT, "%.1fs", (System.currentTimeMillis() - t0) / 1000.0)
             if (probe != null && (probe.isDirectDownload || engine == LocalEngineMode.DIRECT)) {
                 tried += listOf("direct", "${probe.mimeType} ($elapsed)")
                 if (isTorrent(probe)) torrentAt(job.url, probe)?.let { m -> onStage("downloading"); return downloadTorrent(job, m, onStage, onProgress, onLog, isCancelled) }
@@ -1066,7 +1071,7 @@ class LocalDownloader(
             val args = mutableListOf<String>()
             val choice = choices()
             if (choice.limitKb > 0) args += listOf("-r", "${choice.limitKb}K")
-            if (choice.subtitles && !job.audioOnly) args += listOf("--write-subs", "--embed-subs", "--sub-langs", "${java.util.Locale.getDefault().language}.*,en.*,-live_chat")
+            if (choice.subtitles && !job.audioOnly) args += listOf("--write-subs", "--embed-subs", "--sub-langs", "${java.util.Locale.getDefault().toLanguageTag().substringBefore('-')}.*,en.*,-live_chat")
             args += listOf("-o", File(workDir, choice.template).absolutePath)
             args += listOf("--newline")
             args += listOf("--no-mtime")
@@ -1144,7 +1149,7 @@ class LocalDownloader(
                 parts = PartProgress()
                 all()
             }
-            val elapsed = String.format("%.1fs", (System.currentTimeMillis() - tStart) / 1000.0)
+            val elapsed = String.format(java.util.Locale.ROOT, "%.1fs", (System.currentTimeMillis() - tStart) / 1000.0)
             tried += listOf(if (viaEmbed) "embed" else "ytdlp", "ok ($elapsed)")
 
             val asSong = Picks.kind(job.selectedFormat) == Picks.SONG
@@ -1215,10 +1220,10 @@ class LocalDownloader(
             if (spans != null && p.total != null && com.antharmaya.siphon.model.Insides.isWatched(jobId)) com.antharmaya.siphon.model.Insides.show(jobId, com.antharmaya.siphon.model.Inside(
                 map = com.antharmaya.siphon.model.Insides.spans(p.total, spans),
                 now = spans.map { (it.second * com.antharmaya.siphon.model.Insides.CELLS / p.total.coerceAtLeast(1)).toInt() }.toSet(),
-                says = if (p.connections == 1) "Coming over one connection" else "Coming over ${p.connections} connections",
+                says = sayMany(R.plurals.over_connections, p.connections),
                 numbers = listOfNotNull(
-                    "Arrived" to "${SiphonFormatters.formatBytes(p.done)} of ${SiphonFormatters.formatBytes(p.total)}", "Coming in" to "${SiphonFormatters.formatBytes(p.bytesPerSec)}/s",
-                    eta?.let { "Left" to SiphonFormatters.formatDuration(it) }, "From" to SiphonFormatters.host(probe.finalUrl), "Kind" to probe.mimeType,
+                    say(R.string.num_arrived) to say(R.string.n_of_n, SiphonFormatters.formatBytes(p.done), SiphonFormatters.formatBytes(p.total)), say(R.string.num_coming_in) to "${SiphonFormatters.formatBytes(p.bytesPerSec)}/s",
+                    eta?.let { say(R.string.num_left) to SiphonFormatters.formatDuration(it) }, say(R.string.num_from) to SiphonFormatters.host(probe.finalUrl), say(R.string.num_kind) to probe.mimeType,
                 ),
             ), p.bytesPerSec)
             onProgress(
@@ -1235,7 +1240,7 @@ class LocalDownloader(
             val open = File(partsDir, "$jobId.open")
             Mega.unlock(partFile, open, key, isCancelled)
             SegmentedDownloader.stateFile(partFile).delete()
-            if (!open.renameTo(partFile)) throw IOException("There isn't room to finish this file")
+            if (!open.renameTo(partFile)) throw IOException(say(R.string.err_room))
         }
         val name = ContainerNames.followBytes(probe.filename, partFile)
         val mime = if (name == probe.filename) probe.mimeType else null // renamed: guess from the real name

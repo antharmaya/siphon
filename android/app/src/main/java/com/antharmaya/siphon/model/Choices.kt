@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.model
 
+import com.antharmaya.siphon.R
+
 /** How downloads run and where files go: what Settings holds, in one value the engines read as they start. */
 data class Choices(
     /** Downloads side by side; the rest wait their turn. */
@@ -11,8 +13,8 @@ data class Choices(
     val names: Names = Names.TITLE,
     val subtitles: Boolean = false,
 ) {
-    enum class Folders(val id: String, val label: String) { ONE("one", "All together"), KIND("kind", "By kind"), SITE("site", "By site") }
-    enum class Names(val id: String, val label: String) { TITLE("title", "Title"), MAKER("maker", "Maker first") }
+    enum class Folders(val id: String, private val word: Int) { ONE("one", R.string.folders_one), KIND("kind", R.string.folders_kind), SITE("site", R.string.folders_site); val label get() = say(word) }
+    enum class Names(val id: String, private val word: Int) { TITLE("title", R.string.names_title), MAKER("maker", R.string.names_maker); val label get() = say(word) }
 
     /** The folder under Downloads/Siphon a file goes in; empty for Siphon's own. */
     fun folder(mime: String, name: String, url: String): String = when (folders) {
@@ -34,6 +36,7 @@ data class Choices(
     companion object {
         const val MOST_AT_ONCE = 5
 
+        /** Folder names on disk stay the same in every language, so a change of language never splits a collection. */
         fun kindFolder(mime: String, name: String): String {
             val ext = name.substringAfterLast('.', "").lowercase()
             return when {

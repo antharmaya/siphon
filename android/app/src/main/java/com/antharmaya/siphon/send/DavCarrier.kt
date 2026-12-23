@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.send
 
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
 import java.io.IOException
 import okhttp3.Credentials
 import okhttp3.HttpUrl
@@ -15,7 +17,7 @@ import okhttp3.Response
  */
 class DavCarrier(http: OkHttpClient, private val place: OwnPlace, private val password: String) : Carrier {
     private val http = sendingClient(http)
-    private val base: HttpUrl = place.address.trim().trimEnd('/').let { if ("://" in it) it else "https://$it" }.toHttpUrlOrNull() ?: throw PlaceRefused("That address doesn't look right")
+    private val base: HttpUrl = place.address.trim().trimEnd('/').let { if ("://" in it) it else "https://$it" }.toHttpUrlOrNull() ?: throw PlaceRefused(say(R.string.place_address))
     private val auth = Credentials.basic(place.user, password, Charsets.UTF_8)
 
     /** The WebDAV root: the address itself, or where Nextcloud keeps a person's files when only its front door was given. */
@@ -39,13 +41,13 @@ class DavCarrier(http: OkHttpClient, private val place: OwnPlace, private val pa
     }
 
     private fun refused(code: Int): PlaceRefused = PlaceRefused(when (code) {
-        401 -> "${place.name} didn't accept that name and password. Nextcloud needs an app password, from its security settings"
-        403 -> "${place.name} doesn't let you write there"
-        404, 405 -> "There is no WebDAV folder at that address"
-        413 -> "${place.name} says this file is too large for it"
-        423 -> "That file is locked on ${place.name}"
-        507 -> "${place.name} is full"
-        else -> "${place.name} answered with an error ($code)"
+        401 -> say(R.string.place_password, place.name)
+        403 -> say(R.string.place_no_write, place.name)
+        404, 405 -> say(R.string.place_no_dav)
+        413 -> say(R.string.place_too_large, place.name)
+        423 -> say(R.string.place_file_locked, place.name)
+        507 -> say(R.string.place_full, place.name)
+        else -> say(R.string.place_error, place.name, code)
     })
 
     private fun into(folder: String): HttpUrl = root.newBuilder().apply { folder.split('/').filter { it.isNotBlank() }.forEach { addPathSegment(it) } }.build()
@@ -82,7 +84,7 @@ class DavCarrier(http: OkHttpClient, private val place: OwnPlace, private val pa
                 ask(to, "PUT", Piece(file, 0, file.size, stop) { counted += it; sent(it) }).use { if (!it.isSuccessful) throw refused(it.code) }
             }
         }
-        sizeOf(to)?.let { if (it >= 0 && it != file.size) throw IOException("${place.name} has only part of ${file.name}") } ?: throw IOException("${place.name} took ${file.name} but doesn't show it")
+        sizeOf(to)?.let { if (it >= 0 && it != file.size) throw IOException(say(R.string.place_partial, place.name, file.name)) } ?: throw IOException(say(R.string.place_unseen, place.name, file.name))
         return name
     }
 
@@ -109,7 +111,7 @@ class DavCarrier(http: OkHttpClient, private val place: OwnPlace, private val pa
             at += length
             n++
         }
-        ask(up.newBuilder().addPathSegment(".file").build(), "MOVE", extra = about).use { if (!it.isSuccessful) throw if (it.code >= 500) IOException("${place.name} is still putting the file together") else refused(it.code) }
+        ask(up.newBuilder().addPathSegment(".file").build(), "MOVE", extra = about).use { if (!it.isSuccessful) throw if (it.code >= 500) IOException(say(R.string.place_joining, place.name)) else refused(it.code) }
     }
 
     private companion object {

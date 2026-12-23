@@ -1,5 +1,9 @@
 package com.antharmaya.siphon.engine.sites
 
+import com.antharmaya.siphon.model.row
+import com.antharmaya.siphon.R
+import com.antharmaya.siphon.model.say
+import com.antharmaya.siphon.model.sayThings
 import com.antharmaya.siphon.model.LinkLook
 import com.antharmaya.siphon.model.Option
 import kotlinx.serialization.json.JsonElement
@@ -10,10 +14,10 @@ internal class Release(val tag: String, val files: List<Held>)
 
 /** What a code project offers, whoever hosts it: the app for this phone, the whole project, the newest release's files. */
 internal fun project(name: String, picture: String?, zip: String, zipName: String, release: Release?, folder: Pair<String, List<Held>>? = null): LinkLook.Offer = LinkLook.Offer(name, picture, buildList {
-    release?.files?.let(Apps::forThisPhone)?.let { add(Option(Option.Kind.APP, "The app, for this phone", listOfNotNull(it.name, sizeWords(it.size)).joinToString(", "), it.url, file(it.name, it.size))) }
-    folder?.let { (path, held) -> add(Option(Option.Kind.FILES, "This folder", "${held.size} ${if (held.size == 1) "file" else "files"} in $path", zip, files(path, held))) }
-    add(Option(Option.Kind.PROJECT, "The whole project", "Every file as it is now, in one zip", zip, file(zipName)))
-    release?.files?.takeIf { it.isNotEmpty() }?.let { add(Option(Option.Kind.FILES, "The newest release", "${release.tag}, ${it.size} ${if (it.size == 1) "file" else "files"} ready to use", zip, files("$name ${release.tag}", it))) }
+    release?.files?.let(Apps::forThisPhone)?.let { add(Option(Option.Kind.APP, say(R.string.opt_app), listOfNotNull(it.name, sizeWords(it.size)).row(), it.url, file(it.name, it.size))) }
+    folder?.let { (path, held) -> add(Option(Option.Kind.FILES, say(R.string.opt_folder), say(R.string.x_in, sayThings("files", held.size), path), zip, files(path, held))) }
+    add(Option(Option.Kind.PROJECT, say(R.string.opt_project), say(R.string.opt_project_line), zip, file(zipName)))
+    release?.files?.takeIf { it.isNotEmpty() }?.let { add(Option(Option.Kind.FILES, say(R.string.opt_release), "${release.tag}, " + sayThings("files", it.size, alone = false), zip, files("$name ${release.tag}", it))) }
 })
 
 object Apps {
@@ -82,9 +86,9 @@ object GitHub : Site {
         val zip = "https://gist.github.com/${p[0]}/${p[1]}/archive/HEAD.zip"
         val title = g["description"].str ?: held.firstOrNull()?.name ?: "A gist by ${p[0]}"
         return LinkLook.Offer(title, g["owner"]["avatar_url"].str, listOfNotNull(
-            held.singleOrNull()?.let { Option(Option.Kind.FILE, it.name, sizeWords(it.size) ?: "The file itself", it.url, file(it.name, it.size)) },
-            held.takeIf { it.size > 1 }?.let { Option(Option.Kind.FILES, "Its files", "${it.size} files, one by one", zip, files(title, it)) },
-            Option(Option.Kind.PROJECT, "Everything", "All of it, in one zip", zip, file("${p[1]}.zip")),
+            held.singleOrNull()?.let { Option(Option.Kind.FILE, it.name, sizeWords(it.size) ?: say(R.string.opt_file_itself), it.url, file(it.name, it.size)) },
+            held.takeIf { it.size > 1 }?.let { Option(Option.Kind.FILES, say(R.string.opt_its_files), say(R.string.x_one_by_one, sayThings("files", it.size)), zip, files(title, it)) },
+            Option(Option.Kind.PROJECT, say(R.string.opt_everything), say(R.string.opt_everything_line), zip, file("${p[1]}.zip")),
         ))
     }
 }

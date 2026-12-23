@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(com.antharmaya.siphon.model.Words.wrap(base))
+
     private var incoming by mutableStateOf<Incoming?>(null)
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
