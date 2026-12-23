@@ -132,6 +132,57 @@ INIT_JS = r"""
 })();
 """
 
+# Out of sight nobody asks for a new window, so every one is an ad (a popunder, usually fired by the first click,
+# which is siphon's own click on Play). Closing one after it opened can freeze the page that opened it, so none
+# opens: window.open hands back a stand-in the page can talk to, links and forms aimed at a new window stay put,
+# and a frame's own window.open (the usual way around a page's) gets the same. Not for --browse: there the
+# person's own sign-in windows must open.
+NO_WINDOWS_JS = r"""
+(() => {
+  const standIn = (opener) => {
+    const w = { closed: false, opener, name: '', length: 0, frames: [],
+      focus() {}, blur() {}, close() { this.closed = true; }, postMessage() {}, addEventListener() {}, removeEventListener() {},
+      location: { href: 'about:blank', assign() {}, replace() {}, reload() {}, toString() { return 'about:blank'; } } };
+    try { w.document = opener.document.implementation.createHTMLDocument(''); } catch (e) {}
+    w.window = w.self = w.top = w.parent = w;
+    return w;
+  };
+  const shut = (win) => {
+    try {
+      if (!win || win.__siphonShut) return;
+      Object.defineProperty(win, '__siphonShut', { value: true });
+      const open = function () { return standIn(win); };
+      Object.defineProperty(win, 'open', { value: open, writable: false, configurable: false });
+    } catch (e) {}
+  };
+  shut(window);
+  try {
+    const d = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
+    Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', { configurable: true, enumerable: d.enumerable,
+      get() { const w = d.get.call(this); shut(w); return w; } });
+  } catch (e) {}
+  const away = (t) => { t = String(t || '').toLowerCase(); return t !== '' && t !== '_self' && t !== '_parent' && t !== '_top'; };
+  const stay = (e) => {
+    const el = e.target && e.target.closest ? e.target.closest('a[target], area[target]') : null;
+    if (el && away(el.getAttribute('target'))) e.preventDefault();
+  };
+  addEventListener('click', stay, true);
+  addEventListener('auxclick', stay, true);
+  addEventListener('submit', (e) => { if (e.target && away(e.target.getAttribute && e.target.getAttribute('target'))) e.preventDefault(); }, true);
+})();
+"""
+
+async def _shut_window(browser, sess) -> None:
+    try:
+        await sess.send("Runtime.runIfWaitingForDebugger", timeout=5)
+    except Exception:  # noqa: BLE001  already gone
+        pass
+    try:
+        await browser.send("Target.closeTarget", {"targetId": sess.target_id}, timeout=5)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 PLAY_JS = r"""
 async () => {
   let n = 0;
@@ -429,7 +480,8 @@ async def sniff(url: str, opts: SniffOptions, on_found: Callable[[Candidate], No
         version = await browser.send("Browser.getVersion", timeout=10)
         ua_params = ua_override(version.get("product", ""))
         ua = ua_params["userAgent"]
-        init = [INIT_JS] + (["window.__siphonRecord = false;"] if opts.capture == "off" else [])
+        init = [INIT_JS] + (["window.__siphonRecord = false;"] if opts.capture == "off" else []) \
+            + ([] if opts.headed else [NO_WINDOWS_JS])
         bindings = ["__siphonReport", "__siphonChunk", "__siphonBlobDone"]
         blocked = _blocked_patterns() if opts.block_ads else []
         main_ready = asyncio.Event()
@@ -446,8 +498,10 @@ async def sniff(url: str, opts: SniffOptions, on_found: Callable[[Candidate], No
                     pass
                 return
             if sess.type == "page" and sess.opener and not opts.headed and tab.main is not None:
-                # Headless: an ad popunder. Headed: leave it — login popups, the user's own tabs.
-                browser.spawn(browser.send("Target.closeTarget", {"targetId": sess.target_id}, timeout=5))
+                # Headless: an ad popunder that got past NO_WINDOWS_JS. Headed: leave it — login popups, the
+                # user's own tabs. It arrives paused, and the page that opened it can wait on it, so it is let
+                # run before it is closed: closing it paused froze its opener.
+                browser.spawn(_shut_window(browser, sess))
                 return
             await setup_target(sess, init_scripts=init, bindings=bindings, blocked=blocked,
                                user_agent=None if opts.headed else ua_params)

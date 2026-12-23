@@ -57,6 +57,43 @@
     });
   }
 
+  // A new window opens only when the person asked for one: a tap on a link to that very address, or on a button
+  // that says what it opens (signing in, sharing, a download). Any other window, above all one fired by a tap on the
+  // player, is an ad: it never opens, and the page gets a stand-in it can talk to. Closing an ad window once it is
+  // open can freeze the page, and the phone used to load it in place of the video.
+  let tapped = null;
+  let tappedAt = 0;
+  const note = (e) => { tapped = e.target; tappedAt = Date.now(); };
+  for (const k of ['pointerdown', 'mousedown', 'touchstart', 'click']) { try { addEventListener(k, note, true); } catch (e) {} }
+  const where = (u) => { try { return new URL(String(u || 'about:blank'), location.href).href; } catch (e) { return null; } };
+  const SAYS = /sign|log ?in|continue with|connect|share|download|print|help|google|apple|facebook|microsoft|github/i;
+  const asked = (u) => {
+    const el = Date.now() - tappedAt < 1500 && tapped && tapped.closest ? tapped : null;
+    if (!el) return false;
+    const a = el.closest('a[href]');
+    if (a) { const to = where(a.getAttribute('href')); return to !== null && to === where(u); }
+    const b = el.closest('button, [role="button"], input[type="button"], input[type="submit"]');
+    if (!b) return false;
+    return SAYS.test([b.textContent || '', b.value || '', b.getAttribute('aria-label') || '', b.getAttribute('title') || ''].join(' '));
+  };
+  const standIn = () => {
+    const w = { closed: false, opener: window, name: '', focus() {}, blur() {}, close() { this.closed = true; }, postMessage() {},
+      addEventListener() {}, removeEventListener() {}, location: { href: 'about:blank', assign() {}, replace() {}, reload() {} } };
+    w.window = w.self = w;
+    return w;
+  };
+  let shutAt = 0;
+  const opens = window.open;
+  if (typeof opens === 'function') {
+    try {
+      Object.defineProperty(window, 'open', { configurable: false, writable: false, value: function (u) {
+        if (asked(u)) return opens.apply(window, arguments);
+        if (Date.now() - shutAt > 5000) { shutAt = Date.now(); tell('shut'); } // said once, however often a page tries
+        return standIn();
+      } });
+    } catch (e) {}
+  }
+
   // A page that asks for a key plays protected video. Asking which kinds of key exist proves nothing: players do
   // that for open video too.
   const keys = window.MediaKeySession && MediaKeySession.prototype;

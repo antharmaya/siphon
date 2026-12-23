@@ -6,7 +6,7 @@ import android.webkit.JavascriptInterface
  * What assets/page/listen.js can say to the app. Any page can call these, so they carry no address: what a
  * page says is only ever about itself, and is written down only while [saving] is set by the person.
  */
-class PageBridge(private val onPlays: () -> Unit, private val onLocked: () -> Unit) {
+class PageBridge(private val onPlays: () -> Unit, private val onLocked: () -> Unit, private val onShut: () -> Unit = {}) {
     @Volatile var saving: PageRecording? = null
         private set
     @Volatile private var turn = 0
@@ -24,6 +24,9 @@ class PageBridge(private val onPlays: () -> Unit, private val onLocked: () -> Un
     @JavascriptInterface fun plays() = onPlays()
 
     @JavascriptInterface fun locked() { saving?.lock(); onLocked() }
+
+    /** The page tried to open a window nobody asked for (an ad), and it was kept shut. */
+    @JavascriptInterface fun shut() = onShut()
 
     @JavascriptInterface fun track(id: String?, media: String?, mime: String?) { saving?.track(id ?: return, media ?: return, mime.orEmpty()) }
 

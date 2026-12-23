@@ -9,22 +9,28 @@ const code = readFileSync(new URL('../../android/app/src/main/assets/page/listen
 function browser({ rate = 0, blob = false } = {}) {
   const said = [];
   const app = { turn: () => app.at, rate: (t) => (t === app.at ? app.now : 0), at: 3, now: rate };
-  for (const k of ['plays', 'locked', 'track', 'whole', 'bytes', 'place']) app[k] = (...a) => { said.push([k, ...a]); };
+  for (const k of ['plays', 'locked', 'track', 'whole', 'bytes', 'place', 'shut']) app[k] = (...a) => { said.push([k, ...a]); };
   class SourceBuffer { timestampOffset = 0; got = []; full = false; appendBuffer(d) { if (this.full) throw new Error('QuotaExceededError'); this.got.push(d); } changeType() {} }
   class MediaSource { addSourceBuffer() { return new SourceBuffer(); } }
   class MediaKeySession { generateRequest() { return 'asked'; } load() { return 'loaded'; } }
   class HTMLMediaElement { muted = false; playbackRate = 1; loop = true; paused = true; ended = false; currentTime = 0; duration = 60; currentSrc = ''; play() { this.paused = false; return Promise.resolve(); } pause() { this.paused = true; } }
   let n = 0; let tick;
+  const opened = [];
+  const heard = {};
   const page = [];
   const w = {
     SiphonBridge: app, SourceBuffer, MediaSource, MediaKeySession, HTMLMediaElement, Blob,
-    URL: { createObjectURL: () => `blob:x/${n++}` }, btoa, Uint8Array, ArrayBuffer, String, Math, Map, Set, WeakMap, Object, isFinite,
+    URL: Object.assign(class extends URL {}, { createObjectURL: () => `blob:x/${n++}` }), btoa, Uint8Array, ArrayBuffer, String, Math, Map, Set, WeakMap, Object, isFinite, Date,
     document: { querySelectorAll: () => page }, setInterval: (f) => { tick = f; }, Promise,
+    location: { href: 'https://videos.example/watch/1' },
+    open: (...a) => { opened.push(a[0]); return { real: true }; },
+    addEventListener: (k, f) => { (heard[k] ||= []).push(f); },
   };
   w.window = w;
   vm.createContext(w);
   vm.runInContext(code, w);
-  return { w, app, said, page, tick: () => tick(), heard: (k) => said.filter((s) => s[0] === k) };
+  const tap = (target) => { for (const f of heard.pointerdown || []) f({ target }); };
+  return { w, app, said, page, opened, tap, tick: () => tick(), heard: (k) => said.filter((s) => s[0] === k) };
 }
 const bytes = (list) => Buffer.concat(list.map((s) => Buffer.from(s[4], 'base64')));
 
@@ -144,3 +150,38 @@ test('without the app around it, it leaves the page alone', () => {
   vm.runInContext(code, w);
   assert.equal(w.URL.createObjectURL, was);
 });
+
+// What a tap landed on, as the page's elements answer closest().
+const el = ({ link, button } = {}) => ({
+  closest: (sel) => {
+    if (sel.startsWith('a[') && link) return { getAttribute: () => link };
+    if (sel.startsWith('button') && button) return { textContent: button, value: '', getAttribute: () => null };
+    return null;
+  },
+});
+
+test('a window nobody asked for stays shut, and the app hears it once', () => {
+  const b = browser();
+  const w1 = b.w.open('https://ads.example/pop');
+  b.tap(el()); // a tap on the player
+  const w2 = b.w.open('https://ads.example/pop2');
+  b.tap(el({ button: 'Play' }));
+  b.w.open('');
+  assert.deepEqual(b.opened, []);
+  assert.equal(w1.closed, false);
+  w2.close();
+  assert.equal(w2.closed, true, 'the page can close it as if it were there');
+  assert.equal(b.heard('shut').length, 1);
+});
+
+test('a window the person asked for opens', () => {
+  const b = browser();
+  b.tap(el({ link: '/help' }));
+  b.w.open('https://videos.example/help');
+  b.tap(el({ link: 'https://other.example/a' }));
+  b.w.open('https://ads.example/b'); // a link, but not to what opens
+  b.tap(el({ button: 'Continue with Google' }));
+  b.w.open('https://accounts.example/signin');
+  assert.deepEqual(b.opened, ['https://videos.example/help', 'https://accounts.example/signin']);
+});
+
