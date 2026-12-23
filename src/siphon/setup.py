@@ -60,8 +60,8 @@ def capabilities(*, ask_browser: bool = False) -> list[Cap]:
                     "" if ff else "siphon setup ffmpeg", required=True))
 
     js = tools.js_runtime()
-    caps.append(Cap("js", "YouTube", bool(js), f"JS runtime {_where(js)}" if js
-                    else "no deno/node: YouTube's signature challenge can't be solved",
+    caps.append(Cap("js", "players that set a puzzle", bool(js), f"JS runtime {_where(js)}" if js
+                    else "no deno/node: some players' puzzles can't be solved",
                     "" if js else "siphon setup deno", required=True))
 
     ch = find_chrome()
@@ -81,7 +81,7 @@ def capabilities(*, ask_browser: bool = False) -> list[Cap]:
 
     rc = shutil.which("rclone")
     caps.append(Cap("rclone", "cloud destinations", True if rc else None,
-                    f"rclone — {_where(rc)}" if rc else "optional: send downloads to Drive/Dropbox/OneDrive/R2/S3",
+                    f"rclone — {_where(rc)}" if rc else "optional: send downloads to your own cloud storage",
                     "" if rc else "siphon setup rclone"))
 
     ts, cf = shutil.which("tailscale"), shutil.which("cloudflared")

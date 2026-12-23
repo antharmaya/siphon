@@ -170,8 +170,8 @@ def _cloudflared_src(key: str):
 FETCHABLE: dict[str, Fetchable] = {
     "ffmpeg": Fetchable("ffmpeg", "merge video+audio, HLS/DASH, blob-capture remux", 149, _ffmpeg_src,
                         ("-version",), also=("ffprobe",), hint="on macOS: brew install ffmpeg"),
-    "deno": Fetchable("deno", "YouTube (solves its JS signature challenges)", 40, _deno_src),
-    "rclone": Fetchable("rclone", "cloud destinations: Google Drive, Dropbox, OneDrive, R2, S3, 70+", 30,
+    "deno": Fetchable("deno", "solves the puzzles some players set", 40, _deno_src),
+    "rclone": Fetchable("rclone", "cloud destinations: more than 70 kinds of storage", 30,
                         _rclone_src, ("version",)),
     "cloudflared": Fetchable("cloudflared", "a shareable https link to `siphon serve`", 38, _cloudflared_src),
 }

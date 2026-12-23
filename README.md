@@ -43,7 +43,7 @@ On the phone:
 
 | | |
 |---|---|
-| **Video and sound** | More than a thousand sites, playlists and channels, live streams, just the sound, or only the part you name |
+| **Video and sound** | Videos, playlists and channels, live streams, just the sound, or only the part you name |
 | **Songs** | Paste a link to a song, an album or a playlist. When it only plays in its own app, Siphon shows where the same song is open and you pick; its name, artist and cover go inside |
 | **Pictures** | Every picture of a post at full size, whole galleries, and the digitised books of libraries and museums |
 | **Albums** | A page of small pictures that each lead somewhere: Siphon says which are videos, and brings the real files |
@@ -52,7 +52,7 @@ On the phone:
 | **Shared clouds** | Files and whole folders people share from their cloud drives, documents as PDF or Word |
 | **Torrents** | Magnet links and torrent files: see what's inside first, take only what you want |
 | **A whole page** | Every picture it shows, at the largest size, and every file it links to |
-| **What nothing else finds** | Siphon's own browser: play it on the page, and what plays can be kept |
+| **What only shows while it plays** | Siphon's own browser: play it on the page, and what plays can be kept |
 
 ## On your computer
 

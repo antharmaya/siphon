@@ -321,7 +321,7 @@ private fun EnginesPart(prefs: SiphonPrefs, engines: String, updating: Boolean, 
 @Composable
 private fun Together() = Column(Modifier.fillMaxSize().clip(rounded(30.dp)).background(Night.Panel).padding(22.dp), Arrangement.SpaceEvenly) {
     listOf(
-        "The link itself" to "Files, projects, clouds and torrents", "Video and sound" to "yt-dlp, more than a thousand sites", "Pictures and posts" to "At full size, by who made them", "Siphon's browser" to "What no engine knows, as you play it",
+        "The link itself" to "Files, projects, clouds and torrents", "Video and sound" to "yt-dlp, and Siphon's own streams", "Pictures and posts" to "At full size, by who made them", "Siphon's browser" to "What no engine knows, as you play it",
     ).forEachIndexed { i, (name, line) ->
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(14.dp).clip(CircleShape).background(rgb(Streams.LAGOON[i])))
