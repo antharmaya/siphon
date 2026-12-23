@@ -21,7 +21,7 @@ import sys
 import threading
 from pathlib import Path
 
-__version__ = "0.7.4"
+__version__ = "0.7.5"
 
 LOG = Path(os.environ.get("SIPHON_HOST_LOG", Path.home() / ".local/share/siphon/host.log"))
 
