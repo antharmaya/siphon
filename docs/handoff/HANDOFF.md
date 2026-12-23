@@ -12,6 +12,18 @@ session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's pr
 - A player on another site never hears the page's sign-in (`EmbedFinder.tells`). Before 0.7.6 the phone sent the page's
   cookies along when it tried an embedded player.
 - Next: keep the page itself, as a PDF.
+- **The app closing by itself with a torrent.** libtorrent's memory-mapped files bring down Android's own file service
+  (`providers.media.module`, "Check failed: active_nodes_.find(node)") in the shared folder unfinished files are kept in.
+  Android then sends every app with a file open there an interrupt (`vold: Sending Interrupt to pid …`). Seen on the
+  Android 15, 16 and 17 images with the old setting, on none with `TorrentEngine.quiet`, which picks the plain way with
+  files. Never call `setDefaultDiskIO`, and don't use `TorrentBuilder` inside the app: it maps files too. The old way also
+  takes over SIGSEGV and SIGBUS for the process; `TorrentKeepsOffSignalsTest` ends its own process if it comes back.
+- Every web view must answer `onRenderProcessGone`: one that doesn't takes the app with it. `DownloadService` calls
+  `startForeground` on every start and ends with `stopSelfResult`.
+- `WhyClosed` keeps why the app closed, on the phone; `LocalJobRecord.falls` stops a download that took it down twice.
+- `scripts/phone-walk.sh FOLDER_WITH_APK OUT` walks the real app on whatever adb sees; the Phones workflow does it on
+  Android 11 to 17. The Python engine can't start on those emulators (they run a phone's code translated), so there it
+  tests the app, torrents and the browser, not yt-dlp.
 
 ## 2026-12-23: 0.7.5, where downloads go, and choices in step
 

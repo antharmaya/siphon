@@ -12,7 +12,8 @@ import kotlin.random.Random
 
 /**
  * A torrent reads file data, then Java meets an ordinary error. When the torrent library has taken over the process's
- * signals, the whole process ends here, as the app did on a phone; no assertion can say it more clearly.
+ * signals, the whole process ends here; no assertion can say it more clearly. That it is the plain way with files
+ * also keeps the phone's file service standing, which only a phone can show: see scripts/phone-walk.sh.
  */
 class TorrentKeepsOffSignalsTest {
     private fun lengthOf(r: java.util.concurrent.atomic.AtomicReference<String>): Int = r.get().length

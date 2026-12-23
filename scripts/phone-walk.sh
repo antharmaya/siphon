@@ -34,12 +34,12 @@ for s in Connections Library Settings; do tap "$s"; shot "$s"; adb shell input k
 echo "a torrent"
 adb shell am start -W -a android.intent.action.VIEW -d "'$magnet'" -n $app/com.antharmaya.siphon.MainActivity > /dev/null; sleep 25; shot torrent-looked; alive torrent-looked
 tap 'Get all' || tap 'Get it'; sleep 6; tap 'Not now'; shot torrent-started; alive torrent-started
-tap 'Big Buck'; sleep 2; tap 'Inside'; shot torrent-inside
+tap 'Big Buck'; sleep 2; tap 'See inside'; sleep 2; shot torrent-inside
 for i in 1 2 3 4 5 6; do sleep 10; alive "torrent-$((i * 10))s"; done; shot torrent-later
 
 echo "an article, in Siphon's own browser, and the part that draws it falling over"
 adb shell am start -W -a android.intent.action.VIEW -d https://example.com -n $app/com.antharmaya.siphon.MainActivity > /dev/null; sleep 40; shot page; alive page
-tap 'Open the page' || { tap 'Close'; tap 'See what a page'; tap 'Open the browser'; }; sleep 8; shot browser
+adb shell am start -W -a android.intent.action.VIEW -d https://example.com --ez siphon.page true -n $app/com.antharmaya.siphon.MainActivity > /dev/null; sleep 10; shot browser
 adb root > /dev/null 2>&1; sleep 4; adb wait-for-device
 pid=$(adb shell ps -A -o PID,NAME | grep -iE 'sandboxed_process|webview.*sandbox' | awk '{print $1}' | head -1)
 [ -n "$pid" ] && { adb shell kill -9 "$pid"; echo "  its drawing part was ended"; sleep 6; }

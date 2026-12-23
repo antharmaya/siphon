@@ -272,10 +272,11 @@ class TorrentEngine(private val kept: File) {
 
     companion object {
         /**
-         * Files are read and written the plain way. libtorrent's other way (files mapped into memory) puts its own
-         * handlers on the signals the whole app shares, SIGSEGV and SIGBUS, from the first piece on. Android's runtime uses
-         * those for its everyday work; what libtorrent doesn't know as its own, it answers by ending the process.
-         * It also counts every mapped file as memory the app uses.
+         * Files are read and written the plain way. libtorrent's other way maps them into memory, and on Android 11 and
+         * newer that brings down the phone's own file service, which looks after the folder they are in. Android then
+         * stops every app with a file open there: Siphon closed seconds after a torrent began, each time it was opened.
+         * The other way also puts libtorrent's own handlers on SIGSEGV and SIGBUS for the whole process, and counts every
+         * mapped file as memory the app uses.
          */
         internal fun quiet(p: SessionParams): SessionParams = p.apply { setPosixDiskIO() }
 
