@@ -204,7 +204,7 @@ class Browser:
         proc = await asyncio.create_subprocess_exec(*argv, stdout=asyncio.subprocess.DEVNULL,
                                                     stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
         port_file = udd / "DevToolsActivePort"
-        for _ in range(150):  # up to 15s for a cold start
+        for _ in range(450):  # up to 45s: the first start on a cold, busy machine is slow
             if port_file.exists() and len(lines := port_file.read_text().split()) >= 2:
                 break
             if proc.returncode is not None:
@@ -212,7 +212,7 @@ class Browser:
             await asyncio.sleep(0.1)
         else:
             proc.kill()
-            raise CDPError("Chrome didn't open its DevTools port within 15s")
+            raise CDPError("Chrome didn't open its DevTools port within 45s")
         ws = await connect(f"ws://127.0.0.1:{lines[0]}{lines[1]}", max_size=None, ping_interval=None,
                            open_timeout=10)
         return cls(proc, ws, udd, ephemeral)
