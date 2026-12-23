@@ -6,6 +6,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import com.antharmaya.siphon.model.detail
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -80,15 +85,21 @@ fun steps(j: UnifiedJob): List<Step> {
     val n = when {
         j.status == "done" -> 9
         w.mark == MarkState.JOINING -> 2
-        j.stage == "uploading" -> 3
+        j.stage == "uploading" -> if (post) 2 else 3
         j.stage == "downloading" || j.stage == "live" || j.progress != null -> 1
         else -> 0
     }
     val live = j.status == "active" || (j.status == "held" && j.stage == "inspecting")
-    val names = if (post) listOf("Find them" to "Found them", (if (j.pieces == 1) "Bring it here" else "Bring all ${j.pieces} here") to "Brought here", "Save them" to "Saved") else listOf("Find it" to "Found it", (if (j.stage == "live") "Save it as it plays" else "Bring it here") to "Brought it here", (if (j.audioOnly) "Get the sound ready" else "Join picture and sound") to "Put it together", (if (elsewhere(j)) "Store it on ${j.subtitleSource.removePrefix("Box · ")}" else "Save it") to "Saved it")
+    val get = when { j.stage == "live" -> "Record it as it plays"; post && j.pieces != 1 -> "Download all ${j.pieces}"; j.audioOnly -> "Download the sound"; else -> "Download it" }
+    val save = if (elsewhere(j)) "Save on ${j.subtitleSource.removePrefix("Box · ")}" else "Save to Downloads"
+    val names = listOfNotNull(
+        "Get the details" to "Got the details", get to (if (j.stage == "live") "Recorded" else "Downloaded"),
+        if (post) null else (if (j.audioOnly) "Prepare the sound" else "Put video and sound together") to (if (j.audioOnly) "Sound prepared" else "Video and sound together"),
+        save to "Saved",
+    )
     return names.mapIndexed { i, (doing, did) ->
         val at = if (i < n) Step.At.DONE else if (i == n && live) Step.At.NOW else Step.At.NEXT
-        Step(if (at == Step.At.DONE) did else doing, if (at == Step.At.NOW && i == 1) j.progress?.speed?.substringBefore(" · ").orEmpty() else "", at)
+        Step(if (at == Step.At.DONE) did else doing, if (at == Step.At.NOW && i == 1) j.progress?.percent?.let { "${it.toInt()}%" }.orEmpty() else "", at)
     }
 }
 
@@ -153,7 +164,7 @@ fun JobScreen(
                     Column(Modifier.weight(1f)) {
                         Big(job.displayTitle, 26.sp)
                         Gap(4.dp)
-                        Text(listOfNotNull(w.text, speed(job)?.takeIf { it.endsWith("left") || it.endsWith("so far") } ?: away(job)?.replaceFirstChar { it.lowercase() }?.takeIf { it.removePrefix("on ") !in w.text }).joinToString(", "), color = w.tone.color, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text(listOfNotNull(w.text, away(job)?.replaceFirstChar { it.lowercase() }?.takeIf { it.removePrefix("on ") !in w.text }).joinToString(", "), color = w.tone.color, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 when {
@@ -172,7 +183,14 @@ fun JobScreen(
                         Say(listOf(inside.giversSay, inside.says).firstOrNull { it.isNotBlank() } ?: w.text, size = 15.sp)
                         if (partsOf(inside, reins).isNotEmpty()) SmallButton("See inside", { within = true })
                     }
-                    else -> Column { val s = steps(job); s.forEachIndexed { i, x -> StepRow(x, i == s.lastIndex) } }
+                    else -> Column {
+                        // How long it has stood at this step: a wait that isn't explained looks like something broken.
+                        var waited by remember(job.id, w.mark) { androidx.compose.runtime.mutableLongStateOf(0L) }
+                        LaunchedEffect(job.id, w.mark) { while (true) { kotlinx.coroutines.delay(1_000); waited++ } }
+                        if (w.mark == MarkState.ARRIVING && job.progress?.percent != null) { Bar(w.progress ?: 0f); Gap(18.dp) }
+                        val s = steps(job)
+                        s.forEachIndexed { i, x -> StepRow(x, i == s.lastIndex, if (x.at == Step.At.NOW) JobWords.detail(job, waited) else null) }
+                    }
                 }
                 Gap(8.dp)
             }
@@ -192,7 +210,7 @@ fun JobScreen(
                 }
             }
             // Not the end of the road: the page itself may play it, and what plays can be kept.
-            val way = @Composable { if (job.status == "error" && job.origin == JobOrigin.LOCAL && job.sendingTo == null && job.url.startsWith("http") && !FailureReason.needsSignIn(job.error)) SmallLink("Open its page in Siphon's browser") { onBrowse(job.url) } }
+            val way = @Composable { if (job.status == "error" && FailureReason.isRobotCheck(job.error) && job.origin == JobOrigin.LOCAL) SmallLink("Sign in to ${SiphonFormatters.host(job.url)} instead", onSignIn) else if (job.status == "error" && job.origin == JobOrigin.LOCAL && job.sendingTo == null && job.url.startsWith("http") && !FailureReason.needsSignIn(job.error)) SmallLink("Open its page in Siphon's browser") { onBrowse(job.url) } }
             val drop = @Composable { m: Modifier ->
                 QuietButton(
                     if (!sure) (if (open) "Stop and remove" else "Remove from this list") else if (open) "Yes, stop it" else "Yes, remove it. Files stay",
@@ -218,17 +236,30 @@ private fun Facts(job: UnifiedJob) = Column(verticalArrangement = Arrangement.sp
     ).forEach { (k, v) -> Row { Say(k, modifier = Modifier.width(92.dp)); Say(v, Night.Ink, weight = FontWeight.Medium) } }
 }
 
+/** How much of it is here, as everyone knows it. */
 @Composable
-private fun StepRow(s: Step, last: Boolean) {
+private fun Bar(part: Float) {
+    val now by androidx.compose.animation.core.animateFloatAsState(part.coerceIn(0f, 1f), androidx.compose.animation.core.tween(LocalLook.current.ms(500)), label = "bar")
+    Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Night.PanelHigh).semantics { progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(part, 0f..1f) }) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(now).clip(CircleShape).background(Night.Live))
+    }
+}
+
+/** [detail]: what is happening at this moment, under the step it belongs to. */
+@Composable
+private fun StepRow(s: Step, last: Boolean, detail: String? = null) {
     val done = s.at == Step.At.DONE
-    Row(Modifier.fillMaxWidth().height(54.dp).drawBehind {
-        if (!last) drawLine(if (done) Night.Good else Night.PanelHigh, Offset(14.dp.toPx(), 28.dp.toPx()), Offset(14.dp.toPx(), 56.dp.toPx()), 6.dp.toPx())
+    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).drawBehind {
+        if (!last) drawLine(if (done) Night.Good else Night.PanelHigh, Offset(14.dp.toPx(), 28.dp.toPx()), Offset(14.dp.toPx(), size.height + 2.dp.toPx()), 6.dp.toPx())
     }, Arrangement.spacedBy(16.dp)) {
         Box(Modifier.size(28.dp).clip(CircleShape).background(when (s.at) { Step.At.DONE -> Night.Good; Step.At.NOW -> Night.Live; Step.At.NEXT -> Night.PanelHigh }), Alignment.Center) {
             if (done) Ic(R.drawable.ph_check_bold, null, 16.dp, Color(0xFF04140D)) else Box(Modifier.size(if (s.at == Step.At.NOW) 16.dp else 20.dp).clip(CircleShape).background(Night.Bg))
         }
-        Text(s.text, Modifier.weight(1f).padding(top = 2.dp), if (s.at == Step.At.NEXT) Night.Muted else Night.Ink, fontSize = 17.sp, fontWeight = if (s.at == Step.At.NOW) FontWeight.SemiBold else FontWeight.Medium)
-        if (s.side.isNotEmpty()) Text(s.side, Modifier.padding(top = 3.dp), Night.Live, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.weight(1f).padding(top = 2.dp, bottom = if (detail != null) 18.dp else 0.dp)) {
+            Text(s.text, color = if (s.at == Step.At.NEXT) Night.Muted else Night.Ink, fontSize = 17.sp, fontWeight = if (s.at == Step.At.NOW) FontWeight.SemiBold else FontWeight.Medium)
+            if (detail != null) Say(detail, size = 15.sp, modifier = Modifier.padding(top = 3.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
+        }
+        if (s.side.isNotEmpty()) Text(s.side, Modifier.padding(top = 3.dp), Night.Live, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

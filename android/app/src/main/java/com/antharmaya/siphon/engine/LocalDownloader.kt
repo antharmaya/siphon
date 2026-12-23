@@ -104,7 +104,7 @@ class LocalDownloader(
     val torrents = Torrents(context)
     private val ahead = Ahead(File(context.cacheDir, "ahead").apply { deleteRecursively() }) { url, headers ->
         ytDlpLock.readLock().lock()
-        try { runner.ytDlp(headers.flatMap { (k, v) -> listOf("--add-header", "$k:$v") } + listOf("--dump-single-json", "--no-warnings", "--no-playlist", "--", url), "ahead-${url.hashCode()}").out } finally { ytDlpLock.readLock().unlock() }
+        try { askVideo(url, headers, "ahead-${url.hashCode()}") { it + listOf("--dump-single-json", "--no-warnings", "--no-playlist", "--", url) }.out } finally { ytDlpLock.readLock().unlock() }
     }
     private val leftLooks: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val runner = Runner(context, httpClient)
@@ -283,7 +283,7 @@ class LocalDownloader(
         val page = java.util.concurrent.FutureTask { if (YOUTUBE.containsMatchIn(url)) null else told ?: eye.look(url, useInAppSignIn()) { enough.get() || lookId in leftLooks } }.also { Thread(it, "$lookId-p").start() }
         val quick = lookForVideo(url, signed, lookId, cap, quick = true)
         // The quick way reads what a video is without YouTube's puzzle; some answer only the full way.
-        val video = if ((quick is LinkLook.Unknown || quick is LinkLook.Locked) && YOUTUBE.containsMatchIn(url)) lookForVideo(url, signed, lookId, cap) else quick
+        val video = if ((quick is LinkLook.Unknown || quick is LinkLook.Locked || quick is LinkLook.Doubted) && YOUTUBE.containsMatchIn(url)) lookForVideo(url, signed, lookId, cap) else quick
         val generic = video is LinkLook.Single && video.site.equals("Generic", true)
         val plain = (video is LinkLook.Single || video is LinkLook.Collection) && !generic && !MIXED.containsMatchIn(SiphonFormatters.host(url))
         if (plain) enough.set(true) // a video site's video is the whole answer
@@ -510,10 +510,49 @@ class LocalDownloader(
         if (OutputCheck.inspect(out).ok) { file.delete(); out } else { out.delete(); file }
     }.getOrDefault(file)
 
+    private val doors = Doors()
+
+    /**
+     * yt-dlp, as someone the site doesn't know. When it takes this phone for a robot the other ways are tried, and only
+     * when the site shows its door does the person's own sign-in come along: with one, video sites answer a stricter way.
+     * [args] gets what has to be said on the way (headers, address).
+     */
+    private fun askVideo(url: String, headers: Map<String, String>, id: String, stop: () -> Boolean = { false }, onLog: (String) -> Unit = {}, onLine: ((String) -> Unit)? = null, patient: Boolean = false, args: (List<String>) -> List<String>): Runner.Ran {
+        fun say(h: Map<String, String>) = h.flatMap { (k, v) -> listOf("--add-header", "$k:$v") }
+        fun knows(h: Map<String, String>) = h.keys.any { it.equals("Cookie", true) }
+        val stranger = if (YOUTUBE.containsMatchIn(url)) headers.filterKeys { !it.equals("Cookie", true) } else headers
+        val robot = { e: Exception -> FailureReason.isRobotCheck(ytdlpError(e)) }
+        val next = { _: Doors.Way -> onLog("The site took this phone for a robot. Asking another way") }
+        val ask = { w: Doors.Way -> runner.ytDlp(args(say(stranger) + w.args), id, onLine) }
+        return try { doors.through(robot, stop, next, ask) } catch (e: IOException) {
+            val why = ytdlpError(e)
+            val doubted = FailureReason.isRobotCheck(why)
+            if (stop() || !doubted && !FailureReason.needsSignIn(why)) throw e
+            // What helps a person helps here: the page opened once in the phone's own browser makes it an ordinary visitor.
+            if (doubted && useInAppSignIn() && System.currentTimeMillis() - visited > VISIT_LASTS_MS) {
+                onLog("Opening the page once, as a visitor")
+                visited = System.currentTimeMillis()
+                runCatching { eye.look(url, true, stop) }
+            }
+            val visitor = withSignIn(url, stranger)
+            if (stop() || !knows(visitor) && !patient) throw e
+            try {
+                if (!knows(visitor)) throw e
+                if (!doubted) onLog("Asking with your sign-in")
+                runner.ytDlp(args(say(visitor)), id, onLine)
+            } catch (e2: IOException) {
+                if (stop() || !patient || !robot(e2)) throw e2
+                doors.patiently(robot, stop, next, { onLog("The site holds back for a moment. Trying again in $it seconds") }, waitFirst = true) { w -> runner.ytDlp(args(say(withSignIn(url, stranger)) + w.args), id, onLine) }
+            }
+        }
+    }
+    /** When a page was last opened only to be let in. */
+    @Volatile private var visited = 0L
+
     /** All a YouTube download needs, in two or three seconds; null when the full way is needed after all. */
     private fun readQuickly(url: String, headers: Map<String, String>, id: String): File? = runCatching {
         ytDlpLock.readLock().lock()
-        val out = try { runner.ytDlp(headers.flatMap { (k, v) -> listOf("--add-header", "$k:$v") } + QUICK + listOf("--dump-single-json", "--no-warnings", "--no-playlist", "--", url), id).out } finally { ytDlpLock.readLock().unlock() }
+        val out = try { askVideo(url, headers, id) { it + QUICK + listOf("--dump-single-json", "--no-warnings", "--no-playlist", "--", url) }.out } finally { ytDlpLock.readLock().unlock() }
         if (!FoundFormats.whole(out)) return null
         File(context.cacheDir, "read-$id.json").apply { writeText(out) }
     }.getOrNull()
@@ -524,16 +563,14 @@ class LocalDownloader(
             // A video address that also names its playlist (watch?v=…&list=…) is the video;
             // "Download entire playlist" still takes the whole list.
             addAll(listOf("--flat-playlist", "--dump-single-json", "--no-warnings", "--no-playlist", "--playlist-end", "$cap"))
-            headers.forEach { (k, v) -> addAll(listOf("--add-header", "$k:$v")) }
-            add("--"); add(url)
         }
         ytDlpLock.readLock().lock()
         return try {
-            val out = runner.ytDlp(args, lookId).out
+            val out = askVideo(url, headers, lookId, { lookId in leftLooks }) { args + it + listOf("--", url) }.out
             if (quick && YOUTUBE.containsMatchIn(url) && FoundFormats.whole(out)) ahead.keep(url, headers, out)
             LinkLooks.parse(out, cap)
         } catch (e: Exception) {
-            if (FailureReason.needsSignIn(ytdlpError(e))) LinkLook.Locked else LinkLook.Unknown
+            ytdlpError(e).let { if (FailureReason.isRobotCheck(it) && YOUTUBE.containsMatchIn(url)) LinkLook.Doubted else if (FailureReason.needsSignIn(it)) LinkLook.Locked else LinkLook.Unknown }
         } finally {
             ytDlpLock.readLock().unlock()
         }
@@ -583,10 +620,11 @@ class LocalDownloader(
         httpClient.newCall(okhttp3.Request.Builder().url(url).asked(Asked(url)).build()).execute().use { r -> if (r.isSuccessful) torrents.keep(r.body.bytes()) else null }
     }.getOrNull()
 
-    private fun downloadTorrent(job: LocalJobRecord, magnet: String, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
+    private fun downloadTorrent(job: LocalJobRecord, magnet: String, onStage: (String) -> Unit, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
         val dir = workDir(job.id)
         val files = torrents.download(magnet, Picks.chosen(job.selectedFormat), dir, { choices().limitKb }, job.id, onProgress, onLog, isCancelled)
-        // The bytes were checked against the torrent itself, so they are saved as they are.
+        // The bytes were checked against the torrent itself, so they are saved as they are. A large one takes a while to move.
+        onStage("uploading")
         val saved = files.map { save(it, it.name, null, "torrent") }
         dir.deleteRecursively()
         return LocalDownloadResult(job.title ?: Magnets.name(magnet) ?: saved[0].name, saved, saved.sumOf { it.sizeBytes ?: 0L }, listOf(listOf("torrent", "${saved.size} file(s)")), JobChoice(source = "torrent", kind = "file", note = "${saved.size} file(s)"))
@@ -750,9 +788,8 @@ class LocalDownloader(
 
         ensureInitialized().getOrThrow()
         onLog("Inspecting formats with yt-dlp...")
-        val args = withSignIn(url, headers).flatMap { (k, v) -> listOf("--add-header", "$k:$v") } + listOf("--dump-json", "--no-warnings", "--no-playlist", "--", url)
         ytDlpLock.readLock().lock()
-        val info = try { FoundFormats.parse(runner.ytDlp(args, "inspect-${url.hashCode()}").out) } finally { ytDlpLock.readLock().unlock() }
+        val info = try { FoundFormats.parse(askVideo(url, withSignIn(url, headers), "inspect-${url.hashCode()}") { it + listOf("--dump-json", "--no-warnings", "--no-playlist", "--", url) }.out) } finally { ytDlpLock.readLock().unlock() }
         pageTitle = info.title
         items += FoundItem(kind = "video", source = "ytdlp", title = info.title, note = info.site, details = FoundDetails(duration = info.seconds, formats = info.formats))
         onLog("Found ${info.formats.size} format(s) via ${info.site ?: "yt-dlp"}")
@@ -813,7 +850,7 @@ class LocalDownloader(
             onStage("resolving")
             fromPictures(job, headers, tried, onStage, onProgress, onLog, isCancelled)?.let { return it }
         }
-        if (Magnets.isOne(job.url)) { onStage("downloading"); return downloadTorrent(job, job.url, onProgress, onLog, isCancelled) }
+        if (Magnets.isOne(job.url)) { onStage("downloading"); return downloadTorrent(job, job.url, onStage, onProgress, onLog, isCancelled) }
         if (engine == LocalEngineMode.AUTO) {
             onStage("resolving")
             sites.address(job.url)?.let { a -> onStage("downloading"); return downloadAddress(job, a, onProgress, onLog, isCancelled) }
@@ -855,7 +892,7 @@ class LocalDownloader(
             val elapsed = String.format("%.1fs", (System.currentTimeMillis() - t0) / 1000.0)
             if (probe != null && (probe.isDirectDownload || engine == LocalEngineMode.DIRECT)) {
                 tried += listOf("direct", "${probe.mimeType} ($elapsed)")
-                if (isTorrent(probe)) torrentAt(job.url, probe)?.let { m -> onStage("downloading"); return downloadTorrent(job, m, onProgress, onLog, isCancelled) }
+                if (isTorrent(probe)) torrentAt(job.url, probe)?.let { m -> onStage("downloading"); return downloadTorrent(job, m, onStage, onProgress, onLog, isCancelled) }
                 onLog("Downloading direct: ${probe.filename}")
                 onStage("downloading")
                 val saved = try { downloadDirectResumable(
@@ -1046,7 +1083,6 @@ class LocalDownloader(
             args += listOf("--continue")
             // Each connection would keep to the limit by itself, so with a limit there is one.
             args += listOf("-N", if (choice.limitKb > 0) "1" else "4")
-            headers.forEach { (k, v) -> args += listOf("--add-header", "$k:$v") }
 
             if (!job.playlist) {
                 args += listOf("--no-playlist")
@@ -1091,14 +1127,16 @@ class LocalDownloader(
 
             // Read already, while the person was looking at it? Then it starts at once.
             val known = if (target == job.url && !job.playlist && YOUTUBE.containsMatchIn(target)) (ahead.take(target, headers, isCancelled) ?: readQuickly(target, headers, job.id)) else null
-            onStage("downloading")
             val tStart = System.currentTimeMillis()
             var parts = PartProgress()
+            var begun = false
             args += listOf("--no-warnings", "--progress-template", "download:$PROGRESS")
-            fun go(from: List<String>) = runner.ytDlp(args + from, job.id) { line ->
+            fun go(from: List<String>) = askVideo(target, headers, job.id, isCancelled, onLog, patient = true, onLine = { line ->
                 val p = progressOf(line)
+                // Said when it is so: before this the site is still being asked.
+                if (!begun && (p != null || line.startsWith("[download] Destination:"))) { begun = true; onStage("downloading") }
                 if (p == null) { parts.hear(line); if (line.isNotBlank()) onLog(line) } else onProgress(p.copy(percent = p.percent?.let(parts::whole)))
-            }
+            }) { args + it + from }
             fun all() { ytDlpLock.readLock().lock(); try {
                 if (known == null || !known.exists()) go(listOf("--", target)) else try {
                     onLog("Already read")
@@ -1134,6 +1172,7 @@ class LocalDownloader(
             // is checked under that name before any is saved.
             val named = outputs.map { f -> f to ContainerNames.followBytes(if (asSong) Songs.fileName(Song(job.title.orEmpty(), job.author.orEmpty()).name) + "." + f.extension else f.name, f) }
             named.forEach { (f, name) -> requireMedia(f, name) }
+            onStage("uploading")
             val savedRefs = named.map { (f, name) ->
                 save(f, name, null, job.url)
             }
@@ -1250,6 +1289,7 @@ class LocalDownloader(
         private val OpenPost.hasPictures get() = pieces.any { it.kind == "image" }
         private fun OpenPost.look() = LinkLook.Post(title, pieces.map { Piece(it.url, it.preview ?: it.url.takeIf { _ -> it.kind == "image" }, it.kind != "image") }, author = author, engine = Picks.OPEN, truncated = truncated)
 
+        private const val VISIT_LASTS_MS = 10 * 60_000L
         private val YOUTUBE = Regex("""^https?://(?:[\w-]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be)/""", RegexOption.IGNORE_CASE)
         /**
          * YouTube without its puzzle: three times as fast. Which of YouTube's players still answers that way changes

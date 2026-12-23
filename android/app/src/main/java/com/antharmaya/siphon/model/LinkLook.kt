@@ -51,6 +51,8 @@ sealed class LinkLook {
     data class Gone(val why: String) : LinkLook()
     /** The site wants a sign-in before it shows anything. */
     data object Locked : LinkLook()
+    /** The site takes this phone for a robot, whichever way it was asked. */
+    data object Doubted : LinkLook()
     /** The page was read whole, and there is nothing on it to take. */
     data object Empty : LinkLook()
     /** Nothing was learned (no answer, an error, or a page yt-dlp doesn't know): download as usual. */

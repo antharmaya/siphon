@@ -38,7 +38,7 @@ object DownloadPump {
         if (one != null) DownloadNotifications.showProgress(context, one.key, one.value.title, one.value.text, one.value.percent)
         else if (all.isNotEmpty()) {
             val percent = all.values.sumOf { it.percent ?: 0 } / all.size
-            DownloadNotifications.showProgress(context, null, "${all.size} arriving", "$percent%: " + all.values.joinToString(", ") { it.title }, percent)
+            DownloadNotifications.showProgress(context, null, "${all.size} downloading", "$percent%: " + all.values.joinToString(", ") { it.title }, percent)
         }
     }
 
@@ -123,16 +123,16 @@ object DownloadPump {
         val stop = AtomicReference<Stop?>(null)
         stops[job.id] = stop
         val label = job.title?.takeIf { it.isNotBlank() } ?: job.url.substringAfter("://").take(42)
-        show(context, job.id, Showing(label, "Finding it", null))
+        show(context, job.id, Showing(label, "Getting the details", null))
         try {
-            var word = if (job.sending.isEmpty()) "Arriving" else "Sending"
+            var word = if (job.sending.isEmpty()) "Downloading" else "Sending"
             val run = if (job.sending.isEmpty()) repo.localDownloader::executeJob else repo.sender::run
             val result = run(
                 job,
                 { st ->
                     repo.updateLocalStage(job.id, st)
-                    if (st == "live") word = "Saving it live" else if (word == "Saving it live") word = "Arriving"
-                    show(context, job.id, Showing(label, if (st == "downloading" || st == "uploading" || st == "live") word else "Finding it", null))
+                    if (st == "live") word = "Recording live" else if (word == "Recording live") word = "Downloading"
+                    show(context, job.id, Showing(label, if (st == "uploading" && job.sending.isEmpty()) "Saving to Downloads" else if (st == "downloading" || st == "uploading" || st == "live") word else "Getting the details", null))
                 },
                 { p: JobProgress ->
                     repo.updateLocalProgress(job.id, p)

@@ -10,7 +10,7 @@ class PointTest {
     @Test fun aListOfSongsSaysWhereTheyComeFrom() {
         val songs = LinkLook.Collection("Warm", "Spotify", listOf(1, 2).map { LinkLook.Entry(it, "https://open.spotify.com/track/$it", "Song $it", 200.0, kind = "song") }, false, null, "tracks")
         val q = Quick.of(base.url, songs, base, false)
-        assertEquals("Get all 2 from there", q.button)
+        assertEquals("Download all 2 from there", q.button)
         assertEquals(Picks.SONG_BEST, q.options?.formatSelector); assertEquals(true, q.options?.playlist)
         assertEquals("a picked song carries the same yes", Picks.SONG_BEST, Picks.item("song"))
     }

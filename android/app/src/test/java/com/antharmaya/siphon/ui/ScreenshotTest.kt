@@ -118,6 +118,11 @@ class ScreenshotTest {
     @Test fun homeList() = shoot("home-list", look = Look(home = com.antharmaya.siphon.ui.theme.HomeStyle.LIST)) { home(listOf(arriving, locked) + saved) }
     @Test fun homeEmpty() = shoot("home-empty") { home(emptyList()) }
     @Test fun jobArriving() = shoot("job") { job(arriving) }
+    @Test fun jobAsking() = shoot("job-asking") { job(arriving.copy(stage = "resolving", progress = null)) }
+    @Test fun jobJoining() = shoot("job-joining") { job(arriving.copy(logs = listOf("[Merger] Merging formats into x"))) }
+    @Test fun jobSaving() = shoot("job-saving") { job(arriving.copy(stage = "uploading", progress = JobProgress(100.0))) }
+    @Test fun jobDoubted() = shoot("job-doubted") { job(arriving.copy(status = "error", stage = "failed", progress = null, error = "[youtube] x: Sign in to confirm you\u2019re not a bot. Use --cookies")) }
+    @Test fun lookDoubted() = shoot("look-doubted") { look(LinkLook.Doubted) }
     @Test fun jobNeeds() = shoot("job-needs", 2.4f) { job(locked) }
     @Test fun jobDone() = shoot("job-done") { job(saved[0].copy(savedFiles = listOf(file("a.mp4", "video/mp4")))) }
     @Test fun groupScreen() = shoot("group") { GroupScreen(HomeItem.Many("g", "Open movie talks", group), {}, {}, {}, {}, {}, {}) }

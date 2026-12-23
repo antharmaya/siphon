@@ -11,12 +11,17 @@ object FailureReason {
 
     private const val SIGN_IN = "The site wants you signed in to get this one."
 
+    private const val ROBOT = "The site isn't sure this phone is a person, so it holds this back. Siphon tried for a few minutes. It usually passes with a little more time, or right away on another network: Wi-Fi instead of mobile data, or the other way round."
+
     private const val LOCKED = "This one only plays in the site's own app or player."
 
     // First match wins, so the more specific causes come first.
     private val RULES = listOf(
         rule("""\bDRM\b|widevine|playready|fairplay|only plays in the site.s own""",
             LOCKED),
+        // Its text says "sign in" too, but signing in isn't what is asked.
+        rule("""not a (ro)?bot|(are|re) human|unusual traffic|automated (queries|requests)|\bcaptcha\b""",
+            ROBOT),
         rule("""more local network""",
             "This link leads into a private network, so Siphon didn't follow it."),
         rule("""isn't valid media:.*\bHTML\b|isn't valid media:.*\bpage\b""",
@@ -49,6 +54,9 @@ object FailureReason {
 
     /** The one failure the person can fix themselves: signing in to the site. */
     fun needsSignIn(error: String?): Boolean = !error.isNullOrBlank() && plain(error) == SIGN_IN
+
+    /** The site takes this phone for a program. Another way of asking, another network or a little time helps. */
+    fun isRobotCheck(error: String?): Boolean = !error.isNullOrBlank() && plain(error) == ROBOT
 
     /** Trying again won't change it. */
     fun isLocked(error: String?): Boolean = !error.isNullOrBlank() && plain(error) == LOCKED

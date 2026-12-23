@@ -123,6 +123,7 @@ fun linkFacts(url: String, look: LinkLook?, peek: PagePeek.Peek?): LinkFacts {
         is LinkLook.Offer -> LinkFacts(look.title ?: peek?.title, look.picture ?: peek?.image, look.line ?: "Take what you came for from $host", LibraryItem.Kind.PHOTO, false)
         is LinkLook.Gone -> LinkFacts(peek?.title, peek?.image, look.why, LibraryItem.Kind.FILE, false)
         LinkLook.Empty -> LinkFacts(peek?.title, peek?.image, "Nothing to download here. Open the page to catch what plays.", LibraryItem.Kind.FILE, false)
+        LinkLook.Doubted -> LinkFacts(peek?.title, peek?.image, "$host isn't sure this phone is a person and holds back for now. Try in a few minutes, or change between Wi-Fi and mobile data", LibraryItem.Kind.VIDEO, false)
         LinkLook.Locked -> LinkFacts(peek?.title, peek?.image, "$host wants you signed in to see this", LibraryItem.Kind.VIDEO, false)
         is LinkLook.Post -> LinkFacts(look.title ?: peek?.title, look.pieces.firstOrNull()?.picture ?: peek?.image, postLine(look) + ", from $host", LibraryItem.Kind.PHOTO, false)
         is LinkLook.Collection -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, "${count(look)}${total(look)}, from $host" + if (look.entries.firstOrNull()?.kind == "song") "\nThey only play in their own app. They are open elsewhere too." else "", if (look.noun == "files") LibraryItem.Kind.FILE else if (look.noun == "tracks") LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
@@ -202,7 +203,7 @@ fun LookScreen(
     val offer = look as? LinkLook.Offer
     var taken by rememberSaveable(url) { mutableStateOf(0) }
     val option = offer?.options?.getOrNull(taken)
-    val shown = option?.look ?: look // what "Get it" is about
+    val shown = option?.look ?: look // what "Download" is about
     val many = (shown as? LinkLook.Collection)?.takeIf { it.entries.isNotEmpty() }
     val post = shown as? LinkLook.Post
     val pieces = post?.pieces.orEmpty()
@@ -254,7 +255,7 @@ fun LookScreen(
                                 Panel(panel == "quality") { Qualities(preset, phone) { preset = it; panel = "" } }
                             }
                             val place = spots.firstOrNull { it.id == dest } ?: spots[0]
-                            Line(place.icon, "Lands ${place.on}", place.line, panel == "place", spots.size > 1) { panel = if (panel == "place") "" else "place" }
+                            Line(place.icon, "Saves to ${place.on.removePrefix("on ").removePrefix("in ")}", place.line, panel == "place", spots.size > 1) { panel = if (panel == "place") "" else "place" }
                             Panel(panel == "place") { Tiles(spots, dest) { dest = it; panel = "" } }
                             if (torrent) Say("While it arrives you also share it: others in the torrent can see this phone's internet address. That stops once it's here.", size = 14.5.sp, modifier = Modifier.padding(top = 8.dp))
                             if (plays && offer?.song == null) {
@@ -276,21 +277,23 @@ fun LookScreen(
                 else if (look == LinkLook.Empty) MainButton("Open the page", { onBrowse(url.orEmpty()) }, icon = R.drawable.ph_globe_simple)
                 else MainButton(
                     when {
-                        held?.entries?.size == 1 -> "Get it"
+                        held?.entries?.size == 1 -> "Download"
                         many != null -> "Choose from ${many.entries.size}"
-                        post?.truncated == true -> "Get everything"
-                        post != null && post.pieces.size > 1 -> "Get all ${post.pieces.size}"
+                        post?.truncated == true -> "Download everything"
+                        post != null && post.pieces.size > 1 -> "Download all ${post.pieces.size}"
+                        look == LinkLook.Doubted -> "Try anyway"
                         review && plays -> "See the qualities"
-                        dest != "device" -> "Get it ${places(state).firstOrNull { it.id == dest }?.on.orEmpty()}"
-                        offer?.song != null -> "Get it from there"
-                        else -> "Get it"
+                        dest != "device" -> "Download ${places(state).firstOrNull { it.id == dest }?.on.orEmpty()}"
+                        offer?.song != null -> "Download from there"
+                        else -> "Download"
                     },
                     { haptic.performHapticFeedback(HapticFeedbackType.Confirm); if (held?.entries?.size == 1) { if (torrent) onGet(options()) else onAll(options(), held) } else if (many != null) onChoose(options(), many) else onGet(options()) }, enabled = url != null && look !is LinkLook.Gone,
                 )
-                if (held != null && held.entries.size > 1) SmallLink("Get all ${held.entries.size}") { if (torrent) onGet(options()) else onAll(options(), held) }
-                else if (many != null && many.entries.first().kind == "song") SmallLink("Get all ${many.entries.size} from there") { onGet(options().copy(playlist = true, audioOnly = true, formatSelector = Picks.SONG_BEST)) }
-                else if (many != null && held == null) SmallLink(if (many.truncated) "Get every one, however many" else "Get all ${many.entries.size}") { onGet(options().copy(playlist = true)) }
+                if (held != null && held.entries.size > 1) SmallLink("Download all ${held.entries.size}") { if (torrent) onGet(options()) else onAll(options(), held) }
+                else if (many != null && many.entries.first().kind == "song") SmallLink("Download all ${many.entries.size} from there") { onGet(options().copy(playlist = true, audioOnly = true, formatSelector = Picks.SONG_BEST)) }
+                else if (many != null && held == null) SmallLink(if (many.truncated) "Download every one, however many" else "Download all ${many.entries.size}") { onGet(options().copy(playlist = true)) }
                 if (look == LinkLook.Locked) SmallLink("Try without signing in") { onGet(options()) }
+                if (look == LinkLook.Doubted) SmallLink("Sign in to ${SiphonFormatters.host(url.orEmpty())} instead") { onSignIn(url.orEmpty()) }
                 if (look == LinkLook.Empty) SmallLink("Try anyway") { onGet(options()) }
                 if (post != null && post.pieces.size > 1) SmallLink("Choose which") { onChoose(options().copy(formatSelector = null), post.choices(url.orEmpty())) }
                 Gap(10.dp)
@@ -572,7 +575,7 @@ fun ChooseScreen(look: LinkLook.Collection, faces: FaceState = FaceState(), wher
         }
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg, Night.Bg))).navigationBarsPadding().padding(20.dp, 36.dp, 20.dp, 18.dp)) {
             MainButton(
-                when { chosen.isEmpty() -> "Tap the ones you want"; where != null -> "Get ${chosen.size} $where"; chosen[0].kind == "song" -> "Get ${chosen.size} from there"; length.isEmpty() -> "Get ${chosen.size}"; else -> "Get ${chosen.size}, $length" },
+                when { chosen.isEmpty() -> "Tap the ones you want"; where != null -> "Download ${chosen.size} $where"; chosen[0].kind == "song" -> "Download ${chosen.size} from there"; length.isEmpty() -> "Download ${chosen.size}"; else -> "Download ${chosen.size}, $length" },
                 { haptic.performHapticFeedback(HapticFeedbackType.Confirm); onGet(GroupPick(look.title?.takeIf { it.isNotBlank() } ?: "Playlist", chosen)) }, enabled = chosen.isNotEmpty(),
             )
         }

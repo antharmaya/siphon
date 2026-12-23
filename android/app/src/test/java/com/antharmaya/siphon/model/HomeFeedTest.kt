@@ -24,23 +24,23 @@ class HomeFeedTest {
     fun headlineAlwaysMatchesWhatIsThere() {
         fun h(vararg j: UnifiedJob) = HomeFeed.of(j.toList(), today).headline
         assertEquals("Found something worth keeping?", h())
-        assertEquals("One arriving", h(job("a", "active", "downloading")))
-        assertEquals("One arriving, one needs you", h(job("a", "active"), job("b", "pending"), job("c", "error", error = "x")))
-        assertEquals("One arriving, one waiting", h(job("a", "active"), job("b", "pending")))
+        assertEquals("One downloading", h(job("a", "active", "downloading")))
+        assertEquals("One downloading, one didn't download", h(job("a", "active"), job("b", "pending"), job("c", "error", error = "x")))
+        assertEquals("One downloading, one waiting", h(job("a", "active"), job("b", "pending")))
         assertEquals("Two waiting", h(job("a", "pending"), job("b", "pending")))
-        assertEquals("Two need you", h(job("a", "error"), job("b", "held", "ready")))
+        assertEquals("Two need a look", h(job("a", "error"), job("b", "held", "ready")))
         assertEquals("One paused", h(job("a", "paused")))
-        assertEquals("Everything's here", h(job("a", "done")))
+        assertEquals("Everything's downloaded", h(job("a", "done")))
     }
 
     @Test
     fun wordsSayWhatIsHappening() {
-        assertEquals("Arriving, 64%", JobWords.of(job("a", "active", "downloading", percent = 64.4)).text)
+        assertEquals("Downloading, 64%", JobWords.of(job("a", "active", "downloading", percent = 64.4)).text)
         assertEquals(MarkState.LOOKING, JobWords.of(job("a", "active", "resolving")).mark)
-        assertEquals("Saving it live", JobWords.of(job("a", "active", "live")).text)
+        assertEquals("Recording live", JobWords.of(job("a", "active", "live")).text)
         assertEquals(MarkState.JOINING, JobWords.of(job("a", "active", "downloading", percent = 100.0, logs = listOf("[Merger] Merging formats into x.mp4"))).mark)
         val locked = JobWords.of(job("a", "error", error = "ERROR: login required"))
-        assertEquals("Needs you to sign in" to Tone.WARN, locked.text to locked.tone)
+        assertEquals("Sign-in needed" to Tone.WARN, locked.text to locked.tone)
         assertEquals(MarkState.FAILED, JobWords.of(job("a", "error", error = "HTTP Error 404: Not Found")).mark)
         assertEquals("Sound saved", JobWords.of(job("a", "done", audio = true)).text)
     }
@@ -49,7 +49,7 @@ class HomeFeedTest {
     fun anotherMachinesWorkSaysWhichMachine() {
         fun hub(status: String, stage: String) = JobWords.of(job("a", status, stage, percent = 100.0).copy(origin = JobOrigin.BOX, subtitleSource = "Box · siphon-hub"))
         assertEquals("Waiting for siphon-hub", hub("pending", "queued").text)
-        assertEquals("Storing it on siphon-hub" to MarkState.BACKING_UP, hub("active", "uploading").let { it.text to it.mark })
+        assertEquals("Saving on siphon-hub" to MarkState.BACKING_UP, hub("active", "uploading").let { it.text to it.mark })
         assertEquals("On siphon-hub", hub("done", "saved").text)
     }
 
@@ -69,16 +69,16 @@ class HomeFeedTest {
         val f = HomeFeed.of(jobs, today)
         val g = f.moving.single() as HomeItem.Many
         assertEquals(listOf("g1", "g2", "g3"), g.jobs.map { it.id })
-        assertEquals("1 of 3 here", g.words.text)
+        assertEquals("1 of 3 downloaded", g.words.text)
         assertEquals(.5f, g.progress, .001f)
         assertEquals("z", f.days.single().second.single().key)
         val over = HomeFeed.of(listOf(job("a", "done", gid = "g"), job("b", "error", gid = "g")), today)
-        assertEquals("1 saved, 1 didn't work", (over.needs.single() as HomeItem.Many).words.text)
+        assertEquals("1 saved, 1 didn't download", (over.needs.single() as HomeItem.Many).words.text)
     }
 
     @Test
     fun daysReadLikePeopleSayThem() {
-        assertEquals(listOf("Here today", "Yesterday", "This week", "Earlier"), listOf("2026-12-22T01:00", "2026-12-21T01:00", "2026-12-17T01:00", "").map { HomeFeed.day(it, today) })
+        assertEquals(listOf("Today", "Yesterday", "This week", "Earlier"), listOf("2026-12-22T01:00", "2026-12-21T01:00", "2026-12-17T01:00", "").map { HomeFeed.day(it, today) })
         assertTrue(HomeFeed.day("2025-03-02T01:00", today).endsWith("2025"))
     }
 
@@ -128,5 +128,23 @@ class HomeFeedTest {
             assertEquals(start.y, tail.y, 1.2f)
         }
         assertFalse(MarkState.SAVED.live)
+    }
+
+    @Test
+    fun whatIsHappeningIsSaidWithNumbers() {
+        fun at(p: JobProgress?, stage: String = "downloading") = job("a", "active", stage).copy(progress = p)
+        assertEquals("Getting the details", JobWords.of(at(null, "resolving")).text)
+        assertEquals("Starting the download", JobWords.of(at(null)).text)
+        assertEquals("a site that doesn't say how much there is", "Downloading, 3.0 MB so far", JobWords.of(at(JobProgress(done = 3L shl 20))).text)
+        assertEquals("5.0 MB of 10.0 MB, 1.3 MB/s, about 8 s left", JobWords.detail(at(JobProgress(50.0, "1.3 MB/s · 4 connections", 5L shl 20, 10L shl 20, 8.0))))
+        assertEquals("the sound's own count isn't the whole", "1.3 MB/s", JobWords.detail(at(JobProgress(93.0, "1.3 MB/s", 1L shl 10, 1L shl 20))))
+        assertTrue(JobWords.detail(at(null, "resolving"), waited = 20)!!.startsWith("Still waiting for"))
+        assertEquals(null, JobWords.detail(job("a", "done")))
+    }
+
+    @Test
+    fun aDayIsNoName() {
+        listOf("23 December 2026", "December 23, 2026", "2026-12-23", "23.12.2026").forEach { assertTrue(it, SiphonFormatters.isOnlyADate(it)) }
+        listOf("23 December 2026, the storm", "1984", "Top 10 2026", "Blade Runner 2049").forEach { assertFalse(it, SiphonFormatters.isOnlyADate(it)) }
     }
 }

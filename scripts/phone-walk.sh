@@ -34,7 +34,7 @@ for s in Connections Library Settings; do tap "$s"; shot "$s"; adb shell input k
 
 echo "a torrent"
 adb shell am start -W -a android.intent.action.VIEW -d "'$magnet'" -n $app/com.antharmaya.siphon.MainActivity > /dev/null; sleep 25; shot torrent-looked; alive torrent-looked
-tap 'Get all' || tap 'Get it'; sleep 6; tap 'Not now'; shot torrent-started; alive torrent-started
+tap 'Download all' || tap 'Download'; sleep 6; tap 'Not now'; shot torrent-started; alive torrent-started
 tap 'Big Buck'; sleep 2; tap 'See inside'; sleep 2; shot torrent-inside
 echo "the torrent part falls over; the app stays and the torrent goes on"
 adb root > /dev/null 2>&1; sleep 4; adb wait-for-device

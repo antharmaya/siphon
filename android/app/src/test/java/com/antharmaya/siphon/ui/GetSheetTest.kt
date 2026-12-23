@@ -57,9 +57,9 @@ class GetSheetTest {
         rule.mainClock.autoAdvance = false // the mark keeps moving while it looks
         val took = show(reel, null, Motion.FULL)
         rule.mainClock.advanceTimeBy(900)
-        rule.onNodeWithText("Get it").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Download").assertIsDisplayed().performClick()
         rule.mainClock.advanceTimeBy(1200)
-        assertEquals(listOf("get:Get it", "gone"), took)
+        assertEquals(listOf("get:Download", "gone"), took)
     }
 
     @Test fun moreOpensTheAppAndTakesNothing() {

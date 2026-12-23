@@ -19,25 +19,26 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
                 "active" -> when {
                     j.sendingTo != null -> JobWords("Sending to ${j.sendingTo}" + if (p != null) ", ${(p * 100).toInt()}%" else "", Tone.LIVE, MarkState.BACKING_UP, p ?: 0f)
                     j.logs.lastOrNull()?.let(JOINING::containsMatchIn) == true ->
-                        JobWords(if (j.audioOnly) "Getting the sound ready" else "Joining picture and sound", Tone.LIVE, MarkState.JOINING, 1f)
-                    j.stage == "uploading" -> JobWords(if (away) "Storing it on $name" else "Moving to its place", Tone.LIVE, MarkState.BACKING_UP, 1f)
-                    j.stage == "live" -> JobWords("Saving it live", Tone.LIVE, MarkState.ARRIVING, 0f)
+                        JobWords(if (j.audioOnly) "Preparing the sound" else "Putting video and sound together", Tone.LIVE, MarkState.JOINING, 1f)
+                    j.stage == "uploading" -> JobWords(if (away) "Saving on $name" else "Saving to Downloads", Tone.LIVE, MarkState.BACKING_UP, 1f)
+                    j.stage == "live" -> JobWords("Recording live", Tone.LIVE, MarkState.ARRIVING, 0f)
                     j.stage == "downloading" || p != null ->
-                        JobWords(if (p == null) "Arriving" else "Arriving, ${(p * 100).toInt()}%", Tone.LIVE, MarkState.ARRIVING, p ?: 0f)
-                    else -> JobWords("Looking for it", Tone.LIVE, MarkState.LOOKING, 0f)
+                        JobWords(if (p != null) "Downloading, ${(p * 100).toInt()}%" else j.progress?.done?.takeIf { it > 0 }?.let { "Downloading, ${SiphonFormatters.formatBytes(it)} so far" } ?: "Starting the download", Tone.LIVE, MarkState.ARRIVING, p ?: 0f)
+                    else -> JobWords("Getting the details", Tone.LIVE, MarkState.LOOKING, 0f)
                 }
                 "pending" -> if (j.stage == "wifi") JobWords("Waiting for Wi-Fi", Tone.QUIET, MarkState.WAITING, p ?: 0f) else if (away) JobWords("Waiting for $name", Tone.QUIET, MarkState.CONTACTING, 0f) else JobWords("Waiting its turn", Tone.QUIET, MarkState.WAITING, 0f)
                 "paused" -> JobWords(if (p != null && p > 0f) "Paused at ${(p * 100).toInt()}%" else "Paused", Tone.QUIET, MarkState.PAUSED, p ?: .3f)
                 "held" -> when (j.stage) {
-                    "inspecting" -> JobWords("Looking at the choices", Tone.LIVE, MarkState.LOOKING, 0f)
-                    "failed" -> JobWords("Couldn't look inside", Tone.BAD, MarkState.FAILED)
+                    "inspecting" -> JobWords("Getting the quality choices", Tone.LIVE, MarkState.LOOKING, 0f)
+                    "failed" -> JobWords("Couldn't read the choices", Tone.BAD, MarkState.FAILED)
                     else -> JobWords("Pick a quality", Tone.WARN, MarkState.NEEDS_YOU)
                 }
                 "error" -> when {
-                    j.elsewhere.isNotEmpty() -> JobWords("It is open elsewhere", Tone.WARN, MarkState.REST)
+                    j.elsewhere.isNotEmpty() -> JobWords("Choose where to get it", Tone.WARN, MarkState.REST)
                     j.stage == "sent to box" -> JobWords("Your other machine is trying", Tone.LIVE, MarkState.CONTACTING)
-                    FailureReason.needsSignIn(j.error) -> JobWords("Needs you to sign in", Tone.WARN, MarkState.NEEDS_YOU)
-                    else -> JobWords("Didn't work", Tone.BAD, MarkState.FAILED)
+                    FailureReason.isRobotCheck(j.error) -> JobWords("Held back by the site for now", Tone.WARN, MarkState.NEEDS_YOU)
+                    FailureReason.needsSignIn(j.error) -> JobWords("Sign-in needed", Tone.WARN, MarkState.NEEDS_YOU)
+                    else -> JobWords("Couldn't download", Tone.BAD, MarkState.FAILED)
                 }
                 "done" -> when {
                     j.sendingTo != null -> JobWords("In ${j.sendingTo}", Tone.GOOD, MarkState.REST)
@@ -51,6 +52,39 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
         }
     }
 }
+
+/** What is going on, in one line anyone understands: how much of how much, how fast, how long yet, or whom Siphon waits for. */
+fun JobWords.Companion.detail(j: UnifiedJob, waited: Long = 0): String? {
+    if (j.status == "error") return FailureReason.plain(j.error, j.tried).substringBefore(". ").removeSuffix(".").ifBlank { null }
+    if (j.status != "active") return null
+    val host = SiphonFormatters.host(j.url).removePrefix("www.")
+    val p = j.progress
+    return when (of(j).mark) {
+        MarkState.LOOKING -> when {
+            j.logs.lastOrNull()?.startsWith("The site holds back") == true -> "$host holds back for a moment. Siphon tries again by itself, you don't have to do anything"
+            j.logs.lastOrNull()?.startsWith("Opening the page once") == true -> "Opening the page once, so $host knows this phone"
+            j.logs.takeLast(3).any { "Asking another way" in it } -> "$host took this phone for a robot, so Siphon asks another way"
+            j.url.startsWith("magnet") -> if (waited > 20) "Still looking for people who share it. A rare one can take a few minutes" else "Looking for people who share it"
+            waited > 12 -> "Still waiting for $host. Some sites take up to a minute"
+            else -> "Asking $host about this link"
+        }
+        MarkState.ARRIVING -> {
+            // Video and sound can come one after the other, each counted from nothing: then only the whole is said.
+            val same = p?.done != null && p.total != null && p.total > 0 && (p.percent == null || kotlin.math.abs(p.done * 100.0 / p.total - p.percent) < 3)
+            listOfNotNull(
+                if (same) "${SiphonFormatters.formatBytes(p!!.done!!)} of ${SiphonFormatters.formatBytes(p.total!!)}" else null,
+                p?.speed?.substringBefore(" · ")?.takeIf { it.isNotBlank() },
+                p?.eta?.toLong()?.takeIf { it in 1..86_400 }?.let { "about " + left(it) },
+            ).joinToString(", ").ifEmpty { "Waiting for the first part from $host" }
+        }
+        MarkState.BACKING_UP -> if (j.sendingTo == null && j.origin == JobOrigin.LOCAL) "Everything arrived. Moving it into your Downloads folder" else null
+        MarkState.JOINING -> "Almost done. This happens on the phone and needs no internet"
+        else -> null
+    }
+}
+
+/** "8 s left", "3 min left". */
+fun left(s: Long): String = if (s < 60) "$s s left" else if (s < 3600) "${(s + 30) / 60} min left" else "${s / 3600} h ${(s % 3600) / 60} min left"
 
 /** One thing on Home: a download, or the picks from one playlist together. */
 sealed class HomeItem {
@@ -72,9 +106,9 @@ sealed class HomeItem {
         val finished get() = jobs.none { it.status in OPEN }
         val progress: Float get() = jobs.sumOf { j -> if (j.status == "done") 1.0 else (j.progress?.percent ?: 0.0) / 100 }.toFloat() / jobs.size.coerceAtLeast(1)
         val words: JobWords get() = when {
-            !finished && jobs.all { it.status == "paused" || it.status == "done" || it.status == "error" } -> JobWords("Paused, $done of ${jobs.size} here", Tone.QUIET, MarkState.PAUSED, progress)
-            !finished -> JobWords("$done of ${jobs.size} here", Tone.LIVE, MarkState.SEVERAL, progress)
-            failed > 0 -> JobWords("$done saved, $failed didn't work", Tone.WARN, MarkState.NEEDS_YOU)
+            !finished && jobs.all { it.status == "paused" || it.status == "done" || it.status == "error" } -> JobWords("Paused, $done of ${jobs.size} downloaded", Tone.QUIET, MarkState.PAUSED, progress)
+            !finished -> JobWords("$done of ${jobs.size} downloaded", Tone.LIVE, MarkState.SEVERAL, progress)
+            failed > 0 -> JobWords("$done saved, $failed didn't download", Tone.WARN, MarkState.NEEDS_YOU)
             else -> JobWords("All $done saved", Tone.GOOD, MarkState.REST)
         }
     }
@@ -94,13 +128,25 @@ data class HomeFeed(val moving: List<HomeItem>, val needs: List<HomeItem>, val d
         val n = needs.size
         return when {
             isEmpty -> "Found something worth keeping?"
-            m > 0 && n > 0 -> "${word(m)} arriving, ${word(n).lowercase()} ${if (n == 1) "needs" else "need"} you"
-            m > 0 && waiting > 0 -> "${word(m)} arriving, ${word(waiting).lowercase()} waiting"
-            m > 0 -> "${word(m)} arriving"
-            n > 0 -> "${word(n)} ${if (n == 1) "needs" else "need"} you"
+            m > 0 && n > 0 -> "${word(m)} downloading, ${asks.replaceFirstChar { it.lowercase() }}"
+            m > 0 && waiting > 0 -> "${word(m)} downloading, ${word(waiting).lowercase()} waiting"
+            m > 0 -> "${word(m)} downloading"
+            n > 0 -> asks
             waiting > 0 -> "${word(waiting)} waiting"
             paused > 0 -> "${word(paused)} paused"
-            else -> "Everything's here"
+            else -> "Everything's downloaded"
+        }
+    }
+
+    /** What stopped, and what it wants from the person. */
+    private val asks: String get() {
+        val n = needs.size
+        val all = needs.flatMap { it.jobs }.filter { it.status == "error" || it.status == "held" }
+        return word(n) + when {
+            all.isNotEmpty() && all.all { it.status == "error" && !FailureReason.isRobotCheck(it.error) && FailureReason.needsSignIn(it.error) } -> if (n == 1) " needs a sign-in" else " need a sign-in"
+            all.isNotEmpty() && all.all { it.status == "held" } -> if (n == 1) " needs a choice" else " need a choice"
+            all.isNotEmpty() && all.all { it.status == "error" && it.elsewhere.isEmpty() } -> " didn't download"
+            else -> if (n == 1) " needs a look" else " need a look"
         }
     }
 
@@ -146,7 +192,7 @@ data class HomeFeed(val moving: List<HomeItem>, val needs: List<HomeItem>, val d
         }
 
         fun dayName(d: LocalDate, today: LocalDate): String = when {
-            d >= today -> "Here today"
+            d >= today -> "Today"
             d == today.minusDays(1) -> "Yesterday"
             d > today.minusDays(7) -> "This week"
             d.year == today.year -> d.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())

@@ -58,6 +58,7 @@ import com.antharmaya.siphon.model.HomeFeed
 import com.antharmaya.siphon.model.HomeItem
 import com.antharmaya.siphon.model.JobOrigin
 import com.antharmaya.siphon.model.JobWords
+import com.antharmaya.siphon.model.detail
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.Tone
 import com.antharmaya.siphon.model.UnifiedJob
@@ -268,7 +269,7 @@ fun away(j: UnifiedJob): String? = if (j.origin == JobOrigin.BOX) "On ${j.subtit
 fun speed(j: UnifiedJob): String? {
     if (j.status != "active") return null
     val eta = j.progress?.eta?.toLong()?.takeIf { it in 1..86_400 }
-    if (eta != null) return if (eta < 60) "$eta s left" else if (eta < 3600) "${(eta + 30) / 60} min left" else "${eta / 3600} h ${(eta % 3600) / 60} min left"
+    if (eta != null) return com.antharmaya.siphon.model.left(eta)
     return j.progress?.speed?.substringBefore(" · ")?.takeIf { it.isNotBlank() }
 }
 
@@ -290,6 +291,7 @@ private fun NeedsCard(i: HomeItem, onHold: (() -> Unit)? = null, onClick: () -> 
             Column(Modifier.weight(1f)) {
                 Text(title(i), color = Night.Ink, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(w.text, color = w.tone.color, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                i.jobs.singleOrNull()?.takeIf { it.elsewhere.isEmpty() }?.let { JobWords.detail(it) }?.let { Say(it, size = 14.5.sp, maxLines = 2) }
             }
             Ic(R.drawable.ph_caret_right, null, 22.dp, w.tone.color)
         }

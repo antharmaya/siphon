@@ -267,7 +267,7 @@ data class UnifiedJob(
 ) {
     /** The title people know: without the "[id]" and extension a saved video's file name carries. */
     val displayTitle: String
-        get() = title?.takeIf { it.isNotBlank() }?.let(SiphonFormatters::cleanTitle) ?: urlHostOrRaw(url)
+        get() = title?.takeIf { it.isNotBlank() && !SiphonFormatters.isOnlyADate(it) }?.let(SiphonFormatters::cleanTitle) ?: if (title.isNullOrBlank()) urlHostOrRaw(url) else "From ${SiphonFormatters.host(url)}, $title"
 
     val isRunningOrPending: Boolean
         get() = status == "active" || status == "pending" || (status == "held" && stage == "inspecting")
@@ -340,6 +340,17 @@ object SiphonFormatters {
     private val MEDIA_TAIL = Regex("""\.(mp4|mkv|webm|mov|m4v|m4a|mp3|opus|ogg|flac|wav|aac)$""", RegexOption.IGNORE_CASE)
 
     /** "Talk [B4VNA5cZfNo].mp4" → "Talk". Other files keep their full name ("tool-1.0.tar.gz"). */
+    /** Some sites call a post by its day: that says nothing about what it is. */
+    fun isOnlyADate(s: String): Boolean {
+        if (NUMBERS.matches(s.trim())) return true
+        val parts = s.trim().split(Regex("""[\s,.]+""")).filter { it.isNotEmpty() }
+        if (parts.size != 3) return false
+        fun month(w: String) = java.time.Month.entries.any { m -> listOf(java.util.Locale.ENGLISH, java.util.Locale.getDefault()).any { l -> listOf(java.time.format.TextStyle.FULL, java.time.format.TextStyle.SHORT).any { t -> m.getDisplayName(t, l).trimEnd('.').equals(w, true) } } }
+        val day = Regex("""\d{1,2}(st|nd|rd|th)?""", RegexOption.IGNORE_CASE)
+        return Regex("""\d{4}""").matches(parts[2]) && (day.matches(parts[0]) && month(parts[1]) || month(parts[0]) && day.matches(parts[1]))
+    }
+    private val NUMBERS = Regex("""(\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./]\d{2,4})""")
+
     fun cleanTitle(name: String): String =
         name.replace(ID_TAIL, "").replace(MEDIA_TAIL, "").trim().ifBlank { name }
 

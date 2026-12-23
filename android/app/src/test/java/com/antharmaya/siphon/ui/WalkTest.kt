@@ -114,7 +114,7 @@ class WalkTest {
 
     @Test
     fun jobsOpenAndAct() = launch(jobs) {
-        text("One needs you").assertIsDisplayed()
+        text("One needs a sign-in").assertIsDisplayed()
         text("Private clip").tap()
         text("Sign in to vimeo.com").assertIsDisplayed()
         text("Siphon tried the page.").assertExists()
@@ -139,13 +139,13 @@ class WalkTest {
         val app = ApplicationProvider.getApplicationContext<SiphonApp>()
         val share = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Look at this http://127.0.0.1:9/film")
         launch(intent = share) {
-            text("Get it").assertIsDisplayed()
+            text("Download").assertIsDisplayed()
             waitFor("More")
             text("More").tap()
             waitFor("Just the sound")
             text("Just the sound").tap()
             text("Skip sponsors").performScrollTo().assertIsDisplayed()
-            text("Get it").tap()
+            text("Download").tap()
             text("Paste a link").assertIsDisplayed()
         }
     }

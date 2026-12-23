@@ -104,7 +104,7 @@ fun BrowserActions(found: Int, inMemory: Boolean, locked: Boolean, saving: Writt
         else if (locked && !signIn) Say("This video only plays in the site's own player. The rest of the page can be taken.", Night.Ink, 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
             when {
-                signIn -> MainButton("I'm signed in, try again", onDone)
+                signIn -> MainButton("I'm signed in, try the download again", onDone)
                 saving != null -> {
                     QuietButton("Cancel", { onStop(false) }, Modifier.weight(1f))
                     MainButton("Keep this much", { onStop(true) }, Modifier.weight(1f), enabled = saving.bytes > 0)
@@ -157,6 +157,8 @@ fun BrowserScreen(
     val about = LocalContext.current
     var heavy by remember { mutableStateOf(!webThere(about)) }
     var fellAt by remember { mutableLongStateOf(0L) }
+    /** The page itself didn't come: why, for the person. */
+    var lost by remember { mutableStateOf<String?>(null) }
     var locked by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -253,8 +255,8 @@ fun BrowserScreen(
         if (heavy) Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
             Say(if (falls == 0) "This phone's web part is missing or being updated. Try again in a moment." else "This page is too heavy for this phone and fell over.", color = Night.Ink, size = 18.sp)
             SmallButton("Load it again", { if (webThere(context)) { heavy = false; fellAt = 0 } })
-        } else androidx.compose.runtime.key(falls) { AndroidView(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+        } else androidx.compose.runtime.key(falls) { Box(Modifier.weight(1f).fillMaxWidth()) { AndroidView(
+            modifier = Modifier.fillMaxSize(),
             onRelease = { if (webViewRef === it) webViewRef = null; if (it.tag != FELL) { kept.clear(); it.saveState(kept) }; runCatching { it.destroy() } }, // or its sound would play on after the browser is gone
             factory = { ctx ->
                 WebView(ctx).apply {
@@ -339,8 +341,13 @@ fun BrowserScreen(
                             if ((saving?.size ?: 0) > 0) stop(keep = true)
                             if (!url.isNullOrBlank()) { at.set(url); urlInput = url; shown = url }
                             locked = false
+                            lost = null
                             captured.clear()
                             if (!early) view.evaluateJavascript(listener, null)
+                        }
+
+                        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                            if (request.isForMainFrame) lost = lostWords(error.errorCode)
                         }
 
                         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
@@ -374,8 +381,17 @@ fun BrowserScreen(
                     if (kept.isEmpty || restoreState(kept) == null) loadUrl(normalizeWebUrl(if (falls == 0) initialUrl else shown))
                 }
             },
-        ) }
-        BrowserActions(
+        )
+            lost?.let { why ->
+                Column(Modifier.fillMaxSize().background(Night.Bg).padding(24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+                    Big("This phone couldn't reach ${SiphonFormatters.host(shown)}", 26.sp)
+                    Say(why, size = 17.sp)
+                    Gap(8.dp)
+                    MainButton("Load it again", { webViewRef?.loadUrl(shown) }, Modifier.fillMaxWidth(), icon = R.drawable.ph_arrow_clockwise)
+                }
+            }
+        } }
+        if (lost == null) BrowserActions(
             captured.count { it.kind != IN_MEMORY }, captured.any { it.kind == IN_MEMORY }, locked, written.takeIf { saving != null }, signIn, busy,
             onDone = onDismiss, onPage = ::take, onSee = { showCaptured = true }, onSave = ::save, onStop = ::stop,
         )
@@ -409,6 +425,15 @@ fun BrowserScreen(
 }
 
 private const val FELL = "fell"
+
+/** Why a page didn't come, and what helps. */
+internal fun lostWords(code: Int): String = when (code) {
+    WebViewClient.ERROR_HOST_LOOKUP -> "There is no such address, or the internet connection is gone for a moment."
+    WebViewClient.ERROR_TIMEOUT -> "The site took too long to answer. It may be busy, or the connection is weak here."
+    WebViewClient.ERROR_CONNECT, WebViewClient.ERROR_IO, WebViewClient.ERROR_UNKNOWN -> "The connection didn't get through. This often passes in a moment; if not, change from mobile data to Wi-Fi, or the other way round."
+    WebViewClient.ERROR_FAILED_SSL_HANDSHAKE -> "The site's secure connection doesn't work, so the page wasn't opened."
+    else -> "The page didn't come. Check the connection, then load it again."
+}
 
 /** Android draws pages with a part of its own, which can be switched off or in the middle of an update. */
 private fun webThere(c: android.content.Context) = runCatching { WebViewCompat.getCurrentWebViewPackage(c) != null }.getOrDefault(false)

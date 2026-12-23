@@ -3,6 +3,18 @@
 State of Siphon at the end of the laptop session, for whoever picks it up next (a Claude Duet
 session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's private notes.
 
+## 2026-12-23: 0.7.8, what is happening, in words that are true
+
+- **Words.** "Downloading", "Getting the details", "Putting video and sound together", "Saving to Downloads". Never
+  "arriving", "bring it here" or "find it": people didn't know what they meant. `JobWords.detail` is the line under a step:
+  whom it waits for, how much of how much, how fast, how long yet. The hub's page and the button use the same words.
+- **States are said when they are so.** The phone said "downloading" while it still asked the site; now with the first byte.
+  "Saving" is a state of its own: moving a large torrent into Downloads takes a while.
+- **A robot check is not a sign-in** (`FailureReason.isRobotCheck`). `Doors` asks over the phone's own IPv6 address, then
+  IPv4; then the page is opened once out of sight, which makes the phone an ordinary visitor (seen on the owner's phone);
+  then it waits 20, 45 and 90 s. A person's sign-in is not sent to video sites unless the site asks for it.
+- A page Siphon's browser can't reach says so in Siphon's words, with one button.
+
 ## 2026-12-23: 0.7.6, videos inside articles, and pages with nothing to take
 
 - A player in a frame of the finished page is found (`embed.frames`, `EmbedFinder.frames`) and asked for with the page as

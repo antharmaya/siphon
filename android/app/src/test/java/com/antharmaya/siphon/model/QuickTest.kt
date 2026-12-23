@@ -13,12 +13,12 @@ class QuickTest {
     private fun entries(n: Int) = (1..n).map { LinkLook.Entry(it, "https://a.example/$it", "f$it", null, null) }
 
     @Test fun itWorksBeforeAnythingIsKnown() {
-        listOf(null, LinkLook.Looking, LinkLook.Unknown).forEach { assertEquals("Get it", of(it).button); assertEquals("https://a.example/x", of(it).options!!.url) }
+        listOf(null, LinkLook.Looking, LinkLook.Unknown).forEach { assertEquals("Download", of(it).button); assertEquals("https://a.example/x", of(it).options!!.url) }
     }
 
     @Test fun aPostIsTakenWhole() {
         val q = of(LinkLook.Post("P", listOf(Piece("https://c/1.jpg", null), Piece("https://c/2.mp4", null, true)), declared = true), audio = true)
-        assertEquals("Get all 2", q.button)
+        assertEquals("Download all 2", q.button)
         assertEquals(listOf("https://c/1.jpg", "https://c/2.mp4"), q.options!!.links)
         assertEquals(Picks.PAGE, q.options!!.formatSelector)
         assertFalse("sound alone means nothing for pictures", q.options!!.audioOnly)
@@ -43,7 +43,7 @@ class QuickTest {
 
     @Test fun manyThingsAreChosenInTheApp() {
         assertTrue(of(LinkLook.Collection("C", null, entries(200), true)).inApp)
-        assertEquals("Get all 5", of(LinkLook.Collection("C", null, entries(5), false)).button)
+        assertEquals("Download all 5", of(LinkLook.Collection("C", null, entries(5), false)).button)
         assertTrue(of(LinkLook.Collection("C", null, entries(5), false)).options!!.playlist)
         assertEquals(3, of(LinkLook.Collection("C", null, entries(3), false, noun = "files")).group!!.entries.size)
         assertTrue(of(LinkLook.Locked).inApp)

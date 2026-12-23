@@ -16,11 +16,11 @@ class DownloadNotificationsTest {
     private val ctx get() = ApplicationProvider.getApplicationContext<Application>()
 
     @Test fun progressSaysWhatIsArriving() {
-        val n = DownloadNotifications.progress(ctx, "j1", "Night walk", "Arriving, 64%", 64)
+        val n = DownloadNotifications.progress(ctx, "j1", "Night walk", "Downloading, 64%", 64)
         assertEquals("Night walk", n.extras.getString(Notification.EXTRA_TITLE))
-        assertEquals("Arriving, 64%", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals("Downloading, 64%", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
         assertEquals("Pause", n.actions.single().title.toString())
-        DownloadNotifications.progress(ctx, null, "Night walk", "Finding it", null)
+        DownloadNotifications.progress(ctx, null, "Night walk", "Getting the details", null)
     }
 
     @Test fun aFailureIsInPlainWords() {

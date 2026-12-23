@@ -28,24 +28,25 @@ data class Quick(
                 is LinkLook.Gone -> Quick("Close")
                 LinkLook.Locked -> Quick("Sign in once", inApp = true)
                 LinkLook.Empty -> Quick("Open the page", inApp = true)
-                is LinkLook.File -> Quick("Get it", at)
+                LinkLook.Doubted -> Quick("Try again", at.copy(audioOnly = audio))
+                is LinkLook.File -> Quick("Download", at)
                 is LinkLook.Single -> {
                     val song = offer?.song
                     val clip = !shown.sound && !shown.live && song == null
-                    Quick(if (shown.live) "Record it" else if (song != null) "Get it from there" else "Get it", at.copy(audioOnly = song != null || audio && clip, formatSelector = if (song != null) Picks.SONG else null, author = song), clip = clip)
+                    Quick(if (shown.live) "Record it" else if (song != null) "Download from there" else "Download", at.copy(audioOnly = song != null || audio && clip, formatSelector = if (song != null) Picks.SONG else null, author = song), clip = clip)
                 }
                 is LinkLook.Post -> Quick(
-                    if (shown.pieces.size > 1) "Get all ${shown.pieces.size}" else "Get it",
+                    if (shown.pieces.size > 1) "Download all ${shown.pieces.size}" else "Download",
                     at.copy(formatSelector = shown.engine, pieces = shown.pieces.size.takeIf { !shown.truncated }, author = shown.author, links = if (shown.declared) shown.pieces.map { it.url } else emptyList(), audioOnly = false),
                 )
                 is LinkLook.Collection -> when {
                     shown.pieceOf != null || shown.truncated || shown.entries.size > WHOLE -> Quick("Choose from ${shown.entries.size}${if (shown.truncated) "+" else ""}", inApp = true)
-                    shown.noun == "files" -> Quick(if (shown.entries.size == 1) "Get it" else "Get all ${shown.entries.size}", at, GroupPick(shown.title ?: "Files", shown.entries))
-                    shown.entries.first().kind == "song" -> Quick("Get all ${shown.entries.size} from there", at.copy(playlist = true, audioOnly = true, formatSelector = Picks.SONG_BEST))
-                    else -> Quick("Get all ${shown.entries.size}", at.copy(playlist = true, audioOnly = audio), clip = shown.noun == "videos")
+                    shown.noun == "files" -> Quick(if (shown.entries.size == 1) "Download" else "Download all ${shown.entries.size}", at, GroupPick(shown.title ?: "Files", shown.entries))
+                    shown.entries.first().kind == "song" -> Quick("Download all ${shown.entries.size} from there", at.copy(playlist = true, audioOnly = true, formatSelector = Picks.SONG_BEST))
+                    else -> Quick("Download all ${shown.entries.size}", at.copy(playlist = true, audioOnly = audio), clip = shown.noun == "videos")
                 }
                 // Not known yet, or never learned: the engine finds out while it works.
-                else -> Quick("Get it", at.copy(audioOnly = audio))
+                else -> Quick("Download", at.copy(audioOnly = audio))
             }
         }
     }

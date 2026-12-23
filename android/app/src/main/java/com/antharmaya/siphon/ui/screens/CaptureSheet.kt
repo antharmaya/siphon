@@ -86,7 +86,7 @@ fun CaptureChoices(captured: List<SniffedMedia>, details: Map<String, CaptureIns
         }
         Gap(14.dp)
         val chosen = captured.filter { it.url in picked }
-        MainButton(if (chosen.isEmpty()) "Tap the ones you want" else if (chosen.size == 1) "Get it" else "Get ${chosen.size}", { onGrab(chosen.map { CapturePick(it, null) }) }, enabled = chosen.isNotEmpty())
+        MainButton(if (chosen.isEmpty()) "Tap the ones you want" else if (chosen.size == 1) "Download" else "Download ${chosen.size}", { onGrab(chosen.map { CapturePick(it, null) }) }, enabled = chosen.isNotEmpty())
     }
 }
 
