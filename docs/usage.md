@@ -54,6 +54,20 @@ siphon --proxy socks5h://127.0.0.1:1080 URL   # route through a tunnel (env: SIP
 siphon queue add URL... [flags]     # queue jobs (flags stored per job); list / run -N 3 / pause / resume / clear / rm ID
 ```
 
+### Where downloads go
+
+Siphon asks once, in whichever place you use first: the terminal, the desktop app or the browser button. All three
+follow the answer.
+
+```bash
+siphon setup folder                 # asks, and says where downloads go now
+siphon setup folder ~/Films         # sets it
+siphon -o ~/research URL            # this one time, somewhere else
+```
+
+If the folder is gone (a disk that isn't plugged in, say), Siphon tells you and puts nothing anywhere else. A script is
+never asked: until someone has chosen, its files land in the folder it runs in. `SIPHON_DOWNLOAD_DIR` goes before the answer.
+
 Blocked sites are diagnosed in about 4 s instead of hanging: siphon tells an ISP DNS sinkhole
 (fixable with any proxy) apart from a platform geofence (needs an exit in another country).
 `SIPHON_PROXY_DOMAINS=one.example,two.example` routes only those sites through the tunnel.

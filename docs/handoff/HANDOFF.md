@@ -3,6 +3,18 @@
 State of Siphon at the end of the laptop session, for whoever picks it up next (a Claude Duet
 session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's private notes.
 
+## 2026-12-23: 0.7.5, where downloads go, and choices in step
+
+- **One question, one answer.** `paths.choose_downloads` writes `downloads` in `~/.local/share/siphon/config.json`. The CLI
+  (`cli._outdir`), the engine (`queue.default_outdir`), the desktop app (`app/folder.py`) and the native host
+  (`siphon_host.py`, which can't import the package and so reads the same entry itself) all use it.
+- The extension holds a click in `chrome.storage.session` while `welcome.html` asks, then lets it go on (`askWhere`,
+  `release`). A folder that is gone is said; no code path falls back to another one.
+- The phone asks on its first open (`WhereSheet`): all together, by kind or by site, inside Downloads/Siphon. A folder
+  outside that needs Android's folder picker and changes in the library: not built.
+- **In step:** `model/InStep.kt` on the phone, `shared` in the hub's settings, `follow` on the hub's page. The later change
+  stays. Not yet in step: the desktop app and `siphon serve`.
+
 ## Live now
 
 | Piece | State |

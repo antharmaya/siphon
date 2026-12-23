@@ -63,7 +63,10 @@ The popup's top-right shows **App …** when the bridge is reachable, or a red
   with its own *Get*. Plus **Get this page** and a format preset (best / compatible /
   small / archive).
 
-Files go to `~/Downloads` (override with `SIPHON_DOWNLOAD_DIR`).
+The button asks where downloads should go when you install it, or at the first click, and remembers. With the native host
+that can be any folder, and it is the same answer the command line and the desktop app use (`siphon setup folder`).
+Without it a browser may only save inside its own Downloads: there, or in a folder of its own called Siphon. Either way
+you can choose to be asked each time. The popup always shows the place, with *Change* beside it.
 
 ## Send it to your siphon box instead
 
@@ -86,7 +89,7 @@ and siphon takes it directly when it can.
 |---|---|
 | `SIPHON_BIN` | path to the siphon executable |
 | `SIPHON_COOKIES_BROWSER` | override which browser's cookies to use (`none` disables); default: the browser the extension runs in |
-| `SIPHON_DOWNLOAD_DIR` | where files are saved (default `~/Downloads`) |
+| `SIPHON_DOWNLOAD_DIR` | where files are saved, before the folder you chose |
 | `SIPHON_HOST_LOG` | host log file (default `~/.local/share/siphon/host.log`) |
 
 Uninstall the host with `./host/uninstall.sh`.

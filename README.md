@@ -71,7 +71,8 @@ curl -fsSL https://raw.githubusercontent.com/antharmaya/siphon/master/install.sh
 siphon 'https://example.com/a-page-with-a-video'
 ```
 
-No sudo needed. The same engine has a desktop app (`siphon app`), a queue, and a web page your phone can open
+No sudo needed. It asks once where downloads should go; the app and the browser button follow the same answer.
+The same engine has a desktop app (`siphon app`), a queue, and a web page your phone can open
 (`siphon serve`). It can send files straight to your own cloud storage or NAS.
 [Everything it can do](docs/usage.md)
 
@@ -89,7 +90,8 @@ one file, a whole handful, or a copy of everything you save. It checks each one 
 
 Paste a link on your own Siphon page from any computer and it goes straight to your phone, which fetches it.
 Or start on the phone and let your computer, a server at home or your own Cloudflare account do the heavy part; the
-files come back to you. You pair them with a code, and nobody sits in between. [Run your own](docs/self-host.md)
+files come back to you. What you choose on one, the quality, the names, the colours, is there on the others; each keeps
+its own folder. You pair them with a code, and nobody sits in between. [Run your own](docs/self-host.md)
 
 ## Yours alone
 
