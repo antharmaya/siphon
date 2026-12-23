@@ -49,7 +49,7 @@ class TorrentEngine(private val kept: File) {
                 val settings = SettingsPack().connectionsLimit(150).uploadRateLimit(UP).apply { setEnableDht(true) }
                 // The people met last time are asked first, instead of starting from the few everyone starts from.
                 val known = network.takeIf { it.isFile }?.let { f -> runCatching { SessionParams(f.readBytes()) }.getOrNull() }
-                new.start(known?.apply { setSettings(settings) } ?: SessionParams(settings))
+                new.start(quiet(known?.apply { setSettings(settings) } ?: SessionParams(settings)))
                 session = new
             }
         }
@@ -235,7 +235,7 @@ class TorrentEngine(private val kept: File) {
         val people = h.peerInfo().filter { it.client().isNotBlank() || it.progress() > 0f }.sortedByDescending { it.downSpeed() }
         val fs = ti.files()
         val done = h.fileProgress()
-        val coming = h.getDownloadQueue().map { it.pieceIndex() }
+        val coming = coming(h)
         val cells = minOf(n, Insides.CELLS)
         val out = st.distributedCopies()
         val given = st.allTimeUpload(); val taken = st.allTimeDownload()
@@ -270,15 +270,31 @@ class TorrentEngine(private val kept: File) {
         )
     }
 
-    private companion object {
+    companion object {
+        /**
+         * Files are read and written the plain way. libtorrent's other way (files mapped into memory) puts its own
+         * handlers on the signals the whole app shares, SIGSEGV and SIGBUS, from the first piece on. Android's runtime uses
+         * those for its everyday work; what libtorrent doesn't know as its own, it answers by ending the process.
+         * It also counts every mapped file as memory the app uses.
+         */
+        internal fun quiet(p: SessionParams): SessionParams = p.apply { setPosixDiskIO() }
+
+        /** Which pieces are on their way. The library's own list points into memory that is given back once the list it came from is cleared up. */
+        private fun coming(h: TorrentHandle): List<Int> {
+            val v = org.libtorrent4j.swig.partial_piece_info_vector()
+            h.swig().get_download_queue(v)
+            return (0 until v.size).map { v.get(it).piece_index }.also { held = v; held = null }
+        }
+        @Volatile private var held: Any? = null
+
         // Named only when a torrent runs: the first touch loads the whole library.
-        val READING by lazy { setOf(TorrentStatus.State.CHECKING_FILES, TorrentStatus.State.CHECKING_RESUME_DATA) }
-        fun priority(t: Turn) = when (t) { Turn.FIRST -> Priority.TOP_PRIORITY; Turn.YES -> Priority.DEFAULT; Turn.NO -> Priority.IGNORE }
-        const val UP = 200 * 1024
-        const val LOOK_SECONDS = 60
-        const val WAIT_SECONDS = 300
-        const val STALL_SECONDS = 600L
-        const val REMEMBER_SECONDS = 20L
-        const val LINGER_MS = 90_000L
+        private val READING by lazy { setOf(TorrentStatus.State.CHECKING_FILES, TorrentStatus.State.CHECKING_RESUME_DATA) }
+        private fun priority(t: Turn) = when (t) { Turn.FIRST -> Priority.TOP_PRIORITY; Turn.YES -> Priority.DEFAULT; Turn.NO -> Priority.IGNORE }
+        private const val UP = 200 * 1024
+        private const val LOOK_SECONDS = 60
+        private const val WAIT_SECONDS = 300
+        private const val STALL_SECONDS = 600L
+        private const val REMEMBER_SECONDS = 20L
+        private const val LINGER_MS = 90_000L
     }
 }

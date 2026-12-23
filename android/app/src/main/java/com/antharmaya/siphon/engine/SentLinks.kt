@@ -22,11 +22,10 @@ class SentLinks : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         val repo = (application as SiphonApp).repository
-        work = CoroutineScope(Dispatchers.IO).also {
+        work = CoroutineScope(Dispatchers.IO + repo.whyClosed.catcher).also {
             it.launch {
                 val waiting = runCatching { repo.lookForSent() }.getOrDefault(emptyList())
-                if (waiting.isNotEmpty()) DownloadNotifications.showWaiting(applicationContext, waiting)
-                jobFinished(params, false)
+                try { if (waiting.isNotEmpty()) DownloadNotifications.showWaiting(applicationContext, waiting) } finally { jobFinished(params, false) }
             }
         }
         return true

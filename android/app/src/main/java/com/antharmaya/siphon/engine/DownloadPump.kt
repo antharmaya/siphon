@@ -23,7 +23,7 @@ object DownloadPump {
     /** Something that keeps the app alive while the loop runs. */
     interface Hold { fun finished() }
 
-    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, t -> android.util.Log.w("SiphonPump", "background work failed", t) })
     private val holds = LinkedHashSet<Hold>()
 
     private enum class Stop { USER, SYSTEM }

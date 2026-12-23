@@ -161,9 +161,18 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
             if (all.isEmpty()) { waiting = { p -> to(p) }; go(Screen.AddPlace) } else if (all.size == 1) to(all[0]) else sending = Triple(files, title, thumb)
         }
         state.askToKeepGoing?.let { stopped -> AskSheet("Let downloads finish when Siphon is closed?", if (stopped) "This phone stopped one when you closed the app. What had arrived is kept, and it goes on now." else "This one may take a while. Some phones stop it as soon as the app is closed.", "Let them finish", "Not now", repo::keepGoing) }
+        var closed by remember { mutableStateOf<com.antharmaya.siphon.engine.WhyClosed.Report?>(null) }
+        LaunchedEffect(Unit) { closed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { repo.closedByItself() } }
+        val here2 = androidx.compose.ui.platform.LocalContext.current
+        if (start == null) closed?.let { r ->
+            AskSheet("Siphon closed by itself", "What happened is written down on this phone, without your links or file names. Sent on, it shows what to mend.", "Send what happened", "Not now") { yes ->
+                closed = null
+                if (yes) runCatching { here2.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_SUBJECT, "Siphon closed by itself").putExtra(android.content.Intent.EXTRA_TEXT, r.text), null)) }
+            }
+        }
         LaunchedEffect(state.looks) { if (state.looks > 0) look = Look.from(repo.prefs) } // changed on another device
         var where by remember(state.looks) { mutableStateOf(!repo.prefs.whereAnswered) }
-        if (where && start == null && incoming == null && state.askToKeepGoing == null && stack.last() == Screen.Home) WhereSheet { f ->
+        if (where && closed == null && start == null && incoming == null && state.askToKeepGoing == null && stack.last() == Screen.Home) WhereSheet { f ->
             if (f != null) repo.prefs.choices = repo.prefs.choices.copy(folders = f)
             repo.prefs.whereAnswered = true
             where = false

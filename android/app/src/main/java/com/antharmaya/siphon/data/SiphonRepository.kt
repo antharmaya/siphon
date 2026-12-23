@@ -72,7 +72,10 @@ data class SiphonUiState(
     val looks: Int = 0,
 )
 
-class SiphonRepository(private val context: Context) {
+/** The app went down this often with one download: it isn't started by itself any more. */
+private const val FALLS = 2
+
+class SiphonRepository(private val context: Context, val whyClosed: com.antharmaya.siphon.engine.WhyClosed = com.antharmaya.siphon.engine.WhyClosed(context)) {
     val prefs = SiphonPrefs(context)
     val boxClient = BoxClient(context, prefs)
     val localDownloader = LocalDownloader(context, { prefs.useInAppSignIn }, { prefs.choices }, { host, page -> prefs.blockAds && blocker.rules.blocks(host, page) }, ::mendEngine)
@@ -100,7 +103,7 @@ class SiphonRepository(private val context: Context) {
     val hubHasVault: Boolean
         get() = _state.value.boxStatus?.features?.contains("vault") == true
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + whyClosed.catcher)
     private val localJobsLock = Any()
     private val localJobs = mutableListOf<LocalJobRecord>()
     private val boxJobsMap = LinkedHashMap<String, BoxJob>()
@@ -117,11 +120,16 @@ class SiphonRepository(private val context: Context) {
 
     init {
         var cut = false
+        val fell = fellLastTime()
         synchronized(localJobsLock) {
             localJobs.addAll(
                 prefs.loadLocalJobs().onEach { if (it.status == "active") cut = true }.map { j ->
                     // Cut off with the app, not paused by anyone: it goes back in line.
-                    if (j.status == "active") j.copy(status = "pending", stage = "queued", progress = null) else j
+                    if (j.status != "active") return@map j
+                    val falls = j.falls + if (fell) 1 else 0
+                    // Started again each time, one bad download would close the app for ever.
+                    if (falls >= FALLS) j.copy(status = "error", stage = "failed", progress = null, falls = 0, error = "Siphon closed twice while getting this, so it waits for you now.")
+                    else j.copy(status = "pending", stage = "queued", progress = null, falls = falls)
                 },
             )
         }
@@ -778,6 +786,13 @@ class SiphonRepository(private val context: Context) {
     }
 
     /** Closed from outside while it worked: swiped away or cleared, not updated, crashed or restarted. */
+    private fun fellLastTime(): Boolean = android.os.Build.VERSION.SDK_INT >= 30 && runCatching {
+        context.getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull()?.let { com.antharmaya.siphon.engine.WhyClosed.fell(it.reason, it.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) }
+    }.getOrNull() == true
+
+    /** Siphon closed by itself the last time, and nobody was told yet. */
+    fun closedByItself(): com.antharmaya.siphon.engine.WhyClosed.Report? = whyClosed.last(prefs.closedTold).also { if (it != null) prefs.closedTold = it.at }?.takeIf { it.open }
+
     private fun endedByPhone(): Boolean = android.os.Build.VERSION.SDK_INT < 30 || runCatching {
         val why = context.getSystemService(android.app.ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull()?.reason
         why in setOf(android.app.ApplicationExitInfo.REASON_USER_REQUESTED, android.app.ApplicationExitInfo.REASON_OTHER, android.app.ApplicationExitInfo.REASON_SIGNALED, android.app.ApplicationExitInfo.REASON_FREEZER)

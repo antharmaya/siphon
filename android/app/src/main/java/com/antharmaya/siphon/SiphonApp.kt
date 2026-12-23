@@ -9,6 +9,7 @@ import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.video.VideoFrameDecoder
 import com.antharmaya.siphon.data.SiphonRepository
+import com.antharmaya.siphon.engine.WhyClosed
 import com.antharmaya.siphon.engine.guarded
 import okhttp3.OkHttpClient
 
@@ -18,8 +19,9 @@ class SiphonApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        val why = WhyClosed(this).also { it.listen() }
         createChannels()
-        repository = SiphonRepository(this)
+        repository = SiphonRepository(this, why)
         // Named here rather than found by reflection, so a shrunken release build keeps them.
         SingletonImageLoader.setSafe { ctx ->
             ImageLoader.Builder(ctx).components {

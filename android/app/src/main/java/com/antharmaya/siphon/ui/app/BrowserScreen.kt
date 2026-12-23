@@ -33,6 +33,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -151,6 +152,11 @@ fun BrowserScreen(
     var showCaptured by remember { mutableStateOf(false) }
     var canGoBack by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    /** The part of Android that draws pages fell over: how often, and whether it did so again at once. */
+    var falls by remember { mutableIntStateOf(0) }
+    val about = LocalContext.current
+    var heavy by remember { mutableStateOf(!webThere(about)) }
+    var fellAt by remember { mutableLongStateOf(0L) }
     var locked by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -244,9 +250,12 @@ fun BrowserScreen(
             val part = if (saving != null) written.part else (progress / 100f).takeIf { progress in 1..99 }
             if (part != null) Box(Modifier.fillMaxHeight().fillMaxWidth(part).background(Brush.horizontalGradient(Streams.LAGOON.map { rgb(it) })))
         }
-        AndroidView(
+        if (heavy) Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
+            Say(if (falls == 0) "This phone's web part is missing or being updated. Try again in a moment." else "This page is too heavy for this phone and fell over.", color = Night.Ink, size = 18.sp)
+            SmallButton("Load it again", { if (webThere(context)) { heavy = false; fellAt = 0 } })
+        } else androidx.compose.runtime.key(falls) { AndroidView(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            onRelease = { webViewRef = null; kept.clear(); it.saveState(kept); it.destroy() }, // or its sound would play on after the browser is gone
+            onRelease = { if (webViewRef === it) webViewRef = null; if (it.tag != FELL) { kept.clear(); it.saveState(kept) }; runCatching { it.destroy() } }, // or its sound would play on after the browser is gone
             factory = { ctx ->
                 WebView(ctx).apply {
                     val listener = ctx.assets.open("page/listen.js").bufferedReader().use { it.readText() }
@@ -284,6 +293,7 @@ fun BrowserScreen(
                             if (!isUserGesture) return false
                             val stand = WebView(view.context)
                             stand.webViewClient = object : WebViewClient() {
+                                override fun onRenderProcessGone(v: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean { v.post { runCatching { v.destroy() } }; return true }
                                 override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                                     val u = request.url.toString()
                                     val h = request.url.host
@@ -298,6 +308,20 @@ fun BrowserScreen(
                         }
                     }
                     webViewClient = object : WebViewClient() {
+                        /** Without this answer Android closes the whole app along with the page. */
+                        override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                            view.tag = FELL
+                            view.post {
+                                stop(keep = true)
+                                val now = System.currentTimeMillis()
+                                kept.clear()
+                                heavy = now - fellAt < 30_000 // once is an accident and the page simply comes back
+                                fellAt = now
+                                falls++
+                            }
+                            return true
+                        }
+
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                             val u = request.url.toString()
                             val h = request.url.host
@@ -347,10 +371,10 @@ fun BrowserScreen(
                         }
                     }
                     webViewRef = this
-                    if (kept.isEmpty || restoreState(kept) == null) loadUrl(normalizeWebUrl(initialUrl))
+                    if (kept.isEmpty || restoreState(kept) == null) loadUrl(normalizeWebUrl(if (falls == 0) initialUrl else shown))
                 }
             },
-        )
+        ) }
         BrowserActions(
             captured.count { it.kind != IN_MEMORY }, captured.any { it.kind == IN_MEMORY }, locked, written.takeIf { saving != null }, signIn, busy,
             onDone = onDismiss, onPage = ::take, onSee = { showCaptured = true }, onSave = ::save, onStop = ::stop,
@@ -383,6 +407,11 @@ fun BrowserScreen(
         ), { touched = null }) { if (t.picture != null) Picture(listOf(t.picture), t.picture, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Night.PanelHigh), Alignment.Center) { Ic(R.drawable.ph_globe_simple, null, 32.dp) } }
     }
 }
+
+private const val FELL = "fell"
+
+/** Android draws pages with a part of its own, which can be switched off or in the middle of an update. */
+private fun webThere(c: android.content.Context) = runCatching { WebViewCompat.getCurrentWebViewPackage(c) != null }.getOrDefault(false)
 
 /** Lets pages tell the app what [PageBridge] allows, and nothing else. */
 private fun WebView.hear(bridge: PageBridge) = addJavascriptInterface(bridge, PageBridge.NAME)

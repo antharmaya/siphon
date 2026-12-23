@@ -227,6 +227,8 @@ data class LocalJobRecord(
     val takeFrom: String? = null,
     /** Sent here from the hub: the job there that hears how it goes. */
     val hubJob: String? = null,
+    /** How often the whole app went down while this was on its way. */
+    val falls: Int = 0,
 )
 
 data class UnifiedJob(

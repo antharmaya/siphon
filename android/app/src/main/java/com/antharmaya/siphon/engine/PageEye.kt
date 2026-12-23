@@ -56,7 +56,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
         if (!one.tryAcquire(LONGEST_S, TimeUnit.SECONDS)) return null
         val sight = AtomicReference<Sight?>()
         return try {
-            onMain { sight.set(open(url, signedIn)) }
+            onMain({ sight.get()?.close() }) { sight.set(open(url, signedIn)) }
             val s = sight.get() ?: return null
             if (!settle(s, until, 12, isCancelled)) return null
             // What waits further down is loaded on the way there.
@@ -76,6 +76,8 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
             Thread.currentThread().interrupt(); null
         } catch (_: Exception) {
             null
+        } catch (_: OutOfMemoryError) {
+            null // a page larger than this phone can hold
         } finally {
             sight.get()?.let { s -> main.post { s.close() } }
             one.release()
@@ -86,7 +88,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
     private fun settle(s: Sight, until: Long, rounds: Int, isCancelled: () -> Boolean): Boolean {
         var last = ""
         var still = 0
-        while (System.nanoTime() < until && still < (if (last.isEmpty() || last.startsWith("ready 0")) rounds else 2)) {
+        while (!s.gone.get() && System.nanoTime() < until && still < (if (last.isEmpty() || last.startsWith("ready 0")) rounds else 2)) {
             Thread.sleep(450)
             if (isCancelled()) return false
             val now = ask(s, SIZE) ?: continue
@@ -94,7 +96,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
             still = if (now == last) still + 1 else 0
             last = now
         }
-        return true
+        return !s.gone.get()
     }
 
     /** The thing a page is about: where it is, the page that gives it, the name it was given, and what that place wants to see again. */
@@ -113,7 +115,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
         val played = AtomicReference<String?>() // what a player asked for by itself, when the page only shows a blob
         var agent: String? = null
         return try {
-            onMain {
+            onMain({ sight.get()?.close() }) {
                 sight.set(open(url, signedIn) { played.compareAndSet(null, it) })
                 sight.get()?.view?.let { v ->
                     // It may play, or many players never ask for their file. Nobody hears it.
@@ -131,7 +133,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
             repeat(4) {
                 var pressed = false
                 for (i in 0 until 16) {
-                    if (isCancelled() || System.nanoTime() > until) return null
+                    if (isCancelled() || s.gone.get() || System.nanoTime() > until) return null
                     given.get()?.let { (to, name) -> return held(to, at, name) }
                     ask(s, "$ITEM('quiet')")
                     val media = ask(s, "$ITEM('media')")?.ifEmpty { null } ?: played.get()
@@ -148,6 +150,8 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
             Thread.currentThread().interrupt(); null
         } catch (_: Exception) {
             null
+        } catch (_: OutOfMemoryError) {
+            null // a page larger than this phone can hold
         } finally {
             sight.get()?.let { s -> main.post { s.close() } }
             one.release()
@@ -165,7 +169,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
     private val WALL by lazy { script("wall.js") }
     private val ITEM by lazy { script("item.js") }
 
-    private class Sight(val view: WebView, val window: Presentation?, val display: VirtualDisplay?, val reader: ImageReader?) {
+    private class Sight(val view: WebView, val window: Presentation?, val display: VirtualDisplay?, val reader: ImageReader?, val gone: java.util.concurrent.atomic.AtomicBoolean) {
         fun close() {
             runCatching { view.stopLoading(); (view.parent as? ViewGroup)?.removeView(view); view.destroy() }
             runCatching { window?.dismiss() }
@@ -174,16 +178,24 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
         }
     }
 
-    private fun onMain(block: () -> Unit) {
+    /** [late]: nobody waits any more by the time it was done, so what it opened has to go again. */
+    private fun onMain(late: () -> Unit = {}, block: () -> Unit) {
         val done = CountDownLatch(1)
+        val left = java.util.concurrent.atomic.AtomicBoolean(false)
         var why: Throwable? = null
-        main.post { try { block() } catch (e: Throwable) { why = e } finally { done.countDown() } }
-        if (!done.await(8, TimeUnit.SECONDS)) throw IllegalStateException("The phone was too busy")
+        main.post {
+            if (left.get()) return@post
+            try { block() } catch (e: Throwable) { why = e } finally { done.countDown() }
+            if (left.get()) runCatching(late)
+        }
+        if (!done.await(8, TimeUnit.SECONDS)) left.set(true)
+        if (left.get()) throw IllegalStateException("The phone was too busy")
         why?.let { throw IllegalStateException(it) }
     }
 
     /** What [code] says, or null when the page doesn't answer. */
     private fun ask(s: Sight, code: String): String? {
+        if (s.gone.get()) return null
         val done = CountDownLatch(1)
         var said: String? = null
         main.post { runCatching { s.view.evaluateJavascript(code) { said = it; done.countDown() } }.onFailure { done.countDown() } }
@@ -206,7 +218,8 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
             window = Presentation(context, display!!.display).also { p -> p.window?.setType(WindowManager.LayoutParams.TYPE_PRIVATE_PRESENTATION); p.window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) }
         }
         val view = WebView(window?.context ?: context)
-        val sight = { Sight(view, window, display, reader) }
+        val gone = java.util.concurrent.atomic.AtomicBoolean(false)
+        val sight = { Sight(view, window, display, reader, gone) }
         try {
             if (!signedIn && apart) WebViewCompat.setProfile(view, ProfileStore.getInstance().getOrCreateProfile("stranger").name)
             view.settings.apply {
@@ -221,7 +234,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
             view.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = !request.url.toString().startsWith("http")
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { if (url != null) page.set(url) }
-                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail) = true // the page fell over; the app doesn't
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean { gone.set(true); return true } // the page fell over; the app doesn't
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                     val host = request.url.host ?: return null
                     val ad = !request.isForMainFrame && blocks(host, runCatching { android.net.Uri.parse(page.get()).host }.getOrNull())
@@ -257,7 +270,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
             (()=>{
               for (const i of document.images) { if (i.naturalWidth) i.setAttribute('data-siphon', i.naturalWidth + 'x' + i.naturalHeight); if (i.currentSrc && !i.getAttribute('src')) i.setAttribute('src', i.currentSrc) }
               const m = document.querySelector('meta[property="og:title"],meta[name="twitter:title"]');
-              return JSON.stringify([location.href, (m && m.content) || document.title || '', document.documentElement.outerHTML.slice(0, 6000000)])
+              return JSON.stringify([location.href, (m && m.content) || document.title || '', document.documentElement.outerHTML.slice(0, 3000000)])
             })()
         """.trimIndent()
     }

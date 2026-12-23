@@ -110,6 +110,11 @@ class SiphonPrefs(private val context: Context) {
         }
     }
 
+    /** When the newest closing was that Siphon has already spoken of (epoch ms). */
+    var closedTold: Long
+        get() = prefs.getLong("closed_told", 0)
+        set(value) = prefs.edit { putLong("closed_told", value) }
+
     /** Whether the person has said how downloads are kept: asked once, on the first open. */
     var whereAnswered: Boolean
         get() = prefs.getBoolean("asked_where", false) || choices.folders != Choices.Folders.ONE
