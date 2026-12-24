@@ -895,9 +895,6 @@
     <string name="below_not_moved">%1$d件は移せなかったので、ライブラリに残っています</string>
     <string name="below_out">ライブラリに戻す</string>
     <string name="below_moved_out">%1$sをライブラリに戻しました</string>
-    <string name="below_setting">自分だけが開けるフォルダ</string>
-    <string name="below_setting_line">ここに入れたものは、ライブラリからもスマホのギャラリーからも見えなくなります。自分の写真を1枚、鍵に選んでください。開くときは、ライブラリでその写真を長押しして、上の端より先まで運びます。どの写真かは誰にも見えません。</string>
-    <string name="below_choose">鍵を選ぶ</string>
     <string name="below_choose_again">別の鍵を選ぶ</string>
     <string name="below_choose_line">鍵にする写真をタップしてください</string>
     <string name="below_key_set">この写真が鍵になりました</string>

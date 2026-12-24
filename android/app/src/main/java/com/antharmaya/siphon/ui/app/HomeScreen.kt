@@ -130,11 +130,21 @@ fun HomeScreen(
     /** The picture that opens the folder below, and what opens it. */
     belowKey: String? = null,
     onBelow: () -> Unit = {},
+    /** Any picture may be made the key: there is none yet, or the phone's own lock guards the making. */
+    makes: Boolean = false,
+    onMade: (String) -> Unit = {},
     onRefresh: () -> Unit,
 ) {
     val keyCarry = rememberKeyCarry()
-    // A download whose file is the key; it is found by name and size, as the Library finds it.
-    fun key(i: HomeItem): Carried? = belowKey?.let { k -> (i as? HomeItem.One)?.job?.takeIf { j -> j.savedFiles.any { "${it.name}|${it.sizeBytes ?: 0}" == k } }?.let { j -> Carried(j.pictures(), j.id, j.kind()) } }
+    // A download that may go to the lock: the key, found by name and size as the Library finds it, or any picture while one may be made.
+    fun key(i: HomeItem): Carried? {
+        val j = (i as? HomeItem.One)?.job ?: return null
+        val ids = j.savedFiles.map { "${it.name}|${it.sizeBytes ?: 0}" }.ifEmpty { return null }
+        val isKey = belowKey != null && belowKey in ids
+        val pictures = j.pictures()
+        if (!isKey && (!makes || pictures.isEmpty())) return null
+        return Carried(pictures, j.id, j.kind(), if (isKey) belowKey!! else ids.first(), isKey)
+    }
     val now = if (bars) com.antharmaya.siphon.Playback.now else null
     var refreshing by remember { mutableStateOf(false) }
     val pull = rememberPullToRefreshState()
@@ -175,7 +185,7 @@ fun HomeScreen(
             indicator = {}, // the header's own logo is the indicator
         ) { body() } else body()
 
-        KeyLock(keyCarry, onBelow)
+        KeyLock(keyCarry, onBelow, onMade)
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg.copy(alpha = .92f), Night.Bg)))

@@ -232,6 +232,8 @@ data class LocalJobRecord(
     val hubJob: String? = null,
     /** How often the whole app went down while this was on its way. */
     val falls: Int = 0,
+    /** Goes straight into the folder below: never in Downloads, the gallery, Home or a notification with its name. */
+    val below: Boolean = false,
 )
 
 data class UnifiedJob(
@@ -303,6 +305,7 @@ data class GrabOptions(
     val author: String? = null,
     /** The very pictures that were shown, when a page was read as the person saw it. */
     val links: List<String> = emptyList(),
+    val below: Boolean = false,
 )
 
 data class SniffedMedia(

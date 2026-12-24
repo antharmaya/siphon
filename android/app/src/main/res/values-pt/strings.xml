@@ -927,9 +927,6 @@
     <string name="below_not_moved">%1$d não puderam ser movidos e continuam na sua biblioteca</string>
     <string name="below_out">Voltar para a biblioteca</string>
     <string name="below_moved_out">%1$s voltou para a sua biblioteca</string>
-    <string name="below_setting">Uma pasta que só você abre</string>
-    <string name="below_setting_line">O que você guarda aqui sai da sua biblioteca e da galeria do celular. Escolha uma das suas imagens como chave. Para abrir a pasta, segure essa imagem na biblioteca e leve-a para cima, além do topo. Ninguém vê qual é.</string>
-    <string name="below_choose">Escolher a chave</string>
     <string name="below_choose_again">Escolher outra chave</string>
     <string name="below_choose_line">Toque na imagem que vai ser a chave</string>
     <string name="below_key_set">Essa imagem agora é a chave</string>

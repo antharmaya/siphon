@@ -895,9 +895,6 @@
     <string name="below_not_moved">%1$d 个没能移动，还留在媒体库里</string>
     <string name="below_out">放回媒体库</string>
     <string name="below_moved_out">%1$s 已回到媒体库</string>
-    <string name="below_setting">只有你能打开的文件夹</string>
-    <string name="below_setting_line">放进这里的东西会从媒体库和手机相册里消失。选一张你的图片当钥匙。要打开文件夹，就在媒体库里按住那张图，往上拖过顶部边缘。谁也看不出是哪一张。</string>
-    <string name="below_choose">选钥匙</string>
     <string name="below_choose_again">换一把钥匙</string>
     <string name="below_choose_line">点一下要当钥匙的图片</string>
     <string name="below_key_set">这张图现在就是钥匙</string>

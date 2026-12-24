@@ -37,12 +37,14 @@ import com.antharmaya.siphon.ui.theme.Night
 
 /** The folder below. Deep water above the app's black; what is in it is shown like the Library, and nothing of it anywhere else. */
 @Composable
-fun BelowScreen(items: List<LibraryItem>, onClose: () -> Unit, onAdd: () -> Unit, onOpen: (LibraryItem) -> Unit, onOut: (LibraryItem) -> Unit, onDelete: (LibraryItem) -> Unit) {
+fun BelowScreen(items: List<LibraryItem>, onClose: () -> Unit, onAdd: () -> Unit, onOpen: (LibraryItem) -> Unit, onOut: (LibraryItem) -> Unit, onChooseKey: () -> Unit = {}, onOff: () -> Unit = {}, onDelete: (LibraryItem) -> Unit) {
+    // Its own logo, held, is where the folder itself is looked after: no setting anywhere else says it exists.
+    var own by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<LibraryItem?>(null) }
     var sure by remember { mutableStateOf<LibraryItem?>(null) }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF12406B), Color(0xFF0A2342), Color(0xFF050D1C)))).statusBarsPadding()) {
         Row(Modifier.padding(20.dp, 12.dp).fillMaxWidth().height(52.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            StreamMark(MarkState.REST, 40.dp)
+            Tap({}, onHold = { own = true }, holdLabel = say(R.string.what_you_can_do)) { StreamMark(MarkState.REST, 40.dp) }
             Big(say(R.string.below), 26.sp, Modifier.weight(1f), maxLines = 1)
             RoundButton(R.drawable.ph_plus, say(R.string.below_bring), onAdd, bg = Color.White.copy(alpha = .1f))
             RoundButton(R.drawable.ph_x, say(R.string.close), onClose, bg = Color.White.copy(alpha = .1f))
@@ -62,6 +64,11 @@ fun BelowScreen(items: List<LibraryItem>, onClose: () -> Unit, onAdd: () -> Unit
             Deed(R.drawable.ph_trash, say(R.string.delete), Night.Bad) { sure = i },
         ), { held = null }) { Picture(i.pictures, i.name, Modifier.fillMaxSize(), i.kind) }
     }
+    // Turning it off is offered once the folder is empty; until then the sheet says so instead.
+    if (own) DeedSheet(say(R.string.below), if (items.isEmpty()) "" else say(R.string.below_off_first), listOfNotNull(
+        Deed(R.drawable.ph_image, say(R.string.below_choose_again)) { own = false; onChooseKey() },
+        Deed(R.drawable.ph_x, say(R.string.below_off)) { own = false; onOff() }.takeIf { items.isEmpty() },
+    ), { own = false }) { Box(Modifier.fillMaxSize(), Alignment.Center) { StreamMark(MarkState.REST, 56.dp) } }
     // Gone for good is asked once more, in its own place.
     sure?.let { i -> AskSheet(say(R.string.really), i.title, say(R.string.delete), say(R.string.cancel)) { yes -> sure = null; if (yes) onDelete(i) } }
 }

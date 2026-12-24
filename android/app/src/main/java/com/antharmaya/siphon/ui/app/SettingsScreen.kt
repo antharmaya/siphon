@@ -304,24 +304,9 @@ private fun FilesPart(prefs: SiphonPrefs, hasVault: Boolean, c: Choices, set: (C
         Gap(10.dp)
         Toggle(say(R.string.vault_copy), SettingHelp.VAULT, vault) { vault = it; prefs.backupToVault = it }
     }
-    BelowPart(prefs, onChooseKey)
 }
 
 /** The folder only its owner can open. Said here, once, in plain words; which picture is the key is never shown. */
-@Composable
-private fun BelowPart(prefs: SiphonPrefs, onChooseKey: () -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    var key by remember { mutableStateOf(prefs.belowKey) }
-    val full = remember(key) { com.antharmaya.siphon.data.Below.load(ctx).isNotEmpty() }
-    Label(say(R.string.below_setting))
-    Say(say(R.string.below_setting_line), size = 14.5.sp, modifier = Modifier.padding(6.dp, 0.dp, 6.dp, 10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SmallButton(if (key == null) say(R.string.below_choose) else say(R.string.below_choose_again), onChooseKey)
-        if (key != null && !full) SmallButton(say(R.string.below_off), { prefs.belowKey = null; key = null }, ink = Night.Ink)
-    }
-    if (key != null && full) Say(say(R.string.below_off_first), size = 14.sp, modifier = Modifier.padding(6.dp, 8.dp))
-}
-
 /** The very folder and name three files would get. */
 @Composable
 private fun WhereItLands(c: Choices) = Column(Modifier.fillMaxSize().clip(rounded(30.dp)).background(Night.Panel).padding(22.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {

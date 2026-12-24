@@ -125,7 +125,9 @@ object DownloadPump {
     private suspend fun runJob(repo: SiphonRepository, job: LocalJobRecord, context: Context) {
         val stop = AtomicReference<Stop?>(null)
         stops[job.id] = stop
-        var label = job.title?.takeIf { it.isNotBlank() }?.let(com.antharmaya.siphon.model.SiphonFormatters::shownTitle) ?: com.antharmaya.siphon.model.SiphonFormatters.nameless(job.url)
+        // What goes below is never named on the lock screen or among the notifications.
+        if (job.below) repo.localDownloader.belowIds += job.id
+        var label = if (job.below) "Siphon" else job.title?.takeIf { it.isNotBlank() }?.let(com.antharmaya.siphon.model.SiphonFormatters::shownTitle) ?: com.antharmaya.siphon.model.SiphonFormatters.nameless(job.url)
         show(context, job.id, Showing(label, say(R.string.getting_details), null))
         try {
             var word = if (job.sending.isEmpty()) say(R.string.downloading) else say(R.string.sending)
@@ -139,7 +141,7 @@ object DownloadPump {
                 },
                 { p: JobProgress ->
                     repo.updateLocalProgress(job.id, p)
-                    if (p.name != null && job.title.isNullOrBlank()) label = com.antharmaya.siphon.model.SiphonFormatters.shownTitle(p.name)
+                    if (p.name != null && job.title.isNullOrBlank() && !job.below) label = com.antharmaya.siphon.model.SiphonFormatters.shownTitle(p.name)
                     com.antharmaya.siphon.model.Insides.showPlain(job.id, p)
                     val detail = listOfNotNull(word, p.percent?.let { "${it.toInt()}%" }, p.speed?.substringBefore(" · ")?.takeIf { it.isNotBlank() }).row()
                     show(context, job.id, Showing(label, detail, p.percent?.toInt()))
@@ -148,7 +150,7 @@ object DownloadPump {
                 { stop.get() != null },
             )
             repo.completeLocalJob(job.id, result)
-            DownloadNotifications.showDone(context, repo.getLocal(job.id)?.title?.takeIf { it.isNotBlank() } ?: result.title ?: label, true, null, job.id, if (job.sending.isEmpty()) result.files else emptyList())
+            if (job.below) repo.dropLocal(job.id) else DownloadNotifications.showDone(context, repo.getLocal(job.id)?.title?.takeIf { it.isNotBlank() } ?: result.title ?: label, true, null, job.id, if (job.sending.isEmpty()) result.files else emptyList())
         } catch (t: Throwable) {
             when {
                 stop.get() == Stop.SYSTEM -> {
@@ -169,6 +171,7 @@ object DownloadPump {
             }
             if (t is kotlinx.coroutines.CancellationException) throw t
         } finally {
+            repo.localDownloader.belowIds -= job.id
             stops.remove(job.id)
             com.antharmaya.siphon.model.Insides.end(job.id)
             show(context, job.id, null)

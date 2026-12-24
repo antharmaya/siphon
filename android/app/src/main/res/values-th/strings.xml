@@ -895,9 +895,6 @@
     <string name="below_not_moved">ย้าย %1$d รายการไม่ได้ ยังอยู่ในคลังของคุณ</string>
     <string name="below_out">ย้ายกลับไปที่คลัง</string>
     <string name="below_moved_out">%1$s กลับมาอยู่ในคลังแล้ว</string>
-    <string name="below_setting">โฟลเดอร์ที่มีแค่คุณเปิดได้</string>
-    <string name="below_setting_line">สิ่งที่ใส่ไว้ที่นี่จะหายไปจากคลังและแกลเลอรีของโทรศัพท์ เลือกรูปหนึ่งของคุณเป็นกุญแจ เวลาจะเปิด ให้กดค้างที่รูปนั้นในคลังแล้วลากขึ้นไปจนพ้นขอบบน ไม่มีใครรู้ว่าเป็นรูปไหน</string>
-    <string name="below_choose">เลือกกุญแจ</string>
     <string name="below_choose_again">เลือกกุญแจอื่น</string>
     <string name="below_choose_line">แตะรูปที่จะใช้เป็นกุญแจ</string>
     <string name="below_key_set">ตอนนี้รูปนั้นคือกุญแจแล้ว</string>

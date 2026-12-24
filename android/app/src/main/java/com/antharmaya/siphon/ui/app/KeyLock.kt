@@ -42,33 +42,49 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** What is being carried: its picture, enough to draw it under the finger. */
-class Carried(val pictures: List<String>, val seed: String, val kind: LibraryItem.Kind)
+/** What is being carried: its picture, enough to draw it under the finger, and which file it is. */
+class Carried(val pictures: List<String>, val seed: String, val kind: LibraryItem.Kind, val key: String, val isKey: Boolean)
 
-/** The key on its way to its lock, wherever it was picked up. Positions are the window's. */
+/** A picture on its way to the lock, wherever it was picked up. Positions are the window's. */
 class KeyCarry {
     var held by mutableStateOf<Pair<Carried, Offset>?>(null)
+    /** The key, let go on the lock: it sinks in and the folder is asked for. */
     var sinking by mutableStateOf<Pair<Carried, Offset>?>(null)
+    /** Another picture, held on the lock until it turned all the way: it becomes the key. */
+    var made by mutableStateOf<Pair<Carried, Offset>?>(null)
     /** Where the lock stands while it shows. */
     var lock = Offset.Zero
-    fun move(c: Carried?, at: Offset?) { held = if (c != null && at != null) c to at else null }
-    fun drop() { held?.let { sinking = it }; held = null }
+    var reach = 0f
+    fun move(c: Carried?, at: Offset?) { if (sinking == null && made == null) held = if (c != null && at != null) c to at else null }
+    fun over(at: Offset) = lock != Offset.Zero && (at - lock).getDistance() < reach
+    /** Let go: the key opens when it is anywhere near; any other picture simply goes back. */
+    fun release(at: Offset?) {
+        val h = held ?: return
+        held = null
+        if (at != null && h.first.isKey && lock != Offset.Zero && at.y < lock.y + reach * 1.4f) sinking = h.first to at
+    }
 }
 
 @Composable
 fun rememberKeyCarry() = remember { KeyCarry() }
 
 /**
- * The lock: it shows itself only to its key, and only while it is carried. Dropped on it, the picture sinks in, the logo
- * turns a quarter as a key does, quickly and then slowly into place, and the folder is asked for.
+ * The lock: the logo, which shows itself only while a picture is carried up. The key, let go on it, sinks in; the logo
+ * turns a quarter as a key does, quickly and then slowly into place, and the folder is asked for. Any other picture held
+ * still on it turns it slowly, one click at a time like a dial; held until the turn is whole, it becomes the key, after
+ * the phone's own lock says yes ([onMade]). Let go sooner and nothing happened.
  */
 @Composable
-fun BoxScope.KeyLock(k: KeyCarry, onBelow: () -> Unit) {
+fun BoxScope.KeyLock(k: KeyCarry, onBelow: () -> Unit, onMade: (String) -> Unit = {}) {
     var root by remember { mutableStateOf(Offset.Zero) }
     val sink = remember { Animatable(0f) }
     val turn = remember { Animatable(0f) }
+    val dial = remember { Animatable(0f) }
     val below by rememberUpdatedState(onBelow)
+    val made by rememberUpdatedState(onMade)
     val haptic = LocalHapticFeedback.current
+    val d = LocalDensity.current
+    k.reach = with(d) { 64.dp.toPx() }
     LaunchedEffect(k.sinking) {
         if (k.sinking == null) return@LaunchedEffect
         sink.snapTo(0f); turn.snapTo(0f)
@@ -80,12 +96,29 @@ fun BoxScope.KeyLock(k: KeyCarry, onBelow: () -> Unit) {
         delay(400)
         k.sinking = null; sink.snapTo(0f); turn.snapTo(0f)
     }
+    val resting = k.held?.let { (c, o) -> !c.isKey && k.over(o) } == true
+    LaunchedEffect(resting) {
+        if (!resting) { if (k.made == null) dial.animateTo(0f, tween(260)); return@LaunchedEffect }
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        for (step in 1..4) { dial.animateTo(step / 4f, tween(520, easing = FastOutSlowInEasing)); haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+        k.made = k.held
+        k.held = null
+    }
+    LaunchedEffect(k.made) {
+        val m = k.made ?: return@LaunchedEffect
+        sink.snapTo(0f)
+        sink.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+        delay(220)
+        made(m.first.key)
+        delay(400)
+        k.made = null; sink.snapTo(0f); dial.snapTo(0f)
+    }
     Box(Modifier.matchParentSize().onGloballyPositioned { root = it.positionInRoot() }) {
-        val shows by animateFloatAsState(if (k.held != null || k.sinking != null) 1f else 0f, label = "lock")
+        val shows by animateFloatAsState(if (k.held != null || k.sinking != null || k.made != null) 1f else 0f, label = "lock")
         if (shows > .01f) Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 14.dp).onGloballyPositioned { val p = it.positionInRoot(); k.lock = Offset(p.x + it.size.width / 2f, p.y + it.size.height / 2f) }
-            .graphicsLayer { alpha = shows; rotationZ = 90f * turn.value; val z = .7f + .3f * shows; scaleX = z; scaleY = z }) { StreamMark(MarkState.REST, 64.dp) }
-        val d = LocalDensity.current
-        (k.held ?: k.sinking)?.let { (c, o) ->
+            .graphicsLayer { alpha = shows; rotationZ = 90f * maxOf(turn.value, dial.value); val z = .7f + .3f * shows; scaleX = z; scaleY = z }) { StreamMark(MarkState.REST, 64.dp) }
+        (k.held ?: k.sinking ?: k.made)?.let { (c, o) ->
             val s = if (k.held != null) 0f else sink.value
             val at = Offset(o.x + (k.lock.x - o.x) * s, o.y + (k.lock.y - o.y) * s) - root
             val z = 1f - .9f * s
@@ -96,7 +129,7 @@ fun BoxScope.KeyLock(k: KeyCarry, onBelow: () -> Unit) {
 }
 
 /**
- * A card that may be the key. Held still, it does what a hold always did ([onHold]); held and carried upwards, it travels
+ * A card that may be carried to the lock. Held still, it does what a hold always did ([onHold]); held and carried upwards, it travels
  * with the finger, and let go near the lock it opens it. Any other card is never touched by this.
  */
 @Composable
@@ -120,12 +153,12 @@ fun Modifier.carriesKey(k: KeyCarry, what: Carried?, onHold: () -> Unit): Modifi
                 val e = awaitPointerEvent(PointerEventPass.Initial)
                 e.changes.forEach { it.consume() }
                 last = e.changes[0].position
-                if (!carried && down.position.y - last.y > 24.dp.toPx()) carried = true
+                // The key lifts at once; any other picture only when it is clearly taken upwards.
+                if (!carried && down.position.y - last.y > (if (what.isKey) 24 else 96).dp.toPx()) carried = true
                 if (carried) where[0]?.let { k.move(what, it.localToRoot(last)) }
             } while (e.changes.any { it.pressed })
             if (!carried) { hold(); return@awaitEachGesture }
-            val at = where[0]?.localToRoot(last)
-            if (at != null && k.lock != Offset.Zero && at.y < k.lock.y + 80.dp.toPx()) k.drop() else k.move(null, null)
+            k.release(where[0]?.localToRoot(last))
         }
     }
 }

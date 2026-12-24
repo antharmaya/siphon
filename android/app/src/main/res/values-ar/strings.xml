@@ -975,9 +975,6 @@
     <string name="below_not_moved">تعذّر نقل %1$d، فبقيت في مكتبتك</string>
     <string name="below_out">أعِده إلى المكتبة</string>
     <string name="below_moved_out">عاد %1$s إلى مكتبتك</string>
-    <string name="below_setting">مجلد لا يفتحه أحد غيرك</string>
-    <string name="below_setting_line">ما تضعه فيه يختفي من مكتبتك ومن معرض الهاتف. اختر إحدى صورك لتكون مفتاحه. لفتح المجلد، اضغط على تلك الصورة مطولًا في مكتبتك واسحبها إلى ما فوق الحافة العليا. لا أحد يرى أي صورة هي.</string>
-    <string name="below_choose">اختر المفتاح</string>
     <string name="below_choose_again">اختر مفتاحًا آخر</string>
     <string name="below_choose_line">اضغط الصورة التي ستكون المفتاح</string>
     <string name="below_key_set">هذه الصورة هي المفتاح الآن</string>

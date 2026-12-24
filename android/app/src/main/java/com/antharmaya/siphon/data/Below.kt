@@ -30,6 +30,13 @@ object Below {
         return true
     }
 
+    /** A finished download, kept here and nowhere else. */
+    fun keep(c: Context, from: File, name: String, mime: String?): com.antharmaya.siphon.model.SavedFileRef {
+        val to = unique(dir(c), SiphonFormatters.sanitizeFilename(name).ifBlank { from.name })
+        if (!from.renameTo(to)) { from.copyTo(to, overwrite = true); from.delete() }
+        return com.antharmaya.siphon.model.SavedFileRef(to.name, Uri.fromFile(to).toString(), to.path, mime ?: MediaStoreSaver.guessMimeType(to.name), to.length())
+    }
+
     /** Back to Downloads, where the Library and the gallery see it again. */
     fun takeOut(c: Context, i: LibraryItem): Boolean = runCatching {
         val f = mine(c, i) ?: return false

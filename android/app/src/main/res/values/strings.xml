@@ -912,9 +912,6 @@
     <string name="below_not_moved">%1$d couldn\'t be moved, so they stay in your Library</string>
     <string name="below_out">Move back to the Library</string>
     <string name="below_moved_out">%1$s is back in your Library</string>
-    <string name="below_setting">A folder only you can open</string>
-    <string name="below_setting_line">What you put in it leaves your Library and the phone\'s gallery. Choose one of your pictures as its key. To open the folder, hold that picture in your Library and carry it up past the top. Nobody is shown which picture it is.</string>
-    <string name="below_choose">Choose the key</string>
     <string name="below_choose_again">Choose another key</string>
     <string name="below_choose_line">Tap the picture that will be the key</string>
     <string name="below_key_set">That picture is the key now</string>

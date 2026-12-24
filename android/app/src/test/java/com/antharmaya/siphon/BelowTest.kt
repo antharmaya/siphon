@@ -46,6 +46,15 @@ class BelowTest {
         assertTrue(Below.delete(c, Below.load(c).first { it.name == "gone.jpg" }))
     }
 
+    @Test fun aDownloadKeptStraightBelowIsNowhereElse() {
+        val part = file("part-77.mp4", "a film")
+        val saved = Below.keep(c, part, "Evening at the lake.mp4", null)
+        assertFalse(part.exists())
+        assertEquals("Evening at the lake.mp4", saved.name); assertEquals("video/mp4", saved.mimeType)
+        assertTrue(saved.uri.startsWith("file:") && saved.uri.contains("/below/"))
+        assertTrue(Below.load(c).any { it.name == "Evening at the lake.mp4" })
+    }
+
     @Test fun nothingIsLostWhenItCantBeRead() {
         val missing = item(File(c.cacheDir, "nowhere.jpg")).copy(size = 10)
         assertFalse(Below.bring(c, missing))

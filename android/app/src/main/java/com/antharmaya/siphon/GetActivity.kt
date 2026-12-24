@@ -59,7 +59,7 @@ class GetActivity : ComponentActivity() {
                     GetSheet(
                         at, base, repo::peek, { u, id -> repo.look(u, emptyMap(), id) }, repo::cancelLook,
                         onGet = { q -> start(q) }, onApp = ::toApp, onGone = ::leave, straight = repo.prefs.shareStraight && intent?.action == Intent.ACTION_SEND && !Songs.knows(at),
-                        chooses = Songs.knows(at),
+                        chooses = Songs.knows(at), sinks = repo.prefs.belowKey != null,
                     )
                 }
             }

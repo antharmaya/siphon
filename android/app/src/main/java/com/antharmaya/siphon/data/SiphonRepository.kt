@@ -268,6 +268,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
             headers = options.headers,
             added = nowIso(),
             sendTo = place?.id,
+            below = options.below,
         )
         synchronized(localJobsLock) {
             // The button was tapped twice before its screen was gone: that is one wish. Twice in the list, no list can be
@@ -523,6 +524,12 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
             prefs.saveLocalJobs(localJobs)
         }
         uris.forEach(faces::forget)
+        publishJobs()
+    }
+
+    /** A download that went below leaves no trace in the list once it is there. */
+    fun dropLocal(id: String) {
+        synchronized(localJobsLock) { localJobs.removeAll { it.id == id }; prefs.saveLocalJobs(localJobs) }
         publishJobs()
     }
 
@@ -1019,7 +1026,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
     }
 
     private fun publishJobs() {
-        val localSnapshot = synchronized(localJobsLock) { localJobs.map(::toUnified) }
+        val localSnapshot = synchronized(localJobsLock) { localJobs.filterNot { it.below }.map(::toUnified) }
         val boxSnapshot = synchronized(boxJobsMap) { boxJobsMap.values.filter { it.dest != "phone" }.map(::toUnified) } // those are here as this phone's own
         val combined = (localSnapshot + boxSnapshot).sortedWith(
             compareBy<UnifiedJob> { statusRank(it.status) }

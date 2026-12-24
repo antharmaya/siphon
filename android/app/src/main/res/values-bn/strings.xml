@@ -911,9 +911,6 @@
     <string name="below_not_moved">%1$dটি সরানো গেল না, সেগুলো লাইব্রেরিতেই আছে</string>
     <string name="below_out">লাইব্রেরিতে ফেরত দিন</string>
     <string name="below_moved_out">%1$s আবার আপনার লাইব্রেরিতে</string>
-    <string name="below_setting">একটা ফোল্ডার যা শুধু আপনি খুলতে পারেন</string>
-    <string name="below_setting_line">এতে যা রাখবেন তা লাইব্রেরি আর ফোনের গ্যালারি থেকে সরে যাবে। আপনার একটা ছবিকে এর চাবি হিসেবে বেছে নিন। ফোল্ডার খুলতে লাইব্রেরিতে সেই ছবি চেপে ধরে উপরের কিনারার বাইরে নিয়ে যান। কোন ছবি, কেউ দেখতে পায় না।</string>
-    <string name="below_choose">চাবি বেছে নিন</string>
     <string name="below_choose_again">অন্য চাবি বেছে নিন</string>
     <string name="below_choose_line">যে ছবিটা চাবি হবে সেটা চাপুন</string>
     <string name="below_key_set">এখন ওই ছবিটাই চাবি</string>

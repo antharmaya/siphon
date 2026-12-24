@@ -927,9 +927,6 @@
     <string name="below_not_moved">%1$d n\'ont pas pu être déplacés et restent dans ta bibliothèque</string>
     <string name="below_out">Remettre dans la bibliothèque</string>
     <string name="below_moved_out">%1$s est de retour dans ta bibliothèque</string>
-    <string name="below_setting">Un dossier que toi seul peux ouvrir</string>
-    <string name="below_setting_line">Ce que tu y mets quitte ta bibliothèque et la galerie du téléphone. Choisis une de tes images comme clé. Pour ouvrir le dossier, garde le doigt sur cette image dans ta bibliothèque et monte-la au-delà du haut. Personne ne voit laquelle c\'est.</string>
-    <string name="below_choose">Choisir la clé</string>
     <string name="below_choose_again">Choisir une autre clé</string>
     <string name="below_choose_line">Touche l\'image qui servira de clé</string>
     <string name="below_key_set">Cette image est maintenant la clé</string>

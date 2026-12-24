@@ -1,5 +1,8 @@
 package com.antharmaya.siphon.ui.app
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import com.antharmaya.siphon.model.say
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
@@ -102,7 +105,12 @@ fun GetSheet(
     more: Boolean = true,
     /** Picture and sound, where the places have both. A song's link stands for its sound. */
     filmAtFirst: Boolean = false,
+    /** The folder below is set up: the picture, held and pulled down, takes the download straight there. */
+    sinks: Boolean = false,
 ) {
+    var sunk by remember { mutableFloatStateOf(0f) } // the picture pulled down, in pixels
+    val sinking = remember { Animatable(0f) }
+    val turn = remember { Animatable(0f) }
     var peek by remember { mutableStateOf<PagePeek.Peek?>(null) }
     var look by remember { mutableStateOf(known) }
     var audio by rememberSaveable { mutableStateOf(base.audioOnly) }
@@ -143,6 +151,23 @@ fun GetSheet(
         if (quick.inApp) return leave { onApp(look) }
         if (quick.options == null) return leave(onGone)
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+        if (quick.options.below) {
+            if (!onGet(quick)) return
+            going = true
+            // Down instead of up: it sinks into the logo, the logo turns as it does wherever the key meets it, and no
+            // notification follows.
+            scope.launch {
+                if (!still) {
+                    sinking.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    turn.animateTo(1f, tween(620, easing = androidx.compose.animation.core.CubicBezierEasing(.2f, .7f, .2f, 1f)))
+                    kotlinx.coroutines.delay(160)
+                    up.animateTo(0f, tween(360, easing = FastOutSlowInEasing))
+                }
+                onGone()
+            }
+            return
+        }
         if (!onGet(quick)) return
         going = true
         scope.launch {
@@ -173,7 +198,19 @@ fun GetSheet(
             Arrangement.spacedBy(18.dp),
         ) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                Box(Modifier.onGloballyPositioned { if (!going) face = it.boundsInRoot() }.graphicsLayer { alpha = if (away.value > 0f) 0f else 1f }) { Face(facts, 92.dp) }
+                // The lock waits just below the picture and shows itself only while the picture is pulled down to it.
+                val lockAt = with(LocalDensity.current) { 172.dp.toPx() }
+                Box {
+                    if (sinks) Box(Modifier.offset(14.dp, 186.dp).graphicsLayer {
+                        val shows = if (sinking.value > 0f) 1f else (sunk / (lockAt * .55f)).coerceIn(0f, 1f)
+                        alpha = shows; rotationZ = 90f * turn.value; val z = .7f + .3f * shows; scaleX = z; scaleY = z
+                    }.clearAndSetSemantics {}) { StreamMark(MarkState.REST, 64.dp) }
+                    Box(Modifier.onGloballyPositioned { if (!going) face = it.boundsInRoot() }
+                        .then(if (sinks && rows == null && quick.options != null) Modifier.pointerInput(quick) {
+                            detectDragGesturesAfterLongPress(onDragEnd = { if (sunk > lockAt * .55f) get(quick.copy(options = quick.options.copy(below = true))) else sunk = 0f }, onDragCancel = { sunk = 0f }) { ch, d -> ch.consume(); sunk = (sunk + d.y).coerceIn(0f, lockAt) }
+                        } else Modifier)
+                        .graphicsLayer { alpha = if (away.value > 0f) 0f else 1f - sinking.value * sinking.value; translationY = sunk + (lockAt - sunk) * sinking.value; val z = 1f - .75f * sinking.value; scaleX = z; scaleY = z }) { Face(facts, 92.dp) }
+                }
                 Column(Modifier.weight(1f)) {
                     Big(facts.title ?: SiphonFormatters.host(url), 20.sp, maxLines = 2)
                     Gap(4.dp)

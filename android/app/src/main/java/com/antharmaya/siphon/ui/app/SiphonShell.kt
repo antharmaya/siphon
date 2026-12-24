@@ -204,12 +204,19 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         var below by remember { mutableStateOf<List<LibraryItem>>(emptyList()) }
         val app0 = androidx.compose.ui.platform.LocalContext.current
         suspend fun readBelow() { below = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Below.load(app0) } }
-        val unlock = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r -> if (r.resultCode == android.app.Activity.RESULT_OK) go(Screen.Below) }
-        fun openBelow() {
-            val km = app0.getSystemService(android.app.KeyguardManager::class.java)
-            @Suppress("DEPRECATION") val ask = if (km?.isDeviceSecure == true) km.createConfirmDeviceCredentialIntent(say(R.string.below_unlock), null) else null
-            if (ask == null) go(Screen.Below) else unlock.launch(ask)
+        // A picture being made the key waits here until the phone's own lock has said yes.
+        var making by remember { mutableStateOf<String?>(null) }
+        fun opened() { making?.let { repo.prefs.belowKey = it; repo.showBanner(say(R.string.below_key_set)) }; making = null; go(Screen.Below) }
+        val unlock = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r -> if (r.resultCode == android.app.Activity.RESULT_OK) opened() else making = null }
+        val keyguard = app0.getSystemService(android.app.KeyguardManager::class.java)
+        fun openBelow(newKey: String? = null) {
+            making = newKey
+            @Suppress("DEPRECATION") val ask = if (keyguard?.isDeviceSecure == true) keyguard.createConfirmDeviceCredentialIntent(say(R.string.below_unlock), null) else null
+            if (ask == null) opened() else unlock.launch(ask)
         }
+        // A new key may be made when there is none, or whenever the phone's own lock guards the making: a key deleted by
+        // mistake is then never a folder lost.
+        val makes = repo.prefs.belowKey == null || keyguard?.isDeviceSecure == true
         val secret = stack.any { it == Screen.Below || it is Screen.BelowView || it == Screen.Bring }
         DisposableEffect(secret) {
             val w = (app0 as? android.app.Activity)?.window
@@ -286,7 +293,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         onLibrary = { go(Screen.Library) }, onConnections = { go(Screen.Connections) }, onYours = { go(Screen.Yours) }, onBrowser = { go(Screen.Browser("https://duckduckgo.com")) },
                                         onOpen = ::openItem, onHold = { held = it }, looking = faces.looking, onRefresh = { repo.connectBoxStream() },
                                         onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) },
-                                        belowKey = repo.prefs.belowKey, onBelow = ::openBelow,
+                                        belowKey = repo.prefs.belowKey, onBelow = { openBelow() }, makes = makes, onMade = { openBelow(it) },
                                     )
                                 }
                                 is Screen.Link -> LookScreen(
@@ -337,10 +344,10 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         i.url?.let { u -> repo.submitGrab(GrabOptions(u, preset = com.antharmaya.siphon.model.SiphonPreset.FIT, title = i.title, thumb = i.pictures.firstOrNull()), rememberChoices = false); homeNow(); repo.showBanner(say(R.string.getting_fits)) }
                                     }
                                 }
-                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = ::doWith, phone = PhoneSide(onPhone, { onPhone = it }) { q, cols -> PhoneFolders(phone, may, q, cols, askPhone) { go(Screen.Folder(it.id)) } }.takeIf { wanted }, onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) }, offer = if (offered) ({ GalleryOffer(turnOn, { repo.prefs.galleryDeclined = true; answered++ }, Modifier.padding(horizontal = 20.dp)) }) else null, belowKey = repo.prefs.belowKey, onBelow = ::openBelow) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
+                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = ::doWith, phone = PhoneSide(onPhone, { onPhone = it }) { q, cols -> PhoneFolders(phone, may, q, cols, askPhone) { go(Screen.Folder(it.id)) } }.takeIf { wanted }, onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) }, offer = if (offered) ({ GalleryOffer(turnOn, { repo.prefs.galleryDeclined = true; answered++ }, Modifier.padding(horizontal = 20.dp)) }) else null, belowKey = repo.prefs.belowKey, onBelow = { openBelow() }, makes = makes, onMade = { openBelow(it) }) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
                                 Screen.Bring -> LibraryScreen(library, repo.prefs, rememberLazyGridState(), ::back, {}, onDo = ::doWith, mode = LibraryMode.BRING, belowKey = repo.prefs.belowKey) { _, _ -> }
                                 Screen.ChooseKey -> LibraryScreen(library, repo.prefs, rememberLazyGridState(), ::back, {}, mode = LibraryMode.KEY, onChosen = { i -> repo.prefs.belowKey = com.antharmaya.siphon.data.Below.keyOf(i); back(); repo.showBanner(say(R.string.below_key_set)) }) { _, _ -> }
-                                Screen.Below -> BelowScreen(below, ::back, { go(Screen.Bring) }, { go(Screen.BelowView(it.uri)) }, { i -> scope.launch { val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Below.takeOut(app0, i) }; readBelow(); library = repo.library(); repo.showBanner(if (ok) say(R.string.below_moved_out, i.title) else say(R.string.couldnt_save)) } }) { i -> scope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Below.delete(app0, i) }; readBelow(); repo.showBanner(say(R.string.deleted_x, i.title)) } }
+                                Screen.Below -> BelowScreen(below, ::back, { go(Screen.Bring) }, onChooseKey = { go(Screen.ChooseKey) }, onOff = { repo.prefs.belowKey = null; back() }, onOpen = { go(Screen.BelowView(it.uri)) }, onOut = { i -> scope.launch { val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Below.takeOut(app0, i) }; readBelow(); library = repo.library(); repo.showBanner(if (ok) say(R.string.below_moved_out, i.title) else say(R.string.couldnt_save)) } }) { i -> scope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Below.delete(app0, i) }; readBelow(); repo.showBanner(say(R.string.deleted_x, i.title)) } }
                                 is Screen.BelowView -> ViewerScreen(below, below.indexOfFirst { it.uri == s.start }.coerceAtLeast(0), ::back, null, null, { i -> scope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Below.delete(app0, i) }; readBelow(); back() } }, onPace = { look = look.copy(pace = it); look.save(repo.prefs) })
                                 is Screen.Folder -> remember(phone, s.id) { phone?.let(PhoneGallery::albums)?.firstOrNull { it.id == s.id } }?.let { a -> AlbumScreen(a, repo.prefs, ::back, ::doWith) { i -> go(Screen.Viewer(a.items.map { it.uri }, i.uri)) } }
                                     ?: LaunchedEffect(phone) { if (phone != null) back() }

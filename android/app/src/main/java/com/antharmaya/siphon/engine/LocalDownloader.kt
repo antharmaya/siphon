@@ -196,7 +196,7 @@ class LocalDownloader(
                 )
             }
             requireMedia(part, m.fileName)
-            saved += save(part, choices().pieceName(m.fileName, job.title ?: post.title, post.author, i + 1, media.size), m.mimeType, job.url)
+            saved += save(part, choices().pieceName(m.fileName, job.title ?: post.title, post.author, i + 1, media.size), m.mimeType, job.url, job.id)
             part.delete()
         }
         dir.deleteRecursively()
@@ -624,7 +624,7 @@ class LocalDownloader(
         Arrivals.whole(job.id)
         // The bytes were checked against the torrent itself, so they are saved as they are. A large one takes a while to move.
         onStage("uploading")
-        val saved = try { files.map { f -> val path = f.relativeToOrSelf(dir).path; save(f, f.name, null, "torrent").also { Arrivals.saved(job.id, path, it.uri.ifBlank { File(it.path).toURI().toString() }) } } } finally { Arrivals.end(job.id) }
+        val saved = try { files.map { f -> val path = f.relativeToOrSelf(dir).path; save(f, f.name, null, "torrent", job.id).also { Arrivals.saved(job.id, path, it.uri.ifBlank { File(it.path).toURI().toString() }) } } } finally { Arrivals.end(job.id) }
         dir.deleteRecursively()
         return LocalDownloadResult(job.title ?: Magnets.name(magnet) ?: saved[0].name, saved, saved.sumOf { it.sizeBytes ?: 0L }, listOf(listOf("torrent", "${saved.size} file(s)")), JobChoice(source = "torrent", kind = "file", note = "${saved.size} file(s)"))
     }
@@ -694,7 +694,7 @@ class LocalDownloader(
         val dir = workDir(job.id)
         // Made by the page and handed over whole: it goes to Downloads as it is.
         File(dir, com.antharmaya.siphon.engine.page.PageGift.PLACE).listFiles()?.singleOrNull()?.let { f ->
-            val saved = save(f, SiphonFormatters.sanitizeFilename(f.name), null, job.url)
+            val saved = save(f, SiphonFormatters.sanitizeFilename(f.name), null, job.url, job.id)
             dir.deleteRecursively()
             return LocalDownloadResult(saved.name, listOf(saved), saved.sizeBytes ?: 0L, listOf(listOf("recorded", "a file the page made")), JobChoice(source = "recorded", kind = "file", note = "made by the page"))
         }
@@ -704,7 +704,7 @@ class LocalDownloader(
         val part = plan.length > 0 && !plan.complete
         val name = ContainerNames.followBytes("$title${if (part) " (part)" else ""}.${plan.ending}", plan.out)
         requireMedia(plan.out, name)
-        val saved = save(plan.out, name, null, job.url)
+        val saved = save(plan.out, name, null, job.url, job.id)
         dir.deleteRecursively()
         val note = if (part) "${plan.seconds.toInt()} of ${plan.length.toInt()} seconds" else "${plan.seconds.toInt()} seconds"
         return LocalDownloadResult(saved.name, listOf(saved), saved.sizeBytes ?: 0L, listOf(listOf("recorded", note)), JobChoice(source = "recorded", kind = if (Names.mime(name).startsWith("audio/")) "audio" else "video", note = note))
@@ -746,7 +746,7 @@ class LocalDownloader(
         val title = SiphonFormatters.sanitizeFilename(job.title.orEmpty().ifBlank { Streams.name(job.url) }).take(120)
         val name = ContainerNames.followBytes("$title${if (stream.seconds != null && had.missed >= 1) " (part)" else ""}.${plan.out.extension}", plan.out)
         requireMedia(plan.out, name)
-        val saved = save(plan.out, name, null, asked.page)
+        val saved = save(plan.out, name, null, asked.page, job.id)
         dir.deleteRecursively()
         val note = listOfNotNull("${had.seconds.toInt()} seconds", had.missed.toInt().takeIf { it > 0 }?.let { "$it missed" }, had.why?.replaceFirstChar { it.lowercase() }).joinToString(", ")
         tried += listOf("stream", note)
@@ -1060,14 +1060,17 @@ class LocalDownloader(
         }.partition { (f, n) -> OutputCheck.inspect(f, n).ok }
         bad.forEach { (f, n) -> onLog("Left out, not a real file: $n (${OutputCheck.inspect(f, n).reason})") }
         if (good.isEmpty()) throw IOException("Not saved, the download isn't valid media: ${bad.firstOrNull()?.let { (f, n) -> OutputCheck.inspect(f, n).reason }}")
-        val saved = good.map { (f, n) -> save(f, n, null, job.url) }
+        val saved = good.map { (f, n) -> save(f, n, null, job.url, job.id) }
         dir.deleteRecursively()
         tried += listOf(source, "${saved.size} file(s)")
         return LocalDownloadResult(job.title ?: saved[0].name, saved, saved.sumOf { it.sizeBytes ?: 0L }, tried, JobChoice(source = source, kind = "image", note = "${saved.size} file(s)"))
     }
 
-    private fun save(file: File, name: String, mime: String?, url: String): SavedFileRef =
-        MediaStoreSaver.saveFileToDownloads(context, file, name, mime, choices().folder(mime ?: MediaStoreSaver.guessMimeType(name), name, url))
+    /** Downloads that go straight below; a job's own parts carry its id and a number. */
+    val belowIds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    private fun save(file: File, name: String, mime: String?, url: String, id: String): SavedFileRef =
+        if (belowIds.any { id == it || id.startsWith("$it-") }) com.antharmaya.siphon.data.Below.keep(context, file, name, mime) else MediaStoreSaver.saveFileToDownloads(context, file, name, mime, choices().folder(mime ?: MediaStoreSaver.guessMimeType(name), name, url))
 
     /** Beside the phone's shared storage, where a finished file can be moved into Downloads at once; inside the app when there is none. */
     private val workshop: File by lazy { (if (android.os.Build.VERSION.SDK_INT >= 30) context.getExternalFilesDir("work") else null) ?: File(context.filesDir, "work") }
@@ -1201,7 +1204,7 @@ class LocalDownloader(
             named.forEach { (f, name) -> requireMedia(f, name) }
             onStage("uploading")
             val savedRefs = named.map { (f, name) ->
-                save(f, name, null, job.url)
+                save(f, name, null, job.url, job.id)
             }
             val totalSize = savedRefs.sumOf { it.sizeBytes ?: 0L }
             val inferredTitle = savedRefs.firstOrNull()?.name?.substringBeforeLast('.')
@@ -1277,7 +1280,7 @@ class LocalDownloader(
         val name = ContainerNames.followBytes(probe.filename, partFile)
         val mime = if (name == probe.filename) probe.mimeType else null // renamed: guess from the real name
         requireMedia(partFile, name)
-        val saved = save(partFile, name, mime, asked.page)
+        val saved = save(partFile, name, mime, asked.page, jobId)
         partFile.delete()
         SegmentedDownloader.stateFile(partFile).delete()
         return saved

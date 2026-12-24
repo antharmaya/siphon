@@ -911,9 +911,6 @@
     <string name="below_not_moved">%1$d havikuweza kuhamishwa, vimebaki kwenye maktaba yako</string>
     <string name="below_out">Rudisha kwenye maktaba</string>
     <string name="below_moved_out">%1$s kimerudi kwenye maktaba yako</string>
-    <string name="below_setting">Folda unayoweza kufungua wewe tu</string>
-    <string name="below_setting_line">Unachoweka hapa kinatoka kwenye maktaba yako na kwenye picha za simu. Chagua moja ya picha zako iwe ufunguo wake. Kufungua folda, shikilia picha hiyo kwenye maktaba yako na uipeleke juu kupita ukingo. Hakuna anayeona ni picha gani.</string>
-    <string name="below_choose">Chagua ufunguo</string>
     <string name="below_choose_again">Chagua ufunguo mwingine</string>
     <string name="below_choose_line">Gusa picha itakayokuwa ufunguo</string>
     <string name="below_key_set">Picha hiyo sasa ndiyo ufunguo</string>

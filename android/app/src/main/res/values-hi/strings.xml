@@ -911,9 +911,6 @@
     <string name="below_not_moved">%1$d नहीं ले जा सके, वे आपकी लाइब्रेरी में ही हैं</string>
     <string name="below_out">लाइब्रेरी में वापस भेजें</string>
     <string name="below_moved_out">%1$s फिर से आपकी लाइब्रेरी में है</string>
-    <string name="below_setting">एक फ़ोल्डर जिसे सिर्फ़ आप खोल सकते हैं</string>
-    <string name="below_setting_line">इसमें रखी चीज़ें आपकी लाइब्रेरी और फ़ोन की गैलरी से हट जाती हैं। अपनी किसी एक तस्वीर को इसकी चाबी चुनें। फ़ोल्डर खोलने के लिए लाइब्रेरी में उस तस्वीर को दबाकर रखें और ऊपर किनारे के पार ले जाएं। किसी को नहीं दिखता कि चाबी कौन सी है।</string>
-    <string name="below_choose">चाबी चुनें</string>
     <string name="below_choose_again">दूसरी चाबी चुनें</string>
     <string name="below_choose_line">वह तस्वीर दबाएं जो चाबी बनेगी</string>
     <string name="below_key_set">अब यही तस्वीर चाबी है</string>
