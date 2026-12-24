@@ -50,6 +50,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -381,7 +382,10 @@ fun Picture(
 ) = Box(modifier.clipToBounds().background(if (scale == ContentScale.Fit) Color.Transparent else Night.Panel)) {
     if (fill == null || fill >= 1f) Art(models, seed, kind, null, scale, label, loading) else {
         val level by animateFloatAsState(fill.coerceIn(0f, 1f), tween(LocalLook.current.ms(700)), label = "fill")
-        val t = rememberClock("wave", live = moving)
+        // It moves while something lands. When nothing comes the water stands still, before any words say so.
+        var lands by remember { mutableStateOf(false) }
+        LaunchedEffect(fill) { lands = true; kotlinx.coroutines.delay(1_600); lands = false }
+        val t = rememberClock("wave", live = moving && lands)
         Art(models, seed, kind, GREY, scale, label, loading)
         Box(Modifier.matchParentSize().drawWithContent {
             val top = size.height * (1 - level)

@@ -63,6 +63,8 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
             onMain({ sight.get()?.close() }) { sight.set(open(url, signedIn)) }
             val s = sight.get() ?: return null
             if (!settle(s, until, 12, isCancelled)) return null
+            // The site answered with a fault and stayed there: what stands on that page is not what was asked for.
+            if (s.fault.get() != 0) { lost[url] = s.fault.get(); return null }
             // What waits further down is loaded on the way there.
             for (i in 1..SCREENS) {
                 if (isCancelled()) return null
@@ -173,7 +175,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
     private val WALL by lazy { script("wall.js") }
     private val ITEM by lazy { script("item.js") }
 
-    private class Sight(val view: WebView, val window: Presentation?, val display: VirtualDisplay?, val reader: ImageReader?, val gone: java.util.concurrent.atomic.AtomicBoolean) {
+    private class Sight(val view: WebView, val window: Presentation?, val display: VirtualDisplay?, val reader: ImageReader?, val gone: java.util.concurrent.atomic.AtomicBoolean, /** What a site said when its own page went wrong; 0 while it is well. */ val fault: java.util.concurrent.atomic.AtomicInteger) {
         fun close() {
             runCatching { view.stopLoading(); (view.parent as? ViewGroup)?.removeView(view); view.destroy() }
             runCatching { window?.dismiss() }
@@ -225,7 +227,8 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
         val gone = java.util.concurrent.atomic.AtomicBoolean(false)
         val failed = gone // there is nothing to read either way
         lost.remove(url)
-        val sight = { Sight(view, window, display, reader, gone) }
+        val fault = java.util.concurrent.atomic.AtomicInteger(0)
+        val sight = { Sight(view, window, display, reader, gone, fault) }
         try {
             if (!signedIn && apart) WebViewCompat.setProfile(view, ProfileStore.getInstance().getOrCreateProfile("stranger").name)
             view.settings.apply {
@@ -239,9 +242,9 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
             val page = AtomicReference(url)
             view.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = !request.url.toString().startsWith("http")
-                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { if (url != null) page.set(url) }
+                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { if (url != null) page.set(url); fault.set(0) }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) { if (request.isForMainFrame) { lost[url] = error.errorCode; failed.set(true) } }
-                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, answer: WebResourceResponse) { if (request.isForMainFrame && answer.statusCode in setOf(404, 410)) { lost[url] = answer.statusCode; failed.set(true) } }
+                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, answer: WebResourceResponse) { if (request.isForMainFrame) { if (answer.statusCode in setOf(404, 410)) { lost[url] = answer.statusCode; failed.set(true) } else if (answer.statusCode in 500..599) fault.set(answer.statusCode) } }
                 override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean { gone.set(true); return true } // the page fell over; the app doesn't
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                     val host = request.url.host ?: return null

@@ -54,6 +54,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantReadWriteLock
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -88,12 +89,14 @@ class LocalDownloader(
     /** Every request below goes through it, so a public link can't lead into the local network. */
     private val guard = NetGuard()
 
+    private val patience = Patience()
     private val httpClient = OkHttpClient.Builder()
         .followRedirects(true)
         .followSslRedirects(true)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .named()
+        .addInterceptor(patience)
         .addNetworkInterceptor(guard)
         .build()
 
@@ -576,7 +579,7 @@ class LocalDownloader(
         return offerPage(url, null) ?: LinkLook.Unknown
     }
 
-    private fun lostPage(code: Int) = if (code > 0) say(R.string.err_page_lost) else say(R.string.page_unreachable) + " " + com.antharmaya.siphon.ui.app.lostWords(code)
+    private fun lostPage(code: Int) = if (code >= 500) say(R.string.page_unreachable) + " " + say(R.string.lost_other) else if (code > 0) say(R.string.err_page_lost) else say(R.string.page_unreachable) + " " + com.antharmaya.siphon.ui.app.lostWords(code)
 
     /** The pictures a page shows and the files it links to, best copies first; nothing that points into the phone's own network. */
     private fun contents(url: String, html: String? = null, at: String = url): PageContents.Found? {
@@ -645,13 +648,29 @@ class LocalDownloader(
         val asked = Asked(job.url)
         val h = headers + ("Referer" to job.url)
         var why: IOException? = null
-        val files = images.mapIndexedNotNull { i, link ->
-            if (isCancelled()) throw InterruptedException("Paused or cancelled")
-            try {
+        var rested = 0L
+        val files = oneByOne(job, images, { it }, { it.substringAfterLast('/').take(60) }, onProgress, onLog, isCancelled) { link, shown ->
+            val i = images.indexOf(link)
+            fun one(): SavedFileRef {
                 val probe = Largest.copies(link).filterNot { guard.inward(it, job.url) }.firstNotNullOfOrNull { c -> runCatching { probeDirect(c, h, asked) }.getOrNull()?.takeIf { it.isDirectDownload && (it.mimeType.startsWith("image/") || it.mimeType.startsWith("video/")) } } ?: throw IOException(say(R.string.err_picture_n, i + 1, images.size))
+                // An invisible dot that counts visitors is no picture, and a page of nothing else has none.
+                if (probe.contentLength != null && probe.contentLength < DOT) throw IOException(say(R.string.err_no_picture))
                 onLog("Picture ${i + 1}/${images.size}: ${probe.filename}")
-                downloadDirectResumable("${job.id}-$i", probe, h, asked, { p -> onProgress(p.copy(percent = (i * 100.0 + (p.percent ?: 0.0)) / images.size, eta = null)) }, isCancelled)
-            } catch (e: IOException) { onLog("Left out: ${e.message}"); why = why ?: e; null }
+                return downloadDirectResumable("${job.id}-$i", probe, h, asked, shown, isCancelled)
+            }
+            try {
+                one()
+            } catch (e: IOException) {
+                // The site wants to be left alone for some minutes. What came is kept, and the rest comes after that.
+                val rest = patience.rests(link.toHttpUrlOrNull()?.host)
+                if (rest <= 0 || rested + rest > REST_MS) { why = why ?: e; throw e }
+                rested += rest
+                onLog("The site holds back for a moment. Trying again in ${rest / 1000} seconds")
+                val until = System.currentTimeMillis() + rest + 1_000
+                while (System.currentTimeMillis() < until) { if (isCancelled()) throw InterruptedException("Paused or cancelled"); Thread.sleep(500) }
+                onLog("Asking again")
+                try { one() } catch (again: IOException) { why = why ?: again; throw again }
+            }
         }
         if (files.isEmpty()) throw why ?: IOException(say(R.string.err_no_pictures))
         return LocalDownloadResult(job.title ?: files[0].name, files, files.sumOf { it.sizeBytes ?: 0L }, listOf(listOf("page", "${files.size} of ${images.size} picture(s)")), JobChoice(source = "page", kind = "image", note = "${files.size} file(s)"))
@@ -696,14 +715,16 @@ class LocalDownloader(
 
     /** A link that is a stream's own list: its pieces brought here and put together. Null when it is for another engine. */
     private fun downloadStream(job: LocalJobRecord, headers: Map<String, String>, tried: MutableList<List<String>>, onStage: (String) -> Unit, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult? {
-        val want = Streams.want(SiphonPreset.fromId(job.preset), job.selectedFormat, job.audioOnly, !job.section.isNullOrBlank() || job.playlist || choices().subtitles && !job.audioOnly) { PhoneFit.of(context) } ?: return null
+        val want = Streams.want(SiphonPreset.fromId(job.preset), job.selectedFormat, job.audioOnly, !job.section.isNullOrBlank() && com.antharmaya.siphon.engine.stream.Cut.read(job.section) == null || job.playlist || choices().subtitles && !job.audioOnly) { PhoneFit.of(context) } ?: return null
         val asked = askedFor(job.url, headers)
         val dir = workDir(job.id)
+        val cut = com.antharmaya.siphon.engine.stream.Cut.read(job.section)
         try {
-            val stream = try { streams.open(job.url, headers, asked, want, dir) } catch (e: NotOurs) { throw e } catch (e: Protected) { throw e } catch (e: LocalNetworkRefused) { throw e } catch (e: IOException) { onLog("The link didn't answer as a stream: ${e.message}"); null } ?: return null
+            val all = try { streams.open(job.url, headers, asked, want, dir) } catch (e: NotOurs) { throw e } catch (e: Protected) { throw e } catch (e: LocalNetworkRefused) { throw e } catch (e: IOException) { onLog("The link didn't answer as a stream: ${e.message}"); null } ?: return null
+            val stream = cut?.of(all) ?: all
             onLog(if (stream.live) "A live stream" else "A stream" + (stream.height?.let { ", ${it}p" } ?: ""))
             onStage(if (stream.live) "live" else "downloading")
-            return saveStream(job, stream, want, dir, headers, asked, tried, onStage, onProgress, onLog, isCancelled)
+            return saveStream(job, stream, cut, want, dir, headers, asked, tried, onStage, onProgress, onLog, isCancelled)
         } catch (e: NotOurs) {
             onLog("${e.message}. Leaving it to yt-dlp")
             tried += listOf("stream", e.message.orEmpty())
@@ -712,14 +733,14 @@ class LocalDownloader(
         } finally { finishing -= job.id }
     }
 
-    private fun saveStream(job: LocalJobRecord, stream: Stream, want: Want, dir: File, headers: Map<String, String>, asked: Asked, tried: MutableList<List<String>>, onStage: (String) -> Unit, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
+    private fun saveStream(job: LocalJobRecord, stream: Stream, cut: com.antharmaya.siphon.engine.stream.Cut?, want: Want, dir: File, headers: Map<String, String>, asked: Asked, tried: MutableList<List<String>>, onStage: (String) -> Unit, onProgress: (JobProgress) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
         val had = streams.bring(stream, dir, headers, asked, isCancelled, { job.id in finishing }, onLog) { now ->
             val left = if (now.percent != null && now.percent > 1 && now.perSecond > 0) now.bytes * (100 - now.percent) / now.percent / now.perSecond else null
             onProgress(if (stream.live) JobProgress(speed = SiphonFormatters.formatDuration(now.seconds).ifEmpty { "0:00" }, done = now.bytes) else JobProgress(percent = now.percent, speed = speedLabel(now.perSecond, 1), done = now.bytes, eta = left))
         }
         if (stream.live) onStage("downloading")
         onLog("[Merger] Putting ${had.seconds.toInt()} seconds together")
-        val plan = StreamJoin.plan(dir, stream).let { if (want.soundOnly) StreamJoin.soundOf(it) else it }
+        val plan = StreamJoin.plan(dir, stream).let { if (want.soundOnly) StreamJoin.soundOf(it) else it }.let { cut?.after(it) ?: it }
         plan.steps.filter { it.isNotEmpty() }.forEach { runner.ffmpeg(it, job.id) }
         if (isCancelled()) throw InterruptedException("Paused or cancelled")
         val title = SiphonFormatters.sanitizeFilename(job.title.orEmpty().ifBlank { Streams.name(job.url) }).take(120)
@@ -1303,6 +1324,10 @@ class LocalDownloader(
         private const val ALBUM_PAGES = 20
         private val PLAYER = Regex("""<video\b|<audio\b|class="[^"]*\b(player|plyr|jwplayer|video-js)\b""", RegexOption.IGNORE_CASE)
         private val CAME = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        /** Bytes. The smallest real pictures on pages are a few hundred. */
+        private const val DOT = 120L
+        /** How long one download waits, all in all, for a site that asks to be left alone. */
+        private const val REST_MS = 25 * 60_000L
         private val QUICK = listOf("--no-js-runtimes", "--extractor-args", "youtube:player_skip=js,configs")
         private val ONE_VIDEO = Regex("""/(reels?|tv|videos?|watch|shorts|clips?)/""")
         /** Sites whose posts hold pictures and videos together; yt-dlp only speaks of the videos. */

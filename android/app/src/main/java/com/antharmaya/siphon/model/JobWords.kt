@@ -68,7 +68,7 @@ fun JobWords.Companion.detail(j: UnifiedJob, waited: Long = 0): String? {
             waited > 12 -> say(R.string.still_waiting, host)
             else -> say(R.string.asking_host, host)
         }
-        MarkState.ARRIVING -> {
+        MarkState.ARRIVING -> if (j.logs.lastOrNull()?.startsWith("The site holds back") == true) say(R.string.waits_moment, host) else {
             // Video and sound can come one after the other, each counted from nothing: then only the whole is said.
             val same = p?.done != null && p.total != null && p.total > 0 && (p.percent == null || kotlin.math.abs(p.done * 100.0 / p.total - p.percent) < 3)
             listOfNotNull(
