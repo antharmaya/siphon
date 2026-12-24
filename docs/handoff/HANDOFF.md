@@ -3,6 +3,14 @@
 State of Siphon at the end of the laptop session, for whoever picks it up next (a Claude Duet
 session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's private notes.
 
+## 0.8.6 (2026-12-24): songs as in a music app
+
+- `Deck.kt`: the player as the phone sees it. It adds next and previous to what the lock screen, headphones and watches can ask for; the viewer or `Playback` does the turning. `Covers` makes every cover a square without black bars and draws Siphon's own bars when a song has none (`Streams.bar`, `Streams.hue`, the same as in the app).
+- `LibraryItem.by` and `called`: who made it, from the file's own tags (Android 11 and later) or its download. The card never shows a site's address. The song's screen has previous and next too.
+- Android 11 refuses subtitles and playlists in Downloads; they are saved as plain files there (`MediaStoreSaver`). Before, one subtitle file made a whole download fail.
+- Seen on an Android 14 emulator: the card, its picture, next from outside the app. The walk now plays two songs that way and checks that a torrent was saved.
+- Open: the app draws its own bars for a song whose cover is only inside the file, while the card shows that cover.
+
 ## 0.8.5 (2026-12-24): patience, parts of streams, and no invisible pictures
 
 - **"Not so fast" is not "no"** (`engine/Patience.kt`, under every request of the downloader): a site's own waiting time is kept, up to 30 s, with a little room between requests for a minute after. When it wants minutes, `rests(host)` says so: `downloadPagePictures` keeps what came, rests (25 min in all) and goes on by itself. Some places give originals to one address only so fast: two requests a second end in a ten-minute rest there, for anyone.
