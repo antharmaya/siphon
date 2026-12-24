@@ -23,7 +23,11 @@ look() {
 }
 # Taps what carries these words; quietly does nothing when it isn't there.
 tap() {
-  local at; at=$(look | tr '>' '\n' | grep -E "(text|content-desc)=\"$1" | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+' | tr '\n' ' ')
+  # A screen that moves can't always be read at the first try.
+  local at i; for i in 1 2 3; do
+    at=$(look | tr '>' '\n' | grep -E "(text|content-desc)=\"$1" | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+' | tr '\n' ' ')
+    [ -n "$at" ] && break; [ -n "${2:-}" ] || break; sleep 2
+  done
   [ -n "$at" ] || { echo "  not there: $1"; return 1; }
   set -- $at; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); sleep 2
 }
@@ -105,10 +109,10 @@ python3 "$(dirname "$0")/powers.py" 8099 & site=$!
 adb reverse tcp:8099 tcp:8099
 page() { adb shell am start -W -a android.intent.action.VIEW -d http://localhost:8099/ --ez siphon.page true -n $app/com.antharmaya.siphon.MainActivity > /dev/null; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 4; look | grep -q "Make a table" && break; done; }
 page; shot powers; says 'Fill the screen'
-tap 'Fill the screen'; sleep 3; shot powers-full; if look | grep -qE 'Sign in here|Paste a link|Take from this page'; then echo "THE FILM DOESN'T FILL THE SCREEN"; fell=1; else echo "  the film fills the screen"; fi
+tap 'Fill the screen' again; sleep 3; shot powers-full; if look | grep -qE 'Sign in here|Paste a link|Take from this page'; then echo "THE FILM DOESN'T FILL THE SCREEN"; fell=1; else echo "  the film fills the screen"; fi
 adb shell input keyevent BACK; sleep 3; says 'Sign in here'
-tap 'Sign in here'; sleep 3; shot powers-window; says 'A window of its own'; tap 'Say yes'; sleep 2; says 'heard yes'; shot powers-heard
-tap 'Make a table'; sleep 12; if adb shell ls -R /sdcard/Download/Siphon | grep -q 'walk-numbers.csv'; then echo "  the page's own file is saved"; else echo "THE PAGE'S FILE DIDN'T COME"; fell=1; fi; shot powers-made
+tap 'Sign in here' again; sleep 3; shot powers-window; says 'A window of its own'; tap 'Say yes'; sleep 2; says 'heard yes'; shot powers-heard
+tap 'Make a table' again; sleep 12; if adb shell ls -R /sdcard/Download/Siphon | grep -q 'walk-numbers.csv'; then echo "  the page's own file is saved"; else echo "THE PAGE'S FILE DIDN'T COME"; fell=1; fi; shot powers-made
 page; tap 'Behind a password'; for i in 1 2 3 4; do sleep 2; look | grep -q 'Sign in to' && break; done; shot powers-asks; says 'Sign in to localhost'
 tap 'Your name there'; adb shell input text walk; tap 'Password'; adb shell input text secret; adb shell input keyevent BACK; sleep 1; shot powers-typed; tap 'Sign in"'; sleep 3; says 'Inside now'
 alive powers; kill $site 2>/dev/null
