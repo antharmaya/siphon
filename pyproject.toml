@@ -1,6 +1,6 @@
 [project]
 name = "antharmaya-siphon"  # PyPI's plain "siphon" is Unidata's weather library; the command is still `siphon`
-version = "0.8.6"
+version = "0.8.7"
 description = "Any link becomes yours: videos, music, pictures, papers and whole playlists, from the command line, a desktop app or your browser"
 readme = "README.md"
 requires-python = ">=3.11"

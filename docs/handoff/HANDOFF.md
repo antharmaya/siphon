@@ -3,6 +3,16 @@
 State of Siphon at the end of the laptop session, for whoever picks it up next (a Claude Duet
 session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's private notes.
 
+## 0.8.7 (2026-12-24): pages that would rather have you in their app
+
+- `DeskPage.kt`: a page as a computer gets it. In the browser's menu, and offered on the page itself when it tries to hand the person to its own app (`leavesForApp`). The site is remembered (`prefs.deskSites`) and opens that way from then on. On such a page `canPlayType` says no to stream lists, as on a computer, so the page brings its own player.
+- `Self.kt`: what the browser says it is, the same in the line and in the newer client hints. Before, the hints went on naming a view inside an app.
+- Streams are known by what is in them, whatever the address says: `listen.js` tells the address of any answer that starts as an HLS or DASH list, and it counts only if this page was seen asking for it.
+- `WebView.fills()`: the view has a said height. Without it Android gave anything "as tall as the screen" no height, on any page.
+- The sheet of found things: repeats gone, the longest first, page titles without a file's ending, no HLS or DASH. A player and its stream count as one.
+- Not done: the engine that looks at a shared link by itself (`PageEye`) still goes only as a phone, and knows streams only by their ending.
+- Client hints could not be read on the laptop's emulator (WebView 113); to be checked on a current phone.
+
 ## 0.8.6 (2026-12-24): songs as in a music app
 
 - `Deck.kt`: the player as the phone sees it. It adds next and previous to what the lock screen, headphones and watches can ask for; the viewer or `Playback` does the turning. `Covers` makes every cover a square without black bars and draws Siphon's own bars when a song has none (`Streams.bar`, `Streams.hue`, the same as in the app).
