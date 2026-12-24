@@ -1,5 +1,5 @@
 """A small site for trying what a whole browser can do: a film that fills the screen, a window for signing in, a file the
-page makes itself, a page behind a name and password, and a file handed to a page. Used by phone-walk.sh.
+page makes itself, a page behind a name and password, a file handed to a page, and two songs to save. Used by phone-walk.sh.
 
     python3 scripts/powers.py 8099
 """
@@ -9,6 +9,7 @@ import http.server
 import sys
 from pathlib import Path
 
+SONGS = {n: Path(__file__).with_name(f"walk-{n}.m4a").read_bytes() for n in ("evening", "morning")}
 FILM = Path(__file__).with_name("walk-film.mp4").read_bytes()
 STYLE = "<meta name=viewport content='width=device-width'><style>body{font:20px sans-serif;margin:20px}button,a,input{display:block;margin:18px 0;padding:14px;font-size:20px}video{width:100%}</style>"
 # The pages' code stands in scripts of its own: inside an onclick, close, open and URL mean the document's, not the window's.
@@ -31,6 +32,13 @@ WINDOW = STYLE + """<title>Window</title><p>A window of its own</p><button id=ye
 document.getElementById('yes').onclick = () => { window.opener.postMessage('yes', '*'); window.close() };
 </script>"""
 
+SONG_PAGE = STYLE + """<title>Songs</title><button id=evening>Bring Evening</button><button id=morning>Bring Morning</button><script>
+for (const b of document.querySelectorAll('button')) b.onclick = async () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(await (await fetch('/' + b.id)).blob()); a.download = 'Asha Rao - ' + b.id + '.m4a'; a.click();
+};
+</script>"""
+
 
 class Site(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_):
@@ -48,6 +56,10 @@ class Site(http.server.BaseHTTPRequestHandler):
         at = self.path.split("?")[0]
         if at == "/film":
             self.say(FILM, "video/mp4")
+        elif at[1:] in SONGS:
+            self.say(SONGS[at[1:]], "audio/mp4")
+        elif at == "/songs":
+            self.say(SONG_PAGE)
         elif at == "/window":
             self.say(WINDOW)
         elif at == "/private":

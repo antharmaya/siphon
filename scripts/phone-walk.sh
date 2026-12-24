@@ -115,7 +115,20 @@ tap 'Sign in here' again; sleep 3; shot powers-window; says 'A window of its own
 tap 'Make a table' again; sleep 12; if adb shell ls -R /sdcard/Download/Siphon | grep -q 'walk-numbers.csv'; then echo "  the page's own file is saved"; else echo "THE PAGE'S FILE DIDN'T COME"; fell=1; fi; shot powers-made
 page; tap 'Behind a password'; for i in 1 2 3 4; do sleep 2; look | grep -q 'Sign in to' && break; done; shot powers-asks; says 'Sign in to localhost'
 tap 'Your name there'; adb shell input text walk; tap 'Password'; adb shell input text secret; adb shell input keyevent BACK; sleep 1; shot powers-typed; tap 'Sign in"'; sleep 3; says 'Inside now'
-alive powers; kill $site 2>/dev/null
+alive powers
+
+echo "songs: the phone's own card, and its next button"
+adb shell am start -W -a android.intent.action.VIEW -d http://localhost:8099/songs --ez siphon.page true -n $app/com.antharmaya.siphon.MainActivity > /dev/null; for i in 1 2 3 4 5 6; do sleep 4; look | grep -q 'Bring Evening' && break; done
+tap 'Bring Evening' again; sleep 8; tap 'Bring Morning' again; sleep 8; kill $site 2>/dev/null
+open; tap Library; sleep 2; shot songs; tap '[^"]*[Mm]orning' again; sleep 5; shot song; says 'Asha Rao'; says 'content-desc="Next"'
+adb shell input keyevent HOME; sleep 3
+card() { adb shell dumpsys media_session | grep -A40 "package=$app" | grep -m1 'description='; }
+card | grep -qi 'morning, Asha Rao' && echo "  the phone shows its name and who made it" || { echo "THE CARD SAYS: $(card)"; fell=1; }
+adb shell cmd statusbar expand-notifications; sleep 3; shot song-card
+adb shell cmd media_session dispatch next; sleep 4; shot song-card-next
+card | grep -qi 'evening, Asha Rao' && echo "  next brings the next song" || { echo "NEXT DID NOT BRING IT: $(card)"; fell=1; }
+adb shell cmd statusbar collapse; adb shell input keyevent 26; sleep 2; adb shell input keyevent 26; sleep 3; shot song-locked; adb shell wm dismiss-keyguard; sleep 2
+adb shell cmd media_session dispatch pause; open; alive songs
 
 echo "away and back, turned, and a phone short of memory"
 adb shell input keyevent HOME; sleep 15; open; alive back
