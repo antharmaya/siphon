@@ -624,6 +624,9 @@
     <string name="web_heavy">このページは重すぎて、このスマホでは止まってしまいました。</string>
     <string name="load_again">読み込み直す</string>
     <string name="opens_app">別のアプリを開くリンクなので、Siphonは開きませんでした</string>
+    <string name="wants_app">このページは専用アプリに誘導しようとしています。PC版ページのほうが充実していることが多いです。</string>
+    <string name="desktop_page">PC版ページ</string>
+    <string name="phone_page">スマホ版ページ</string>
     <string name="stopped_ad">広告へ飛ばされるのを止めました</string>
     <string name="page_made">このファイルはページの中で作られたものです。Siphonではまだ取れません</string>
     <string name="phone_no_reach">このスマホから%1$sにつながりませんでした</string>

@@ -6,12 +6,12 @@ import vm from 'node:vm';
 
 const code = readFileSync(new URL('../../android/app/src/main/assets/page/listen.js', import.meta.url), 'utf8');
 
-function browser({ rate = 0, blob = false } = {}) {
+function browser({ rate = 0, blob = false, lists = {} } = {}) {
   const said = [];
   const app = { turn: () => app.at, rate: (t) => (t === app.at ? app.now : 0), at: 3, now: rate };
   app.give = (...a) => { said.push(['give', ...a]); return true; };
   app.piece = (...a) => { said.push(['piece', ...a]); return true; };
-  for (const k of ['given', 'kept', 'plays', 'locked', 'track', 'whole', 'bytes', 'place', 'shut']) app[k] = (...a) => { said.push([k, ...a]); };
+  for (const k of ['given', 'kept', 'plays', 'locked', 'track', 'whole', 'bytes', 'place', 'shut', 'list']) app[k] = (...a) => { said.push([k, ...a]); };
   class SourceBuffer { timestampOffset = 0; got = []; full = false; appendBuffer(d) { if (this.full) throw new Error('QuotaExceededError'); this.got.push(d); } changeType() {} }
   class MediaSource { addSourceBuffer() { return new SourceBuffer(); } }
   class MediaKeySession { generateRequest() { return 'asked'; } load() { return 'loaded'; } }
@@ -27,7 +27,8 @@ function browser({ rate = 0, blob = false } = {}) {
     location: { href: 'https://videos.example/watch/1' },
     open: (...a) => { opened.push(a[0]); return { real: true }; },
     HTMLAnchorElement: class { constructor(href, download) { this.href = href; this.download = download; } click() { return 'clicked'; } },
-    fetch: async () => { throw new Error('the page let go of it'); },
+    fetch: async (u) => { if (lists[u]) return new Response(lists[u], { headers: { 'content-type': 'application/x-mpegURL' } }); throw new Error('the page let go of it'); }, TextDecoder,
+    XMLHttpRequest: class { responseType = ''; on = []; open(how, u) { this.u = u; } addEventListener(k, f) { this.on.push(f); } send() { this.responseText = lists[this.u] || '{}'; this.response = this.responseType === 'arraybuffer' ? new TextEncoder().encode(this.responseText).buffer : this.responseText; this.on.forEach((f) => f()); } },
     addEventListener: (k, f) => { (heard[k] ||= []).push(f); },
   };
   w.window = w;
@@ -205,4 +206,24 @@ test('a file that is gone is said to be gone', async () => {
   const b = browser();
   await b.give({ url: 'blob:x/99', key: 'k2' });
   assert.deepEqual(b.said, [['kept', 'k2']]);
+});
+
+test('a stream is known by its list, whatever its address says', async () => {
+  const pieces = '#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\n/a?n=1\n';
+  const b = browser({ lists: { '/share/streaming?type=A': pieces, 'https://videos.example/f?q=1': pieces, '/dash?id=2': '<?xml version="1.0"?>\n<!-- x -->\n<MPD type="static">' } });
+  const ask = (u, k = '') => { const x = new b.w.XMLHttpRequest(); x.open('GET', u); x.responseType = k; x.send(); return x; };
+  ask('/api/info');
+  assert.equal(b.heard('list').length, 0);
+  assert.equal(ask('/share/streaming?type=A').responseText, pieces, 'the player still gets it');
+  ask('/share/streaming?type=A'); // asked again, as a live one is
+  assert.equal(await (await b.w.fetch('https://videos.example/f?q=1')).text(), pieces);
+  await new Promise((r) => setTimeout(r, 5));
+  ask('/dash?id=2', 'arraybuffer');
+  assert.deepEqual(b.heard('list'), [['list', 'https://videos.example/share/streaming?type=A', true], ['list', 'https://videos.example/f?q=1', true], ['list', 'https://videos.example/dash?id=2', false]]);
+});
+
+test('with the list of qualities here, the list of each one is not a second video', () => {
+  const b = browser({ lists: { '/m': '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n/v', '/v': '#EXTM3U\n#EXTINF:4,\n/1' } });
+  for (const u of ['/m', '/v']) { const x = new b.w.XMLHttpRequest(); x.open('GET', u); x.send(); }
+  assert.deepEqual(b.heard('list'), [['list', 'https://videos.example/m', true]]);
 });

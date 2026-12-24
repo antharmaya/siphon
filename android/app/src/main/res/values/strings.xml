@@ -639,6 +639,9 @@
     <string name="web_heavy">This page is too heavy for this phone and fell over.</string>
     <string name="load_again">Load it again</string>
     <string name="opens_app">That link opens another app, so Siphon left it</string>
+    <string name="wants_app">This page wants you in its app. Its desktop page often has more.</string>
+    <string name="desktop_page">Desktop page</string>
+    <string name="phone_page">Phone page</string>
     <string name="stopped_ad">Stopped the page from sending you to an ad</string>
     <string name="page_made">The page made this file inside itself. Siphon can\'t take those yet</string>
     <string name="phone_no_reach">This phone couldn\'t reach %1$s</string>

@@ -45,6 +45,12 @@ object WebViewSniffer {
             (lowerPath.endsWith(".mp4") && Regex("""/(?:vid|aud)/(?:avc1|mp4a|av01)/\d+""").containsMatchIn(lowerPath) && !lowerUrl.contains("tag="))
         ) return null
 
+        return media(req, kind, pageUrl, pageTitle)
+    }
+
+    /** What was asked for, with what it takes to ask for it again. */
+    fun media(req: WebResourceRequest, kind: String, pageUrl: String?, pageTitle: String?): SniffedMedia {
+        val urlStr = req.url.toString()
         val headers = LinkedHashMap<String, String>()
         req.requestHeaders["User-Agent"]?.let { headers["User-Agent"] = it }
         (req.requestHeaders["Referer"] ?: pageUrl)?.let { headers["Referer"] = it }

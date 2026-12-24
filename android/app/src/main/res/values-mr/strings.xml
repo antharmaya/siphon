@@ -639,6 +639,9 @@
     <string name="web_heavy">हे पेज या फोनसाठी खूप जड होतं आणि बंद पडलं.</string>
     <string name="load_again">पुन्हा लोड करा</string>
     <string name="opens_app">ती लिंक दुसरं ॲप उघडते, म्हणून Siphon ने सोडली</string>
+    <string name="wants_app">हे पेज तुम्हाला त्याच्या ॲपवर नेऊ पाहतंय. त्याच्या डेस्कटॉप पेजवर बहुतेक वेळा जास्त असतं.</string>
+    <string name="desktop_page">डेस्कटॉप पेज</string>
+    <string name="phone_page">मोबाइल पेज</string>
     <string name="stopped_ad">पेज तुम्हाला जाहिरातीवर नेत होतं, ते थांबवलं</string>
     <string name="page_made">ही फाइल पेजने स्वतःच्या आत बनवली आहे. अशा फाइल्स Siphon अजून घेऊ शकत नाही</string>
     <string name="phone_no_reach">हा फोन %1$s पर्यंत पोहोचू शकला नाही</string>

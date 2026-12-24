@@ -669,6 +669,9 @@
     <string name="web_heavy">Страница оказалась слишком тяжёлой для телефона и упала.</string>
     <string name="load_again">Загрузить снова</string>
     <string name="opens_app">Эта ссылка открывает другое приложение, Siphon её не тронул</string>
+    <string name="wants_app">Эта страница зовёт в своё приложение. В версии для компьютера часто есть больше.</string>
+    <string name="desktop_page">Версия для компьютера</string>
+    <string name="phone_page">Версия для телефона</string>
     <string name="stopped_ad">Страница вела вас на рекламу, мы её остановили</string>
     <string name="page_made">Страница создала этот файл внутри себя. Такие Siphon пока не умеет скачивать</string>
     <string name="phone_no_reach">Телефон не смог открыть %1$s</string>

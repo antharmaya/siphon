@@ -624,6 +624,9 @@
     <string name="web_heavy">这个网页对这部手机来说太重，崩溃了。</string>
     <string name="load_again">重新加载</string>
     <string name="opens_app">那个链接会打开其他应用，Siphon 没有理会</string>
+    <string name="wants_app">这个页面想让你去用它的应用。电脑版页面通常内容更多。</string>
+    <string name="desktop_page">电脑版页面</string>
+    <string name="phone_page">手机版页面</string>
     <string name="stopped_ad">已阻止网页把你带到广告</string>
     <string name="page_made">这个文件是网页自己在内部生成的，Siphon 还不能下载这种</string>
     <string name="phone_no_reach">这部手机无法访问 %1$s</string>

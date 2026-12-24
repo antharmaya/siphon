@@ -3,10 +3,10 @@ package com.antharmaya.siphon.engine.page
 import android.webkit.JavascriptInterface
 
 /**
- * What assets/page/listen.js can say to the app. Any page can call these, so they carry no address: what a
- * page says is only ever about itself, and is written down only while [saving] is set by the person.
+ * What assets/page/listen.js can say to the app. Any page can call these, so they are not taken at their word: what a
+ * page says is only ever about itself ([list] counts only for what this page was really seen asking for), and is written down only while [saving] is set by the person.
  */
-class PageBridge(private val onPlays: () -> Unit, private val onLocked: () -> Unit, private val onShut: () -> Unit = {}) {
+class PageBridge(private val onPlays: () -> Unit, private val onLocked: () -> Unit, private val onShut: () -> Unit = {}, private val onList: (String, Boolean) -> Unit = { _, _ -> }) {
     @Volatile var saving: PageRecording? = null
         private set
     @Volatile private var turn = 0
@@ -22,6 +22,9 @@ class PageBridge(private val onPlays: () -> Unit, private val onLocked: () -> Un
     @JavascriptInterface fun rate(of: Int): Int = if (of == turn && saving?.open == true) SPEED else 0
 
     @JavascriptInterface fun plays() = onPlays()
+
+    /** The page's player got a list of a stream's pieces from this address: HLS, or else DASH. */
+    @JavascriptInterface fun list(url: String?, hls: Boolean) { url?.let { onList(it, hls) } }
 
     @JavascriptInterface fun locked() { saving?.lock(); onLocked() }
 

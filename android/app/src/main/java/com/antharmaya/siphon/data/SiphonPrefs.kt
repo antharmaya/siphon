@@ -218,6 +218,11 @@ class SiphonPrefs(private val context: Context) {
         get() = prefs.getBoolean("block_ads", true)
         set(value) = prefs.edit { putBoolean("block_ads", value) }
 
+    /** Sites whose desktop page was asked for; they open that way from then on. */
+    var deskSites: Set<String>
+        get() = prefs.getStringSet("desk_sites", null).orEmpty().toSet()
+        set(value) = prefs.edit { putStringSet("desk_sites", value) }
+
     /** Places of the person's own that this phone sends to by itself. Their passwords are stored locked. */
     var ownPlaces: List<com.antharmaya.siphon.send.OwnPlace>
         get() = runCatching { json.decodeFromString<List<com.antharmaya.siphon.send.OwnPlace>>(prefs.getString("own_places", null) ?: "[]") }.getOrDefault(emptyList())

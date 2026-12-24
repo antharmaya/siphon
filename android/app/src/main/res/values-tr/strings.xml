@@ -639,6 +639,9 @@
     <string name="web_heavy">Bu sayfa telefona ağır geldi ve çöktü.</string>
     <string name="load_again">Yeniden yükle</string>
     <string name="opens_app">O bağlantı başka bir uygulama açıyor, Siphon dokunmadı</string>
+    <string name="wants_app">Bu sayfa seni kendi uygulamasına götürmek istiyor. Masaüstü sayfasında genelde daha fazlası var.</string>
+    <string name="desktop_page">Masaüstü sayfası</string>
+    <string name="phone_page">Telefon sayfası</string>
     <string name="stopped_ad">Sayfa seni bir reklama gönderecekti, durduruldu</string>
     <string name="page_made">Bu dosyayı sayfa kendi içinde oluşturdu. Siphon böylelerini henüz indiremiyor</string>
     <string name="phone_no_reach">Bu telefon %1$s sitesine ulaşamadı</string>

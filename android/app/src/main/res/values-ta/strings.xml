@@ -639,6 +639,9 @@
     <string name="web_heavy">இந்தப் பக்கம் ஃபோனுக்கு மிகக் கனமாக இருந்ததால் நின்றுவிட்டது.</string>
     <string name="load_again">மீண்டும் லோடு செய்</string>
     <string name="opens_app">அந்த லிங்க் வேறு ஆப்பைத் திறக்கும், அதனால் Siphon விட்டுவிட்டது</string>
+    <string name="wants_app">இந்தப் பக்கம் உங்களை அதன் ஆப்புக்கு அனுப்பப் பார்க்கிறது. அதன் டெஸ்க்டாப் பக்கத்தில் பெரும்பாலும் அதிகம் இருக்கும்.</string>
+    <string name="desktop_page">டெஸ்க்டாப் பக்கம்</string>
+    <string name="phone_page">மொபைல் பக்கம்</string>
     <string name="stopped_ad">பக்கம் உங்களை விளம்பரத்துக்கு அனுப்பப் பார்த்தது, தடுக்கப்பட்டது</string>
     <string name="page_made">இந்த ஃபைலைப் பக்கம் தனக்குள்ளேயே உருவாக்கியது. Siphon இன்னும் இவற்றை எடுக்க முடியாது</string>
     <string name="phone_no_reach">இந்த ஃபோனால் %1$s-ஐ அடைய முடியவில்லை</string>

@@ -654,6 +654,9 @@
     <string name="web_heavy">Cette page est trop lourde pour ce téléphone et s\'est arrêtée.</string>
     <string name="load_again">Recharger</string>
     <string name="opens_app">Ce lien ouvre une autre appli, alors Siphon l\'a laissé</string>
+    <string name="wants_app">Cette page veut t\'envoyer vers son appli. Sa version ordinateur propose souvent plus.</string>
+    <string name="desktop_page">Version ordinateur</string>
+    <string name="phone_page">Version mobile</string>
     <string name="stopped_ad">La page voulait t\'envoyer vers une pub, c\'est bloqué</string>
     <string name="page_made">La page a créé ce fichier elle-même. Siphon ne sait pas encore les prendre</string>
     <string name="phone_no_reach">Ce téléphone n\'a pas pu joindre %1$s</string>

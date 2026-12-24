@@ -624,6 +624,9 @@
     <string name="web_heavy">หน้านี้หนักเกินไปสำหรับเครื่องนี้ เลยล่มไป</string>
     <string name="load_again">โหลดใหม่</string>
     <string name="opens_app">ลิงก์นั้นเปิดแอปอื่น Siphon เลยปล่อยไว้</string>
+    <string name="wants_app">หน้านี้อยากพาคุณไปที่แอปของเขา หน้าสำหรับคอมพิวเตอร์มักมีให้มากกว่า</string>
+    <string name="desktop_page">หน้าสำหรับคอม</string>
+    <string name="phone_page">หน้าสำหรับมือถือ</string>
     <string name="stopped_ad">หน้านี้จะพาคุณไปโฆษณา กันไว้แล้ว</string>
     <string name="page_made">หน้านี้สร้างไฟล์นี้ขึ้นข้างในตัวเอง Siphon ยังเอาแบบนี้ไม่ได้</string>
     <string name="phone_no_reach">เครื่องนี้เข้า %1$s ไม่ได้</string>

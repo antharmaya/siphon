@@ -699,6 +699,9 @@
     <string name="web_heavy">هذه الصفحة أثقل من أن يتحملها هذا الهاتف فتوقفت.</string>
     <string name="load_again">إعادة التحميل</string>
     <string name="opens_app">هذا الرابط يفتح تطبيقًا آخر، لذلك تركه Siphon</string>
+    <string name="wants_app">هذه الصفحة تريد نقلك إلى تطبيقها. نسخة الكمبيوتر منها غالبًا فيها أكثر.</string>
+    <string name="desktop_page">نسخة الكمبيوتر</string>
+    <string name="phone_page">نسخة الهاتف</string>
     <string name="stopped_ad">منعنا الصفحة من نقلك إلى إعلان</string>
     <string name="page_made">أنشأت الصفحة هذا الملف داخلها. لا يستطيع Siphon تنزيل مثله بعد</string>
     <string name="phone_no_reach">لم يتمكن هذا الهاتف من الوصول إلى %1$s</string>

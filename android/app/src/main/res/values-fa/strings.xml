@@ -639,6 +639,9 @@
     <string name="web_heavy">این صفحه برای این گوشی سنگین بود و از کار افتاد.</string>
     <string name="load_again">بارگذاری دوباره</string>
     <string name="opens_app">آن لینک برنامهٔ دیگری را باز می‌کند، برای همین Siphon رهایش کرد</string>
+    <string name="wants_app">این صفحه می‌خواهد شما را به برنامه‌اش ببرد. نسخهٔ دسکتاپش معمولاً چیزهای بیشتری دارد.</string>
+    <string name="desktop_page">نسخهٔ دسکتاپ</string>
+    <string name="phone_page">نسخهٔ موبایل</string>
     <string name="stopped_ad">صفحه می‌خواست تو را به یک تبلیغ ببرد، جلویش گرفته شد</string>
     <string name="page_made">این فایل را صفحه درون خودش ساخته. Siphon هنوز نمی‌تواند این‌ها را بگیرد</string>
     <string name="phone_no_reach">این گوشی به %1$s نرسید</string>

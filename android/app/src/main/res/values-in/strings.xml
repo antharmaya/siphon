@@ -624,6 +624,9 @@
     <string name="web_heavy">Halaman ini terlalu berat untuk HP ini dan macet.</string>
     <string name="load_again">Muat ulang</string>
     <string name="opens_app">Link itu membuka aplikasi lain, jadi Siphon membiarkannya</string>
+    <string name="wants_app">Halaman ini ingin membawamu ke aplikasinya. Versi desktopnya sering lebih lengkap.</string>
+    <string name="desktop_page">Versi desktop</string>
+    <string name="phone_page">Versi ponsel</string>
     <string name="stopped_ad">Halamannya mau membawamu ke iklan, sudah dicegah</string>
     <string name="page_made">File ini dibuat di dalam halamannya. Siphon belum bisa mengambil yang begitu</string>
     <string name="phone_no_reach">HP ini tidak bisa membuka %1$s</string>

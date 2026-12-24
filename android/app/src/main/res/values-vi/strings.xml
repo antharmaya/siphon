@@ -624,6 +624,9 @@
     <string name="web_heavy">Trang này quá nặng với máy và đã bị sập.</string>
     <string name="load_again">Tải lại trang</string>
     <string name="opens_app">Liên kết đó mở ứng dụng khác nên Siphon để nguyên</string>
+    <string name="wants_app">Trang này muốn đưa bạn sang ứng dụng của nó. Trang cho máy tính thường có nhiều hơn.</string>
+    <string name="desktop_page">Trang cho máy tính</string>
+    <string name="phone_page">Trang cho điện thoại</string>
     <string name="stopped_ad">Trang định đưa bạn tới quảng cáo, đã chặn</string>
     <string name="page_made">Trang tự tạo tệp này bên trong nó. Siphon chưa tải được loại này</string>
     <string name="phone_no_reach">Máy này không vào được %1$s</string>

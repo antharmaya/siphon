@@ -639,6 +639,9 @@
     <string name="web_heavy">یہ پیج اس فون کے لیے بہت بھاری تھا اور بند ہو گیا۔</string>
     <string name="load_again">دوبارہ لوڈ کریں</string>
     <string name="opens_app">وہ لنک دوسری ایپ کھولتا ہے، اس لیے Siphon نے چھوڑ دیا</string>
+    <string name="wants_app">یہ پیج آپ کو اپنی ایپ میں لے جانا چاہتا ہے۔ اس کے ڈیسک ٹاپ پیج پر اکثر زیادہ ملتا ہے۔</string>
+    <string name="desktop_page">ڈیسک ٹاپ پیج</string>
+    <string name="phone_page">موبائل پیج</string>
     <string name="stopped_ad">پیج آپ کو اشتہار پر بھیج رہا تھا، روک دیا</string>
     <string name="page_made">یہ فائل پیج نے اپنے اندر ہی بنائی ہے۔ Siphon ابھی ایسی فائلیں نہیں لے سکتا</string>
     <string name="phone_no_reach">یہ فون %1$s تک نہیں پہنچ سکا</string>

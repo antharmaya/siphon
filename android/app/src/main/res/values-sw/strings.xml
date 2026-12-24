@@ -639,6 +639,9 @@
     <string name="web_heavy">Ukurasa huu ulikuwa mzito mno kwa simu hii na umeanguka.</string>
     <string name="load_again">Pakia tena</string>
     <string name="opens_app">Kiungo hicho hufungua programu nyingine, kwa hiyo Siphon imekiacha</string>
+    <string name="wants_app">Ukurasa huu unataka uende kwenye programu yake. Ukurasa wake wa kompyuta mara nyingi una zaidi.</string>
+    <string name="desktop_page">Ukurasa wa kompyuta</string>
+    <string name="phone_page">Ukurasa wa simu</string>
     <string name="stopped_ad">Ukurasa umezuiwa kukupeleka kwenye tangazo</string>
     <string name="page_made">Ukurasa ulitengeneza faili hii ndani yake. Siphon bado haiwezi kuchukua za aina hiyo</string>
     <string name="phone_no_reach">Simu hii haikuweza kufikia %1$s</string>

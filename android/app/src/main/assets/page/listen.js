@@ -94,6 +94,41 @@
     } catch (e) {}
   }
 
+  // A stream's list of pieces, told by what is in it: many have an address that says nothing. When a list of qualities
+  // came, the lists of each quality are already in it.
+  const lists = new Set();
+  let whole = false;
+  const listed = (at, text) => {
+    const head = String(text || '').slice(0, 20000).trimStart();
+    const hls = head.startsWith('#EXTM3U');
+    if (!hls && !/^(<\?xml[^>]*>\s*)?(<!--[^]*?-->\s*)*<MPD[\s>]/.test(head)) return;
+    const u = where(at);
+    if (!u || lists.has(u) || whole) return;
+    lists.add(u);
+    if (!hls || head.includes('#EXT-X-STREAM-INF')) whole = true;
+    tell('list', u, hls);
+  };
+  const xhr = window.XMLHttpRequest && XMLHttpRequest.prototype;
+  wrap(xhr, 'open', (was) => function (how, at) {
+    try {
+      this.addEventListener('load', () => {
+        try {
+          const k = this.responseType;
+          if (k === '' || k === 'text') { if (/^\s*[#<]/.test(this.responseText.slice(0, 40))) listed(at, this.responseText); }
+          else if (k === 'arraybuffer' && this.response) listed(at, new TextDecoder().decode(new Uint8Array(this.response).subarray(0, 20000)));
+        } catch (e) {}
+      }, { once: true });
+    } catch (e) {}
+    return was.apply(this, arguments);
+  });
+  wrap(window, 'fetch', (was) => function (what) {
+    const p = was.apply(this, arguments);
+    try {
+      p.then((r) => { if (/mpegurl|dash\+xml/i.test((r.headers && r.headers.get('content-type')) || '')) r.clone().text().then((t) => listed((what && what.url) || what, t)).catch(() => {}); }, () => {});
+    } catch (e) {}
+    return p;
+  });
+
   // A page that asks for a key plays protected video. Asking which kinds of key exist proves nothing: players do
   // that for open video too.
   const keys = window.MediaKeySession && MediaKeySession.prototype;

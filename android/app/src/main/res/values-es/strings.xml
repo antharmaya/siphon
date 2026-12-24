@@ -654,6 +654,9 @@
     <string name="web_heavy">Esta página es demasiado pesada para este teléfono y se cayó.</string>
     <string name="load_again">Cargar de nuevo</string>
     <string name="opens_app">Ese enlace abre otra app, así que Siphon lo dejó</string>
+    <string name="wants_app">Esta página quiere llevarte a su app. Su versión de escritorio suele ofrecer más.</string>
+    <string name="desktop_page">Versión de escritorio</string>
+    <string name="phone_page">Versión móvil</string>
     <string name="stopped_ad">Se evitó que la página te mandara a un anuncio</string>
     <string name="page_made">La página creó este archivo por dentro. Siphon todavía no puede descargar esos</string>
     <string name="phone_no_reach">Este teléfono no pudo llegar a %1$s</string>

@@ -639,6 +639,9 @@
     <string name="web_heavy">ఈ పేజీ ఈ ఫోన్‌కి చాలా బరువు, అందుకే ఆగిపోయింది.</string>
     <string name="load_again">మళ్లీ లోడ్ చేయండి</string>
     <string name="opens_app">ఆ లింక్ వేరే యాప్ తెరుస్తుంది, అందుకే Siphon వదిలేసింది</string>
+    <string name="wants_app">ఈ పేజీ మిమ్మల్ని తన యాప్‌కి పంపాలని చూస్తోంది. డెస్క్‌టాప్ పేజీలో తరచుగా ఎక్కువ ఉంటుంది.</string>
+    <string name="desktop_page">డెస్క్‌టాప్ పేజీ</string>
+    <string name="phone_page">మొబైల్ పేజీ</string>
     <string name="stopped_ad">పేజీ మిమ్మల్ని యాడ్‌కి పంపబోతే ఆపింది</string>
     <string name="page_made">ఈ ఫైల్‌ని పేజీ తన లోపలే తయారు చేసింది. Siphon ఇలాంటివి ఇంకా తీసుకోలేదు</string>
     <string name="phone_no_reach">ఈ ఫోన్ నుంచి %1$s తెరుచుకోలేదు</string>

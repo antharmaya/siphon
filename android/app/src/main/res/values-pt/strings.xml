@@ -654,6 +654,9 @@
     <string name="web_heavy">Esta página é pesada demais para este celular e caiu.</string>
     <string name="load_again">Carregar de novo</string>
     <string name="opens_app">Esse link abre outro app, então o Siphon não seguiu</string>
+    <string name="wants_app">Esta página quer te levar para o app dela. A versão para computador costuma ter mais.</string>
+    <string name="desktop_page">Versão para computador</string>
+    <string name="phone_page">Versão para celular</string>
     <string name="stopped_ad">A página ia mandar você para um anúncio, e foi impedida</string>
     <string name="page_made">A página criou este arquivo dentro dela. O Siphon ainda não consegue baixar esses</string>
     <string name="phone_no_reach">Este celular não conseguiu abrir %1$s</string>

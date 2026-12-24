@@ -639,6 +639,9 @@
     <string name="web_heavy">Diese Seite war zu schwer für dieses Handy und ist abgestürzt.</string>
     <string name="load_again">Neu laden</string>
     <string name="opens_app">Dieser Link öffnet eine andere App, deshalb hat Siphon ihn gelassen</string>
+    <string name="wants_app">Diese Seite will dich in ihre App schicken. Die Desktop-Seite bietet oft mehr.</string>
+    <string name="desktop_page">Desktop-Seite</string>
+    <string name="phone_page">Handy-Seite</string>
     <string name="stopped_ad">Die Seite wollte dich zu Werbung schicken, das wurde gestoppt</string>
     <string name="page_made">Die Seite hat diese Datei selbst erzeugt. Solche kann Siphon noch nicht laden</string>
     <string name="phone_no_reach">Dieses Handy hat %1$s nicht erreicht</string>

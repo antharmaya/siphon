@@ -308,10 +308,10 @@ class ScreenshotTest {
 
     /** The browser's actions in each of their states, one under the other. */
     @Test fun browserActions() = shoot("browser-actions") {
-        @androidx.compose.runtime.Composable fun row(found: Int = 0, memory: Boolean = false, locked: Boolean = false, saving: com.antharmaya.siphon.ui.app.Written? = null) =
-            com.antharmaya.siphon.ui.app.BrowserActions(found, memory, locked, saving, false, false, {}, {}, {}, {}, {})
+        @androidx.compose.runtime.Composable fun row(found: Int = 0, memory: Boolean = false, locked: Boolean = false, saving: com.antharmaya.siphon.ui.app.Written? = null, push: Boolean = false) =
+            com.antharmaya.siphon.ui.app.BrowserActions(found, memory, locked, saving, false, false, {}, {}, {}, {}, {}, { }.takeIf { push })
         androidx.compose.foundation.layout.Column(Modifier.background(Night.Bg).fillMaxSize()) {
-            row(); row(memory = true); row(found = 2, memory = true); row(locked = true)
+            row(); row(push = true); row(memory = true); row(found = 2, memory = true); row(locked = true)
             row(saving = com.antharmaya.siphon.ui.app.Written(0, null))
             row(saving = com.antharmaya.siphon.ui.app.Written(24_000_000, com.antharmaya.siphon.engine.page.PageRecording.Place(130.0, 724.0, false)))
         }

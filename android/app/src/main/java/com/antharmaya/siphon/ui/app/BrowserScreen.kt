@@ -99,10 +99,14 @@ class Written(val bytes: Long, val place: PageRecording.Place?) {
 
 /** The browser's one row of actions, and the line above it when there is something to say. */
 @Composable
-fun BrowserActions(found: Int, inMemory: Boolean, locked: Boolean, saving: Written?, signIn: Boolean, busy: Boolean, onDone: () -> Unit, onPage: () -> Unit, onSee: () -> Unit, onSave: () -> Unit, onStop: (keep: Boolean) -> Unit) =
+fun BrowserActions(found: Int, inMemory: Boolean, locked: Boolean, saving: Written?, signIn: Boolean, busy: Boolean, onDone: () -> Unit, onPage: () -> Unit, onSee: () -> Unit, onSave: () -> Unit, onStop: (keep: Boolean) -> Unit, /** The page pushes towards its app; this shows its desktop page instead. */ onDesk: (() -> Unit)? = null) =
     Column(Modifier.fillMaxWidth().padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
         if (saving != null) Say(saving.words, Night.Ink, 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
         else if (locked && !signIn) Say(say(R.string.page_locked), Night.Ink, 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
+        if (onDesk != null && saving == null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Say(say(R.string.wants_app), Night.Ink, 15.sp, modifier = Modifier.weight(1f).padding(start = 6.dp))
+            SmallButton(say(R.string.desktop_page), onDesk)
+        }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
             when {
                 signIn -> MainButton(say(R.string.signed_in_retry), onDone)
@@ -171,6 +175,9 @@ fun BrowserScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val powers = remember { WebPowers() }
+    var desk by remember { mutableStateOf<DeskPage?>(null) }
+    var wide by remember { mutableStateOf(false) } // the desktop page is shown
+    var pushes by remember { mutableStateOf(false) } // the page tried to hand the person over to its own app
 
     fun addCaptured(item: SniffedMedia) { if (captured.none { it.url == item.url }) captured.add(0, item) }
     fun from(page: String) = mapOf("Referer" to page)
@@ -179,9 +186,19 @@ fun BrowserScreen(
     // The page the browser is really on: what is typed above may not be opened yet.
     var shown by remember { mutableStateOf(initialUrl) }
     fun onPageNow(kind: String) = SniffedMedia(shown, kind, "text/html", pageTitle.ifBlank { null }, from(shown))
+    /** The page as a computer gets it, or as a phone does again. From where it was asked for: a phone is often sent on to another address. */
+    fun turn(on: Boolean) {
+        val v = webViewRef ?: return
+        desk?.turn(on); wide = on; pushes = false
+        DeskPage.site(shown)?.let { prefs.deskSites = if (on) prefs.deskSites + it else prefs.deskSites - it }
+        v.loadUrl(v.originalUrl ?: shown)
+    }
     fun quiet() { saving = null; webViewRef?.apply { settings.mediaPlaybackRequiresUserGesture = true; keepScreenOn = false } }
+    // What the page asked for lately: its word that one of them is a stream counts only for these.
+    val asked = remember { java.util.Collections.synchronizedMap(object : LinkedHashMap<String, WebResourceRequest>() { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, WebResourceRequest>) = size > 200 }) }
     val bridge = remember {
         PageBridge(
+            onList = { u, hls -> asked[u]?.let { WebViewSniffer.media(it, if (hls) "hls" else "dash", shown, null) }?.let { m -> webViewRef?.let { v -> v.post { if (!locked) addCaptured(m.copy(mimeType = if (hls) "application/vnd.apple.mpegurl" else "application/dash+xml", title = pageTitle.ifBlank { null })) } } } },
             onPlays = { webViewRef?.let { v -> v.post { addCaptured(onPageNow(IN_MEMORY)) } } },
             onLocked = { webViewRef?.let { v -> v.post { locked = true; quiet(); captured.removeAll { it.kind == IN_MEMORY } } } },
             onShut = { webViewRef?.let { v -> v.post { onSay(say(R.string.ad_window)) } } },
@@ -290,7 +307,9 @@ fun BrowserScreen(
                     fun seen(request: WebResourceRequest): WebResourceResponse? {
                         val h = request.url?.host
                         if (block && !request.isForMainFrame && h != null && blocker.rules.blocks(h, host(at.get()))) return empty()
-                        WebViewSniffer.classifyRequest(request, at.get(), null)?.let { hit -> post { addCaptured(hit.copy(title = pageTitle.takeIf { it.isNotBlank() })) } }
+                        val hit = WebViewSniffer.classifyRequest(request, at.get(), null)
+                        if (hit != null) post { addCaptured(hit.copy(title = pageTitle.takeIf { it.isNotBlank() })) }
+                        else if (!request.isForMainFrame && request.method == "GET" && request.url.scheme.orEmpty().startsWith("http")) asked[request.url.toString()] = request
                         return null
                     }
                     settings.javaScriptEnabled = true
@@ -301,6 +320,11 @@ fun BrowserScreen(
                     settings.setSupportMultipleWindows(true) // so a new window is asked for, not just opened
                     // Many sites, sign-ins above all, turn away a page shown inside an app; this is the phone's own Chrome.
                     settings.userAgentString = settings.userAgentString.replace("; wv)", ")").replace(Regex(" Version/[0-9.]+"), "")
+                    val pages = DeskPage(this)
+                    desk = pages
+                    fun deskAt(u: String?) = !pages.on && DeskPage.site(u) in prefs.deskSites
+                    if (deskAt(shown)) pages.turn(true)
+                    wide = pages.on
                     hear(bridge)
                     // From the page's first moment, in every frame; older phones get it a little later.
                     val early = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
@@ -365,7 +389,8 @@ fun BrowserScreen(
                             val h = request.url.host
                             return when {
                                 u.startsWith("magnet:", true) -> { onPickMedia(SniffedMedia(u, "page", "text/html", null, emptyMap())); true }
-                                // A page may not start other apps from here.
+                                // A page may not start other apps from here. Pushed towards one, its desktop page is the way on.
+                                DeskPage.leavesForApp(u) && request.isForMainFrame && !pages.on -> { pushes = true; true }
                                 !u.startsWith("http") -> { if (request.hasGesture()) onSay(say(R.string.opens_app)); true }
                                 block && request.isForMainFrame && h != null && !request.hasGesture() && blocker.rules.blocksWindow(h, host(at.get())) -> { onSay(say(R.string.stopped_ad)); true }
                                 else -> false
@@ -378,9 +403,13 @@ fun BrowserScreen(
                             if (!url.isNullOrBlank()) { at.set(url); urlInput = url; shown = url }
                             locked = false
                             lost = null
+                            pushes = false
+                            if (deskAt(url)) { pages.turn(true); wide = true; view.post { view.stopLoading(); view.loadUrl(view.originalUrl ?: url.orEmpty()) }; return }
                             captured.clear()
                             if (!early) view.evaluateJavascript(listener, null)
                         }
+
+                        override fun onPageCommitVisible(view: WebView, url: String?) = pages.came()
 
                         override fun onReceivedHttpAuthRequest(view: WebView, handler: android.webkit.HttpAuthHandler, host: String, realm: String) = powers.signIn(view, handler, host, realm)
 
@@ -432,7 +461,7 @@ fun BrowserScreen(
         // A page with protected video is there to be watched: nothing of it can be kept, so nothing is offered.
         if (lost == null && !(locked && !signIn && saving == null)) BrowserActions(
             captured.count { it.kind != IN_MEMORY }, captured.any { it.kind == IN_MEMORY }, locked, written.takeIf { saving != null }, signIn, busy,
-            onDone = onDismiss, onPage = ::take, onSee = { showCaptured = true }, onSave = ::save, onStop = ::stop,
+            onDone = onDismiss, onPage = ::take, onSee = { showCaptured = true }, onSave = ::save, onStop = ::stop, onDesk = { turn(true) }.takeIf { pushes },
         )
     }
 
@@ -450,6 +479,7 @@ fun BrowserScreen(
     )
     if (menu) DeedSheet(pageTitle.ifBlank { SiphonFormatters.host(urlInput) }, SiphonFormatters.host(urlInput), listOf(
         Deed(R.drawable.ph_arrow_clockwise, say(R.string.load_again)) { stop(keep = true); webViewRef?.reload() },
+        Deed(if (wide) R.drawable.ph_device_mobile else R.drawable.ph_desktop_tower, if (wide) say(R.string.phone_page) else say(R.string.desktop_page)) { stop(keep = true); turn(!wide) },
         Deed(R.drawable.ph_shield_check, if (block) say(R.string.ads_let) else say(R.string.ads_keep)) { block = !block; prefs.blockAds = block; webViewRef?.reload(); onSay(if (block) say(R.string.ads_out) else say(R.string.ads_in)) },
         Deed(R.drawable.ph_copy, say(R.string.copy_address)) { clip.setText(AnnotatedString(urlInput)); onSay(say(R.string.copied)) },
         Deed(R.drawable.ph_arrow_square_out, say(R.string.other_browser)) { runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(urlInput)), null)) } },
