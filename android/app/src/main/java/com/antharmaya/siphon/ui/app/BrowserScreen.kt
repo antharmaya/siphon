@@ -170,6 +170,7 @@ fun BrowserScreen(
     val clip = LocalClipboardManager.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val powers = remember { WebPowers() }
 
     fun addCaptured(item: SniffedMedia) { if (captured.none { it.url == item.url }) captured.add(0, item) }
     fun from(page: String) = mapOf("Referer" to page)
@@ -218,6 +219,26 @@ fun BrowserScreen(
     }
     // Leaving keeps what has played: half an hour of it can't be had back, and a file is easily deleted.
     DisposableEffect(Unit) { onDispose { stop(keep = true) } }
+    /** A file the page has only in its own memory, or wrote into the link itself. */
+    fun gift(view: WebView, url: String, mime: String, said: String?): Boolean {
+        bridge.gift?.end()
+        val r = newRecording()
+        val key = java.util.UUID.randomUUID().toString()
+        fun done(f: java.io.File?) { view.post { if (bridge.gift?.key == key) bridge.gift = null; if (f == null) onSay(say(R.string.page_made)) else onRecorded(r, SniffedMedia(shown, "page", mime, f.name, from(shown))) } }
+        fun named(wish: String, type: String): String = wish.ifBlank { null } ?: android.webkit.URLUtil.guessFileName(shown, said, type.ifBlank { mime }.substringBefore(';').ifBlank { null })
+        val g = com.antharmaya.siphon.engine.page.PageGift(r.dir, key, ::named, onEnd = ::done)
+        when {
+            url.startsWith("blob:") -> { bridge.gift = g; view.evaluateJavascript("dispatchEvent(new CustomEvent('siphon-give',{detail:{url:${JsonPrimitive(url)},key:'$key'}}))", null) }
+            url.startsWith("data:") -> scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val head = url.substringBefore(',').removePrefix("data:")
+                val body = url.substringAfter(',', "")
+                val b = runCatching { if (head.endsWith(";base64")) java.util.Base64.getMimeDecoder().decode(Uri.decode(body)) else Uri.decode(body).toByteArray() }.getOrNull()
+                if (b == null || !g.begin(key, "", head.substringBefore(';'), b.size.toLong())) g.end() else { g.piece(key, java.util.Base64.getEncoder().encodeToString(b)); g.whole(key) }
+            }
+            else -> { r.drop(); return false }
+        }
+        return true
+    }
     fun take() {
         val view = webViewRef ?: return
         if (busy) return
@@ -287,13 +308,27 @@ fun BrowserScreen(
                     if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) && WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)) {
                         ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(object : ServiceWorkerClientCompat() { override fun shouldInterceptRequest(request: WebResourceRequest) = seen(request) })
                     }
-                    webChromeClient = object : WebChromeClient() {
+                    if (signIn) CookieManager.getInstance().setAcceptThirdPartyCookies(this, true) // a sign-in often runs through a second site
+                    webChromeClient = object : WebPowers.Chrome(powers) {
+                        override fun onShowCustomView(view: android.view.View, callback: CustomViewCallback) {
+                            // A film lying down turns the screen with it; one filmed upright doesn't.
+                            evaluateJavascript("(()=>{const v=[...document.querySelectorAll('video')].sort((a,b)=>b.videoWidth*b.clientWidth-a.videoWidth*a.clientWidth)[0];return !!v&&v.videoWidth>v.videoHeight})()") { powers.wide = it != "false" }
+                            super.onShowCustomView(view, callback)
+                        }
+
                         override fun onProgressChanged(view: WebView?, newProgress: Int) { progress = newProgress }
                         override fun onReceivedTitle(view: WebView?, title: String?) { pageTitle = title.orEmpty() }
 
                         /** A window the person asked for opens here instead; one they didn't, or an ad, doesn't open. */
                         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
                             if (!isUserGesture) return false
+                            // Asked for as a small window: a sign-in waits for its answer, so it gets a real one.
+                            if (isDialog) {
+                                val page = host(at.get())
+                                (resultMsg.obj as WebView.WebViewTransport).webView = powers.open(view) { u -> (!block || u.host?.let { blocker.rules.blocksWindow(it, page) } != true).also { ok -> if (!ok) onSay(say(R.string.ad_window)) } }
+                                resultMsg.sendToTarget()
+                                return true
+                            }
                             val stand = WebView(view.context)
                             stand.webViewClient = object : WebViewClient() {
                                 override fun onRenderProcessGone(v: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean { v.post { runCatching { v.destroy() } }; return true }
@@ -347,6 +382,8 @@ fun BrowserScreen(
                             if (!early) view.evaluateJavascript(listener, null)
                         }
 
+                        override fun onReceivedHttpAuthRequest(view: WebView, handler: android.webkit.HttpAuthHandler, host: String, realm: String) = powers.signIn(view, handler, host, realm)
+
                         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                             if (request.isForMainFrame) lost = lostWords(error.errorCode)
                         }
@@ -360,9 +397,9 @@ fun BrowserScreen(
                         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest): WebResourceResponse? = seen(request)
                     }
                     // A file the page hands over goes the same way as any other link.
-                    setDownloadListener { url, agent, _, mime, _ ->
+                    setDownloadListener { url, agent, said, mime, _ ->
                         val headers = buildMap { put("Referer", at.get()); put("User-Agent", agent); CookieManager.getInstance().getCookie(url)?.let { put("Cookie", it) } }
-                        if (url.startsWith("http")) onPickMedia(SniffedMedia(url, "page", mime.orEmpty(), null, headers)) else onSay(say(R.string.page_made))
+                        if (url.startsWith("http")) onPickMedia(SniffedMedia(url, "page", mime.orEmpty(), null, headers)) else if (!gift(this, url, mime.orEmpty(), said)) onSay(say(R.string.page_made))
                     }
                     setOnLongClickListener {
                         val r = hitTestResult
@@ -392,11 +429,14 @@ fun BrowserScreen(
                 }
             }
         } }
-        if (lost == null) BrowserActions(
+        // A page with protected video is there to be watched: nothing of it can be kept, so nothing is offered.
+        if (lost == null && !(locked && !signIn && saving == null)) BrowserActions(
             captured.count { it.kind != IN_MEMORY }, captured.any { it.kind == IN_MEMORY }, locked, written.takeIf { saving != null }, signIn, busy,
             onDone = onDismiss, onPage = ::take, onSee = { showCaptured = true }, onSave = ::save, onStop = ::stop,
         )
     }
+
+    WebPowersLayer(powers)
 
     if (showCaptured) CaptureSheet(
         captured, { showCaptured = false },

@@ -36,6 +36,17 @@ class PageBridge(private val onPlays: () -> Unit, private val onLocked: () -> Un
 
     @JavascriptInterface fun place(media: String?, at: Double, length: Double, ended: Boolean) { saving?.place(media ?: return, at, length, ended) }
 
+    /** The file someone tapped to download, when the page has it only in memory. */
+    @Volatile var gift: PageGift? = null
+
+    @JavascriptInterface fun give(key: String?, name: String?, mime: String?, size: Double): Boolean = gift?.begin(key ?: return false, name.orEmpty(), mime.orEmpty(), size.toLong()) ?: false
+
+    @JavascriptInterface fun piece(key: String?, base64: String?): Boolean = gift?.piece(key ?: return false, base64 ?: return false) ?: false
+
+    @JavascriptInterface fun given(key: String?) { gift?.whole(key ?: return) }
+
+    @JavascriptInterface fun kept(key: String?) { gift?.takeIf { it.key == key }?.end() }
+
     companion object {
         const val NAME = "SiphonBridge"
         /** Faster than anyone watches; at eight times, players dropped to their lowest quality to keep up. */

@@ -9,7 +9,9 @@ const code = readFileSync(new URL('../../android/app/src/main/assets/page/listen
 function browser({ rate = 0, blob = false } = {}) {
   const said = [];
   const app = { turn: () => app.at, rate: (t) => (t === app.at ? app.now : 0), at: 3, now: rate };
-  for (const k of ['plays', 'locked', 'track', 'whole', 'bytes', 'place', 'shut']) app[k] = (...a) => { said.push([k, ...a]); };
+  app.give = (...a) => { said.push(['give', ...a]); return true; };
+  app.piece = (...a) => { said.push(['piece', ...a]); return true; };
+  for (const k of ['given', 'kept', 'plays', 'locked', 'track', 'whole', 'bytes', 'place', 'shut']) app[k] = (...a) => { said.push([k, ...a]); };
   class SourceBuffer { timestampOffset = 0; got = []; full = false; appendBuffer(d) { if (this.full) throw new Error('QuotaExceededError'); this.got.push(d); } changeType() {} }
   class MediaSource { addSourceBuffer() { return new SourceBuffer(); } }
   class MediaKeySession { generateRequest() { return 'asked'; } load() { return 'loaded'; } }
@@ -24,13 +26,15 @@ function browser({ rate = 0, blob = false } = {}) {
     document: { querySelectorAll: () => page }, setInterval: (f) => { tick = f; }, Promise,
     location: { href: 'https://videos.example/watch/1' },
     open: (...a) => { opened.push(a[0]); return { real: true }; },
+    HTMLAnchorElement: class { constructor(href, download) { this.href = href; this.download = download; } click() { return 'clicked'; } },
+    fetch: async () => { throw new Error('the page let go of it'); },
     addEventListener: (k, f) => { (heard[k] ||= []).push(f); },
   };
   w.window = w;
   vm.createContext(w);
   vm.runInContext(code, w);
   const tap = (target) => { for (const f of heard.pointerdown || []) f({ target }); };
-  return { w, app, said, page, opened, tap, tick: () => tick(), heard: (k) => said.filter((s) => s[0] === k) };
+  return { w, app, said, give: async (d) => { for (const f of heard['siphon-give'] || []) await f({ detail: d }); }, page, opened, tap, tick: () => tick(), heard: (k) => said.filter((s) => s[0] === k) };
 }
 const bytes = (list) => Buffer.concat(list.map((s) => Buffer.from(s[4], 'base64')));
 
@@ -185,3 +189,20 @@ test('a window the person asked for opens', () => {
   assert.deepEqual(b.opened, ['https://videos.example/help', 'https://accounts.example/signin']);
 });
 
+
+test('a file the page made comes whole, under its own name, though the page has let go of it', async () => {
+  const b = browser();
+  const url = b.w.URL.createObjectURL(new Blob(['a,b\n1,2\n'], { type: 'text/csv' }));
+  assert.equal(new b.w.HTMLAnchorElement(url, 'numbers.csv').click(), 'clicked');
+  assert.equal(b.said.length, 0, 'nothing is passed on before the app asks');
+  await b.give({ url, key: 'k1' });
+  assert.deepEqual(b.heard('give')[0], ['give', 'k1', 'numbers.csv', 'text/csv', 8]);
+  assert.equal(Buffer.from(b.heard('piece')[0][2], 'base64').toString(), 'a,b\n1,2\n');
+  assert.deepEqual(b.heard('given'), [['given', 'k1']]);
+});
+
+test('a file that is gone is said to be gone', async () => {
+  const b = browser();
+  await b.give({ url: 'blob:x/99', key: 'k2' });
+  assert.deepEqual(b.said, [['kept', 'k2']]);
+});

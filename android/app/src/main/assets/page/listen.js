@@ -99,10 +99,30 @@
   const keys = window.MediaKeySession && MediaKeySession.prototype;
   for (const k of ['generateRequest', 'load']) wrap(keys, k, (was) => function () { tell('locked'); return was.apply(this, arguments); });
 
+  // Files a page makes inside itself. The last few are remembered with the name their link gives them, because a
+  // page lets go of its address right after the tap. One is passed on only when the app asks for it, with its key.
+  const made = new Map(); // blob: address -> { blob, name }
+  const linked = (a) => { try { const m = a && a.href && made.get(a.href); if (m && a.download) m.name = String(a.download); } catch (e) {} };
+  try { addEventListener('click', (e) => linked(e.target && e.target.closest && e.target.closest('a[download]')), true); } catch (e) {}
+  wrap(window.HTMLAnchorElement && HTMLAnchorElement.prototype, 'click', (was) => function () { linked(this); return was.apply(this, arguments); });
+  try {
+    addEventListener('siphon-give', async (e) => {
+      const { url, key } = e.detail || {};
+      try {
+        const m = made.get(url);
+        const blob = m ? m.blob : await (await fetch(url)).blob();
+        if (!tell('give', key, (m && m.name) || '', blob.type, blob.size)) return;
+        for (let i = 0; i < blob.size; i += STEP) if (!tell('piece', key, base64(new Uint8Array(await blob.slice(i, i + STEP).arrayBuffer())))) return;
+        tell('given', key);
+      } catch (x) { tell('kept', key); }
+    });
+  } catch (e) {}
+
   // A whole file held in memory. Taken when it is made: the page can let go of it right after.
   wrap(URL, 'createObjectURL', (was) => function (o) {
     const url = was.apply(this, arguments);
     try {
+      if (o instanceof Blob) { made.set(url, { blob: o, name: '' }); if (made.size > 6) made.delete(made.keys().next().value); }
       if (window.MediaSource && o instanceof MediaSource) urls.set(url, nameOf(o));
       else if (o instanceof Blob && /^(video|audio)\//i.test(o.type)) {
         const id = name();

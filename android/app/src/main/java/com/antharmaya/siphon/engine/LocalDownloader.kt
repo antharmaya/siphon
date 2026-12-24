@@ -673,6 +673,12 @@ class LocalDownloader(
     /** What the in-app browser wrote down, made into one file. A video with seconds missing says so in its name. */
     private fun saveRecorded(job: LocalJobRecord, onLog: (String) -> Unit): LocalDownloadResult {
         val dir = workDir(job.id)
+        // Made by the page and handed over whole: it goes to Downloads as it is.
+        File(dir, com.antharmaya.siphon.engine.page.PageGift.PLACE).listFiles()?.singleOrNull()?.let { f ->
+            val saved = save(f, SiphonFormatters.sanitizeFilename(f.name), null, job.url)
+            dir.deleteRecursively()
+            return LocalDownloadResult(saved.name, listOf(saved), saved.sizeBytes ?: 0L, listOf(listOf("recorded", "a file the page made")), JobChoice(source = "recorded", kind = "file", note = "made by the page"))
+        }
         val plan = PageJoin.plan(dir)
         if (plan.args.isNotEmpty()) { onLog("Putting ${plan.seconds.toInt()} seconds together"); runner.ffmpeg(plan.args, job.id) }
         val title = SiphonFormatters.sanitizeFilename(job.title.orEmpty()).ifBlank { SiphonFormatters.host(job.url) }.take(120)
