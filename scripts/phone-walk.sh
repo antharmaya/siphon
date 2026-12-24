@@ -121,13 +121,16 @@ alive powers
 
 echo "songs: the phone's own card, and its next button"
 adb shell am start -W -a android.intent.action.VIEW -d http://localhost:8099/songs --ez siphon.page true -n $app/com.antharmaya.siphon.MainActivity > /dev/null; for i in 1 2 3 4 5 6; do sleep 4; look | grep -q 'Bring Evening' && break; done
+low=$(look | tr '>' '\n' | grep 'Bring Evening' | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+' | grep -oE '[0-9]+$'); high=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f2)
+if [ "${low:-0}" -gt $((high * 45 / 100)) ]; then echo "  a page as tall as the screen is"; else echo "THE PAGE IS A STRIP: its button is at ${low:-nowhere} of $high"; fell=1; fi; shot tall-page
 tap 'Bring Evening' again; sleep 8; tap 'Bring Morning' again; sleep 8; kill $site 2>/dev/null
 tap 'Close the browser' again; open; tap Library again; look | grep -q 'This phone' && tap 'Siphon"'; sleep 2; shot songs; tap '[^"]*[Mm]orning' again; sleep 5; shot song; says 'Asha Rao'; says 'content-desc="Next"'
 adb shell input keyevent HOME; sleep 3
 card() { adb shell dumpsys media_session | grep -A40 "package=$app" | grep -m1 'description='; }
 card | grep -qi 'morning, Asha Rao' && echo "  the phone shows its name and who made it" || { echo "THE CARD SAYS: $(card)"; fell=1; }
 adb shell cmd statusbar expand-notifications; sleep 3; shot song-card
-adb shell cmd media_session dispatch next; sleep 4; shot song-card-next
+# The command names no sender, which phones before Android 13 don't expect; a hand presses the card's own button.
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -lt 33 ]; then tap 'Seek to next' || tap 'Next'; else adb shell cmd media_session dispatch next; fi; sleep 4; shot song-card-next
 card | grep -qi 'evening, Asha Rao' && echo "  next brings the next song" || { echo "NEXT DID NOT BRING IT: $(card)"; fell=1; }
 adb shell cmd statusbar collapse; adb shell input keyevent 26; sleep 2; adb shell input keyevent 26; sleep 3; shot song-locked; adb shell wm dismiss-keyguard; sleep 2
 adb shell cmd media_session dispatch pause; open; alive songs

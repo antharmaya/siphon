@@ -32,7 +32,7 @@ WINDOW = STYLE + """<title>Window</title><p>A window of its own</p><button id=ye
 document.getElementById('yes').onclick = () => { window.opener.postMessage('yes', '*'); window.close() };
 </script>"""
 
-SONG_PAGE = STYLE + """<title>Songs</title><button id=evening>Bring Evening</button><button id=morning>Bring Morning</button><script>
+SONG_PAGE = STYLE + """<title>Songs</title><style>html,body{margin:0;height:100%}#tall{height:60vh;display:flex;align-items:flex-end}#tall b{display:block;padding:20px}</style><div id=tall><b>As tall as the screen</b></div><button id=evening>Bring Evening</button><button id=morning>Bring Morning</button><script>
 for (const b of document.querySelectorAll('button')) b.onclick = async () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(await (await fetch('/' + b.id)).blob()); a.download = 'Asha Rao - ' + b.id + '.m4a'; a.click();
