@@ -46,6 +46,15 @@ class BelowTest {
         assertTrue(Below.delete(c, Below.load(c).first { it.name == "gone.jpg" }))
     }
 
+    @Test fun aCopyWhoseOriginalStaysLeavesNoTrace() {
+        val src = file("beach.jpg", "waves")
+        val item = LibraryItem(android.net.Uri.fromFile(src).toString(), "beach.jpg", "image/jpeg", src.length(), 1L, "beach")
+        val copy = Below.copyIn(c, item)!!
+        assertTrue(src.exists()); assertTrue(Below.load(c).any { it.name == "beach.jpg" })
+        Below.drop(c, copy)
+        assertFalse(Below.load(c).any { it.name == "beach.jpg" }); assertTrue(src.exists())
+    }
+
     @Test fun aDownloadKeptStraightBelowIsNowhereElse() {
         val part = file("part-77.mp4", "a film")
         val saved = Below.keep(c, part, "Evening at the lake.mp4", null)
