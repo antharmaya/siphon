@@ -904,4 +904,20 @@
     <string name="subs_off">সাবটাইটেল ছাড়া</string>
     <string name="from_start">শুরু থেকে</string>
     <string name="waiting_part">এই অংশটা ডাউনলোড হচ্ছে</string>
+    <string name="below">নিচে</string>
+    <string name="below_bring">নিচে নিয়ে যান</string>
+    <string name="below_empty">এখানে এখনো কিছু নেই। লাইব্রেরি থেকে আনতে + চাপুন।</string>
+    <string name="below_brought">নিচে নেওয়া হয়েছে: %1$d</string>
+    <string name="below_not_moved">%1$dটি সরানো গেল না, সেগুলো লাইব্রেরিতেই আছে</string>
+    <string name="below_out">লাইব্রেরিতে ফেরত দিন</string>
+    <string name="below_moved_out">%1$s আবার আপনার লাইব্রেরিতে</string>
+    <string name="below_setting">একটা ফোল্ডার যা শুধু আপনি খুলতে পারেন</string>
+    <string name="below_setting_line">এতে যা রাখবেন তা লাইব্রেরি আর ফোনের গ্যালারি থেকে সরে যাবে। আপনার একটা ছবিকে এর চাবি হিসেবে বেছে নিন। ফোল্ডার খুলতে লাইব্রেরিতে সেই ছবি চেপে ধরে উপরের কিনারার বাইরে নিয়ে যান। কোন ছবি, কেউ দেখতে পায় না।</string>
+    <string name="below_choose">চাবি বেছে নিন</string>
+    <string name="below_choose_again">অন্য চাবি বেছে নিন</string>
+    <string name="below_choose_line">যে ছবিটা চাবি হবে সেটা চাপুন</string>
+    <string name="below_key_set">এখন ওই ছবিটাই চাবি</string>
+    <string name="below_off">বন্ধ করুন</string>
+    <string name="below_off_first">বন্ধ করতে আগে ফোল্ডার থেকে সব বের করুন</string>
+    <string name="below_unlock">ফোল্ডার খুলুন</string>
 </resources>

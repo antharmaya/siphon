@@ -888,4 +888,20 @@
     <string name="subs_off">Tanpa subtitle</string>
     <string name="from_start">Dari awal</string>
     <string name="waiting_part">Bagian ini sedang diunduh</string>
+    <string name="below">Di bawah</string>
+    <string name="below_bring">Bawa ke bawah</string>
+    <string name="below_empty">Belum ada apa-apa. Ketuk + untuk membawa sesuatu dari pustakamu.</string>
+    <string name="below_brought">Dibawa ke bawah: %1$d</string>
+    <string name="below_not_moved">%1$d tidak bisa dipindah dan tetap di pustakamu</string>
+    <string name="below_out">Kembalikan ke pustaka</string>
+    <string name="below_moved_out">%1$s kembali ada di pustakamu</string>
+    <string name="below_setting">Folder yang hanya bisa kamu buka</string>
+    <string name="below_setting_line">Yang kamu taruh di sini hilang dari pustaka dan galeri ponsel. Pilih salah satu gambarmu sebagai kuncinya. Untuk membuka folder, tahan gambar itu di pustaka lalu bawa naik melewati tepi atas. Tidak ada yang tahu gambar yang mana.</string>
+    <string name="below_choose">Pilih kunci</string>
+    <string name="below_choose_again">Pilih kunci lain</string>
+    <string name="below_choose_line">Ketuk gambar yang akan jadi kunci</string>
+    <string name="below_key_set">Gambar itu sekarang kuncinya</string>
+    <string name="below_off">Matikan</string>
+    <string name="below_off_first">Untuk mematikan, keluarkan dulu semua isi folder</string>
+    <string name="below_unlock">Buka folder</string>
 </resources>

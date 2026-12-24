@@ -920,4 +920,20 @@
     <string name="subs_off">Sin subtítulos</string>
     <string name="from_start">Desde el principio</string>
     <string name="waiting_part">Descargando esta parte</string>
+    <string name="below">Abajo</string>
+    <string name="below_bring">Llevar abajo</string>
+    <string name="below_empty">Aún no hay nada. Toca + para traer cosas de tu biblioteca.</string>
+    <string name="below_brought">Llevados abajo: %1$d</string>
+    <string name="below_not_moved">%1$d no se pudieron mover y siguen en tu biblioteca</string>
+    <string name="below_out">Devolver a la biblioteca</string>
+    <string name="below_moved_out">%1$s vuelve a estar en tu biblioteca</string>
+    <string name="below_setting">Una carpeta que solo tú puedes abrir</string>
+    <string name="below_setting_line">Lo que guardes aquí sale de tu biblioteca y de la galería del teléfono. Elige una de tus imágenes como llave. Para abrir la carpeta, mantén pulsada esa imagen en tu biblioteca y súbela más allá del borde de arriba. Nadie ve cuál es.</string>
+    <string name="below_choose">Elegir la llave</string>
+    <string name="below_choose_again">Elegir otra llave</string>
+    <string name="below_choose_line">Toca la imagen que será la llave</string>
+    <string name="below_key_set">Esa imagen ya es la llave</string>
+    <string name="below_off">Desactivar</string>
+    <string name="below_off_first">Para desactivarla, primero saca todo de la carpeta</string>
+    <string name="below_unlock">Abrir la carpeta</string>
 </resources>

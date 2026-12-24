@@ -1,0 +1,54 @@
+package com.antharmaya.siphon
+
+import android.app.Application
+import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
+import com.antharmaya.siphon.data.Below
+import com.antharmaya.siphon.data.LibraryItem
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The folder below: things move in whole, and nothing outside it can be deleted through it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class BelowTest {
+    private val c get() = ApplicationProvider.getApplicationContext<Application>()
+    private fun file(name: String, text: String) = File(c.cacheDir, name).apply { writeText(text) }
+    private fun item(f: File) = LibraryItem(Uri.fromFile(f).toString(), f.name, "image/jpeg", f.length(), 0, f.nameWithoutExtension)
+
+    @Test fun broughtWholeAndGoneFromWhereItWas() {
+        val f = file("lake.jpg", "a picture")
+        assertTrue(Below.bring(c, item(f)))
+        assertFalse("the original is gone", f.exists())
+        val there = Below.load(c).single()
+        assertEquals("lake.jpg", there.name); assertEquals(9L, there.size)
+        // The same name again lands beside it, never over it.
+        assertTrue(Below.bring(c, item(file("lake.jpg", "another one"))))
+        assertEquals(2, Below.load(c).size)
+    }
+
+    @Test fun theKeyIsKnownByNameAndSizeWhereverItIs() {
+        val f = file("key.jpg", "12345")
+        assertEquals(Below.keyOf(item(f)), Below.keyOf(item(f).copy(uri = "content://media/external/downloads/7")))
+    }
+
+    @Test fun onlyItsOwnFilesCanBeDeleted() {
+        val outside = file("mine.jpg", "keep me")
+        assertFalse(Below.delete(c, item(outside)))
+        assertTrue(outside.exists())
+        Below.bring(c, item(file("gone.jpg", "x")))
+        assertTrue(Below.delete(c, Below.load(c).first { it.name == "gone.jpg" }))
+    }
+
+    @Test fun nothingIsLostWhenItCantBeRead() {
+        val missing = item(File(c.cacheDir, "nowhere.jpg")).copy(size = 10)
+        assertFalse(Below.bring(c, missing))
+        assertTrue(Below.load(c).none { it.name == "nowhere.jpg" })
+    }
+}

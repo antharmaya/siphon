@@ -2,6 +2,7 @@
 
 package com.antharmaya.siphon.ui.app
 
+import androidx.compose.runtime.DisposableEffect
 import com.antharmaya.siphon.R
 import com.antharmaya.siphon.model.say
 import com.antharmaya.siphon.model.sayMany
@@ -89,6 +90,11 @@ sealed class Screen(val key: String) {
         private companion object { var visits = 0 }
     }
     data object Library : Screen("library")
+    /** The folder below, what is in it large, and the Library while things are brought there or the key is chosen. */
+    data object Below : Screen("below")
+    data class BelowView(val start: String) : Screen("below-view:$start")
+    data object Bring : Screen("bring")
+    data object ChooseKey : Screen("choose-key")
     data class Folder(val id: String) : Screen("folder:$id")
     data object Connections : Screen("connections")
     data object Pair : Screen("pair")
@@ -194,12 +200,37 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
             if (all.isEmpty()) { waiting = { p -> to(p) }; go(Screen.AddPlace) } else if (all.size == 1) to(all[0]) else sending = Triple(files, title, thumb)
         }
         /** What was picked on a wall, and what to do with it. The phone's own files are deleted Android's way. */
+        // The folder below: opened with the phone's own lock, gone again the moment Siphon is left, never in a screenshot.
+        var below by remember { mutableStateOf<List<LibraryItem>>(emptyList()) }
+        val app0 = androidx.compose.ui.platform.LocalContext.current
+        suspend fun readBelow() { below = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Below.load(app0) } }
+        val unlock = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r -> if (r.resultCode == android.app.Activity.RESULT_OK) go(Screen.Below) }
+        fun openBelow() {
+            val km = app0.getSystemService(android.app.KeyguardManager::class.java)
+            @Suppress("DEPRECATION") val ask = if (km?.isDeviceSecure == true) km.createConfirmDeviceCredentialIntent(say(R.string.below_unlock), null) else null
+            if (ask == null) go(Screen.Below) else unlock.launch(ask)
+        }
+        val secret = stack.any { it == Screen.Below || it is Screen.BelowView || it == Screen.Bring }
+        DisposableEffect(secret) {
+            val w = (app0 as? android.app.Activity)?.window
+            if (secret) w?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) else w?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            onDispose { }
+        }
+        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { if (secret) { stack.removeAll { it == Screen.Below || it is Screen.BelowView || it == Screen.Bring }; below = emptyList() } }
+        LaunchedEffect(stack.lastOrNull()) { if (stack.lastOrNull() == Screen.Below) readBelow() }
+
         fun doWith(d: LibraryDeed, list: List<LibraryItem>) {
             if (d == LibraryDeed.DELETE && list.any { it.folder != null }) return deleteOnPhone(list)
             when (d) {
                     LibraryDeed.SHARE -> repo.shareFiles(list.map { it.uri to it.mimeType })
                     LibraryDeed.SEND -> sendOff(list.map { com.antharmaya.siphon.model.SavedFileRef(it.name, it.uri, mimeType = it.mimeType, sizeBytes = it.size) }, list.singleOrNull()?.title, list[0].pictures.firstOrNull())
                     LibraryDeed.COPY_LINK -> { clip.setText(androidx.compose.ui.text.AnnotatedString(list.mapNotNull { it.url }.distinct().joinToString("\n"))); repo.showBanner(say(R.string.copied)) }
+                    LibraryDeed.BELOW -> scope.launch {
+                        val moved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { list.filter { com.antharmaya.siphon.data.Below.bring(app0, it) } }
+                        repo.forgetSaved(moved.map { it.uri }.toSet())
+                        library = repo.library(); readBelow(); back()
+                        repo.showBanner(if (moved.size == list.size) say(R.string.below_brought, moved.size) else say(R.string.below_not_moved, list.size - moved.size))
+                    }
                     LibraryDeed.DELETE -> scope.launch {
                         val gone = list.count { repo.deleteSaved(it) }
                         library = repo.library()
@@ -305,14 +336,18 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         i.url?.let { u -> repo.submitGrab(GrabOptions(u, preset = com.antharmaya.siphon.model.SiphonPreset.FIT, title = i.title, thumb = i.pictures.firstOrNull()), rememberChoices = false); homeNow(); repo.showBanner(say(R.string.getting_fits)) }
                                     }
                                 }
-                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = ::doWith, phone = PhoneSide(onPhone, { onPhone = it }) { q, cols -> PhoneFolders(phone, may, q, cols, askPhone) { go(Screen.Folder(it.id)) } }.takeIf { wanted }, onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) }, offer = if (offered) ({ GalleryOffer(turnOn, { repo.prefs.galleryDeclined = true; answered++ }, Modifier.padding(horizontal = 20.dp)) }) else null) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
+                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = ::doWith, phone = PhoneSide(onPhone, { onPhone = it }) { q, cols -> PhoneFolders(phone, may, q, cols, askPhone) { go(Screen.Folder(it.id)) } }.takeIf { wanted }, onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) }, offer = if (offered) ({ GalleryOffer(turnOn, { repo.prefs.galleryDeclined = true; answered++ }, Modifier.padding(horizontal = 20.dp)) }) else null, belowKey = repo.prefs.belowKey, onBelow = ::openBelow) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
+                                Screen.Bring -> LibraryScreen(library, repo.prefs, rememberLazyGridState(), ::back, {}, onDo = ::doWith, mode = LibraryMode.BRING, belowKey = repo.prefs.belowKey) { _, _ -> }
+                                Screen.ChooseKey -> LibraryScreen(library, repo.prefs, rememberLazyGridState(), ::back, {}, mode = LibraryMode.KEY, onChosen = { i -> repo.prefs.belowKey = com.antharmaya.siphon.data.Below.keyOf(i); back(); repo.showBanner(say(R.string.below_key_set)) }) { _, _ -> }
+                                Screen.Below -> BelowScreen(below, ::back, { go(Screen.Bring) }, { go(Screen.BelowView(it.uri)) }, { i -> scope.launch { val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Below.takeOut(app0, i) }; readBelow(); library = repo.library(); repo.showBanner(if (ok) say(R.string.below_moved_out, i.title) else say(R.string.couldnt_save)) } }) { i -> scope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Below.delete(app0, i) }; readBelow(); repo.showBanner(say(R.string.deleted_x, i.title)) } }
+                                is Screen.BelowView -> ViewerScreen(below, below.indexOfFirst { it.uri == s.start }.coerceAtLeast(0), ::back, null, null, { i -> scope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Below.delete(app0, i) }; readBelow(); back() } }, onPace = { look = look.copy(pace = it); look.save(repo.prefs) })
                                 is Screen.Folder -> remember(phone, s.id) { phone?.let(PhoneGallery::albums)?.firstOrNull { it.id == s.id } }?.let { a -> AlbumScreen(a, repo.prefs, ::back, ::doWith) { i -> go(Screen.Viewer(a.items.map { it.uri }, i.uri)) } }
                                     ?: LaunchedEffect(phone) { if (phone != null) back() }
                                 Screen.Connections -> ConnectionsScreen(repo.prefs, state, ::back, { go(Screen.Browser("https://duckduckgo.com")) }, { go(Screen.Pair) }, { repo.connectBoxStream() }, { repo.disconnectBox() }, { c, r -> repo.updateBoxSettings(c, r) }, { waiting = null; go(Screen.AddPlace) }, repo::savePlaces)
                                 Screen.AddPlace -> AddPlaceScreen(::back, { p, s -> repo.addPlace(p, s) }) { p -> back(); repo.showBanner(say(R.string.x_connected, p.name)); waiting?.invoke(p); waiting = null }
                                 Screen.Pair -> PairScreen(repo.prefs, ::back, { u, c -> repo.pairBox(u, c) }, { u, t -> repo.connectWithToken(u, t) }) { back(); repo.showBanner(say(R.string.paired)) }
                                 Screen.Yours -> SettingsScreen(look, { look = it; it.save(repo.prefs) }, repo.prefs, state.jobs, state.ytDlpVersion.takeIf { it.isNotBlank() }?.let { "yt-dlp $it" }.orEmpty(), state.updatingYtDlp,
-                                    repo::updateYtDlp, repo::clearFinishedLocal, { android.webkit.CookieManager.getInstance().removeAllCookies(null) }, { repo.networkChanged(); repo.carryOn() }, ::back, onLicences = { go(Screen.Licences) }, vault = Places.isHub(state))
+                                    repo::updateYtDlp, repo::clearFinishedLocal, { android.webkit.CookieManager.getInstance().removeAllCookies(null) }, { repo.networkChanged(); repo.carryOn() }, ::back, onLicences = { go(Screen.Licences) }, vault = Places.isHub(state), onChooseKey = { go(Screen.ChooseKey) })
                                 Screen.Licences -> LicencesScreen(::back)
                                 is Screen.Browser -> BrowserScreen(
                                     kept = s.kept,

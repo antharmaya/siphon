@@ -904,4 +904,20 @@
     <string name="subs_off">Altyazı yok</string>
     <string name="from_start">Baştan</string>
     <string name="waiting_part">Bu bölüm indiriliyor</string>
+    <string name="below">Aşağıda</string>
+    <string name="below_bring">Aşağı taşı</string>
+    <string name="below_empty">Henüz bir şey yok. Kitaplığından bir şeyler getirmek için +\'ya dokun.</string>
+    <string name="below_brought">Aşağı taşınan: %1$d</string>
+    <string name="below_not_moved">%1$d tanesi taşınamadı, kitaplığında duruyor</string>
+    <string name="below_out">Kitaplığa geri taşı</string>
+    <string name="below_moved_out">%1$s yeniden kitaplığında</string>
+    <string name="below_setting">Yalnızca senin açabildiğin bir klasör</string>
+    <string name="below_setting_line">Buraya koyduğun şeyler kitaplığından ve telefonun galerisinden çıkar. Resimlerinden birini anahtar olarak seç. Klasörü açmak için o resme kitaplığında basılı tut ve yukarıdan dışarı taşı. Hangi resim olduğunu kimse görmez.</string>
+    <string name="below_choose">Anahtarı seç</string>
+    <string name="below_choose_again">Başka anahtar seç</string>
+    <string name="below_choose_line">Anahtar olacak resme dokun</string>
+    <string name="below_key_set">Artık anahtar o resim</string>
+    <string name="below_off">Kapat</string>
+    <string name="below_off_first">Kapatmak için önce klasördeki her şeyi çıkar</string>
+    <string name="below_unlock">Klasörü aç</string>
 </resources>

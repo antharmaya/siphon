@@ -3,6 +3,9 @@ package com.antharmaya.siphon.ui.app
 import com.antharmaya.siphon.model.Mosaic
 import androidx.compose.foundation.layout.BoxWithConstraints
 import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.antharmaya.siphon.model.say
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -103,7 +106,48 @@ private val KINDS get() = listOf(null to say(R.string.all), LibraryItem.Kind.VID
  * its picture filling up as the bytes land.
  */
 @Composable
-fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String> = emptySet(), arriving: List<UnifiedJob> = emptyList(), onJob: (UnifiedJob) -> Unit = {}, onHoldJob: (UnifiedJob) -> Unit = {}, onDo: (LibraryDeed, List<LibraryItem>) -> Unit = { _, _ -> }, pickedAtFirst: Set<String> = emptySet(), phone: PhoneSide? = null, offer: (@Composable () -> Unit)? = null, onNow: (com.antharmaya.siphon.Playback.Now) -> Unit = {}, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
+fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String> = emptySet(), arriving: List<UnifiedJob> = emptyList(), onJob: (UnifiedJob) -> Unit = {}, onHoldJob: (UnifiedJob) -> Unit = {}, onDo: (LibraryDeed, List<LibraryItem>) -> Unit = { _, _ -> }, pickedAtFirst: Set<String> = emptySet(), phone: PhoneSide? = null, offer: (@Composable () -> Unit)? = null, onNow: (com.antharmaya.siphon.Playback.Now) -> Unit = {}, /** For the folder below: what is being chosen here. */ mode: LibraryMode = LibraryMode.ALL, belowKey: String? = null, onBelow: () -> Unit = {}, onChosen: (LibraryItem) -> Unit = {}, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
+    var carried by remember { mutableStateOf<Pair<LibraryItem, Offset>?>(null) }
+    var sinking by remember { mutableStateOf<Pair<LibraryItem, Offset>?>(null) }
+    var root by remember { mutableStateOf(Offset.Zero) }
+    var lock by remember { mutableStateOf(Offset.Zero) }
+    val sink = remember { Animatable(0f) }
+    val turn = remember { Animatable(0f) }
+    LaunchedEffect(sinking) {
+        if (sinking == null) return@LaunchedEffect
+        sink.snapTo(0f); turn.snapTo(0f)
+        sink.animateTo(1f, androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        // A key turns with weight: quickly at first, slowly into place.
+        turn.animateTo(1f, androidx.compose.animation.core.tween(620, easing = androidx.compose.animation.core.CubicBezierEasing(.2f, .7f, .2f, 1f)))
+        kotlinx.coroutines.delay(160)
+        onBelow()
+        kotlinx.coroutines.delay(400)
+        sinking = null; sink.snapTo(0f); turn.snapTo(0f)
+    }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { root = it.positionInRoot() }) {
+    LibraryBody(items, prefs, grid, onBack, onYours, looking, arriving, onJob, onHoldJob, onDo, pickedAtFirst, phone, offer, onNow, mode, belowKey, { i, o -> carried = if (i != null && o != null) i to o else null }, { carried?.let { sinking = it }; carried = null }, onChosen, onOpen)
+    // The lock shows itself only to its key, and only while it is carried.
+    val shows by animateFloatAsState(if (carried != null || sinking != null) 1f else 0f, label = "lock")
+    if (shows > .01f) Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 14.dp).onGloballyPositioned { val p = it.positionInRoot(); lock = Offset(p.x + it.size.width / 2f, p.y + it.size.height / 2f) }.graphicsLayer { alpha = shows; rotationZ = 90f * turn.value; val z = .7f + .3f * shows; scaleX = z; scaleY = z }) { com.antharmaya.siphon.ui.engine.StreamMark(com.antharmaya.siphon.ui.engine.MarkState.REST, 64.dp) }
+    val d = LocalDensity.current
+    (carried ?: sinking)?.let { (i, o) ->
+        val k = if (carried != null) 0f else sink.value
+        val at = Offset(o.x + (lock.x - o.x) * k, o.y + (lock.y - o.y) * k) - root
+        val z = 1f - .9f * k
+        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset((at.x - with(d) { 55.dp.toPx() }).roundToInt(), (at.y - with(d) { 55.dp.toPx() }).roundToInt()) }.size(110.dp).graphicsLayer { scaleX = z; scaleY = z; alpha = 1f - k * k; shadowElevation = 24f * (1 - k); shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp); clip = true }) { Picture(i.pictures, i.name, Modifier.fillMaxSize(), i.kind) }
+    }
+    }
+}
+
+/** What the Library is for at the moment: everything, things to bring below, or the one picture that will be the key. */
+enum class LibraryMode { ALL, BRING, KEY }
+
+@Composable
+private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String>, arriving: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, onDo: (LibraryDeed, List<LibraryItem>) -> Unit, pickedAtFirst: Set<String>, phone: PhoneSide?, offer: (@Composable () -> Unit)?, onNow: (com.antharmaya.siphon.Playback.Now) -> Unit, mode: LibraryMode, belowKey: String?, onCarry: (LibraryItem?, Offset?) -> Unit, onKey: () -> Unit, onChosen: (LibraryItem) -> Unit, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
+    val all = mode == LibraryMode.ALL
+    @Suppress("NAME_SHADOWING") val items = if (mode == LibraryMode.BRING && belowKey != null) items?.filterNot { com.antharmaya.siphon.data.Below.keyOf(it) == belowKey } else items
+    @Suppress("NAME_SHADOWING") val phone = phone.takeIf { all }
+    @Suppress("NAME_SHADOWING") val offer = offer.takeIf { all }
     // Holding one starts picking; then each tap adds or takes away, and dragging picks a whole run.
     var picked by remember { mutableStateOf(pickedAtFirst) }
     var sure by remember { mutableStateOf(false) }
@@ -122,7 +166,7 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
         val side = sideways()
         Row(Modifier.padding(20.dp, 12.dp, 20.dp, 0.dp).fillMaxWidth().height(52.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             RoundButton(if (picking) R.drawable.ph_x else R.drawable.ph_arrow_left, if (picking) say(R.string.stop_picking) else say(R.string.back), { if (picking) pick(emptySet()) else onBack() })
-            Box(Modifier.weight(1f).padding(start = 6.dp)) { if (side && phone != null && !picking) Halves(phone, 22.sp) else if (side) Big(if (picking) pickedLine(chosen) else say(R.string.everything_kept), 22.sp, maxLines = 1) }
+            Box(Modifier.weight(1f).padding(start = 6.dp)) { if (side && phone != null && !picking) Halves(phone, 22.sp) else if (side) Big(if (picking) pickedLine(chosen) else title(mode), 22.sp, maxLines = 1) }
             if (picking) {
                 val kind = KINDS[pager.currentPage].first
                 SmallButton(say(R.string.all), { pick(picked + items.orEmpty().filter { (kind == null || it.kind == kind) && (query.isBlank() || it.title.contains(query.trim(), true) || it.source.orEmpty().contains(query.trim(), true)) }.map { it.uri }) }, ink = Night.Ink)
@@ -130,7 +174,7 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
             RoundButton(R.drawable.ph_minus, say(R.string.smaller_pictures), { set(cols + 1) }, tint = if (cols < COLUMNS.last) Night.Ink else Night.Muted)
             RoundButton(R.drawable.ph_plus, say(R.string.bigger_pictures), { set(cols - 1) }, tint = if (cols > COLUMNS.first) Night.Ink else Night.Muted)
         }
-        if (!side) if (phone != null && !picking) Halves(phone, 28.sp, Modifier.padding(horizontal = 20.dp)) else Big(if (picking) pickedLine(chosen) else say(R.string.everything_kept), modifier = Modifier.padding(horizontal = 20.dp))
+        if (!side) if (phone != null && !picking) Halves(phone, 28.sp, Modifier.padding(horizontal = 20.dp)) else Big(if (picking) pickedLine(chosen) else title(mode), modifier = Modifier.padding(horizontal = 20.dp))
         AnimatedVisibility(find) { Field(query, { query = it }, say(R.string.find_hint), Modifier.padding(horizontal = 20.dp), focus = true) }
         if (phone?.shown == true) { Box(Modifier.weight(1f)) { phone.folders(query, cols) }; return@Column }
         if (offer != null && !picking && !find) offer()
@@ -148,27 +192,29 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
             if (items != null && shown.isEmpty() && coming.isEmpty()) Column(Modifier.fillMaxSize().padding(20.dp, 50.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
                 StreamMark(MarkState.REST, 120.dp)
                 Say(if (items.isEmpty()) say(R.string.library_empty) else say(R.string.library_none), size = 17.sp)
-            } else Wall(shown, coming, onJob, onHoldJob, cols, ::set, if (p == 0) grid else rememberLazyGridState(), looking, travels = p == pager.currentPage, picked = picked, onPick = ::pick) { onOpen(shown, it) }
+            } else Wall(shown, coming, onJob, onHoldJob, cols, ::set, if (p == 0) grid else rememberLazyGridState(), looking, travels = p == pager.currentPage, picked = picked, onPick = ::pick, lockKey = belowKey.takeIf { all }, onCarry = onCarry, onKey = onKey) { when (mode) { LibraryMode.ALL -> onOpen(shown, it); LibraryMode.KEY -> onChosen(it); LibraryMode.BRING -> pick(if (it.uri in picked) picked - it.uri else picked + it.uri) } }
         }
             val now = com.antharmaya.siphon.Playback.now
-            if (now != null && !picking) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg.copy(alpha = .94f), Night.Bg))).navigationBarsPadding().padding(20.dp, 36.dp, 20.dp, 16.dp), Alignment.Center) { NowBar(now, { onNow(now) }, Modifier.widthIn(max = 520.dp)) }
+            if (now != null && !picking && all) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg.copy(alpha = .94f), Night.Bg))).navigationBarsPadding().padding(20.dp, 36.dp, 20.dp, 16.dp), Alignment.Center) { NowBar(now, { onNow(now) }, Modifier.widthIn(max = 520.dp)) }
             androidx.compose.animation.AnimatedVisibility(picking, Modifier.align(Alignment.BottomCenter), slideInVertically { it } + fadeIn(), slideOutVertically { it } + fadeOut()) {
-                PickBar(chosen, sure) { d -> if (d == LibraryDeed.DELETE && !sure) sure = true else { onDo(d, chosen); pick(emptySet()) } }
+                PickBar(chosen, sure, mode == LibraryMode.BRING) { d -> if (d == LibraryDeed.DELETE && !sure) sure = true else { onDo(d, chosen); pick(emptySet()) } }
             }
         }
     }
 }
 
 /** What can be done with what's picked. */
-enum class LibraryDeed { SHARE, SEND, COPY_LINK, DELETE }
+enum class LibraryDeed { SHARE, SEND, COPY_LINK, DELETE, BELOW }
+
+private fun title(mode: LibraryMode) = when (mode) { LibraryMode.ALL -> say(R.string.everything_kept); LibraryMode.BRING -> say(R.string.below_bring); LibraryMode.KEY -> say(R.string.below_choose_line) }
 
 internal fun pickedLine(chosen: List<LibraryItem>) = say(R.string.n_picked, chosen.size) + (chosen.sumOf { it.size ?: 0L }.takeIf { it > 0 }?.let { ", ${SiphonFormatters.formatBytes(it)}" } ?: "")
 
 /** The bar that rises while picking. Deleting asks once more, in the same place. */
 @Composable
-internal fun PickBar(chosen: List<LibraryItem>, sure: Boolean, onDo: (LibraryDeed) -> Unit) {
+internal fun PickBar(chosen: List<LibraryItem>, sure: Boolean, bringing: Boolean = false, onDo: (LibraryDeed) -> Unit) {
     val links = chosen.count { it.url != null }
-    val deeds = listOfNotNull(
+    val deeds = if (bringing) listOf(Deed(R.drawable.ph_arrow_line_down, say(R.string.below_bring)) { onDo(LibraryDeed.BELOW) }) else listOfNotNull(
         Deed(R.drawable.ph_share_fat, say(R.string.share)) { onDo(LibraryDeed.SHARE) },
         Deed(R.drawable.ph_paper_plane_tilt, say(R.string.send)) { onDo(LibraryDeed.SEND) },
         if (links > 0) Deed(R.drawable.ph_copy, if (links == 1) say(R.string.copy_link) else say(R.string.copy_links)) { onDo(LibraryDeed.COPY_LINK) } else null,
@@ -190,7 +236,8 @@ internal fun PickBar(chosen: List<LibraryItem>, sure: Boolean, onDo: (LibraryDee
 }
 
 @Composable
-internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, cols: Int, set: (Int) -> Unit, grid: LazyGridState, looking: Set<String>, travels: Boolean, picked: Set<String>, onPick: (Set<String>) -> Unit, onOpen: (LibraryItem) -> Unit) {
+internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, cols: Int, set: (Int) -> Unit, grid: LazyGridState, looking: Set<String>, travels: Boolean, picked: Set<String>, onPick: (Set<String>) -> Unit, lockKey: String? = null, onCarry: (LibraryItem?, Offset?) -> Unit = { _, _ -> }, onKey: () -> Unit = {}, onOpen: (LibraryItem) -> Unit) {
+    var origin by remember { mutableStateOf(Offset.Zero) }
     val picking = picked.isNotEmpty()
     val now by rememberUpdatedState(picked)
     val haptic = LocalHapticFeedback.current
@@ -214,7 +261,7 @@ internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Un
     val blocks by rememberUpdatedState(remember(days) { days.flatMap { d -> d.bands.mapIndexed { n, b -> "band:${d.name}:$n" to (d to b) } }.toMap() })
     LazyVerticalGrid(
         GridCells.Fixed(if (side) cols * 2 else cols),
-        Modifier.fillMaxSize().fadesUnder { grid.canScrollBackward }.graphicsLayer { scaleX = squeeze.value; scaleY = squeeze.value }.pointerInput(Unit) {
+        Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }.fadesUnder { grid.canScrollBackward }.graphicsLayer { scaleX = squeeze.value; scaleY = squeeze.value }.pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false)
                 var z = 1f
@@ -258,11 +305,18 @@ internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Un
                 var last = from
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onPick(before + shown[from].uri)
+                // The key, carried up past the top of the wall, is taken to its lock; any other picture is only picked.
+                val isKey = lockKey != null && com.antharmaya.siphon.data.Below.keyOf(shown[from]) == lockKey
+                var carrying = false
+                var lastY = 0f
                 // From here the wall has the finger: the picture under it gets neither a tap nor a scroll.
                 do {
                     val e = awaitPointerEvent(PointerEventPass.Initial)
                     e.changes.forEach { it.consume() }
                     val o = e.changes[0].position
+                    lastY = o.y
+                    if (isKey && !carrying && o.y < 0f) { carrying = true; onPick(before) }
+                    if (carrying) { pull = 0f; onCarry(shown[from], origin + o); continue }
                     pull = if (o.y < edge) (o.y - edge) / 7 else if (o.y > size.height - edge) (o.y - size.height + edge) / 7 else 0f
                     val to = at(o - inset)
                     if (to != null && to != last) {
@@ -272,6 +326,7 @@ internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Un
                     }
                 } while (e.changes.any { it.pressed })
                 pull = 0f
+                if (carrying) { if (lastY < -24.dp.toPx()) onKey() else onCarry(null, null) }
             }
         },
         grid, PaddingValues(20.dp, 0.dp, 20.dp, if (picking) 130.dp else 40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),

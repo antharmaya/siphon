@@ -904,4 +904,20 @@
     <string name="subs_off">सबटायटल्स नकोत</string>
     <string name="from_start">सुरुवातीपासून</string>
     <string name="waiting_part">हा भाग डाउनलोड होत आहे</string>
+    <string name="below">खाली</string>
+    <string name="below_bring">खाली न्या</string>
+    <string name="below_empty">इथे अजून काही नाही. लायब्ररीतून आणण्यासाठी + दाबा.</string>
+    <string name="below_brought">खाली नेले: %1$d</string>
+    <string name="below_not_moved">%1$d हलवता आले नाहीत, ते लायब्ररीतच आहेत</string>
+    <string name="below_out">लायब्ररीत परत पाठवा</string>
+    <string name="below_moved_out">%1$s पुन्हा तुमच्या लायब्ररीत आहे</string>
+    <string name="below_setting">फक्त तुम्हीच उघडू शकाल असा फोल्डर</string>
+    <string name="below_setting_line">यात ठेवलेलं तुमच्या लायब्ररीतून आणि फोनच्या गॅलरीतून निघून जातं. तुमच्या एखाद्या फोटोला याची किल्ली म्हणून निवडा. फोल्डर उघडायला लायब्ररीत तो फोटो दाबून धरा आणि वरच्या कडेपलीकडे न्या. तो कोणता फोटो आहे हे कोणालाही दिसत नाही.</string>
+    <string name="below_choose">किल्ली निवडा</string>
+    <string name="below_choose_again">दुसरी किल्ली निवडा</string>
+    <string name="below_choose_line">जो फोटो किल्ली होईल तो दाबा</string>
+    <string name="below_key_set">आता तोच फोटो किल्ली आहे</string>
+    <string name="below_off">बंद करा</string>
+    <string name="below_off_first">बंद करण्यासाठी आधी फोल्डरमधलं सगळं बाहेर काढा</string>
+    <string name="below_unlock">फोल्डर उघडा</string>
 </resources>

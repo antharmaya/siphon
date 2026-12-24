@@ -904,4 +904,20 @@
     <string name="subs_off">Keine Untertitel</string>
     <string name="from_start">Von vorn</string>
     <string name="waiting_part">Dieser Teil wird geladen</string>
+    <string name="below">Darunter</string>
+    <string name="below_bring">Nach unten bringen</string>
+    <string name="below_empty">Noch nichts hier. Tippe auf +, um Dinge aus deiner Bibliothek zu holen.</string>
+    <string name="below_brought">Nach unten gebracht: %1$d</string>
+    <string name="below_not_moved">%1$d ließen sich nicht verschieben und bleiben in deiner Bibliothek</string>
+    <string name="below_out">Zurück in die Bibliothek</string>
+    <string name="below_moved_out">%1$s ist wieder in deiner Bibliothek</string>
+    <string name="below_setting">Ein Ordner, den nur du öffnen kannst</string>
+    <string name="below_setting_line">Was du hineinlegst, verschwindet aus deiner Bibliothek und aus der Galerie des Handys. Wähle eines deiner Bilder als Schlüssel. Zum Öffnen hältst du dieses Bild in deiner Bibliothek und ziehst es über den oberen Rand hinaus. Niemand sieht, welches es ist.</string>
+    <string name="below_choose">Schlüssel wählen</string>
+    <string name="below_choose_again">Anderen Schlüssel wählen</string>
+    <string name="below_choose_line">Tippe auf das Bild, das der Schlüssel sein soll</string>
+    <string name="below_key_set">Dieses Bild ist jetzt der Schlüssel</string>
+    <string name="below_off">Ausschalten</string>
+    <string name="below_off_first">Zum Ausschalten erst alles aus dem Ordner holen</string>
+    <string name="below_unlock">Ordner öffnen</string>
 </resources>

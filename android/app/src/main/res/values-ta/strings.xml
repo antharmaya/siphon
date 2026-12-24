@@ -904,4 +904,20 @@
     <string name="subs_off">சப்டைட்டில் வேண்டாம்</string>
     <string name="from_start">முதலிலிருந்து</string>
     <string name="waiting_part">இந்த பகுதி டவுன்லோடு ஆகிறது</string>
+    <string name="below">கீழே</string>
+    <string name="below_bring">கீழே அனுப்பு</string>
+    <string name="below_empty">இங்கே இன்னும் எதுவும் இல்லை. உங்கள் லைப்ரரியிலிருந்து கொண்டுவர + ஐத் தட்டுங்கள்.</string>
+    <string name="below_brought">கீழே அனுப்பியவை: %1$d</string>
+    <string name="below_not_moved">%1$d நகர்த்த முடியவில்லை, அவை உங்கள் லைப்ரரியிலேயே உள்ளன</string>
+    <string name="below_out">லைப்ரரிக்குத் திருப்பு</string>
+    <string name="below_moved_out">%1$s மீண்டும் உங்கள் லைப்ரரியில்</string>
+    <string name="below_setting">நீங்கள் மட்டும் திறக்கக்கூடிய கோப்புறை</string>
+    <string name="below_setting_line">இதில் வைப்பவை உங்கள் லைப்ரரியிலிருந்தும் போன் கேலரியிலிருந்தும் மறைந்துவிடும். உங்கள் படங்களில் ஒன்றை இதன் சாவியாகத் தேர்ந்தெடுங்கள். திறக்க, லைப்ரரியில் அந்தப் படத்தை அழுத்திப் பிடித்து மேலே விளிம்பைத் தாண்டி இழுங்கள். அது எந்தப் படம் என்று யாருக்கும் தெரியாது.</string>
+    <string name="below_choose">சாவியைத் தேர்ந்தெடு</string>
+    <string name="below_choose_again">வேறு சாவியைத் தேர்ந்தெடு</string>
+    <string name="below_choose_line">சாவியாக வேண்டிய படத்தைத் தட்டுங்கள்</string>
+    <string name="below_key_set">இப்போது அந்தப் படமே சாவி</string>
+    <string name="below_off">அணைக்கவும்</string>
+    <string name="below_off_first">அணைக்க, முதலில் கோப்புறையில் உள்ள அனைத்தையும் வெளியே எடுங்கள்</string>
+    <string name="below_unlock">கோப்புறையைத் திற</string>
 </resources>

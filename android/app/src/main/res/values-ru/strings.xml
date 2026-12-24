@@ -936,4 +936,20 @@
     <string name="subs_off">Без субтитров</string>
     <string name="from_start">С начала</string>
     <string name="waiting_part">Загружается эта часть</string>
+    <string name="below">Внизу</string>
+    <string name="below_bring">Убрать вниз</string>
+    <string name="below_empty">Пока пусто. Нажмите +, чтобы перенести сюда что-нибудь из библиотеки.</string>
+    <string name="below_brought">Убрано вниз: %1$d</string>
+    <string name="below_not_moved">%1$d не удалось перенести, они остались в библиотеке</string>
+    <string name="below_out">Вернуть в библиотеку</string>
+    <string name="below_moved_out">%1$s снова в библиотеке</string>
+    <string name="below_setting">Папка, которую открываете только вы</string>
+    <string name="below_setting_line">То, что вы сюда кладёте, пропадает из библиотеки и из галереи телефона. Выберите одну из своих картинок ключом. Чтобы открыть папку, зажмите эту картинку в библиотеке и унесите её вверх за край. Никто не видит, какая это картинка.</string>
+    <string name="below_choose">Выбрать ключ</string>
+    <string name="below_choose_again">Выбрать другой ключ</string>
+    <string name="below_choose_line">Нажмите на картинку, которая станет ключом</string>
+    <string name="below_key_set">Теперь эта картинка — ключ</string>
+    <string name="below_off">Выключить</string>
+    <string name="below_off_first">Чтобы выключить, сначала достаньте всё из папки</string>
+    <string name="below_unlock">Открыть папку</string>
 </resources>

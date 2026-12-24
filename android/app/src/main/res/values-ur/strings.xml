@@ -904,4 +904,20 @@
     <string name="subs_off">سب ٹائٹل نہیں</string>
     <string name="from_start">شروع سے</string>
     <string name="waiting_part">یہ حصہ ڈاؤن لوڈ ہو رہا ہے</string>
+    <string name="below">نیچے</string>
+    <string name="below_bring">نیچے لے جائیں</string>
+    <string name="below_empty">ابھی یہاں کچھ نہیں۔ لائبریری سے چیزیں لانے کے لیے + دبائیں۔</string>
+    <string name="below_brought">نیچے لے جائی گئیں: %1$d</string>
+    <string name="below_not_moved">%1$d منتقل نہیں ہو سکیں، وہ لائبریری میں ہی ہیں</string>
+    <string name="below_out">لائبریری میں واپس بھیجیں</string>
+    <string name="below_moved_out">%1$s پھر سے آپ کی لائبریری میں ہے</string>
+    <string name="below_setting">ایک فولڈر جسے صرف آپ کھول سکتے ہیں</string>
+    <string name="below_setting_line">اس میں رکھی چیزیں آپ کی لائبریری اور فون کی گیلری سے ہٹ جاتی ہیں۔ اپنی کسی ایک تصویر کو اس کی چابی چنیں۔ فولڈر کھولنے کے لیے لائبریری میں وہ تصویر دبا کر رکھیں اور اوپر کنارے سے آگے لے جائیں۔ کسی کو نظر نہیں آتا کہ وہ کون سی تصویر ہے۔</string>
+    <string name="below_choose">چابی چنیں</string>
+    <string name="below_choose_again">دوسری چابی چنیں</string>
+    <string name="below_choose_line">وہ تصویر دبائیں جو چابی بنے گی</string>
+    <string name="below_key_set">اب یہی تصویر چابی ہے</string>
+    <string name="below_off">بند کریں</string>
+    <string name="below_off_first">بند کرنے کے لیے پہلے فولڈر سے سب کچھ نکالیں</string>
+    <string name="below_unlock">فولڈر کھولیں</string>
 </resources>

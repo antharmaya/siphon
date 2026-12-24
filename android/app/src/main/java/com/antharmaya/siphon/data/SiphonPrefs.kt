@@ -165,6 +165,11 @@ class SiphonPrefs(private val context: Context) {
 
     /** The phone's own videos and photos in the library. Off until someone wants it: Siphon is for downloads first. */
     /** Someone said "Not now" to the phone's gallery in the library; it stays in Settings. */
+    /** The picture that opens the folder below, by name and size; null while there is none. */
+    var belowKey: String?
+        get() = prefs.getString("below_key", null)
+        set(value) = prefs.edit { if (value == null) remove("below_key") else putString("below_key", value) }
+
     var galleryDeclined: Boolean
         get() = prefs.getBoolean("gallery_declined", false)
         set(value) = prefs.edit { putBoolean("gallery_declined", value) }

@@ -515,6 +515,17 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         scope.launch { kotlinx.coroutines.delay(1_500); localDownloader.forget(job.id) }
     }
 
+    /** Files that went below: their downloads leave the list, and nothing of them stays on Home. */
+    fun forgetSaved(uris: Set<String>) {
+        if (uris.isEmpty()) return
+        synchronized(localJobsLock) {
+            localJobs.removeAll { j -> j.savedFiles.isNotEmpty() && j.savedFiles.all { it.uri in uris } }
+            prefs.saveLocalJobs(localJobs)
+        }
+        uris.forEach(faces::forget)
+        publishJobs()
+    }
+
     fun clearFinishedLocal() {
         synchronized(localJobsLock) {
             localJobs.removeAll { it.status == "done" }

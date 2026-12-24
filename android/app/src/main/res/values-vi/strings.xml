@@ -888,4 +888,20 @@
     <string name="subs_off">Không phụ đề</string>
     <string name="from_start">Từ đầu</string>
     <string name="waiting_part">Đang tải phần này</string>
+    <string name="below">Bên dưới</string>
+    <string name="below_bring">Đưa xuống dưới</string>
+    <string name="below_empty">Chưa có gì. Chạm + để đưa thứ từ thư viện vào.</string>
+    <string name="below_brought">Đã đưa xuống: %1$d</string>
+    <string name="below_not_moved">%1$d mục không chuyển được, vẫn ở trong thư viện</string>
+    <string name="below_out">Trả về thư viện</string>
+    <string name="below_moved_out">%1$s đã về lại thư viện</string>
+    <string name="below_setting">Thư mục chỉ bạn mở được</string>
+    <string name="below_setting_line">Những gì bạn để vào đây sẽ biến khỏi thư viện và thư viện ảnh của điện thoại. Chọn một tấm ảnh của bạn làm chìa khóa. Để mở thư mục, giữ tấm ảnh đó trong thư viện rồi kéo lên quá mép trên. Không ai thấy đó là ảnh nào.</string>
+    <string name="below_choose">Chọn chìa khóa</string>
+    <string name="below_choose_again">Chọn chìa khóa khác</string>
+    <string name="below_choose_line">Chạm vào ảnh sẽ làm chìa khóa</string>
+    <string name="below_key_set">Giờ tấm ảnh đó là chìa khóa</string>
+    <string name="below_off">Tắt</string>
+    <string name="below_off_first">Muốn tắt, hãy lấy hết mọi thứ ra khỏi thư mục trước</string>
+    <string name="below_unlock">Mở thư mục</string>
 </resources>

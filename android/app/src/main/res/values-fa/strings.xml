@@ -904,4 +904,20 @@
     <string name="subs_off">بدون زیرنویس</string>
     <string name="from_start">از اول</string>
     <string name="waiting_part">این بخش در حال دانلود است</string>
+    <string name="below">پایین</string>
+    <string name="below_bring">به پایین ببر</string>
+    <string name="below_empty">هنوز چیزی اینجا نیست. برای آوردن چیزها از کتابخانه، + را بزنید.</string>
+    <string name="below_brought">به پایین رفت: %1$d</string>
+    <string name="below_not_moved">%1$d مورد جابه‌جا نشد و در کتابخانه ماند</string>
+    <string name="below_out">برگرداندن به کتابخانه</string>
+    <string name="below_moved_out">%1$s دوباره در کتابخانهٔ شماست</string>
+    <string name="below_setting">پوشه‌ای که فقط خودتان باز می‌کنید</string>
+    <string name="below_setting_line">هرچه اینجا بگذارید از کتابخانه و گالری گوشی بیرون می‌رود. یکی از تصویرهایتان را کلید آن کنید. برای باز کردن پوشه، آن تصویر را در کتابخانه نگه دارید و از لبهٔ بالا بیرون ببرید. هیچ‌کس نمی‌بیند کدام تصویر است.</string>
+    <string name="below_choose">انتخاب کلید</string>
+    <string name="below_choose_again">انتخاب کلید دیگر</string>
+    <string name="below_choose_line">تصویری را که کلید می‌شود بزنید</string>
+    <string name="below_key_set">حالا همان تصویر کلید است</string>
+    <string name="below_off">خاموش کردن</string>
+    <string name="below_off_first">برای خاموش کردن، اول همه‌چیز را از پوشه بیرون بیاورید</string>
+    <string name="below_unlock">باز کردن پوشه</string>
 </resources>

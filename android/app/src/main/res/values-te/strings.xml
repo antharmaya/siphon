@@ -904,4 +904,20 @@
     <string name="subs_off">సబ్‌టైటిల్స్ వద్దు</string>
     <string name="from_start">మొదటి నుంచి</string>
     <string name="waiting_part">ఈ భాగం డౌన్‌లోడ్ అవుతోంది</string>
+    <string name="below">కింద</string>
+    <string name="below_bring">కిందకు పంపండి</string>
+    <string name="below_empty">ఇక్కడ ఇంకా ఏమీ లేదు. మీ లైబ్రరీ నుంచి తేవడానికి + నొక్కండి.</string>
+    <string name="below_brought">కిందకు పంపినవి: %1$d</string>
+    <string name="below_not_moved">%1$d తరలించలేకపోయాం, అవి మీ లైబ్రరీలోనే ఉన్నాయి</string>
+    <string name="below_out">లైబ్రరీకి తిరిగి పంపండి</string>
+    <string name="below_moved_out">%1$s మళ్లీ మీ లైబ్రరీలో ఉంది</string>
+    <string name="below_setting">మీరు మాత్రమే తెరవగల ఫోల్డర్</string>
+    <string name="below_setting_line">ఇందులో పెట్టినవి మీ లైబ్రరీ నుంచీ ఫోన్ గ్యాలరీ నుంచీ వెళ్లిపోతాయి. మీ ఫోటోల్లో ఒకదాన్ని దీనికి తాళంచెవిగా ఎంచుకోండి. ఫోల్డర్ తెరవడానికి లైబ్రరీలో ఆ ఫోటోని నొక్కి పట్టుకుని పైకి అంచు దాటించండి. అది ఏ ఫోటోనో ఎవరికీ కనిపించదు.</string>
+    <string name="below_choose">తాళంచెవి ఎంచుకోండి</string>
+    <string name="below_choose_again">మరో తాళంచెవి ఎంచుకోండి</string>
+    <string name="below_choose_line">తాళంచెవి కావాల్సిన ఫోటోని నొక్కండి</string>
+    <string name="below_key_set">ఇప్పుడు ఆ ఫోటోనే తాళంచెవి</string>
+    <string name="below_off">ఆపేయండి</string>
+    <string name="below_off_first">ఆపేయడానికి ముందు ఫోల్డర్‌లోనివన్నీ బయటికి తీయండి</string>
+    <string name="below_unlock">ఫోల్డర్ తెరవండి</string>
 </resources>

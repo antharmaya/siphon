@@ -888,4 +888,20 @@
     <string name="subs_off">字幕なし</string>
     <string name="from_start">最初から</string>
     <string name="waiting_part">この部分をダウンロード中</string>
+    <string name="below">下</string>
+    <string name="below_bring">下へ入れる</string>
+    <string name="below_empty">まだ何もありません。＋をタップしてライブラリから入れましょう。</string>
+    <string name="below_brought">下へ入れました：%1$d件</string>
+    <string name="below_not_moved">%1$d件は移せなかったので、ライブラリに残っています</string>
+    <string name="below_out">ライブラリに戻す</string>
+    <string name="below_moved_out">%1$sをライブラリに戻しました</string>
+    <string name="below_setting">自分だけが開けるフォルダ</string>
+    <string name="below_setting_line">ここに入れたものは、ライブラリからもスマホのギャラリーからも見えなくなります。自分の写真を1枚、鍵に選んでください。開くときは、ライブラリでその写真を長押しして、上の端より先まで運びます。どの写真かは誰にも見えません。</string>
+    <string name="below_choose">鍵を選ぶ</string>
+    <string name="below_choose_again">別の鍵を選ぶ</string>
+    <string name="below_choose_line">鍵にする写真をタップしてください</string>
+    <string name="below_key_set">この写真が鍵になりました</string>
+    <string name="below_off">オフにする</string>
+    <string name="below_off_first">オフにするには、まずフォルダの中身をすべて出してください</string>
+    <string name="below_unlock">フォルダを開く</string>
 </resources>
