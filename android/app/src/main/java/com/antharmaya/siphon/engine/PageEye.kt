@@ -237,7 +237,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
                 mediaPlaybackRequiresUserGesture = true
                 allowFileAccess = false
                 allowContentAccess = false
-                userAgentString = userAgentString.replace("; wv)", ")").replace(Regex(" Version/[0-9.]+"), "")
+                Self.say(this)
             }
             val page = AtomicReference(url)
             view.webViewClient = object : WebViewClient() {

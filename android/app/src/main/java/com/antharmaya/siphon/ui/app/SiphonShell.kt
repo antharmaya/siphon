@@ -62,6 +62,7 @@ import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.UnifiedJob
 import com.antharmaya.siphon.ui.engine.MarkState
 import com.antharmaya.siphon.ui.engine.OpeningOverlay
+import com.antharmaya.siphon.ui.screens.called
 import com.antharmaya.siphon.ui.screens.CapturePick
 import com.antharmaya.siphon.ui.screens.ReviewSheet
 import com.antharmaya.siphon.ui.theme.LocalLook
@@ -351,7 +352,7 @@ private fun grab(repo: SiphonRepository, picks: List<CapturePick>): String {
     // Straight to the phone: these links carry this browser's session, which another machine doesn't have.
     val failed = picks.count { p ->
         runCatching {
-            repo.submitGrab(GrabOptions(p.media.url, "device", repo.prefs.defaultPreset, p.choice?.audioOnly == true, headers = p.media.headers, formatSelector = p.choice?.formatSelector), rememberChoices = false)
+            repo.submitGrab(GrabOptions(p.media.url, "device", repo.prefs.defaultPreset, p.choice?.audioOnly == true, headers = p.media.headers, formatSelector = p.choice?.formatSelector, title = p.media.called().takeIf { p.media.kind == "hls" || p.media.kind == "dash" }), rememberChoices = false)
         }.isFailure
     }
     val n = picks.size - failed

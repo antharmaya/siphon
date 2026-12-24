@@ -299,6 +299,7 @@ fun BrowserScreen(
             onRelease = { if (webViewRef === it) webViewRef = null; if (it.tag != FELL) { kept.clear(); it.saveState(kept) }; runCatching { it.destroy() } }, // or its sound would play on after the browser is gone
             factory = { ctx ->
                 WebView(ctx).apply {
+                    fills()
                     val listener = ctx.assets.open("page/listen.js").bufferedReader().use { it.readText() }
                     // Read on other threads, so kept apart from the view.
                     val at = java.util.concurrent.atomic.AtomicReference(initialUrl)
@@ -319,7 +320,7 @@ fun BrowserScreen(
                     settings.displayZoomControls = false
                     settings.setSupportMultipleWindows(true) // so a new window is asked for, not just opened
                     // Many sites, sign-ins above all, turn away a page shown inside an app; this is the phone's own Chrome.
-                    settings.userAgentString = settings.userAgentString.replace("; wv)", ")").replace(Regex(" Version/[0-9.]+"), "")
+                    com.antharmaya.siphon.engine.Self.say(settings)
                     val pages = DeskPage(this)
                     desk = pages
                     fun deskAt(u: String?) = !pages.on && DeskPage.site(u) in prefs.deskSites
@@ -460,7 +461,7 @@ fun BrowserScreen(
         } }
         // A page with protected video is there to be watched: nothing of it can be kept, so nothing is offered.
         if (lost == null && !(locked && !signIn && saving == null)) BrowserActions(
-            captured.count { it.kind != IN_MEMORY }, captured.any { it.kind == IN_MEMORY }, locked, written.takeIf { saving != null }, signIn, busy,
+            captured.filter { it.kind != IN_MEMORY }.distinctBy(::streamKey).size, captured.any { it.kind == IN_MEMORY } && captured.none(::isStream), locked, written.takeIf { saving != null }, signIn, busy,
             onDone = onDismiss, onPage = ::take, onSee = { showCaptured = true }, onSave = ::save, onStop = ::stop, onDesk = { turn(true) }.takeIf { pushes },
         )
     }
@@ -468,7 +469,8 @@ fun BrowserScreen(
     WebPowersLayer(powers)
 
     if (showCaptured) CaptureSheet(
-        captured, { showCaptured = false },
+        // A player and the stream it plays are one thing, and the stream comes whole and at once.
+        if (captured.any(::isStream)) captured.filter { it.kind != IN_MEMORY } else captured, { showCaptured = false },
         onMoreOptions = { showCaptured = false; onPickMedia(it) },
         onGrab = { picks ->
             showCaptured = false
@@ -508,6 +510,17 @@ internal fun lostWords(code: Int): String = when (code) {
 
 /** Android draws pages with a part of its own, which can be switched off or in the middle of an update. */
 private fun webThere(c: android.content.Context) = runCatching { WebViewCompat.getCurrentWebViewPackage(c) != null }.getOrDefault(false)
+
+/**
+ * As tall as its place, and said so. Without it Android takes the view to be as tall as its page, and whatever a page
+ * makes "as tall as the screen" has no height: whole pages came out as a strip at the top.
+ */
+internal fun WebView.fills() { layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT) }
+
+internal fun isStream(m: SniffedMedia) = m.kind == "hls" || m.kind == "dash"
+
+/** One stream is often asked for several times, each time with other words after its address. */
+internal fun streamKey(m: SniffedMedia): String = if (isStream(m)) m.url.substringBefore('?') else m.url
 
 /** Lets pages tell the app what [PageBridge] allows, and nothing else. */
 private fun WebView.hear(bridge: PageBridge) = addJavascriptInterface(bridge, PageBridge.NAME)

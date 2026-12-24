@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config
 class DeskPageTest {
     @Test fun theSameBrowserOnAComputer() = assertEquals(
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
-        DeskPage.agent("Mozilla/5.0 (Linux; Android 14; Pixel 6 Build/UQ1A) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36"),
+        com.antharmaya.siphon.engine.Self.computer("Mozilla/5.0 (Linux; Android 14; Pixel 6 Build/UQ1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36"),
     )
 
     @Test fun aSiteIsRememberedWhicheverDoorItCameThrough() {

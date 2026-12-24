@@ -1,5 +1,7 @@
 package com.antharmaya.siphon.ui.app
 
+import androidx.webkit.WebViewFeature
+import androidx.webkit.WebSettingsCompat
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ClipData
@@ -96,8 +98,10 @@ class WebPowers {
     @SuppressLint("SetJavaScriptEnabled")
     fun open(from: WebView, allows: (Uri) -> Boolean): WebView {
         shut()
-        val w = WebView(from.context)
+        val w = WebView(from.context).apply { fills() }
         w.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; userAgentString = from.settings.userAgentString; setSupportMultipleWindows(true) }
+        // The small window belongs to the page that opened it and says the same of itself.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) WebSettingsCompat.setUserAgentMetadata(w.settings, WebSettingsCompat.getUserAgentMetadata(from.settings))
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
         w.webChromeClient = object : Chrome(this) {
             override fun onCloseWindow(view: WebView) = shut()

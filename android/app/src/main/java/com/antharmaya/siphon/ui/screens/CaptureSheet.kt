@@ -76,18 +76,23 @@ fun CaptureSheet(captured: List<SniffedMedia>, onDismiss: () -> Unit, onMoreOpti
 
 @Composable
 fun CaptureChoices(captured: List<SniffedMedia>, details: Map<String, CaptureInspector.Details>, onMoreOptions: (SniffedMedia) -> Unit, onGrab: (List<CapturePick>) -> Unit) {
-    val picked = remember { mutableStateListOf<String>().apply { captured.singleOrNull()?.let { add(it.url) } } }
+    // The same stream asked for twice is one thing to choose; two that differ in length are two.
+    val shown = captured.distinctBy { m -> details[m.url]?.durationSec?.takeIf { m.kind == "hls" || m.kind == "dash" }?.let { "${captureTitle(m)} ${it.toInt()} ${com.antharmaya.siphon.ui.app.streamKey(m)}" } ?: m.url }
+        // Some sites give the same thing in pieces: the longest comes first, and each says how long it is.
+        .let { l -> l.groupBy { com.antharmaya.siphon.ui.app.streamKey(it) }.values.flatMap { g -> g.sortedByDescending { details[it.url]?.durationSec ?: 0.0 } } }
+    val picked = remember { mutableStateListOf<String>() }
+    LaunchedEffect(shown.size) { shown.singleOrNull()?.let { if (picked.isEmpty()) picked.add(it.url) } }
     var open by remember { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
         Big(say(R.string.found_here), 26.sp)
         Gap(14.dp)
         LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(captured, { it.url }) { m ->
+            items(shown, { it.url }) { m ->
                 Found(m, details[m.url], m.url in picked, open == m.url, { if (!picked.remove(m.url)) picked.add(m.url) }, { open = if (open == m.url) "" else m.url }, { onGrab(listOf(CapturePick(m, it))) }, { onMoreOptions(m) })
             }
         }
         Gap(14.dp)
-        val chosen = captured.filter { it.url in picked }
+        val chosen = shown.filter { it.url in picked }
         MainButton(if (chosen.isEmpty()) say(R.string.tap_wanted) else if (chosen.size == 1) say(R.string.download) else say(R.string.download_n, chosen.size), { onGrab(chosen.map { CapturePick(it, null) }) }, enabled = chosen.isNotEmpty())
     }
 }
@@ -125,17 +130,24 @@ private fun Found(media: SniffedMedia, details: CaptureInspector.Details?, on: B
     }
 }
 
+private val ENDING = Regex("""\.(mp4|mkv|webm|mov|m4v|avi|mp3|m4a|flac|wav)$""", RegexOption.IGNORE_CASE)
+
+/** The page's name for it, without a file's ending. */
+internal fun SniffedMedia.called(): String? = title?.replace(ENDING, "")?.trim()?.ifEmpty { null }
+
 private fun captureTitle(media: SniffedMedia): String =
-    media.title ?: media.url.substringBefore('?').substringAfterLast('/').ifBlank { media.kind.uppercase() }
+    media.called() ?: media.url.substringBefore('?').substringAfterLast('/').ifBlank { media.kind.uppercase() }
 
 /** "720p, H.264, 24.0 MB, 3 qualities", or as much of it as is known. */
 private fun captureSummary(media: SniffedMedia, d: CaptureInspector.Details?): String {
-    if (d == null) return listOf(CaptureInspector.formatOf(media), say(R.string.looking)).row()
+    // How a stream is delivered means nothing to anyone.
+    fun known(f: String) = f.takeUnless { it == "HLS" || it == "DASH" }
+    if (d == null) return listOfNotNull(known(CaptureInspector.formatOf(media)), say(R.string.looking)).row()
     if (media.kind == "blob-hint") return say(R.string.saved_while_plays)
     val best = d.choices.firstOrNull()
     val parts = mutableListOf<String>()
     best?.label?.takeIf { it != "Original" }?.let { parts += it }
-    parts += best?.format ?: d.format
+    known(best?.format ?: d.format)?.let { parts += it }
     SiphonFormatters.formatBytes(d.bestSize).takeIf { it.isNotBlank() }?.let { parts += if (d.sizeBytes == null) "~$it" else it }
     SiphonFormatters.formatDuration(d.durationSec).takeIf { it.isNotBlank() }?.let { parts += it }
     val qualities = d.choices.count { !it.audioOnly }
