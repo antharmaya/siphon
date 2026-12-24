@@ -62,10 +62,14 @@ film; sleep 4; shot film; sleep 24; shot film-subtitles; says 'This is line'
 size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); adb shell input tap $((${size%x*} / 2)) $((${size#*x} / 3)); sleep 1; shot film-controls; tap 'Subtitles and sound'; shot film-choices; tap 'Telugu'; adb shell input keyevent BACK; sleep 9; shot film-telugu; says 'వాక్యం'
 adb shell input keyevent BACK; sleep 2; film; sleep 2; says 'From the start'; shot film-goes-on; adb shell input keyevent BACK; sleep 1; alive film
 
-echo "the phone's own folders, turned on in Settings"
+echo "leaving while it plays: the small window, and back"
+film; sleep 3; adb shell input keyevent HOME; sleep 3
+if adb shell dumpsys activity activities | grep "$app" | grep -q 'mode=pinned'; then echo "  goes on in the small window"; else echo "NO SMALL WINDOW"; fell=1; fi
+shot small-window; film; sleep 2; adb shell input keyevent BACK; sleep 1; alive small-window
+
+echo "the phone's own folders, turned on where the library offers them"
 open; tap Library; shot library-before; if look | grep -q 'This phone'; then echo "THE GALLERY IS THERE UNASKED"; fell=1; else echo "  not there until asked for"; fi
-adb shell input keyevent BACK; sleep 1; tap Settings; adb shell input swipe 500 1500 500 700 400; sleep 2; tap 'Phone gallery'; sleep 2; shot gallery-on; adb shell input keyevent BACK; sleep 1
-tap Library; tap 'This phone'; sleep 3; shot folders; says 'All videos'; tap 'Walk'; sleep 2; shot folder; tap 'film'; sleep 5; shot folder-film; adb shell input tap 500 700; sleep 1; tap 'Delete'; sleep 2; shot folder-bin; adb shell input keyevent BACK; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1; alive gallery
+says 'Phone gallery'; tap 'Turn on'; sleep 2; shot gallery-on; tap 'This phone'; sleep 3; shot folders; says 'All videos'; tap 'Walk'; sleep 2; shot folder; tap 'film'; sleep 5; shot folder-film; adb shell input tap 500 700; sleep 1; tap 'Delete'; sleep 2; shot folder-bin; adb shell input keyevent BACK; adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 1; alive gallery
 
 echo "a torrent"
 adb shell am start -W -a android.intent.action.VIEW -d "'$magnet'" -n $app/com.antharmaya.siphon.MainActivity > /dev/null; sleep 25; shot torrent-looked; alive torrent-looked
@@ -79,6 +83,7 @@ echo "the torrent part falls over; the app stays and the torrent goes on"
 adb root > /dev/null 2>&1; sleep 4; adb wait-for-device
 for how in SEGV KILL; do
   part=$(adb shell pidof $app:torrents | tr -d '\r')
+  if look | grep -q ', saved"'; then echo "  all of it is here already, nothing is left to go on with"; break; fi
   if [ -z "$part" ]; then echo "  no torrent part is running"; else
     adb shell kill -s $how "$part"; now=; for i in 1 2 3 4 5 6; do sleep 4; now=$(adb shell pidof $app:torrents | tr -d '\r'); [ -n "$now" ] && break; done; echo "  ended with $how: was $part, is ${now:-nothing}"
     [ -n "$now" ] && [ "$now" != "$part" ] || { echo "THE TORRENT DID NOT GO ON after $how"; fell=1; }

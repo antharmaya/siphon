@@ -3,6 +3,20 @@
 State of Siphon at the end of the laptop session, for whoever picks it up next (a Claude Duet
 session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's private notes.
 
+## 0.8.2 (2026-12-24): tried by hand on a phone, and put right
+
+- **The picture never moves for the controls**, here and on the hub's page. Controls fade over it; `Subtitles` steps up only when the controls would cover it (`covered`). `ViewerTest.aVideoNeverMovesForTheControls`.
+- **A jump in a film that is still being downloaded.** Every place a dragged finger passed stayed urgent, since the window was compared by the wrong number, so the place it stopped at came last: 16 to 18 s at 1.7 MB/s. `WatchLiveTest.aJump` measures it: now about 4 to 5 s to the first second of film. Right after a jump only four pieces are urgent (`FIRST`), then the full 4 MB: 11 s of film are there 17 % sooner. After a drag the player also starts at the nearest whole picture (`SeekParameters.CLOSEST_SYNC`), which spares up to ten seconds of film.
+- **One slow person no longer stops a film.** It stood still for up to 50 s with 15 of 16 blocks of a piece there and the last one held by someone slow; the library waits 60 s before asking another. While someone watches it is 3 s (`SLOW_S`): longest wait 8 s instead of 52, no standing still in three runs. A start asked for at 3 % of the download can still take up to about 10 s.
+- **Leaving while it plays.** `Playback.kt`: a media session and `PlayService` (media3-session); a sound goes on, headphones and the lock screen control it, `BackToPlay` brings the right screen back. A video goes on in the phone's small window (`floating`), by itself from Android 12, on leaving before that. Closing the viewer ends both.
+- **Subtitle files** beside a film, or in the same download, are offered with the ones inside it (`beside`, `tongueOf`); in the library they show under Files only.
+- **A box of files.** A finished download with several unlike files opens as its list, the film first (`UnifiedJob.isBox`, `lead`).
+- **A film's own picture.** `BrightFrame`: a black or empty frame is passed over for a later one.
+- **Found where it is looked for.** The library offers the phone's gallery once (`GalleryOffer`); its switch moved from Look to Files; Library and Browser on Home carry their names.
+- Plain words: English said "arrives" in fifteen places; it says "downloads".
+- One sound after another, also with the app closed (`goOn` in the viewer).
+- Not there yet: subtitle files while a torrent is still downloading.
+
 ## 0.8.1 (2026-12-24): a player and gallery, and torrents you can watch while they arrive
 
 - **Torrent files.** `JobScreen` shows a torrent's files right away, also when there is only one (`FileRow`); `InsideScreen` has the Files tab for one file too. Per file: First, In turn, Leave out.
@@ -10,7 +24,6 @@ session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's pr
 - **Names.** A magnet link without a name was called "magnet:" on screen and in the notification. Its real name is told as soon as it is known (`JobProgress.name`), until then "A torrent" (`SiphonFormatters.nameless`). People named in a link (`x.pe`) are asked.
 - **The wall.** `model/Mosaic.kt`: every picture and video in its own shape, locked together without gaps or cropping, in order. For each handful it tries every way of cutting them into rows and columns; one band is one lazy grid item. 20,000 pictures take about a second, beside the screen.
 - **Play with Siphon, the phone's folders (off until turned on in Settings, Look), subtitles and their size, goes on where it was left, the picture while dragging.** `PlayActivity`, `data/PhoneGallery.kt`, `ui/app/PhoneFolders.kt`, `ui/app/Watching.kt`.
-- Not there yet: sound that goes on with the app closed, a small window, subtitle files that lie beside a film in a torrent.
 
 ## 2026-12-23: 0.8.0, Siphon in 21 languages
 
