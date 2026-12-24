@@ -250,6 +250,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         onPaste = { usedCopy = copiedAt; copied = false; open(SiphonFormatters.extractUrlFromShareText(clip.getText()?.text).orEmpty()) },
                                         onLibrary = { go(Screen.Library) }, onConnections = { go(Screen.Connections) }, onYours = { go(Screen.Yours) }, onBrowser = { go(Screen.Browser("https://duckduckgo.com")) },
                                         onOpen = ::openItem, onHold = { held = it }, looking = faces.looking, onRefresh = { repo.connectBoxStream() },
+                                        onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) },
                                     )
                                 }
                                 is Screen.Link -> LookScreen(
@@ -272,7 +273,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     if (on) androidx.compose.runtime.DisposableEffect(j.id) { com.antharmaya.siphon.model.Insides.watch(j.id); onDispose { com.antharmaya.siphon.model.Insides.leave(j.id) } }
                                     if (j == null) LaunchedEffect(Unit) { if (stack.last() == s) back() } else JobScreen(
                                         j, j.id in state.pullingBoxIds, repo::fetchBoxLog, ::back, { repo.pauseJob(j) }, { repo.resumeJob(j) }, { repo.retryJob(j) }, { back(); repo.deleteJob(j) },
-                                        onReview = { review = j.key }, onSignIn = { go(Screen.Browser(j.url, j.key)) }, onBring = { repo.pullBoxJobToDevice(j) }, onOpenFiles = { openFiles(j) }, onOpenOne = { openFiles(j, it.uri) }, onFinish = { repo.finishJob(j) }, onTake = { repo.takeFrom(j, it) }, onBrowse = { go(Screen.Browser(it)) },
+                                        onReview = { review = j.key }, onSignIn = { go(Screen.Browser(j.url, j.key)) }, onBring = { repo.pullBoxJobToDevice(j) }, onOpenFiles = { openFiles(j) }, onOpenOne = { openFiles(j, it.uri) }, onFinish = { repo.finishJob(j) }, onTake = { p, video -> repo.takeFrom(j, p, video) }, onBrowse = { go(Screen.Browser(it)) },
                                         inside = if (on) insides[j.id] else null, reins = com.antharmaya.siphon.model.Insides.reins(j.id),
                                         onPlay = { f ->
                                             // Left out until now: whoever plays it wants it.
@@ -300,7 +301,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         i.url?.let { u -> repo.submitGrab(GrabOptions(u, preset = com.antharmaya.siphon.model.SiphonPreset.FIT, title = i.title, thumb = i.pictures.firstOrNull()), rememberChoices = false); homeNow(); repo.showBanner(say(R.string.getting_fits)) }
                                     }
                                 }
-                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = ::doWith, phone = PhoneSide(onPhone, { onPhone = it }) { q, cols -> PhoneFolders(phone, may, q, cols, askPhone) { go(Screen.Folder(it.id)) } }.takeIf { wanted }, offer = if (offered) ({ GalleryOffer(turnOn, { repo.prefs.galleryDeclined = true; answered++ }, Modifier.padding(horizontal = 20.dp)) }) else null) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
+                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = ::doWith, phone = PhoneSide(onPhone, { onPhone = it }) { q, cols -> PhoneFolders(phone, may, q, cols, askPhone) { go(Screen.Folder(it.id)) } }.takeIf { wanted }, onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) }, offer = if (offered) ({ GalleryOffer(turnOn, { repo.prefs.galleryDeclined = true; answered++ }, Modifier.padding(horizontal = 20.dp)) }) else null) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
                                 is Screen.Folder -> remember(phone, s.id) { phone?.let(PhoneGallery::albums)?.firstOrNull { it.id == s.id } }?.let { a -> AlbumScreen(a, repo.prefs, ::back, ::doWith) { i -> go(Screen.Viewer(a.items.map { it.uri }, i.uri)) } }
                                     ?: LaunchedEffect(phone) { if (phone != null) back() }
                                 Screen.Connections -> ConnectionsScreen(repo.prefs, state, ::back, { go(Screen.Browser("https://duckduckgo.com")) }, { go(Screen.Pair) }, { repo.connectBoxStream() }, { repo.disconnectBox() }, { c, r -> repo.updateBoxSettings(c, r) }, { waiting = null; go(Screen.AddPlace) }, repo::savePlaces)

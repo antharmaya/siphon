@@ -7,11 +7,16 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.annotation.OptIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.antharmaya.siphon.data.LibraryItem
+import com.antharmaya.siphon.ui.app.played
 
 /**
  * What plays is told to the phone: it shows on the lock screen and among the notifications, headphones and watches
@@ -19,6 +24,38 @@ import androidx.media3.session.MediaSessionService
  */
 @OptIn(UnstableApi::class)
 object Playback {
+    /** A sound that goes on inside Siphon after its screen was closed; Home and the library show it. */
+    class Now(val player: Player, val items: List<LibraryItem>, val item: LibraryItem, internal val session: MediaSession?)
+
+    var now by mutableStateOf<Now?>(null)
+        private set
+
+    private val next = object : Player.Listener {
+        override fun onPlaybackStateChanged(state: Int) {
+            val n = now ?: return
+            if (state != Player.STATE_ENDED) return
+            val after = n.items.getOrNull(n.items.indexOfFirst { it.uri == n.item.uri } + 1)?.takeIf { it.kind == LibraryItem.Kind.SOUND } ?: return drop()
+            now = Now(n.player, n.items, after, n.session)
+            n.player.setMediaItem(played(after, emptyList())); n.player.prepare(); n.player.play()
+        }
+        override fun onPlayerError(error: androidx.media3.common.PlaybackException) = drop()
+    }
+
+    /** The screen closes, the sound stays. */
+    fun keep(player: Player, items: List<LibraryItem>, item: LibraryItem, session: MediaSession?) { drop(); now = Now(player, items, item, session); player.addListener(next) }
+
+    /** Back on its own screen, at the very moment it is at. Null when it is something else that is opened. */
+    fun take(uri: String): Now? = now?.takeIf { it.item.uri == uri }?.also { it.player.removeListener(next); now = null }
+
+    fun drop() {
+        val n = now ?: return
+        now = null
+        n.player.removeListener(next)
+        val s = n.session
+        if (s != null) end(null, s)
+        n.player.release()
+    }
+
     @Volatile internal var session: MediaSession? = null
     @Volatile internal var service: PlayService? = null
     private var n = 0
@@ -35,10 +72,11 @@ object Playback {
         return s
     }
 
-    fun end(c: Context, s: MediaSession) {
-        service?.removeSession(s)
+    fun end(c: Context?, s: MediaSession) {
+        val at = service
+        at?.removeSession(s)
         s.release()
-        if (session === s) { session = null; c.applicationContext.stopService(Intent(c.applicationContext, PlayService::class.java)) }
+        if (session === s) { session = null; at?.stopSelf() ?: c?.applicationContext?.let { it.stopService(Intent(it, PlayService::class.java)) } }
     }
 }
 
@@ -59,7 +97,7 @@ class PlayService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = Playback.session
 
     /** Swiped away means stop. */
-    override fun onTaskRemoved(rootIntent: Intent?) = pauseAllPlayersAndStopSelf()
+    override fun onTaskRemoved(rootIntent: Intent?) { pauseAllPlayersAndStopSelf(); Playback.drop() }
 
     override fun onDestroy() { Playback.service = null; super.onDestroy() }
 }

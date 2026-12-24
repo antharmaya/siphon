@@ -206,6 +206,9 @@ fun LookScreen(
     val offer = look as? LinkLook.Offer
     var taken by rememberSaveable(url) { mutableStateOf(0) }
     val option = offer?.options?.getOrNull(taken)
+    // A song's link stands for its sound; the places have its video too, for who wants that.
+    var film by rememberSaveable(url) { mutableStateOf(false) }
+    val song = offer?.song?.takeIf { !film }
     val shown = option?.look ?: look // what "Download" is about
     val many = (shown as? LinkLook.Collection)?.takeIf { it.entries.isNotEmpty() }
     val post = shown as? LinkLook.Post
@@ -220,9 +223,9 @@ fun LookScreen(
     val spots = places(state).filter { !here || onPhone(it.id) }
     val side = sideways()
     fun options() = GrabOptions(
-        url = many?.link ?: option?.url ?: url.orEmpty(), destination = if (here && !onPhone(dest)) "device" else dest, preset = preset, audioOnly = offer?.song != null || audio && (clip || look == LinkLook.Unknown), reviewFirst = review && plays, sponsorBlock = sponsor && plays,
+        url = many?.link ?: option?.url ?: url.orEmpty(), destination = if (here && !onPhone(dest)) "device" else dest, preset = preset, audioOnly = song != null || audio && (clip || look == LinkLook.Unknown), reviewFirst = review && plays, sponsorBlock = sponsor && plays,
         section = section.trim().takeIf { it.isNotBlank() && plays }, headers = headers + listOfNotNull(option?.referer?.let { "Referer" to it }), engineMode = engine, id = jobId, title = (option?.look as? LinkLook.File)?.name ?: facts.title, thumb = facts.picture,
-        formatSelector = if (offer?.song != null) Picks.SONG else if (torrent) Picks.TORRENT else post?.engine?.takeIf { onPhone(dest) }, pieces = post?.pieces?.size?.takeIf { !post.truncated }, author = offer?.song ?: post?.author, links = post?.takeIf { it.declared }?.pieces?.map { it.url }.orEmpty(),
+        formatSelector = if (song != null) Picks.SONG else if (torrent) Picks.TORRENT else post?.engine?.takeIf { onPhone(dest) }, pieces = post?.pieces?.size?.takeIf { !post.truncated }, author = song ?: post?.author, links = post?.takeIf { it.declared }?.pieces?.map { it.url }.orEmpty(),
     )
 
     val slides = rememberPagerState { pieces.size.coerceAtLeast(1) }
@@ -250,10 +253,11 @@ fun LookScreen(
                             Say(facts.line, size = 17.sp, modifier = Modifier.grows().semantics { liveRegion = LiveRegionMode.Polite })
                         }
                         if (offer?.song != null) Say(say(R.string.found_open), size = 15.sp)
+                        if (offer?.song != null) SegBar(listOf(true to say(R.string.video), false to say(R.string.just_sound)), film, { film = it; panel = "" })
                         if (offer != null) Offers(offer.options, taken) { taken = it; panel = "" }
                         if (clip) SegBar(listOf(false to say(R.string.video), true to say(R.string.just_sound)), audio, { audio = it })
                         if (look != LinkLook.Empty) Column {
-                            if (clip && !audio) {
+                            if (clip && !audio || film && offer?.song != null) {
                                 Line(R.drawable.ph_sliders_horizontal, Quality.name(preset), Quality.good(preset, phone), panel == "quality") { panel = if (panel == "quality") "" else "quality" }
                                 Panel(panel == "quality") { Qualities(preset, phone) { preset = it; panel = "" } }
                             }

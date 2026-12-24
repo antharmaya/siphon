@@ -137,14 +137,16 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     val pager = rememberPagerState(start.coerceIn(0, items.lastIndex)) { items.size }
     val item = items[pager.currentPage.coerceIn(0, items.lastIndex)]
     val looks = item.kind == LibraryItem.Kind.PHOTO || item.kind == LibraryItem.Kind.VIDEO
+    // The sound that went on after its screen was closed is taken up again where it is now; anything else ends it.
+    val kept = remember { com.antharmaya.siphon.Playback.take(items[start.coerceIn(0, items.lastIndex)].uri).also { if (it == null) com.antharmaya.siphon.Playback.drop() } }
     val player = remember {
-        ExoPlayer.Builder(ctx).setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_LOCAL)
+        (kept?.player as? ExoPlayer) ?: ExoPlayer.Builder(ctx).setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_LOCAL)
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ctx).setDataSourceFactory(com.antharmaya.siphon.engine.ArrivingSource.Factory(ctx)))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true).build()
     }
-    var playing by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf(player.isPlaying) }
     val watching = remember { Watching(ctx) }
-    var loaded by remember { mutableStateOf<LibraryItem?>(null) }
+    var loaded by remember { mutableStateOf(kept?.item) }
     var resumed by remember { mutableStateOf(false) } // it went on where it was left
     var dragging by remember { mutableStateOf(false) } // the time is being dragged; the video itself shows where
     var cues by remember { mutableStateOf<List<androidx.media3.common.text.Cue>>(emptyList()) }
@@ -153,7 +155,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     var letters by remember { mutableStateOf(watching.size) }
     var ready by remember { mutableStateOf(false) }
     var waits by remember { mutableStateOf(false) } // for a part that is still being downloaded
-    var asked by remember { mutableStateOf(false) } // to play, whether it can already or not
+    var asked by remember { mutableStateOf(player.playWhenReady) } // to play, whether it can already or not
     var aspect by remember { mutableFloatStateOf(16f / 9) }
     var broken by remember { mutableStateOf<String?>(null) }
     // Read only where they are shown, so the time ticking on redraws the clock and nothing else.
@@ -206,6 +208,10 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
         scope.launch { pager.scrollToPage(n + 1) }
     }
 
+    val session = remember { arrayOf(kept?.session) }
+    /** Closing a song's screen doesn't end the song. Only in Siphon itself: what another app handed over ends with its screen. */
+    fun stays() = act is com.antharmaya.siphon.MainActivity && loaded?.kind == LibraryItem.Kind.SOUND && player.playWhenReady && broken == null && player.playbackState != Player.STATE_ENDED && player.playbackState != Player.STATE_IDLE
+
     DisposableEffect(Unit) {
         val l = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { if (!dragging) playing = isPlaying; view.keepScreenOn = isPlaying || dragging }
@@ -218,7 +224,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
             override fun onPlayerError(error: PlaybackException) { broken = say(if (error.errorCode !in 2000..2999) R.string.too_much else if (loaded?.let { com.antharmaya.siphon.engine.Arrivals.isOne(it.uri) } == true) R.string.tor_stopped else R.string.file_didnt_open); bars = true }
         }
         player.addListener(l)
-        onDispose { view.keepScreenOn = false; player.removeListener(l); loaded?.let { watching.leave(it, player.currentPosition, player.duration) }; player.release() }
+        onDispose { view.keepScreenOn = false; player.removeListener(l); loaded?.let { watching.leave(it, player.currentPosition, player.duration) }; if (stays()) com.antharmaya.siphon.Playback.keep(player, all, loaded!!, session[0]) else player.release() }
     }
     LaunchedEffect(pager.settledPage, items) { items.getOrNull(pager.settledPage)?.let { if (loaded?.uri != it.uri) put(it) } }
     LaunchedEffect(playing) { while (true) { at.longValue = player.currentPosition; if (player.duration > 0) length.longValue = player.duration; if (!playing) break; delay(200) } }
@@ -230,9 +236,9 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     LaunchedEffect(jumped) { if (jumped != null) { delay(700); jumped = null } }
     // A video that can't be seen waits. A sound goes on, and the phone shows it.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (loaded?.kind != LibraryItem.Kind.SOUND) player.pause() }
-    var told by remember { mutableStateOf(false) }
+    var told by remember { mutableStateOf(kept != null) }
     if (playing) SideEffect { told = true }
-    if (told && act != null) DisposableEffect(Unit) { val s = runCatching { com.antharmaya.siphon.Playback.begin(act, player) }.getOrNull(); onDispose { s?.let { com.antharmaya.siphon.Playback.end(ctx, it) } } }
+    if (told && act != null) DisposableEffect(Unit) { if (session[0] == null) session[0] = runCatching { com.antharmaya.siphon.Playback.begin(act, player) }.getOrNull(); onDispose { if (!stays()) session[0]?.let { com.antharmaya.siphon.Playback.end(ctx, it) } } }
 
     val window = remember(act) { act?.window?.let { WindowCompat.getInsetsController(it, view) } }
     DisposableEffect(filled) {

@@ -17,13 +17,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.antharmaya.siphon.data.SiphonRepository
+import com.antharmaya.siphon.engine.DownloadNotifications
 import com.antharmaya.siphon.engine.sites.Magnets
+import com.antharmaya.siphon.engine.sites.Songs
 import com.antharmaya.siphon.model.GrabOptions
 import com.antharmaya.siphon.model.LinkLook
+import com.antharmaya.siphon.model.Option
 import com.antharmaya.siphon.model.Quick
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.ui.app.Allow
 import com.antharmaya.siphon.ui.app.GetSheet
+import com.antharmaya.siphon.ui.app.placeLine
 import com.antharmaya.siphon.ui.theme.Look
 import com.antharmaya.siphon.ui.theme.SiphonTheme
 
@@ -43,18 +48,37 @@ class GetActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        val repo = (application as SiphonApp).repository
+        if (intent?.action == ACTION_CHOOSE) return choose(repo, intent.getStringExtra(DownloadNotifications.EXTRA_JOB_ID))
         clip = intent?.action == ACTION_COPIED
         if (!clip) open(linkIn(intent))
-        val repo = (application as SiphonApp).repository
         setContent {
             SiphonTheme(remember { Look.from(repo.prefs) }) {
                 url?.let { at ->
                     val base = remember(at) { GrabOptions(at, preset = repo.prefs.defaultPreset, audioOnly = repo.prefs.defaultAudioOnly, sponsorBlock = repo.prefs.defaultSponsorBlock, engineMode = repo.prefs.defaultEngineMode, id = repo.newJobId()) }
                     GetSheet(
                         at, base, repo::peek, { u, id -> repo.look(u, emptyMap(), id) }, repo::cancelLook,
-                        onGet = { q -> start(q) }, onApp = ::toApp, onGone = ::leave, straight = repo.prefs.shareStraight && intent?.action == Intent.ACTION_SEND,
+                        onGet = { q -> start(q) }, onApp = ::toApp, onGone = ::leave, straight = repo.prefs.shareStraight && intent?.action == Intent.ACTION_SEND && !Songs.knows(at),
+                        chooses = Songs.knows(at),
                     )
                 }
+            }
+        }
+    }
+
+    /** A download that found its places after the sheet had gone: the same sheet again, with them in it. */
+    private fun choose(repo: SiphonRepository, id: String?) {
+        val job = repo.state.value.jobs.firstOrNull { it.id == id && it.status == "error" && it.elsewhere.isNotEmpty() }
+        // Chosen already, or taken off the list: then there is only the app to show.
+        if (job == null) { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return finish() }
+        val offer = LinkLook.Offer(job.displayTitle, job.thumb, job.elsewhere.map { p -> Option(Option.Kind.SONG, p.title, placeLine(p), p.url, LinkLook.Single(p.title, p.seconds, null, sound = job.audioOnly)) }, song = "", line = job.error)
+        setContent {
+            SiphonTheme(remember { Look.from(repo.prefs) }) {
+                GetSheet(
+                    job.url, remember { GrabOptions(job.url) }, { null }, { _, _ -> offer }, {},
+                    onGet = { q -> job.elsewhere.firstOrNull { it.url == q.options?.url }?.let { repo.takeFrom(job, it, video = !q.options!!.audioOnly) } != null },
+                    onApp = {}, onGone = ::finish, known = offer, more = false, filmAtFirst = !job.audioOnly && !Songs.knows(job.url),
+                )
             }
         }
     }
@@ -108,5 +132,8 @@ class GetActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0) else @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
 
-    companion object { const val ACTION_COPIED = "com.antharmaya.siphon.action.GET_COPIED" }
+    companion object {
+        const val ACTION_COPIED = "com.antharmaya.siphon.action.GET_COPIED"
+        const val ACTION_CHOOSE = "com.antharmaya.siphon.action.CHOOSE"
+    }
 }

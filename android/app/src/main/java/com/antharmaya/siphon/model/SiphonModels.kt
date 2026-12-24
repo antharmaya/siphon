@@ -226,6 +226,8 @@ data class LocalJobRecord(
     val elsewhere: List<Elsewhere> = emptyList(),
     /** The one of them the person picked. */
     val takeFrom: String? = null,
+    /** Picture and sound from there, not only the sound a song's link stands for. */
+    val takeVideo: Boolean = false,
     /** Sent here from the hub: the job there that hears how it goes. */
     val hubJob: String? = null,
     /** How often the whole app went down while this was on its way. */
@@ -265,10 +267,15 @@ data class UnifiedJob(
     /** For a send: the name of the place the files go to. */
     val sendingTo: String? = null,
     val elsewhere: List<Elsewhere> = emptyList(),
+    /** Where it is taken from, when the person picked another place than the link's own. */
+    val from: String? = null,
 ) {
+    /** The site it really comes from. */
+    val source: String get() = from ?: url
+
     /** The title people know: without the "[id]" and extension a saved video's file name carries. */
     val displayTitle: String
-        get() = title?.takeIf { it.isNotBlank() && !SiphonFormatters.isOnlyADate(it) }?.let(SiphonFormatters::cleanTitle) ?: if (title.isNullOrBlank()) SiphonFormatters.nameless(url) else say(R.string.from_title, SiphonFormatters.host(url), title)
+        get() = title?.takeIf { it.isNotBlank() && !SiphonFormatters.isOnlyADate(it) }?.let(SiphonFormatters::shownTitle) ?: if (title.isNullOrBlank()) SiphonFormatters.nameless(url) else say(R.string.from_title, SiphonFormatters.host(url), title)
 
     val isRunningOrPending: Boolean
         get() = status == "active" || status == "pending" || (status == "held" && stage == "inspecting")
@@ -355,12 +362,34 @@ object SiphonFormatters {
     fun cleanTitle(name: String): String =
         name.replace(ID_TAIL, "").replace(MEDIA_TAIL, "").trim().ifBlank { name }
 
+    /**
+     * What people call it: a film shared with its whole make-up in the name ("www.site.com - Film (2026) 1080p x265 …")
+     * is "Film (2026)". Only for showing; the file keeps the name it came with.
+     */
+    fun shownTitle(name: String): String {
+        val clean = cleanTitle(name)
+        val bare = clean.replace(SITE_TAG, "").trim().ifBlank { clean }
+        val marks = MAKE.findAll(bare).toList()
+        // One such word is part of many honest titles; a row of them is a release.
+        if (marks.map { it.value.lowercase(java.util.Locale.ROOT) }.distinct().size < 2) return bare
+        val spaced = if (bare.count { it == ' ' } < bare.count { it == '.' || it == '_' }) bare.replace('.', ' ').replace('_', ' ') else bare
+        EPISODE.find(spaced)?.let { return it.value.trim() }
+        val front = spaced.take(MAKE.find(spaced)?.range?.first ?: spaced.length)
+        val year = YEAR.findAll(front).lastOrNull { it.range.first > 1 }
+        val film = (if (year != null) front.take(year.range.first) else front).trim(' ', '-', '(', '[', '.', '|', ',')
+        return if (film.isBlank()) bare else if (year != null) "$film (${year.value})" else film
+    }
+    private val SITE_TAG = Regex("""^\s*(\[\s*[\w-]+(\.[\w-]+)+\s*]|www\.[\w-]+(\.[\w-]+)+)\s*[-–|:]*\s*""", RegexOption.IGNORE_CASE)
+    private val MAKE = Regex("""(?<![a-z0-9])(2160p|1080p|720p|480p|web-?dl|web-?rip|blu-?ray|b[dr]-?rip|hd-?rip|hd-?cam(rip)?|dvd-?rip|x\.?26[45]|h\.?26[45]|hevc|xvid)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+    private val EPISODE = Regex("""^.+?\bS\d{1,2}\s?E\d{1,3}\b""", RegexOption.IGNORE_CASE)
+    private val YEAR = Regex("""\b(19|20)\d\d\b""")
+
     fun host(url: String): String = if (url.startsWith("magnet:", true)) say(R.string.a_torrent) else
         url.substringAfter("://", url).substringBefore("/").substringBefore("?").removePrefix("www.").removePrefix("m.").removePrefix("mobile.")
 
     /** What a download is called while nobody has said its name. */
     fun nameless(url: String): String = if (!url.startsWith("magnet:", true)) urlHostOrRaw(url) else
-        com.antharmaya.siphon.engine.sites.Magnets.name(url)?.let(::cleanTitle) ?: say(R.string.a_torrent).replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
+        com.antharmaya.siphon.engine.sites.Magnets.name(url)?.let(::shownTitle) ?: say(R.string.a_torrent).replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
 
     fun urlHostOrRaw(url: String): String {
         val noScheme = url.substringAfter("://", url)

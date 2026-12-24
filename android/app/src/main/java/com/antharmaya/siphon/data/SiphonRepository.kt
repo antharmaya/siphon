@@ -898,7 +898,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         tellHub(finished, PhoneReport("done", finished?.title, finished?.size))
         if (finished != null && finished.sending.isNotEmpty()) return
         if (finished != null) (prefs.ownPlaces.filter { it.always || it.id == finished.sendTo }).forEach { send(finished.savedFiles, it, finished.title, finished.thumb, finished.url) }
-        if (finished != null) faces.keep(finished.savedFiles.map { it.uri }, finished.url, finished.title.takeIf { finished.savedFiles.size == 1 || finished.chosen?.source in setOf("x", "page", "gallery") }, finished.thumb)
+        if (finished != null) faces.keep(finished.savedFiles.map { it.uri }, finished.takeFrom?.takeIf { it.startsWith("http") } ?: finished.url, finished.title.takeIf { finished.savedFiles.size == 1 || finished.chosen?.source in setOf("x", "page", "gallery") }, finished.thumb)
         if (finished != null && prefs.backupToVault && prefs.hasBoxConfig && hubHasVault) {
             backupToVault(finished)
         }
@@ -951,8 +951,8 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         tellHub(getLocal(id), PhoneReport("active", getLocal(id)?.title))
     }
 
-    fun takeFrom(job: UnifiedJob, place: com.antharmaya.siphon.model.Elsewhere) {
-        mutateLocal(job.id) { it.copy(status = "pending", stage = "queued", error = null, progress = null, elsewhere = emptyList(), takeFrom = place.url) }
+    fun takeFrom(job: UnifiedJob, place: com.antharmaya.siphon.model.Elsewhere, video: Boolean) {
+        mutateLocal(job.id) { it.copy(audioOnly = !video, takeVideo = video, status = "pending", stage = "queued", error = null, progress = null, elsewhere = emptyList(), takeFrom = place.url) }
         DownloadService.kick(context)
     }
 
@@ -1058,6 +1058,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         thumb = j.thumb ?: faces.state.value.of(j.url)?.image,
         pieces = j.pieces,
         elsewhere = j.elsewhere,
+        from = j.takeFrom?.takeIf { it.startsWith("http") },
         sendingTo = if (j.sending.isEmpty()) null else prefs.ownPlaces.firstOrNull { it.id == j.sendTo }?.name ?: j.chosen?.note ?: say(R.string.place_gone_low),
     )
 

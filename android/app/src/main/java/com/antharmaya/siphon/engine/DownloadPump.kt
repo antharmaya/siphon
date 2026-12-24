@@ -125,7 +125,7 @@ object DownloadPump {
     private suspend fun runJob(repo: SiphonRepository, job: LocalJobRecord, context: Context) {
         val stop = AtomicReference<Stop?>(null)
         stops[job.id] = stop
-        var label = job.title?.takeIf { it.isNotBlank() } ?: com.antharmaya.siphon.model.SiphonFormatters.nameless(job.url)
+        var label = job.title?.takeIf { it.isNotBlank() }?.let(com.antharmaya.siphon.model.SiphonFormatters::shownTitle) ?: com.antharmaya.siphon.model.SiphonFormatters.nameless(job.url)
         show(context, job.id, Showing(label, say(R.string.getting_details), null))
         try {
             var word = if (job.sending.isEmpty()) say(R.string.downloading) else say(R.string.sending)
@@ -139,7 +139,7 @@ object DownloadPump {
                 },
                 { p: JobProgress ->
                     repo.updateLocalProgress(job.id, p)
-                    if (p.name != null && job.title.isNullOrBlank()) label = com.antharmaya.siphon.model.SiphonFormatters.cleanTitle(p.name)
+                    if (p.name != null && job.title.isNullOrBlank()) label = com.antharmaya.siphon.model.SiphonFormatters.shownTitle(p.name)
                     com.antharmaya.siphon.model.Insides.showPlain(job.id, p)
                     val detail = listOfNotNull(word, p.percent?.let { "${it.toInt()}%" }, p.speed?.substringBefore(" · ")?.takeIf { it.isNotBlank() }).row()
                     show(context, job.id, Showing(label, detail, p.percent?.toInt()))
@@ -159,7 +159,7 @@ object DownloadPump {
                     t is kotlinx.coroutines.CancellationException -> repo.markLocalPaused(job.id)
                 t is FoundElsewhere -> {
                     repo.pointElsewhere(job.id, t.why, t.places)
-                    DownloadNotifications.showDone(context, label, false, t.why + " " + say(R.string.open_elsewhere_tap), job.id, again = false)
+                    DownloadNotifications.showDone(context, label, false, t.why + " " + say(R.string.open_elsewhere_tap), job.id, again = false, choose = true)
                 }
                 else -> {
                     val msg = t.message ?: say(R.string.download_failed)

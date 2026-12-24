@@ -95,7 +95,7 @@ object LibraryStore {
                         val job = byUri[uri]
                         val name = c.getString(1) ?: continue
                         add(LibraryItem(uri, name, c.getString(2).orEmpty(), c.getLong(3), c.getLong(4) * 1000, title(name, job, kept[uri]),
-                            (job?.url ?: kept[uri]?.url)?.let(SiphonFormatters::host), job?.thumb, c.getLong(5).takeIf { it > 0 }, job?.url ?: kept[uri]?.url, kept[uri], shape = shape(c.getInt(6), c.getInt(7), c.getInt(8))))
+                            (job?.takeFrom?.takeIf { it.startsWith("http") } ?: job?.url ?: kept[uri]?.url)?.let(SiphonFormatters::host), job?.thumb, c.getLong(5).takeIf { it > 0 }, job?.url ?: kept[uri]?.url, kept[uri], shape = shape(c.getInt(6), c.getInt(7), c.getInt(8))))
                     }
                 }
             }
@@ -107,7 +107,7 @@ object LibraryStore {
 
     /** One file from a post keeps its own name; a single download uses the job's title. */
     private fun title(name: String, job: LocalJobRecord?, kept: Kept?): String =
-        SiphonFormatters.cleanTitle(job?.title?.takeIf { it.isNotBlank() && job.savedFiles.size == 1 } ?: kept?.title?.takeIf { it.isNotBlank() } ?: name)
+        SiphonFormatters.shownTitle(job?.title?.takeIf { it.isNotBlank() && job.savedFiles.size == 1 } ?: kept?.title?.takeIf { it.isNotBlank() } ?: name)
 
     private fun exists(uri: String) = Uri.parse(uri).let { it.scheme != "file" || File(it.path.orEmpty()).exists() }
 

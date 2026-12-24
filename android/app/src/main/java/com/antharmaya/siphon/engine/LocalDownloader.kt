@@ -818,15 +818,18 @@ class LocalDownloader(
         }
         // The person picked where to take it from.
         val picked = job.takeFrom
-        if (picked != null && !Songs.knows(job.url) && !Songs.knowsList(job.url)) { onStage("resolving"); ensureInitialized().getOrThrow(); return runYtdlp(job, picked, emptyMap(), false, tried, onStage, onProgress, onLog, isCancelled) }
+        if (picked != null && picked != "best" && (job.takeVideo || !Songs.knows(job.url) && !Songs.knowsList(job.url))) { onStage("resolving"); ensureInitialized().getOrThrow(); return runYtdlp(job, picked, emptyMap(), false, tried, onStage, onProgress, onLog, isCancelled) }
         // A song its service plays only in its own app: where else it is, for the person to pick from.
         if (engine == LocalEngineMode.AUTO && Songs.knows(job.url)) {
             onStage("resolving")
-            runCatching { findSong(job.url, job.id) }.getOrNull()?.let { (song, copies) ->
+            // Picked already: straight there, only the song's own name and cover are read again.
+            val one = picked?.takeIf { it != "best" }
+            if (one != null) ensureInitialized().getOrThrow()
+            val found = if (one != null) runCatching { Songs.read(job.url, web) }.getOrNull().let { it ?: Song(job.title ?: say(R.string.sound), job.author.orEmpty(), null, job.thumb) }.let { s -> s to listOf(Copy(one, s.title, null, s.seconds, false, null)) } else runCatching { findSong(job.url, job.id) }.getOrNull()
+            found?.let { (song, copies) ->
                 val agreed = Picks.kind(job.selectedFormat) == Picks.SONG_BEST || job.takeFrom == "best"
                 if (!agreed && job.takeFrom == null) throw FoundElsewhere(say(R.string.song_own_app), copies.take(4).map { it.place() })
-                val from = if (agreed) copies else copies.filter { it.url == job.takeFrom }.ifEmpty { listOf(Copy(job.takeFrom!!, song.title, null, song.seconds, false, null)) }
-                return bringSong(job, song, from, headers, tried, onStage, onProgress, onLog, isCancelled)
+                return bringSong(job, song, copies, headers, tried, onStage, onProgress, onLog, isCancelled)
             }
             if (isCancelled()) throw InterruptedException("Paused or cancelled")
         }
@@ -1115,7 +1118,8 @@ class LocalDownloader(
             }
 
             if (job.sponsorBlock) {
-                args += listOf("--sponsorblock-remove", "default")
+                // What the setting says and no more: its other lists take openings and endings off, and a song lost its last 20 seconds.
+                args += listOf("--sponsorblock-remove", "sponsor")
             }
             if (!job.section.isNullOrBlank()) {
                 args += listOf("--download-sections", "*${job.section.trim()}")

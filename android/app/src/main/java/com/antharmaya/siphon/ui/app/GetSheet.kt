@@ -25,6 +25,11 @@ import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,8 +94,14 @@ fun GetSheet(
     onGone: () -> Unit,
     /** Set in Settings: a shared link is taken at once, and only its going up is seen. */
     straight: Boolean = false,
-    /** For pictures in tests: what is known already. */
+    /** What is known already: a download that found its places meanwhile, or a picture in a test. */
     known: LinkLook? = null,
+    /** This kind of link always leads to a choice, so nothing is promised before the places are there. */
+    chooses: Boolean = false,
+    /** False when there is nothing more to choose in the app than here. */
+    more: Boolean = true,
+    /** Picture and sound, where the places have both. A song's link stands for its sound. */
+    filmAtFirst: Boolean = false,
 ) {
     var peek by remember { mutableStateOf<PagePeek.Peek?>(null) }
     var look by remember { mutableStateOf(known) }
@@ -106,8 +117,15 @@ fun GetSheet(
     val facts = linkFacts(url, look, peek)
     // Of several things a link offers, the sheet says which one the tap takes.
     val line = (look as? LinkLook.Offer)?.takeIf { it.song == null }?.options?.firstOrNull()?.let { o -> listOfNotNull(o.name, o.line.takeIf { it.isNotBlank() }).joinToString("\n") } ?: facts.line
+    val offer = look as? LinkLook.Offer
+    // A song's places are the choice itself. Of a project or a page, the likeliest is on the button and the rest one tap away, in the same sheet.
+    var all by rememberSaveable { mutableStateOf(false) }
+    val rows = offer?.options?.takeIf { offer.song != null || (all && it.size > 1) }
+    var film by rememberSaveable { mutableStateOf(filmAtFirst) }
+    val awaits = chooses && (look == null || look == LinkLook.Looking)
     val quick = Quick.of(url, look, base.copy(title = facts.title, thumb = facts.picture), audio)
 
+    val list = rememberScrollState()
     val still = rememberStill()
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -120,7 +138,7 @@ fun GetSheet(
     LaunchedEffect(Unit) { if (!straight) up.animateTo(1f, spring(.86f, 420f)) }
 
     fun leave(then: () -> Unit) { if (!going) { going = true; scope.launch { if (!still) up.animateTo(0f, tween(210, easing = FastOutSlowInEasing)); then() } } }
-    fun get() {
+    fun get(quick: Quick) {
         if (going) return
         if (quick.inApp) return leave { onApp(look) }
         if (quick.options == null) return leave(onGone)
@@ -135,7 +153,7 @@ fun GetSheet(
             onGone()
         }
     }
-    LaunchedEffect(straight) { if (straight) get() }
+    LaunchedEffect(straight) { if (straight) get(quick) }
     BackHandler { leave(onGone) }
 
     Box(Modifier.fillMaxSize()) {
@@ -159,13 +177,22 @@ fun GetSheet(
                 Column(Modifier.weight(1f)) {
                     Big(facts.title ?: SiphonFormatters.host(url), 20.sp, maxLines = 2)
                     Gap(4.dp)
-                    Say(line, size = 15.sp, maxLines = 2, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    Say(line, size = 15.sp, maxLines = if (offer?.song != null) 4 else 2, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 }
+                if (offer?.song != null && more) RoundButton(R.drawable.ph_sliders_horizontal, say(R.string.more_choices), { leave { onApp(look) } }, bg = Night.PanelHigh)
             }
+            if (awaits) Column(Modifier.fillMaxWidth().clearAndSetSemantics {}, Arrangement.spacedBy(10.dp)) { repeat(3) { Box(Modifier.fillMaxWidth().height(74.dp).graphicsLayer { alpha = 1f - it * .3f }.clip(rounded(24.dp)).background(Night.PanelHigh)) } }
+            if (rows != null && offer?.song != null && rows.none { it.url == "best" }) SegBar(listOf(true to say(R.string.video), false to say(R.string.just_sound)), film, { film = it })
+            if (rows != null) Column(
+                Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * .5f).dp).fadesBelow({ list.canScrollForward }, Night.Panel).verticalScroll(list), Arrangement.spacedBy(10.dp),
+            ) { rows.forEach { o -> TakeRow(o.name, o.line) {
+                val q = Quick.of(url, offer.copy(options = listOf(o)), base.copy(title = facts.title, thumb = facts.picture), audio)
+                get(if (offer.song == null) q else q.copy(options = q.options?.copy(audioOnly = !film, formatSelector = if (film) null else q.options.formatSelector, author = if (film) null else q.options.author)))
+            } } }
             if (quick.clip) SegBar(listOf(false to say(R.string.video), true to say(R.string.just_sound)), audio, { audio = it })
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                MainButton(quick.button, ::get, Modifier.weight(1f))
-                if (quick.options != null) RoundButton(R.drawable.ph_sliders_horizontal, say(R.string.more_choices), { leave { onApp(look) } }, bg = Night.PanelHigh, size = 60.dp)
+            if (rows == null && !awaits) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                MainButton(quick.button, { get(quick) }, Modifier.weight(1f))
+                if (quick.options != null) RoundButton(R.drawable.ph_sliders_horizontal, say(R.string.more_choices), { if ((offer?.options?.size ?: 0) > 1) all = true else leave { onApp(look) } }, bg = Night.PanelHigh, size = 60.dp)
             }
         }
         // The one thing that moves: the picture itself, up to where its notification is.

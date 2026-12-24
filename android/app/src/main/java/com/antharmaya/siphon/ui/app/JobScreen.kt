@@ -108,11 +108,18 @@ fun steps(j: UnifiedJob): List<Step> {
 }
 
 @Composable
-private fun ElsewhereRow(p: com.antharmaya.siphon.model.Elsewhere, onTake: () -> Unit) = Tap(onTake, Modifier.fillMaxWidth()) {
+private fun ElsewhereRow(p: com.antharmaya.siphon.model.Elsewhere, onTake: () -> Unit) = TakeRow(p.title, placeLine(p), onTake)
+
+/** Who, how long, and where: what tells one copy from another. */
+internal fun placeLine(p: com.antharmaya.siphon.model.Elsewhere): String = listOfNotNull(p.by?.ifBlank { null }, com.antharmaya.siphon.model.LinkLooks.formatDuration(p.seconds).ifEmpty { null }, p.url.takeIf { it.startsWith("http") }?.let { SiphonFormatters.host(it).removePrefix("www.") }).row()
+
+/** One thing among several that a tap takes: the same row in the app and in the sheet over other apps. */
+@Composable
+internal fun TakeRow(name: String, line: String, onTake: () -> Unit) = Tap(onTake, Modifier.fillMaxWidth()) {
     Row(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(Night.PanelHigh).padding(18.dp, 13.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(p.title, color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Say(listOfNotNull(p.by?.ifBlank { null }, com.antharmaya.siphon.model.LinkLooks.formatDuration(p.seconds).ifEmpty { null }, p.url.takeIf { it.startsWith("http") }?.let { SiphonFormatters.host(it).removePrefix("www.") }).row(), size = 14.5.sp, maxLines = 1)
+            Text(name, color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (line.isNotBlank()) Say(line, size = 14.5.sp, maxLines = 1)
         }
         Ic(R.drawable.ph_download_simple, say(R.string.get_this_one), 24.dp)
     }
@@ -136,7 +143,7 @@ fun JobScreen(
     onBrowse: (String) -> Unit = {},
     onFinish: () -> Unit = {},
     /** The link can't give it: take it from this place instead. */
-    onTake: (com.antharmaya.siphon.model.Elsewhere) -> Unit = {},
+    onTake: (com.antharmaya.siphon.model.Elsewhere, video: Boolean) -> Unit = { _, _ -> },
     /** What is going on inside it, while it runs here; and what can be done to it. */
     inside: com.antharmaya.siphon.model.Inside? = null,
     reins: com.antharmaya.siphon.model.Reins? = null,
@@ -178,7 +185,9 @@ fun JobScreen(
                 when {
                     job.status == "error" && job.elsewhere.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Say(job.error.orEmpty() + " " + say(if (job.elsewhere.size > 1) R.string.open_here_many else R.string.open_here_one), Night.Ink, 18.sp)
-                        job.elsewhere.forEach { p -> ElsewhereRow(p) { onTake(p) } }
+                        var film by rememberSaveable(job.id) { mutableStateOf(!job.audioOnly && !com.antharmaya.siphon.engine.sites.Songs.knows(job.url)) }
+                        if (job.elsewhere.none { it.url == "best" }) SegBar(listOf(true to say(R.string.video), false to say(R.string.just_sound)), film, { film = it })
+                        job.elsewhere.forEach { p -> ElsewhereRow(p) { onTake(p, film) } }
                     }
                     job.status == "error" -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Say(FailureReason.plain(job.error, job.tried), Night.Ink, 18.sp)
@@ -241,7 +250,7 @@ fun JobScreen(
 @Composable
 private fun Facts(job: UnifiedJob) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     listOfNotNull(
-        (say(R.string.num_from) to SiphonFormatters.host(job.url)).takeIf { !job.url.startsWith("file:") },
+        (say(R.string.num_from) to SiphonFormatters.host(job.source)).takeIf { !job.url.startsWith("file:") },
         SiphonFormatters.formatBytes(job.size).takeIf { it.isNotEmpty() }?.let { say(R.string.num_size) to it },
         say(R.string.num_where) to if (job.sendingTo != null) say(R.string.where_both, job.sendingTo) else if (job.savedFiles.isNotEmpty()) say(R.string.downloads_siphon) else job.subtitleSource.removePrefix("Box · "),
         // A live stream doesn't wait: what passed while the phone was away is said, not hidden.

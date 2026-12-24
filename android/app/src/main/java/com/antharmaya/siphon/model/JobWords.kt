@@ -58,7 +58,7 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
 fun JobWords.Companion.detail(j: UnifiedJob, waited: Long = 0): String? {
     if (j.status == "error") return firstSentence(FailureReason.plain(j.error, j.tried)).ifBlank { null }
     if (j.status != "active") return null
-    val host = SiphonFormatters.host(j.url).removePrefix("www.")
+    val host = SiphonFormatters.host(j.source).removePrefix("www.")
     val p = j.progress
     return when (of(j).mark) {
         MarkState.LOOKING -> when {

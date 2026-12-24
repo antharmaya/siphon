@@ -125,8 +125,11 @@ fun HomeScreen(
     pasteLabel: String = say(R.string.paste_link),
     /** False inside the preview in Settings: no room is kept for the phone's own bars. */
     bars: Boolean = true,
+    /** The song that goes on, brought back to its own screen. */
+    onNow: (com.antharmaya.siphon.Playback.Now) -> Unit = {},
     onRefresh: () -> Unit,
 ) {
+    val now = if (bars) com.antharmaya.siphon.Playback.now else null
     var refreshing by remember { mutableStateOf(false) }
     val pull = rememberPullToRefreshState()
     val look = LocalLook.current
@@ -144,7 +147,7 @@ fun HomeScreen(
             val half = if (side) 2 else 0 // sideways, what takes a whole row upright takes half of one
             LazyVerticalGrid(
                 GridCells.Fixed((if (side) 4 else 2) + if (tight) 1 else 0), Modifier.fillMaxSize(), grid,
-                contentPadding = PaddingValues(20.dp, top + 12.dp, 20.dp, bottom + 124.dp),
+                contentPadding = PaddingValues(20.dp, top + 12.dp, 20.dp, bottom + if (now != null) 198.dp else 124.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 val wide: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
@@ -171,7 +174,7 @@ fun HomeScreen(
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg.copy(alpha = .92f), Night.Bg)))
                 .then(if (bars) Modifier.navigationBarsPadding() else Modifier).padding(start = 20.dp, end = 20.dp, top = 44.dp, bottom = 18.dp),
             Alignment.Center,
-        ) { Row(Modifier.widthIn(max = 520.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        ) { Column(Modifier.widthIn(max = 520.dp), Arrangement.spacedBy(10.dp)) { now?.let { NowBar(it, { onNow(it) }) }; Row(Modifier, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             val beside = @Composable {
                 val lib = look.beside == Beside.LIBRARY
                 Tap(if (lib) onLibrary else onBrowser, label = say(if (lib) R.string.library else R.string.browser)) {
@@ -189,7 +192,7 @@ fun HomeScreen(
                 }
             }
             if (look.hand == Hand.RIGHT) beside()
-        } }
+        } } }
     }
 }
 

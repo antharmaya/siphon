@@ -66,7 +66,7 @@ object DownloadNotifications {
     }
 
     /** How a download ended. A tap opens the file itself; sharing it or trying again is right there. */
-    fun showDone(context: Context, title: String, ok: Boolean, error: String?, id: String? = null, files: List<SavedFileRef> = emptyList(), again: Boolean = true) {
+    fun showDone(context: Context, title: String, ok: Boolean, error: String?, id: String? = null, files: List<SavedFileRef> = emptyList(), again: Boolean = true, choose: Boolean = false) {
         val first = files.firstOrNull { it.uri.isNotBlank() }
         val said = if (ok && files.size > 1) say(R.string.note_n_saved, files.size) else doneText(ok, error)
         val builder = NotificationCompat.Builder(context, SiphonApp.CHANNEL_COMPLETE)
@@ -76,7 +76,7 @@ object DownloadNotifications {
             .setStyle(NotificationCompat.BigTextStyle().bigText(said))
             .setColor(if (ok) MINT else CORAL)
             .setAutoCancel(true)
-            .setContentIntent(if (ok && files.size == 1 && first != null) openFile(context, first) else openApp(context, 1))
+            .setContentIntent(if (ok && files.size == 1 && first != null) openFile(context, first) else if (choose && id != null) chooseHere(context, id) else openApp(context, 1))
         if (ok && first != null) {
             picture(context, first)?.let { p ->
                 builder.setLargeIcon(p).setStyle(NotificationCompat.BigPictureStyle().bigPicture(p).bigLargeIcon(null as android.graphics.Bitmap?).setSummaryText(said))
@@ -129,6 +129,13 @@ object DownloadNotifications {
 
     private fun manager(context: Context) =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+    /** A choice comes up over the app someone is in, the way it does when a link is shared. */
+    private fun chooseHere(context: Context, id: String): PendingIntent = PendingIntent.getActivity(
+        context, id.hashCode() + 2,
+        Intent(context, com.antharmaya.siphon.GetActivity::class.java).setAction(com.antharmaya.siphon.GetActivity.ACTION_CHOOSE).putExtra(EXTRA_JOB_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     private fun openApp(context: Context, code: Int): PendingIntent {
         val open = Intent(context, MainActivity::class.java).apply {

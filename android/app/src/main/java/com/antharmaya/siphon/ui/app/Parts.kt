@@ -159,6 +159,13 @@ fun Modifier.fadesUnder(under: () -> Boolean): Modifier = drawWithContent {
     if (under()) drawRect(Brush.verticalGradient(listOf(Night.Bg, Color.Transparent), endY = 26.dp.toPx()), size = Size(size.width, 26.dp.toPx()))
 }
 
+/** A list that goes on below its own frame fades there, so nobody takes the last row in sight for the last one. */
+fun Modifier.fadesBelow(more: () -> Boolean, into: Color): Modifier = drawWithContent {
+    drawContent()
+    val h = 34.dp.toPx()
+    if (more()) drawRect(Brush.verticalGradient(listOf(Color.Transparent, into), startY = size.height - h), Offset(0f, size.height - h), Size(size.width, h))
+}
+
 /** Gives a little under the finger, and springs back. */
 fun Modifier.press(source: MutableInteractionSource): Modifier = composed {
     val down by source.collectIsPressedAsState()
