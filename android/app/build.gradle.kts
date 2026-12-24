@@ -29,8 +29,8 @@ android {
         applicationId = "com.antharmaya.siphon"
         minSdk = 26
         targetSdk = 36
-        versionCode = 801
-        versionName = "0.8.1"
+        versionCode = 802
+        versionName = "0.8.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -165,6 +165,7 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
     implementation("io.coil-kt.coil3:coil-video:3.7.0")
     implementation("androidx.media3:media3-exoplayer:1.11.2")
+    implementation("androidx.media3:media3-session:1.11.2")
 
     // The browser: scripts from a page's first moment, and requests its workers make (Apache-2.0).
     implementation("androidx.webkit:webkit:1.18.0")

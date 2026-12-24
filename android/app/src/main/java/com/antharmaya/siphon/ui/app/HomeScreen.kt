@@ -60,6 +60,7 @@ import com.antharmaya.siphon.model.HomeItem
 import com.antharmaya.siphon.model.JobOrigin
 import com.antharmaya.siphon.model.JobWords
 import com.antharmaya.siphon.model.detail
+import com.antharmaya.siphon.model.SavedFileRef
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.model.Tone
 import com.antharmaya.siphon.model.UnifiedJob
@@ -73,23 +74,33 @@ import com.antharmaya.siphon.ui.theme.LocalLook
 import com.antharmaya.siphon.ui.theme.Night
 import kotlinx.coroutines.delay
 
+/** The file a download is known by: a film before the subtitles and notes that came with it. Otherwise the first. */
+fun UnifiedJob.lead(): SavedFileRef? {
+    fun kind(f: SavedFileRef) = LibraryItem.kindOf(f.mimeType, f.name)
+    val first = savedFiles.firstOrNull()?.takeIf { kind(it) == LibraryItem.Kind.FILE || isBox() } ?: return savedFiles.firstOrNull()
+    return listOf(LibraryItem.Kind.VIDEO, LibraryItem.Kind.SOUND, LibraryItem.Kind.PHOTO).firstNotNullOfOrNull { k -> savedFiles.filter { kind(it) == k }.maxByOrNull { it.sizeBytes ?: 0 } } ?: first
+}
+
+/** Several files that belong together but aren't one set of pictures: a film with its subtitles, a program with its notes. */
+fun UnifiedJob.isBox(): Boolean = savedFiles.size > 1 && (url.startsWith("magnet:", true) || savedFiles.any { LibraryItem.kindOf(it.mimeType, it.name) == LibraryItem.Kind.FILE })
+
 /** A job's pictures, best first: a photo is itself; a video leads with the one its site chose. */
 fun UnifiedJob.pictures(): List<String> {
-    val f = savedFiles.firstOrNull()
+    val f = lead()
     val own = f?.uri?.takeIf { LibraryItem.kindOf(f.mimeType, f.name).let { it == LibraryItem.Kind.VIDEO || it == LibraryItem.Kind.PHOTO } }
     return if (f != null && LibraryItem.kindOf(f.mimeType, f.name) == LibraryItem.Kind.PHOTO) listOfNotNull(own, thumb) else listOfNotNull(thumb, own)
 }
 
-fun UnifiedJob.kind(): LibraryItem.Kind = savedFiles.firstOrNull()?.let { LibraryItem.kindOf(it.mimeType, it.name) }
+fun UnifiedJob.kind(): LibraryItem.Kind = lead()?.let { LibraryItem.kindOf(it.mimeType, it.name) }
     ?: if (audioOnly) LibraryItem.Kind.SOUND else if (pieces != null) LibraryItem.Kind.PHOTO else LibraryItem.Kind.VIDEO
 
 /** "PDF", "APK": what a file without a picture shows instead. */
-fun UnifiedJob.pictureLabel(): String? = (savedFiles.firstOrNull()?.name ?: title)?.takeIf { kind() == LibraryItem.Kind.FILE }?.let(::extension)
+fun UnifiedJob.pictureLabel(): String? = (lead()?.name ?: title)?.takeIf { kind() == LibraryItem.Kind.FILE }?.let(::extension)
 
 fun extension(name: String): String? = name.substringAfterLast('.', "").uppercase().takeIf { it.length in 1..5 }
 
 /** One key per picture, shared by Home, the job, the library and the viewer. */
-fun UnifiedJob.pictureKey(): String = if (status == "done" && savedFiles.isNotEmpty()) "pic:${savedFiles[0].uri}" else "pic:job:$id"
+fun UnifiedJob.pictureKey(): String = if (status == "done" && savedFiles.isNotEmpty()) "pic:${lead()!!.uri}" else "pic:job:$id"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -161,11 +172,19 @@ fun HomeScreen(
                 .then(if (bars) Modifier.navigationBarsPadding() else Modifier).padding(start = 20.dp, end = 20.dp, top = 44.dp, bottom = 18.dp),
             Alignment.Center,
         ) { Row(Modifier.widthIn(max = 520.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            val beside = @Composable { if (look.beside == Beside.LIBRARY) RoundButton(R.drawable.ph_images_square, say(R.string.library), onLibrary, size = 64.dp, bg = Night.PanelHigh) else RoundButton(R.drawable.ph_globe_simple, say(R.string.browser), onBrowser, size = 64.dp, bg = Night.PanelHigh) }
+            val beside = @Composable {
+                val lib = look.beside == Beside.LIBRARY
+                Tap(if (lib) onLibrary else onBrowser, label = say(if (lib) R.string.library else R.string.browser)) {
+                    Column(Modifier.height(64.dp).widthIn(min = 64.dp, max = 92.dp).clip(rounded(32.dp)).background(Night.PanelHigh).padding(horizontal = 9.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                        Ic(if (lib) R.drawable.ph_images_square else R.drawable.ph_globe_simple, null, 26.dp)
+                        Text(say(if (lib) R.string.library else R.string.browser), color = Night.Ink, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
             if (look.hand == Hand.LEFT) beside()
             Tap(onPaste, Modifier.weight(1f), pasteLabel) {
                 Row(Modifier.fillMaxWidth().height(64.dp).clip(rounded(32.dp)).background(LocalLook.current.accent.color).padding(start = 24.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(pasteLabel, Modifier.weight(1f), Color(0xFF0B0F05), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(pasteLabel, Modifier.weight(1f).padding(end = 6.dp), Color(0xFF0B0F05), autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(14.sp, 18.sp, .5.sp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Box(Modifier.size(48.dp).clip(rounded(24.dp)).background(Color(0xFF0B0F05)), Alignment.Center) { Ic(R.drawable.ph_clipboard_text, null, 24.dp, LocalLook.current.accent.color) }
                 }
             }
@@ -199,7 +218,12 @@ private fun Header(library: (() -> Unit)?, feed: HomeFeed, moment: MarkState?, p
             }
         }
         Box(Modifier.weight(1f))
-        if (library != null) RoundButton(R.drawable.ph_images_square, say(R.string.library), library)
+        // The place people come back to says its name; a picture alone was not found.
+        if (library != null) Tap(library, Modifier.weight(1f, fill = false)) {
+            Row(Modifier.height(48.dp).clip(rounded(24.dp)).background(Night.Panel).padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Ic(R.drawable.ph_images_square, null, 24.dp); Text(say(R.string.library), color = Night.Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         RoundButton(R.drawable.ph_plugs_connected, say(R.string.connections), onConnections, dot = dot)
         RoundButton(R.drawable.ph_gear_six, say(R.string.settings), onYours)
     }

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
@@ -46,6 +47,18 @@ class ViewerTest {
         page(1).performTouchInput { down(center); up() }
         ui.mainClock.advanceTimeBy(900)
         ui.onNodeWithContentDescription("Back").assertIsDisplayed()
+    }
+
+    /** The controls come and go over a video: it keeps its place and its size, to the pixel. */
+    @Test fun aVideoNeverMovesForTheControls() {
+        ui.setContent { SiphonTheme(Look(motion = Motion.FULL)) { ViewerScreen(listOf(LibraryItem("content://x/v", "v.mp4", "video/mp4", 9, 1_790_000_000_000, "Film")), 0, { left++ }, {}, {}, {}) } }
+        val film = ui.onNodeWithContentDescription("Film, video")
+        val at = film.fetchSemanticsNode().boundsInRoot
+        repeat(2) {
+            film.performTouchInput { down(center); up() }
+            repeat(12) { ui.mainClock.advanceTimeBy(80); assertEquals(at, film.fetchSemanticsNode().boundsInRoot) }
+        }
+        assertEquals("in the middle", ui.onRoot().fetchSemanticsNode().boundsInRoot.center.y, at.center.y, 1f)
     }
 
     @Test fun doubleTapGoesCloserAndBack() {

@@ -103,7 +103,7 @@ private val KINDS get() = listOf(null to say(R.string.all), LibraryItem.Kind.VID
  * its picture filling up as the bytes land.
  */
 @Composable
-fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String> = emptySet(), arriving: List<UnifiedJob> = emptyList(), onJob: (UnifiedJob) -> Unit = {}, onHoldJob: (UnifiedJob) -> Unit = {}, onDo: (LibraryDeed, List<LibraryItem>) -> Unit = { _, _ -> }, pickedAtFirst: Set<String> = emptySet(), phone: PhoneSide? = null, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
+fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String> = emptySet(), arriving: List<UnifiedJob> = emptyList(), onJob: (UnifiedJob) -> Unit = {}, onHoldJob: (UnifiedJob) -> Unit = {}, onDo: (LibraryDeed, List<LibraryItem>) -> Unit = { _, _ -> }, pickedAtFirst: Set<String> = emptySet(), phone: PhoneSide? = null, offer: (@Composable () -> Unit)? = null, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
     // Holding one starts picking; then each tap adds or takes away, and dragging picks a whole run.
     var picked by remember { mutableStateOf(pickedAtFirst) }
     var sure by remember { mutableStateOf(false) }
@@ -133,14 +133,17 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
         if (!side) if (phone != null && !picking) Halves(phone, 28.sp, Modifier.padding(horizontal = 20.dp)) else Big(if (picking) pickedLine(chosen) else say(R.string.everything_kept), modifier = Modifier.padding(horizontal = 20.dp))
         AnimatedVisibility(find) { Field(query, { query = it }, say(R.string.find_hint), Modifier.padding(horizontal = 20.dp), focus = true) }
         if (phone?.shown == true) { Box(Modifier.weight(1f)) { phone.folders(query, cols) }; return@Column }
+        if (offer != null && !picking && !find) offer()
         SegBar(
             KINDS, KINDS[pager.targetPage].first,
             { k -> scope.launch { KINDS.indexOfFirst { it.first == k }.let { if (still) pager.scrollToPage(it) else pager.animateScrollToPage(it) } } },
             Modifier.padding(horizontal = 20.dp), at = { pager.currentPage + pager.currentPageOffsetFraction },
         )
+        // A film's subtitle files are part of the film; by themselves they are found under Files.
+        val quiet = remember(items) { items.orEmpty().let { all -> all.filter { it.kind == LibraryItem.Kind.VIDEO }.takeIf { all.any(::isWords) }.orEmpty().flatMap { v -> beside(v, all) }.mapTo(HashSet()) { it.uri } } }
         Box(Modifier.weight(1f)) { HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { p ->
             val kind = KINDS[p].first
-            val shown = remember(items, query) { items.orEmpty().distinctBy { it.key }.filter { (kind == null || it.kind == kind) && (query.isBlank() || it.title.contains(query.trim(), true) || it.source.orEmpty().contains(query.trim(), true)) } }
+            val shown = remember(items, query) { items.orEmpty().distinctBy { it.key }.filter { (kind != null || query.isNotBlank() || it.uri !in quiet) && (kind == null || it.kind == kind) && (query.isBlank() || it.title.contains(query.trim(), true) || it.source.orEmpty().contains(query.trim(), true)) } }
             val coming = remember(arriving, query) { arriving.filter { (kind == null || it.kind() == kind) && (query.isBlank() || it.displayTitle.contains(query.trim(), true) || it.url.contains(query.trim(), true)) } }
             if (items != null && shown.isEmpty() && coming.isEmpty()) Column(Modifier.fillMaxSize().padding(20.dp, 50.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
                 StreamMark(MarkState.REST, 120.dp)

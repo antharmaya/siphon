@@ -176,18 +176,19 @@ private fun PlayNow(f: InnerFile, onPlay: () -> Unit, bg: Color) {
 
 /** One file of a download, in a line: what it is, how much of it is here, and a way to play it now. */
 @Composable
-internal fun FileRow(f: InnerFile, onPlay: () -> Unit) {
+internal fun FileRow(f: InnerFile, saved: Boolean = false, onPlay: () -> Unit) {
     val here by animateFloatAsState(if (f.turn == Turn.NO) 0f else f.here, tween(LocalLook.current.ms(700)), label = "here")
     val may = f.path.isNotEmpty()
+    val plays = may && LibraryItem.kindOf("", f.name).let { it == LibraryItem.Kind.VIDEO || it == LibraryItem.Kind.SOUND }
     Tap({ if (may) onPlay() }, Modifier.fillMaxWidth(), enabled = may) {
         Row(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(Night.Panel).drawBehind {
             val w = size.width * here.coerceIn(0f, 1f)
-            drawRect(streamTint(2, .3f), Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - w else 0f, 0f), androidx.compose.ui.geometry.Size(w, size.height))
+            if (!saved) drawRect(streamTint(2, .3f), Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - w else 0f, 0f), androidx.compose.ui.geometry.Size(w, size.height))
         }.padding(12.dp, 10.dp, 18.dp, 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            if (may) PlayNow(f, onPlay, Night.PanelHigh) else Box(Modifier.size(48.dp), Alignment.Center) { Ic(face(LibraryItem.kindOf("", f.name)), null, 22.dp, Night.Muted) }
+            if (plays) PlayNow(f, onPlay, Night.PanelHigh) else Box(Modifier.size(48.dp), Alignment.Center) { Ic(face(LibraryItem.kindOf("", f.name)), null, 22.dp, Night.Muted) }
             Column(Modifier.weight(1f)) {
                 Text(f.name.substringAfterLast('/'), color = Night.Ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Say(listOf(SiphonFormatters.formatBytes(f.size), stands(f)).row(), size = 14.sp, maxLines = 1)
+                Say(listOfNotNull(SiphonFormatters.formatBytes(f.size), if (saved) null else stands(f)).row(), size = 14.sp, maxLines = 1)
             }
         }
     }

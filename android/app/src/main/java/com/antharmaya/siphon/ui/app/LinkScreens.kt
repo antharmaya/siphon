@@ -240,7 +240,7 @@ fun LookScreen(
             Column((if (side) Modifier.align(Alignment.End).fillMaxWidth(.55f) else Modifier.fillMaxWidth()).weight(1f), Arrangement.Bottom) {
                 Column(Modifier.fillMaxWidth().weight(1f, fill = false).grows().verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
                     if (url == null) {
-                        Big(say(R.string.where_is_it))
+                        Big(say(R.string.paste_link))
                         Field(typed, { typed = it }, say(R.string.type_link), focus = true, keyboard = KeyboardType.Uri)
                         SmallButton(say(R.string.open_torrent), { onOpenFile { typed = it } }, ink = Night.Ink)
                     } else {

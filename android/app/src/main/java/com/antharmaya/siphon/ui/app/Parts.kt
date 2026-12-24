@@ -96,7 +96,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import coil3.video.videoFrameMillis
 import com.antharmaya.siphon.data.LibraryItem
 import com.antharmaya.siphon.model.Tone
 import com.antharmaya.siphon.ui.engine.Streams
@@ -298,9 +297,9 @@ fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     MainButton(text, onClick, modifier, icon, bg = Night.Panel, ink = ink)
 
 @Composable
-fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, ink: Color = LocalLook.current.accent.color, enabled: Boolean = true) =
+fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, ink: Color = LocalLook.current.accent.color, enabled: Boolean = true, bg: Color = Night.Panel) =
     Tap(onClick, modifier, enabled = enabled) {
-        Text(text, Modifier.clip(rounded(24.dp)).background(Night.Panel).heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 13.dp), if (enabled) ink else Night.Muted, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+        Text(text, Modifier.clip(rounded(24.dp)).background(bg).heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 13.dp), if (enabled) ink else Night.Muted, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
     }
 
 /**
@@ -407,7 +406,7 @@ private fun BoxScope.Art(models: List<String>, seed: String, kind: LibraryItem.K
         val a by animateFloatAsState(if (shown) 1f else 0f, tween(ms), label = "arrive")
         val ctx = LocalContext.current
         AsyncImage(
-            remember(model) { ImageRequest.Builder(ctx).data(model).videoFrameMillis(2000).build() },
+            remember(model) { ImageRequest.Builder(ctx).data(model).build() },
             contentDescription = null,
             modifier = Modifier.matchParentSize().graphicsLayer { alpha = a; val z = if (scale == ContentScale.Crop) 1.07f - .07f * a else 1f; scaleX = z; scaleY = z },
             contentScale = scale, colorFilter = filter, onSuccess = { shown = true }, onError = { shown = false; n++ },

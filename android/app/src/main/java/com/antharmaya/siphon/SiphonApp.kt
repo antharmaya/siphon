@@ -8,7 +8,7 @@ import android.os.Build
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import coil3.video.VideoFrameDecoder
+import com.antharmaya.siphon.ui.app.BrightFrame
 import com.antharmaya.siphon.data.SiphonRepository
 import com.antharmaya.siphon.engine.WhyClosed
 import com.antharmaya.siphon.engine.guarded
@@ -30,7 +30,7 @@ class SiphonApp : Application() {
         SingletonImageLoader.setSafe { ctx ->
             ImageLoader.Builder(ctx).components {
                 add(OkHttpNetworkFetcherFactory(callFactory = { OkHttpClient().guarded() }))
-                add(VideoFrameDecoder.Factory())
+                add(BrightFrame())
                 if (Build.VERSION.SDK_INT >= 29) add(com.antharmaya.siphon.data.PhoneThumbs.Factory())
             }.build()
         }

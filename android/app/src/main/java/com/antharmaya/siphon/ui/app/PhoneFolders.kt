@@ -89,6 +89,16 @@ fun GalleryToggle(prefs: SiphonPrefs) {
     Toggle(say(R.string.gallery), say(R.string.gallery_line), on) { if (it) ask() else { on = false; prefs.phoneGallery = false } }
 }
 
+/** Said once in the library, where someone looks for it. Nothing of the phone is read before Android asks and they agree. */
+@Composable
+internal fun GalleryOffer(onYes: () -> Unit, onNo: () -> Unit, modifier: Modifier = Modifier) = Column(modifier.fillMaxWidth().clip(rounded(28.dp)).background(Night.Panel).padding(18.dp), Arrangement.spacedBy(14.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Ic(R.drawable.ph_images_square, null, 26.dp)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) { Say(say(R.string.gallery), Night.Ink, 17.sp, FontWeight.SemiBold); Say(say(R.string.gallery_line), size = 14.5.sp) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { SmallButton(say(R.string.turn_on), onYes, bg = Night.PanelHigh); SmallButton(say(R.string.not_now), onNo, ink = Night.Ink, bg = Night.PanelHigh) }
+}
+
 /** "Siphon   This phone": the headline is the switch between the two. */
 @Composable
 internal fun Halves(phone: PhoneSide, most: TextUnit, modifier: Modifier = Modifier) = BoxWithConstraints(modifier) { Row(Modifier, Arrangement.spacedBy(22.dp), Alignment.CenterVertically) {

@@ -3,6 +3,8 @@ package com.antharmaya.siphon.ui.app
 import android.content.Context
 import android.view.accessibility.CaptioningManager
 import androidx.annotation.OptIn
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +25,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -169,8 +173,8 @@ internal fun Pickable(name: String, on: Boolean, onPick: () -> Unit) = Tap(onPic
 }
 
 /**
- * The words, on the lower edge of the picture wherever that is now: [shape] is the video's, [low] what the
- * controls take below it. As large as the phone's caption settings say. Subtitles that are pictures are put where they were made for.
+ * The words, on the lower edge of the picture: [shape] is the video's, [low] how far up the controls reach now.
+ * Only words the controls would cover step up, just above them. As large as the phone's caption settings say. Subtitles that are pictures are put where they were made for.
  */
 @Composable
 fun Subtitles(cues: List<Cue>, shape: Float, low: Dp, large: Boolean, own: Float = 1f) {
@@ -178,12 +182,12 @@ fun Subtitles(cues: List<Cue>, shape: Float, low: Dp, large: Boolean, own: Float
     val c = LocalContext.current
     val scale = remember { runCatching { c.getSystemService(CaptioningManager::class.java)?.fontScale }.getOrNull()?.coerceIn(.6f, 2f) ?: 1f }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val room = maxHeight - low
-        val high = minOf(room, maxWidth / shape)
+        val high = minOf(maxHeight, maxWidth / shape)
         val wide = high * shape
-        val top = (room - high) / 2
+        val top = (maxHeight - high) / 2
         val said = cues.mapNotNull { it.text?.toString()?.trim()?.takeIf(String::isNotEmpty) }.distinct().joinToString("\n")
-        if (said.isNotEmpty()) Box(Modifier.align(Alignment.BottomCenter).padding(start = 20.dp, end = 20.dp, bottom = maxOf(maxHeight - top - high + 10.dp, 22.dp))) {
+        val up by animateDpAsState(maxOf(top + 10.dp, 22.dp, low), tween(LocalLook.current.ms(200)), label = "words")
+        if (said.isNotEmpty()) Box(Modifier.align(Alignment.BottomCenter).padding(start = 20.dp, end = 20.dp, bottom = up)) {
             val size = (if (large) 21.sp else 17.sp) * scale * own
             Text(said, Modifier.clip(rounded(12.dp)).background(Color.Black.copy(alpha = .62f)).padding(12.dp, 5.dp), Color.White, fontSize = size, lineHeight = size * 1.36f, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
@@ -193,7 +197,62 @@ fun Subtitles(cues: List<Cue>, shape: Float, low: Dp, large: Boolean, own: Float
             val h = w * (b.height.toFloat() / b.width.coerceAtLeast(1))
             val x = (maxWidth - wide) / 2 + wide * (if (q.position == Cue.DIMEN_UNSET) .5f else q.position) - when (q.positionAnchor) { Cue.ANCHOR_TYPE_MIDDLE -> w / 2; Cue.ANCHOR_TYPE_END -> w; else -> if (q.position == Cue.DIMEN_UNSET) w / 2 else 0.dp }
             val y = top + high * (if (q.line == Cue.DIMEN_UNSET) .84f else q.line) - when (q.lineAnchor) { Cue.ANCHOR_TYPE_MIDDLE -> h / 2; Cue.ANCHOR_TYPE_END -> h; else -> 0.dp }
-            Image(remember(b) { b.asImageBitmap() }, null, Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(x, y).width(w), contentScale = ContentScale.FillWidth)
+            val free = if (low > 0.dp && y > maxHeight / 2) minOf(y, maxHeight - low - h).coerceAtLeast(0.dp) else y
+            Image(remember(b) { b.asImageBitmap() }, null, Modifier.align(AbsoluteAlignment.TopLeft).absoluteOffset(x, free).width(w), contentScale = ContentScale.FillWidth)
         }
     }
+}
+
+private val WORDS = mapOf("srt" to androidx.media3.common.MimeTypes.APPLICATION_SUBRIP, "vtt" to androidx.media3.common.MimeTypes.TEXT_VTT, "ass" to androidx.media3.common.MimeTypes.TEXT_SSA, "ssa" to androidx.media3.common.MimeTypes.TEXT_SSA)
+
+fun isWords(i: LibraryItem) = i.name.substringAfterLast('.', "").lowercase(Locale.ROOT) in WORDS
+
+/** Subtitle files that belong to [film]: they carry its name, or came with it in a download that holds no other film. */
+fun beside(film: LibraryItem, all: List<LibraryItem>): List<LibraryItem> {
+    if (film.kind != LibraryItem.Kind.VIDEO) return emptyList()
+    val name = film.name.substringBeforeLast('.')
+    val only = film.url != null && all.count { it.url == film.url && it.kind == LibraryItem.Kind.VIDEO } == 1
+    return all.filter { w -> isWords(w) && ((only && w.url == film.url) || (w.name.startsWith(name, true) && w.name.getOrNull(name.length)?.isLetterOrDigit() == false)) }.take(40)
+}
+
+/** "Film.en.srt" and "English.srt" are English; null when the name doesn't say. */
+fun tongueOf(name: String): String? {
+    val last = name.substringBeforeLast('.').split('.', '_', '-', ' ', '(', ')', '[', ']').lastOrNull { it.isNotBlank() && it.lowercase(Locale.ROOT) !in setOf("forced", "sdh", "cc", "full") || it == name.substringBeforeLast('.') } ?: return null
+    val said = last.lowercase(Locale.ROOT)
+    return Locale.getISOLanguages().firstOrNull { it == said } ?: LONG[said]
+}
+
+private val LONG by lazy { Locale.getISOLanguages().flatMap { l -> Locale.forLanguageTag(l).let { t -> listOfNotNull(t.getDisplayLanguage(Locale.ENGLISH).lowercase(Locale.ROOT), runCatching { t.isO3Language }.getOrNull()).map { it to l } } }.toMap() }
+
+/** What the player is given: the file, its subtitle files, and what the phone may show of it on the lock screen. */
+@OptIn(UnstableApi::class)
+internal fun played(i: LibraryItem, words: List<LibraryItem>): androidx.media3.common.MediaItem = androidx.media3.common.MediaItem.Builder().setUri(i.uri)
+    .setSubtitleConfigurations(words.map { w ->
+        val tongue = tongueOf(w.name)
+        androidx.media3.common.MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(w.uri)).setMimeType(WORDS[w.name.substringAfterLast('.').lowercase(Locale.ROOT)]).setLanguage(tongue).setLabel(if (tongue == null) w.name.substringBeforeLast('.') else null).build()
+    })
+    // Only a picture that is on this phone: the lock screen is no reason to ask a site for one.
+    .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setTitle(i.title).setArtist(i.source).setArtworkUri(i.pictures.firstOrNull { i.kind == LibraryItem.Kind.SOUND && (it.startsWith("file:") || it.startsWith("content:")) }?.let(android.net.Uri::parse)).build())
+    .build()
+
+/**
+ * A video that plays goes on in a small window when someone leaves the app, where the phone can do that. True while it is that window.
+ * [spot]: where the video is now, so it shrinks from there.
+ */
+@Composable
+internal fun floating(act: androidx.activity.ComponentActivity?, plays: Boolean, shape: Float, spot: android.graphics.Rect?): Boolean {
+    if (act == null || !remember { act.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE) }) return false
+    var small by remember { androidx.compose.runtime.mutableStateOf(act.isInPictureInPictureMode) }
+    fun params(on: Boolean) = android.app.PictureInPictureParams.Builder()
+        .setAspectRatio(android.util.Rational((shape.coerceIn(.42f, 2.38f) * 1000).roundToInt(), 1000)).setSourceRectHint(spot)
+        .apply { if (android.os.Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(on) }.build()
+    androidx.compose.runtime.LaunchedEffect(plays, shape, spot, small) { if (!small) runCatching { act.setPictureInPictureParams(params(plays)) } }
+    val now by androidx.compose.runtime.rememberUpdatedState(plays)
+    androidx.compose.runtime.DisposableEffect(act) {
+        val turned = androidx.core.util.Consumer<androidx.core.app.PictureInPictureModeChangedInfo> { small = it.isInPictureInPictureMode }
+        val leaves = Runnable { if (android.os.Build.VERSION.SDK_INT < 31 && now) runCatching { act.enterPictureInPictureMode(params(true)) } }
+        act.addOnPictureInPictureModeChangedListener(turned); act.addOnUserLeaveHintListener(leaves)
+        onDispose { act.removeOnPictureInPictureModeChangedListener(turned); act.removeOnUserLeaveHintListener(leaves); runCatching { act.setPictureInPictureParams(params(false)) } }
+    }
+    return small
 }

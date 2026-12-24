@@ -197,8 +197,6 @@ private fun LookPart(look: Look, prefs: SiphonPrefs, onLook: (Look) -> Unit) = C
     SegBar(HomeStyle.entries.map { it to it.label }, look.home, { onLook(look.copy(home = it)) })
     Label(say(R.string.beside_paste))
     SegBar(Beside.entries.map { it to it.label }, look.beside, { onLook(look.copy(beside = it)) })
-    Gap(14.dp)
-    GalleryToggle(prefs)
     Label(say(R.string.which_side))
     SegBar(Hand.entries.map { it to it.label }, look.hand, { onLook(look.copy(hand = it)) })
     Label(say(R.string.playing_speed))
@@ -291,6 +289,9 @@ private fun Lanes(c: Choices) {
 
 @Composable
 private fun FilesPart(prefs: SiphonPrefs, hasVault: Boolean, c: Choices, set: (Choices) -> Unit) = Column {
+    // First, since it is the one people look for: what the library shows.
+    Gap(14.dp)
+    GalleryToggle(prefs)
     Label(say(R.string.folders))
     SegBar(Choices.Folders.entries.map { it to it.label }, c.folders, { set(c.copy(folders = it)) })
     Say(when (c.folders) { Choices.Folders.ONE -> say(R.string.folders_one_long); Choices.Folders.KIND -> say(R.string.folders_kind_long); Choices.Folders.SITE -> say(R.string.folders_site_long) }, size = 14.5.sp, modifier = Modifier.padding(6.dp, 8.dp))

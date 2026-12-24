@@ -164,6 +164,10 @@ class SiphonPrefs(private val context: Context) {
         set(value) = prefs.edit { putInt("library_columns", value.coerceIn(2, 5)) }
 
     /** The phone's own videos and photos in the library. Off until someone wants it: Siphon is for downloads first. */
+    /** Someone said "Not now" to the phone's gallery in the library; it stays in Settings. */
+    var galleryDeclined: Boolean
+        get() = prefs.getBoolean("gallery_declined", false)
+        set(value) = prefs.edit { putBoolean("gallery_declined", value) }
     var phoneGallery: Boolean
         get() = prefs.getBoolean("phone_gallery", false)
         set(value) = prefs.edit { putBoolean("phone_gallery", value) }

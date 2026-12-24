@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.antharmaya.siphon.R
+import com.antharmaya.siphon.data.LibraryItem
 import com.antharmaya.siphon.model.FailureReason
 import com.antharmaya.siphon.model.HomeItem
 import com.antharmaya.siphon.model.JobOrigin
@@ -141,6 +142,8 @@ fun JobScreen(
     reins: com.antharmaya.siphon.model.Reins? = null,
     /** One of its files, played while it arrives. */
     onPlay: (com.antharmaya.siphon.model.InnerFile) -> Unit = {},
+    /** One of its files, once they are saved. */
+    onOpenOne: (com.antharmaya.siphon.model.SavedFileRef) -> Unit = {},
 ) {
     val w = JobWords.of(job)
     var log by rememberSaveable { mutableStateOf(false) }
@@ -182,7 +185,12 @@ fun JobScreen(
                         if (FailureReason.needsSignIn(job.error)) Say(say(R.string.sign_in_hint), size = 16.sp)
                         if (job.tried.isNotEmpty()) triedWords(job.tried.map { it.first })?.let { Say(it, size = 15.sp) }
                     }
-                    job.status == "done" -> Facts(job)
+                    job.status == "done" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // Every file in it, what plays first. Each opens by itself.
+                        if (job.isBox()) remember(job.savedFiles) { job.savedFiles.sortedBy { listOf(LibraryItem.Kind.VIDEO, LibraryItem.Kind.SOUND, LibraryItem.Kind.PHOTO, LibraryItem.Kind.FILE).indexOf(LibraryItem.kindOf(it.mimeType, it.name)) }.take(200) }
+                            .forEachIndexed { i, f -> FileRow(com.antharmaya.siphon.model.InnerFile(i, f.name, f.sizeBytes ?: 0, 1f, com.antharmaya.siphon.model.Turn.YES, f.name, true), saved = true) { onOpenOne(f) } }
+                        Facts(job)
+                    }
                     inside != null && inside.map.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         PieceMap(inside)
                         Say(listOf(inside.giversSay, inside.says).firstOrNull { it.isNotBlank() } ?: w.text, size = 15.sp)

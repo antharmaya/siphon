@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -153,7 +154,10 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         var onPhone by rememberSaveable { mutableStateOf(false) }
         var phone by remember { mutableStateOf<List<LibraryItem>?>(null) }
         val app = androidx.compose.ui.platform.LocalContext.current
-        val wanted = remember(stack.last()) { repo.prefs.phoneGallery }
+        var answered by remember { mutableIntStateOf(0) } // the offer in the library
+        val wanted = remember(stack.last(), answered) { repo.prefs.phoneGallery }
+        val offered = remember(stack.last(), answered) { !repo.prefs.phoneGallery && !repo.prefs.galleryDeclined }
+        val turnOn = rememberGalleryAsk { if (it != PhoneGallery.May.NONE) { repo.prefs.phoneGallery = true; onPhone = true; answered++ } }
         val may = remember(stack.last(), here, wanted) { if (wanted) PhoneGallery.may(app) else PhoneGallery.May.NONE }
         suspend fun readPhone() { phone = PhoneGallery.load(app) }
         LaunchedEffect(wanted, onPhone, here, may, stack.last() is Screen.Library) { if (!wanted) { onPhone = false; phone = null } else if (onPhone && here && may != PhoneGallery.May.NONE && (stack.last() is Screen.Library || stack.last() is Screen.Folder)) readPhone() }
@@ -167,15 +171,15 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         }
         val moment = rememberMoment(state.jobs, feed, repo)
 
-        fun openFiles(j: UnifiedJob) {
+        fun openFiles(j: UnifiedJob, at: String? = null) {
             scope.launch {
                 val all = repo.library().also { library = it }
                 val mine = all.filter { i -> j.savedFiles.any { it.uri == i.uri } }
-                if (mine.isEmpty()) repo.showBanner(say(R.string.file_gone)) else go(Screen.Viewer(mine.map { it.uri }, mine[0].uri))
+                if (mine.isEmpty()) repo.showBanner(say(R.string.file_gone)) else go(Screen.Viewer(mine.map { it.uri }, (mine.firstOrNull { it.uri == (at ?: j.lead()?.uri) } ?: mine[0]).uri))
             }
         }
         fun openItem(i: HomeItem) {
-            if (i is HomeItem.Many) go(Screen.Group(i.id)) else i.jobs[0].let { j -> if (j.status == "done" && j.savedFiles.isNotEmpty()) openFiles(j) else go(Screen.Job(j.key)) }
+            if (i is HomeItem.Many) go(Screen.Group(i.id)) else i.jobs[0].let { j -> if (j.status == "done" && j.savedFiles.isNotEmpty() && !j.isBox()) openFiles(j) else go(Screen.Job(j.key)) }
         }
 
         BackHandler(stack.size > 1) { back() }
@@ -268,7 +272,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     if (on) androidx.compose.runtime.DisposableEffect(j.id) { com.antharmaya.siphon.model.Insides.watch(j.id); onDispose { com.antharmaya.siphon.model.Insides.leave(j.id) } }
                                     if (j == null) LaunchedEffect(Unit) { if (stack.last() == s) back() } else JobScreen(
                                         j, j.id in state.pullingBoxIds, repo::fetchBoxLog, ::back, { repo.pauseJob(j) }, { repo.resumeJob(j) }, { repo.retryJob(j) }, { back(); repo.deleteJob(j) },
-                                        onReview = { review = j.key }, onSignIn = { go(Screen.Browser(j.url, j.key)) }, onBring = { repo.pullBoxJobToDevice(j) }, onOpenFiles = { openFiles(j) }, onFinish = { repo.finishJob(j) }, onTake = { repo.takeFrom(j, it) }, onBrowse = { go(Screen.Browser(it)) },
+                                        onReview = { review = j.key }, onSignIn = { go(Screen.Browser(j.url, j.key)) }, onBring = { repo.pullBoxJobToDevice(j) }, onOpenFiles = { openFiles(j) }, onOpenOne = { openFiles(j, it.uri) }, onFinish = { repo.finishJob(j) }, onTake = { repo.takeFrom(j, it) }, onBrowse = { go(Screen.Browser(it)) },
                                         inside = if (on) insides[j.id] else null, reins = com.antharmaya.siphon.model.Insides.reins(j.id),
                                         onPlay = { f ->
                                             // Left out until now: whoever plays it wants it.
@@ -288,7 +292,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                 is Screen.Arriving -> ViewerScreen(listOf(s.item), 0, ::back, null, null, null, onPace = { look = look.copy(pace = it); look.save(repo.prefs) })
                                 is Screen.Viewer -> {
                                     val items = remember(library, phone, s) { (library.orEmpty() + phone.orEmpty()).associateBy { it.uri }.let { all -> s.uris.mapNotNull(all::get) } }
-                                    ViewerScreen(items, items.indexOfFirst { it.uri == s.start }.coerceAtLeast(0), ::back, onPace = { look = look.copy(pace = it); look.save(repo.prefs) }, onShare = { repo.shareSavedFile(it.uri, it.mimeType) }, onOpenWith = { repo.openSavedFile(it.uri, it.mimeType) }, onDelete = { i ->
+                                    ViewerScreen(items, items.indexOfFirst { it.uri == s.start }.coerceAtLeast(0), ::back, words = { f -> beside(f, library.orEmpty()) }, onPace = { look = look.copy(pace = it); look.save(repo.prefs) }, onShare = { repo.shareSavedFile(it.uri, it.mimeType) }, onOpenWith = { repo.openSavedFile(it.uri, it.mimeType) }, onDelete = { i ->
                                         if (i.folder != null) deleteOnPhone(listOf(i)) else scope.launch {
                                             if (repo.deleteSaved(i)) { library = repo.library(); repo.showBanner(say(R.string.deleted_x, i.title)) } else repo.showBanner(say(R.string.delete_refused))
                                         }
@@ -296,7 +300,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         i.url?.let { u -> repo.submitGrab(GrabOptions(u, preset = com.antharmaya.siphon.model.SiphonPreset.FIT, title = i.title, thumb = i.pictures.firstOrNull()), rememberChoices = false); homeNow(); repo.showBanner(say(R.string.getting_fits)) }
                                     }
                                 }
-                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = ::doWith, phone = PhoneSide(onPhone, { onPhone = it }) { q, cols -> PhoneFolders(phone, may, q, cols, askPhone) { go(Screen.Folder(it.id)) } }.takeIf { wanted }) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
+                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = ::doWith, phone = PhoneSide(onPhone, { onPhone = it }) { q, cols -> PhoneFolders(phone, may, q, cols, askPhone) { go(Screen.Folder(it.id)) } }.takeIf { wanted }, offer = if (offered) ({ GalleryOffer(turnOn, { repo.prefs.galleryDeclined = true; answered++ }, Modifier.padding(horizontal = 20.dp)) }) else null) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
                                 is Screen.Folder -> remember(phone, s.id) { phone?.let(PhoneGallery::albums)?.firstOrNull { it.id == s.id } }?.let { a -> AlbumScreen(a, repo.prefs, ::back, ::doWith) { i -> go(Screen.Viewer(a.items.map { it.uri }, i.uri)) } }
                                     ?: LaunchedEffect(phone) { if (phone != null) back() }
                                 Screen.Connections -> ConnectionsScreen(repo.prefs, state, ::back, { go(Screen.Browser("https://duckduckgo.com")) }, { go(Screen.Pair) }, { repo.connectBoxStream() }, { repo.disconnectBox() }, { c, r -> repo.updateBoxSettings(c, r) }, { waiting = null; go(Screen.AddPlace) }, repo::savePlaces)

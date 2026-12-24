@@ -86,7 +86,7 @@ class WalkTest {
         text("Where is it?").assertIsDisplayed()
         button("Back").tap()
         button("Back").tap()
-        button("Library").tap()
+        text("Library").tap()
         text("Everything you kept").assertIsDisplayed()
         text("Sound").tap()
         text("Everything you kept").assertIsDisplayed()
@@ -108,7 +108,7 @@ class WalkTest {
         button("Back").tap()
         text("Found something worth keeping?").assertIsDisplayed()
         text("Paste a link").tap()
-        text("Where is it?").assertIsDisplayed()
+        text("Paste or type the link").assertIsDisplayed()
         button("Close").tap()
         text("Paste a link").assertIsDisplayed()
     }

@@ -12,7 +12,6 @@ import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -68,7 +67,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -99,6 +101,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.antharmaya.siphon.R
@@ -124,7 +127,7 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onShare: ((LibraryItem) -> Unit)?, onOpenWith: ((LibraryItem) -> Unit)?, onDelete: ((LibraryItem) -> Unit)?, onPace: (Pace) -> Unit = {}, onFit: ((LibraryItem) -> Unit)? = null) {
+fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onShare: ((LibraryItem) -> Unit)?, onOpenWith: ((LibraryItem) -> Unit)?, onDelete: ((LibraryItem) -> Unit)?, onPace: (Pace) -> Unit = {}, /** The subtitle files that belong to a video. */ words: (LibraryItem) -> List<LibraryItem> = { emptyList() }, onFit: ((LibraryItem) -> Unit)? = null) {
     if (items.isEmpty()) { LaunchedEffect(Unit) { onBack() }; return }
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -135,7 +138,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     val item = items[pager.currentPage.coerceIn(0, items.lastIndex)]
     val looks = item.kind == LibraryItem.Kind.PHOTO || item.kind == LibraryItem.Kind.VIDEO
     val player = remember {
-        ExoPlayer.Builder(ctx).setHandleAudioBecomingNoisy(true)
+        ExoPlayer.Builder(ctx).setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_LOCAL)
             .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ctx).setDataSourceFactory(com.antharmaya.siphon.engine.ArrivingSource.Factory(ctx)))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true).build()
     }
@@ -150,6 +153,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     var letters by remember { mutableStateOf(watching.size) }
     var ready by remember { mutableStateOf(false) }
     var waits by remember { mutableStateOf(false) } // for a part that is still being downloaded
+    var asked by remember { mutableStateOf(false) } // to play, whether it can already or not
     var aspect by remember { mutableFloatStateOf(16f / 9) }
     var broken by remember { mutableStateOf<String?>(null) }
     // Read only where they are shown, so the time ticking on redraws the clock and nothing else.
@@ -168,25 +172,19 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     var details by remember { mutableStateOf(false) }
     var sure by remember(item.uri) { mutableStateOf(false) }
     var jumped by remember { mutableStateOf<Pair<Int, Int>?>(null) } // which way, and how often in a row
+    var spot by remember { mutableStateOf<android.graphics.Rect?>(null) } // where the video is, for the small window it may turn into
     val zooms = remember { mutableStateMapOf<String, ZoomState>() }
     fun zoom(i: LibraryItem) = zooms.getOrPut(i.uri) { ZoomState() }
-    val shown = bars || !looks || spoken
+    val act = ctx as? Activity
+    val small = floating(act as? androidx.activity.ComponentActivity, item.kind == LibraryItem.Kind.VIDEO && playing && broken == null, aspect, spot)
+    val shown = (bars || !looks || spoken) && !small
+    var covered by remember { mutableStateOf(0.dp) } // how far up the controls reach, for the subtitles
+    val density = LocalDensity.current
+    // What a person asked for: it plays, or will by itself once the part it waits for is here.
+    val wanted = playing || (waits && asked)
 
-    DisposableEffect(Unit) {
-        val l = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!dragging) playing = isPlaying; view.keepScreenOn = isPlaying || dragging }
-            override fun onCues(g: androidx.media3.common.text.CueGroup) { cues = g.cues }
-            override fun onTracksChanged(now: androidx.media3.common.Tracks) { tracks = now }
-            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) bars = true; waits = state == Player.STATE_BUFFERING && loaded?.let { com.antharmaya.siphon.engine.Arrivals.isOne(it.uri) } == true }
-            override fun onRenderedFirstFrame() { ready = true }
-            override fun onVideoSizeChanged(v: VideoSize) { if (v.width > 0 && v.height > 0) aspect = v.width * v.pixelWidthHeightRatio / v.height }
-            override fun onPlayerError(error: PlaybackException) { broken = if (error.errorCode in 2000..2999 && loaded?.let { com.antharmaya.siphon.engine.Arrivals.isOne(it.uri) } == true) say(R.string.tor_stopped) else say(R.string.too_much); bars = true }
-        }
-        player.addListener(l)
-        onDispose { view.keepScreenOn = false; player.removeListener(l); loaded?.let { watching.leave(it, player.currentPosition, player.duration) }; player.release() }
-    }
-    LaunchedEffect(pager.settledPage, items) {
-        val i = items.getOrNull(pager.settledPage) ?: return@LaunchedEffect
+    /** Puts one on: what was playing is left where it was. */
+    fun put(i: LibraryItem) {
         ready = false; broken = null; at.longValue = 0; length.longValue = i.durationMs ?: 0; details = false; pacing = false; aspect = 16f / 9
         zooms.keys.filter { it != i.uri }.forEach(zooms::remove)
         loaded?.let { watching.leave(it, player.currentPosition, player.duration) }
@@ -195,10 +193,34 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
             val from = watching.left(i)
             player.speaks(watching)
             loaded = i; waits = false
-            player.setMediaItem(MediaItem.fromUri(i.uri), from); player.prepare(); player.play()
+            player.setMediaItem(played(i, words(i)), from); player.prepare(); player.play()
             at.longValue = from; resumed = from > 0
         }
     }
+    val all by rememberUpdatedState(items)
+    /** The next song by itself, also when nobody is looking. */
+    fun goOn() {
+        val n = all.indexOfFirst { it.uri == loaded?.uri }
+        val next = all.getOrNull(n + 1)?.takeIf { n >= 0 && loaded?.kind == LibraryItem.Kind.SOUND && it.kind == LibraryItem.Kind.SOUND } ?: return
+        put(next)
+        scope.launch { pager.scrollToPage(n + 1) }
+    }
+
+    DisposableEffect(Unit) {
+        val l = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!dragging) playing = isPlaying; view.keepScreenOn = isPlaying || dragging }
+            override fun onPlayWhenReadyChanged(on: Boolean, reason: Int) { asked = on }
+            override fun onCues(g: androidx.media3.common.text.CueGroup) { cues = g.cues }
+            override fun onTracksChanged(now: androidx.media3.common.Tracks) { tracks = now }
+            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) { bars = true; goOn() }; waits = state == Player.STATE_BUFFERING && loaded?.let { com.antharmaya.siphon.engine.Arrivals.isOne(it.uri) } == true }
+            override fun onRenderedFirstFrame() { ready = true }
+            override fun onVideoSizeChanged(v: VideoSize) { if (v.width > 0 && v.height > 0) aspect = v.width * v.pixelWidthHeightRatio / v.height }
+            override fun onPlayerError(error: PlaybackException) { broken = say(if (error.errorCode !in 2000..2999) R.string.too_much else if (loaded?.let { com.antharmaya.siphon.engine.Arrivals.isOne(it.uri) } == true) R.string.tor_stopped else R.string.file_didnt_open); bars = true }
+        }
+        player.addListener(l)
+        onDispose { view.keepScreenOn = false; player.removeListener(l); loaded?.let { watching.leave(it, player.currentPosition, player.duration) }; player.release() }
+    }
+    LaunchedEffect(pager.settledPage, items) { items.getOrNull(pager.settledPage)?.let { if (loaded?.uri != it.uri) put(it) } }
     LaunchedEffect(playing) { while (true) { at.longValue = player.currentPosition; if (player.duration > 0) length.longValue = player.duration; if (!playing) break; delay(200) } }
     // Kept as it goes too, in case the phone ends the app.
     LaunchedEffect(playing, loaded) { while (true) { loaded?.let { if (player.duration > 0) watching.leave(it, player.currentPosition, player.duration) }; if (!playing) break; delay(5_000) } }
@@ -206,9 +228,12 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     LaunchedEffect(bars, playing, details, sure, pacing, speed, item.uri, dragging, choosing) { if (bars && playing && !details && !sure && !pacing && !dragging && !choosing && !spoken && item.kind == LibraryItem.Kind.VIDEO) { delay(3200); bars = false } }
     LaunchedEffect(speed, held) { player.setPlaybackSpeed((held ?: speed) / 10f) }
     LaunchedEffect(jumped) { if (jumped != null) { delay(700); jumped = null } }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player.pause() }
+    // A video that can't be seen waits. A sound goes on, and the phone shows it.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (loaded?.kind != LibraryItem.Kind.SOUND) player.pause() }
+    var told by remember { mutableStateOf(false) }
+    if (playing) SideEffect { told = true }
+    if (told && act != null) DisposableEffect(Unit) { val s = runCatching { com.antharmaya.siphon.Playback.begin(act, player) }.getOrNull(); onDispose { s?.let { com.antharmaya.siphon.Playback.end(ctx, it) } } }
 
-    val act = ctx as? Activity
     val window = remember(act) { act?.window?.let { WindowCompat.getInsetsController(it, view) } }
     DisposableEffect(filled) {
         if (filled && aspect > 1f) act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -223,7 +248,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     val pull = remember { Animatable(0f) }
     fun away() = (abs(pull.value) / 900f).coerceIn(0f, 1f)
     val resting by remember { derivedStateOf { away() < .04f } }
-    val toggle = { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); if (player.isPlaying) player.pause() else player.play() }
+    val toggle = { if (player.playbackState == Player.STATE_ENDED) { player.seekTo(0); player.play() } else if (player.playWhenReady) player.pause() else player.play() }
     /** To the one before (-1) or after (1); false when there is none. */
     fun turn(way: Int): Boolean {
         val to = pager.currentPage + way
@@ -234,10 +259,12 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     /** Dragged through: null when let go. The player shows each place as the finger gets there. */
     fun drag(to: Long?) {
         if (item.kind != LibraryItem.Kind.VIDEO) return
-        if (to != null) { if (!dragging) { dragging = true; player.setScrubbingModeEnabled(true) }; player.seekTo(to) }
+        // To an exact place, everything since the last whole picture must be here first: up to ten seconds of film.
+        if (to != null) { if (!dragging) { player.setSeekParameters(if (com.antharmaya.siphon.engine.Arrivals.isOne(item.uri)) SeekParameters.CLOSEST_SYNC else SeekParameters.EXACT); dragging = true; player.setScrubbingModeEnabled(true) }; player.seekTo(to) }
         else if (dragging) { player.setScrubbingModeEnabled(false); dragging = false; playing = player.isPlaying }
     }
     fun jump(way: Int) {
+        player.setSeekParameters(SeekParameters.EXACT)
         val to = (player.currentPosition + way * 10_000L).coerceIn(0, if (player.duration > 0) player.duration else Long.MAX_VALUE)
         player.seekTo(to); at.longValue = to
         jumped = way to (jumped?.takeIf { it.first == way }?.second ?: 0) + 1
@@ -257,9 +284,8 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                 },
                 if (beside) Alignment.CenterStart else Alignment.Center,
             ) {
-                // With the controls gone the video moves to the middle of the screen.
-                val low by animateDpAsState(if (i.kind == LibraryItem.Kind.PHOTO || full || (i.kind == LibraryItem.Kind.VIDEO && !shown)) 0.dp else 250.dp, tween(LocalLook.current.ms(260)), label = "room")
-                val size = if (beside) Modifier.sides().fillMaxWidth(.44f) else if (looks) Modifier.fillMaxSize().padding(bottom = low) else Modifier.fillMaxWidth().padding(bottom = low)
+                // A picture or video has one place: controls come and go over it, and it never moves for them.
+                val size = if (beside) Modifier.sides().fillMaxWidth(.44f) else if (i.kind == LibraryItem.Kind.PHOTO || i.kind == LibraryItem.Kind.VIDEO) Modifier.fillMaxSize() else Modifier.fillMaxWidth().padding(bottom = 250.dp)
                 Box(size.graphicsLayer { if (here) { translationY = pull.value; scaleX = 1 - away() * .34f; scaleY = scaleX } }, Alignment.Center) {
                     when (i.kind) {
                         LibraryItem.Kind.PHOTO, LibraryItem.Kind.VIDEO -> {
@@ -275,7 +301,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                                 next = p < items.lastIndex, before = p > 0,
                             ) { close ->
                                 if (film) Box(Modifier.fillMaxSize().travels(if (here) "pic:${i.uri}" else null).graphicsLayer { clip = pull.value > 0f; shape = androidx.compose.foundation.shape.RoundedCornerShape((away() * 40).dp) }) {
-                                    if (here && pager.settledPage == p) AndroidView({ TextureView(it).also(player::setVideoTextureView) }, Modifier.fillMaxSize(), onRelease = { player.clearVideoTextureView(it) })
+                                    if (here && pager.settledPage == p) AndroidView({ TextureView(it).also(player::setVideoTextureView) }, Modifier.fillMaxSize().onGloballyPositioned { c -> c.boundsInWindow().let { b -> spot = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt()) } }, onRelease = { player.clearVideoTextureView(it) })
                                     val a by animateFloatAsState(if (here && ready) 0f else 1f, label = "poster")
                                     if (a > 0f) Picture(i.pictures, i.name, Modifier.fillMaxSize().graphicsLayer { alpha = a }, i.kind)
                                 } else {
@@ -295,8 +321,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
         }
 
         if (item.kind == LibraryItem.Kind.VIDEO && zooms[item.uri]?.zoomed != true && pull.value == 0f) {
-            val under by animateDpAsState(if (full || !shown) 0.dp else 250.dp, tween(LocalLook.current.ms(260)), label = "under")
-            Subtitles(cues, aspect, under, full, letters)
+            Subtitles(cues, aspect, if (shown) covered else 0.dp, full && !small, if (small) letters * .6f else letters)
         }
         if (choosing) TracksSheet(player, tracks, letters, { letters = it; watching.size = it }) { choosing = false }
 
@@ -304,6 +329,10 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
             Row(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 18.dp).clip(rounded(24.dp)).background(Color.Black.copy(alpha = .72f)).padding(18.dp, 11.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Text(Speed.words(v), color = Night.Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold); Text(say(R.string.while_hold), color = Night.Ink, fontSize = 15.sp)
             }
+        }
+        // With the controls away there would be a picture standing still, and no word why.
+        if (waits && asked && !shown && !small && held == null && jumped == null) {
+            Text(say(R.string.waiting_part), Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 18.dp).clip(rounded(24.dp)).background(Color.Black.copy(alpha = .72f)).padding(18.dp, 11.dp).semantics { liveRegion = LiveRegionMode.Polite }, Night.Ink, fontSize = 15.sp)
         }
         jumped?.let { (way, times) ->
             Row(Modifier.align(if (way > 0) androidx.compose.ui.AbsoluteAlignment.CenterRight else androidx.compose.ui.AbsoluteAlignment.CenterLeft).padding(horizontal = 34.dp).clip(rounded(24.dp)).background(Color.Black.copy(alpha = .72f)).padding(18.dp, 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -325,7 +354,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                 if (zooms[item.uri]?.zoomed == true) RoundButton(R.drawable.ph_corners_in, say(R.string.fit_screen), { zoom(item).go(scope, 1f, null, still) }, bg = Color.Black.copy(alpha = .72f))
                 else if (item.kind == LibraryItem.Kind.VIDEO && (filled || !side)) RoundButton(if (full) R.drawable.ph_corners_in else R.drawable.ph_corners_out, if (full) say(R.string.leave_full) else say(R.string.fill_screen), { filled = !filled; bars = true }, bg = Color.Black.copy(alpha = .72f))
             }
-            Column((if (beside) Modifier.align(Alignment.BottomEnd).fillMaxWidth(.54f) else Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .8f))))).navigationBarsPadding().padding(20.dp, 24.dp, 20.dp, 16.dp), Arrangement.spacedBy(12.dp)) {
+            Column((if (beside) Modifier.align(Alignment.BottomEnd).fillMaxWidth(.54f) else Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .8f))))).onSizeChanged { covered = with(density) { it.height.toDp() } }.navigationBarsPadding().padding(20.dp, 24.dp, 20.dp, 16.dp), Arrangement.spacedBy(12.dp)) {
                 // The wheel takes the place of what the thumb was at, and gives it back.
                 if (pacing && plays) {
                     if (LocalLook.current.pace == Pace.WHEEL) SpeedWheel(speed, { speed = it }, Modifier.align(Alignment.CenterHorizontally)) { onPace(Pace.FILM) }
@@ -339,7 +368,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                 }
                 if (broken == null && (item.kind == LibraryItem.Kind.VIDEO || item.kind == LibraryItem.Kind.SOUND)) {
                     if (resumed) SmallButton(say(R.string.from_start), { player.seekTo(0); at.longValue = 0; resumed = false }, ink = Night.Ink)
-                    Controls(playing, at, length, toggle, { player.seekTo(it); at.longValue = it }, ::jump, ::drag)
+                    Controls(wanted, at, length, toggle, { player.seekTo(it); at.longValue = it }, ::jump, ::drag)
                 }
                 val fit = onFit?.takeIf { broken != null && item.kind == LibraryItem.Kind.VIDEO && item.url != null }
                 if (fit != null) MainButton(say(R.string.get_fits), { fit(item) }, icon = R.drawable.ph_download_simple)
