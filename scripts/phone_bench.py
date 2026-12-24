@@ -140,6 +140,7 @@ def run(links: list[dict], apk: Path | None) -> str:
     tmp.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in links))
     adb("push", str(tmp), f"{THERE}/links.txt")
     adb("shell", "rm", "-f", f"{THERE}/done", f"{THERE}/results.jsonl")
+    adb("shell", "chmod", "-R", "777", THERE, ok=False)  # made from here, it belongs to adb, and a freshly put app may not look in
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP", ok=False)
     adb("shell", "am", "start", "-W", "-n", PAGE, "--es", "run", "fresh")
     end, said, falls = time.monotonic() + sum(x.get("limit", 240) + 130 for x in links), 0, 0
