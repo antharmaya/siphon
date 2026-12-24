@@ -10,7 +10,7 @@ session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's pr
 - **A page that is only a fault** (5xx, and it stays there) is not read for pictures, and a picture under 120 bytes is a counting dot. A missing file used to end as "Saved", with 35 bytes.
 - The public list: two live links had died and were replaced.
 - **The water moves only while something lands**, a lesson from the pattern book.
-- Numbers on the Android 17 emulator, one run each: 0.8.0 to 0.8.4, right 21 of 26 both times; middle download 12.5 to 9.4 s, first byte 3.8 to 3.2 s. 0.8.5 is still to be measured.
+- Numbers on the Android 17 emulator, one run each: 0.8.0 to 0.8.4, right 21 of 26 both times; middle download 12.5 to 9.4 s, first byte 3.8 to 3.2 s. 0.8.5 on Android 17 (16 KB pages): right 24 of 26, middle download 7.4 s, first byte 1.3 s; the same phone with 0.8.4 had 21 and 13.4 s. The many-pictures link rests ten minutes there, longer than the measuring waits.
 
 ## 0.8.4 (2026-12-24): a whole browser underneath
 
