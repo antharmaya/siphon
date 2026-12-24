@@ -14,6 +14,8 @@ import java.io.File
 import java.io.FileInputStream
 
 object MediaStoreSaver {
+    private const val PLAIN = "application/octet-stream"
+
     fun guessMimeType(name: String, fallback: String? = null): String {
         val ext = name.substringAfterLast('.', "").lowercase()
         if (ext.isNotBlank()) {
@@ -29,7 +31,7 @@ object MediaStoreSaver {
             "flac" -> "audio/flac"
             "srt" -> "application/x-subrip"
             "vtt" -> "text/vtt"
-            else -> fallback ?: "application/octet-stream"
+            else -> fallback ?: PLAIN
         }
     }
 
@@ -55,7 +57,10 @@ object MediaStoreSaver {
                 put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$place")
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
-            val uri: Uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            // Android 11 wants what it knows as subtitles or playlists in Movies or Music only. As a plain file it may lie beside its film.
+            val uri: Uri = try { resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) } catch (_: IllegalArgumentException) {
+                resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values.apply { put(MediaStore.Downloads.MIME_TYPE, PLAIN) })
+            }
                 ?: throw IllegalStateException("MediaStore failed to allocate Download URI")
             try {
                 resolver.openOutputStream(uri)?.use { out ->
