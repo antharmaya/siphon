@@ -31,11 +31,16 @@ data class LibraryItem(
     val folderId: String? = null,
     /** Width by height as it is seen, when Android knows it. */
     val shape: Float? = null,
+    /** Who made it, when its download or the file itself says. */
+    val by: String? = null,
 ) {
     enum class Kind { VIDEO, SOUND, PHOTO, FILE }
 
     val kind: Kind = kindOf(mimeType, name)
     val key: String get() = "lib:$uri"
+
+    /** Its name where [by] stands beside it: "Artist - Song" would say the artist twice. */
+    val called: String get() = by?.let { b -> title.takeIf { it.startsWith(b, true) }?.drop(b.length)?.let { DASH.matchAt(it, 0)?.let { m -> it.drop(m.value.length) } } }?.trim()?.ifEmpty { null } ?: title
 
     /**
      * What to draw, best first; the next one is used when one can't be read. A video leads with the
@@ -50,6 +55,11 @@ data class LibraryItem(
     val day: LocalDate get() = Instant.ofEpochMilli(savedAt).atZone(ZoneId.systemDefault()).toLocalDate()
 
     companion object {
+        private val DASH = Regex("""\s*[-–—:|]\s+""")
+
+        /** A maker's name as people say it. Android writes "<unknown>" for none, and some channels carry a word a program added. */
+        fun maker(said: String?): String? = said?.trim()?.removeSuffix(" - Topic")?.trim()?.takeIf { it.isNotEmpty() && it != MediaStore.UNKNOWN_STRING }
+
         fun kindOf(mime: String, name: String): Kind = when {
             mime.startsWith("video/") -> Kind.VIDEO
             mime.startsWith("audio/") -> Kind.SOUND
@@ -64,6 +74,12 @@ data class LibraryItem(
     }
 }
 
+/** Where the sound after (1) or before (-1) this one is, past whatever lies between. */
+fun List<LibraryItem>.soundBeside(uri: String?, way: Int): Int? {
+    val n = indexOfFirst { it.uri == uri }
+    return if (n < 0) null else (if (way > 0) n + 1..lastIndex else n - 1 downTo 0).firstOrNull { this[it].kind == LibraryItem.Kind.SOUND }
+}
+
 /**
  * What's in Downloads/Siphon. Android's own index says which files still exist (so one deleted in
  * another app disappears here too); the job list adds titles, sources and pictures.
@@ -76,7 +92,7 @@ object LibraryStore {
         val have = found.mapTo(HashSet()) { it.uri }
         val rest = jobs.flatMap { j ->
             j.savedFiles.filter { it.uri.isNotBlank() && it.uri !in have && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && exists(it.uri) }
-                .map { f -> LibraryItem(f.uri, f.name, f.mimeType, f.sizeBytes, millis(j.finished), title(f.name, j, kept[f.uri]), SiphonFormatters.host(j.url), j.thumb, url = j.url, kept = kept[f.uri]) }
+                .map { f -> LibraryItem(f.uri, f.name, f.mimeType, f.sizeBytes, millis(j.finished), title(f.name, j, kept[f.uri]), SiphonFormatters.host(j.url), j.thumb, url = j.url, kept = kept[f.uri], by = LibraryItem.maker(j.author)) }
         }
         return (found + rest).sortedByDescending { it.savedAt }
     }
@@ -86,7 +102,8 @@ object LibraryStore {
         val base = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val cols = arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.MIME_TYPE,
             MediaStore.Downloads.SIZE, MediaStore.Downloads.DATE_ADDED, MediaStore.Downloads.DURATION, MediaStore.Downloads.WIDTH, MediaStore.Downloads.HEIGHT, MediaStore.Downloads.ORIENTATION)
-        return runCatching {
+        // The files' own tags know who made them, also for what was saved long ago. A phone that can't say still lists them.
+        fun read(cols: Array<String>) = runCatching {
             context.contentResolver.query(base, cols, "${MediaStore.Downloads.RELATIVE_PATH} LIKE ? AND ${MediaStore.Downloads.IS_PENDING} = 0",
                 arrayOf("Download/Siphon/%"), null)?.use { c ->
                 buildList {
@@ -95,11 +112,13 @@ object LibraryStore {
                         val job = byUri[uri]
                         val name = c.getString(1) ?: continue
                         add(LibraryItem(uri, name, c.getString(2).orEmpty(), c.getLong(3), c.getLong(4) * 1000, title(name, job, kept[uri]),
-                            (job?.takeFrom?.takeIf { it.startsWith("http") } ?: job?.url ?: kept[uri]?.url)?.let(SiphonFormatters::host), job?.thumb, c.getLong(5).takeIf { it > 0 }, job?.url ?: kept[uri]?.url, kept[uri], shape = shape(c.getInt(6), c.getInt(7), c.getInt(8))))
+                            (job?.takeFrom?.takeIf { it.startsWith("http") } ?: job?.url ?: kept[uri]?.url)?.let(SiphonFormatters::host), job?.thumb, c.getLong(5).takeIf { it > 0 }, job?.url ?: kept[uri]?.url, kept[uri], shape = shape(c.getInt(6), c.getInt(7), c.getInt(8)),
+                            by = (if (c.columnCount > 9) LibraryItem.maker(c.getString(9)) else null) ?: LibraryItem.maker(job?.author)))
                     }
                 }
             }
-        }.getOrNull().orEmpty()
+        }.getOrNull()
+        return (if (Build.VERSION.SDK_INT >= 30) read(cols + MediaStore.MediaColumns.ARTIST) else null) ?: read(cols).orEmpty()
     }
 
     /** A phone held upright films lying down and says so beside it: turned a quarter, the sides change places. */

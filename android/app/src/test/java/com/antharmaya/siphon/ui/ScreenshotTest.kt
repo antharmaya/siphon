@@ -234,6 +234,9 @@ class ScreenshotTest {
         }
         shoot("subtitles-large", photos = true) { com.antharmaya.siphon.ui.app.Subtitles(listOf(cue("Large, with the controls away")), 16f / 9, androidx.compose.ui.unit.Dp(0f), false, 1.7f) }
     }
+    @Test fun viewerSong() = songs("viewer-song")
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun viewerSongSmall() = songs("viewer-song-small")
+    private fun songs(n: String) = shoot(n, photos = true) { ViewerScreen((1..3).map { LibraryItem("content://x/s$it", "s$it.m4a", "audio/mp4", 9_400_000, 0, "Asha Rao - Bad Times, the long version", "songs.example", durationMs = 334_000, by = "Asha Rao") }, 1, {}, {}, {}, {}) }
     @Test fun viewerSound() = shoot("viewer-sound", photos = true) { ViewerScreen(items, 1, {}, {}, {}, {}) }
     @Test fun viewerFile() = shoot("viewer-file") { ViewerScreen(items, 2, {}, {}, {}, {}) }
 

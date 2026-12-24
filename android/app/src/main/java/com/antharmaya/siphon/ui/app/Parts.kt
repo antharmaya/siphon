@@ -431,16 +431,13 @@ private fun BoxScope.Drawn(seed: String, kind: LibraryItem.Kind, grey: Boolean, 
     val h = seed.hashCode()
     val clock = if (busy) rememberClock("art", live = true) else null
     Canvas(Modifier.matchParentSize()) {
-    // Each thing gets its own order of the four colours, so a wall of them isn't one flat pattern.
-    val turn = (h shr 9 and 3)
-    val back = if (h shr 11 and 1 == 0) 1 else 3
-    fun tint(i: Int, k: Float) = ((i * back + turn) % 4).let { c -> rgb(Streams.mix(0x0A0D14, if (grey) Streams.GREY[c] else Streams.LAGOON[c], if (grey) k * .5f else k)) }
+    fun tint(i: Int, k: Float) = Streams.hue(h, i).let { c -> rgb(Streams.mix(0x0A0D14, if (grey) Streams.GREY[c] else Streams.LAGOON[c], if (grey) k * .5f else k)) }
     drawRect(tint(3, .22f))
     if (kind == LibraryItem.Kind.SOUND) {
-        val n = 15
+        val n = Streams.BARS
         val w = size.width / (n * 1.9f)
         repeat(n) { i ->
-            val rest = .18f + .62f * kotlin.math.abs(sin((i * 1.7f + (h and 63)) * .9f) * sin(i * .55f + (h shr 6 and 15)))
+            val rest = Streams.bar(h, i)
             // Playing, or on its way: the bars breathe, each at its own pace.
             val k = if (clock == null) rest else (rest * (.72f + .42f * sin(clock.value * (3.1f + i % 4 * .8f) + i * 1.3f))).coerceIn(.08f, .86f)
             val x = size.width * (i + .95f) / (n + .9f)

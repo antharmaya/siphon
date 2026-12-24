@@ -12,10 +12,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceBitmapLoader
+import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.antharmaya.siphon.data.LibraryItem
+import com.antharmaya.siphon.data.soundBeside
 import com.antharmaya.siphon.ui.app.played
 
 /**
@@ -35,14 +38,29 @@ object Playback {
             val n = now ?: return
             if (state != Player.STATE_ENDED) return
             val after = n.items.getOrNull(n.items.indexOfFirst { it.uri == n.item.uri } + 1)?.takeIf { it.kind == LibraryItem.Kind.SOUND } ?: return drop()
-            now = Now(n.player, n.items, after, n.session)
-            n.player.setMediaItem(played(after, emptyList())); n.player.prepare(); n.player.play()
+            put(n, after)
         }
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) = drop()
     }
 
+    private fun put(n: Now, i: LibraryItem) {
+        now = Now(n.player, n.items, i, n.session)
+        n.player.setMediaItem(played(i, emptyList())); n.player.prepare(); n.player.play()
+        beside(n.session, n.items, i, ::turn)
+    }
+
+    private fun turn(way: Int) { now?.let { n -> n.items.soundBeside(n.item.uri, way)?.let { put(n, n.items[it]) } } }
+
+    /** What the phone's own buttons, headphones and watches can turn to from [item], and who does it. */
+    fun beside(session: MediaSession?, items: List<LibraryItem>, item: LibraryItem?, go: (Int) -> Unit) {
+        val deck = session?.player as? Deck ?: return
+        deck.go = go
+        val sound = item?.kind == LibraryItem.Kind.SOUND
+        deck.near(sound && items.soundBeside(item?.uri, -1) != null, sound && items.soundBeside(item?.uri, 1) != null)
+    }
+
     /** The screen closes, the sound stays. */
-    fun keep(player: Player, items: List<LibraryItem>, item: LibraryItem, session: MediaSession?) { drop(); now = Now(player, items, item, session); player.addListener(next) }
+    fun keep(player: Player, items: List<LibraryItem>, item: LibraryItem, session: MediaSession?) { drop(); now = Now(player, items, item, session); player.addListener(next); beside(session, items, item, ::turn) }
 
     /** Back on its own screen, at the very moment it is at. Null when it is something else that is opened. */
     fun take(uri: String): Now? = now?.takeIf { it.item.uri == uri }?.also { it.player.removeListener(next); now = null }
@@ -64,7 +82,7 @@ object Playback {
     fun begin(from: Activity, player: Player): MediaSession {
         val c = from.applicationContext
         val back = PendingIntent.getActivity(c, 0, Intent(c, BackToPlay::class.java).putExtra(BackToPlay.TASK, from.taskId), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val s = MediaSession.Builder(c, player).setId("siphon-${n++}").setSessionActivity(back).build()
+        val s = MediaSession.Builder(c, Deck(player)).setBitmapLoader(CacheBitmapLoader(Covers(DataSourceBitmapLoader.Builder(c).build()))).setId("siphon-${n++}").setSessionActivity(back).build()
         session?.let { service?.removeSession(it) }
         session = s
         // Refused, it still plays; only the phone doesn't know of it.

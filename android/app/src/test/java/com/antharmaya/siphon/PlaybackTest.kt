@@ -19,6 +19,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import com.antharmaya.siphon.data.LibraryItem
+import com.antharmaya.siphon.data.soundBeside
 import com.antharmaya.siphon.ui.app.NowBar
 import com.antharmaya.siphon.ui.theme.Look
 import com.antharmaya.siphon.ui.theme.Motion
@@ -52,6 +53,8 @@ class PlaybackTest {
         override fun handleSetPlayWhenReady(on: Boolean) = Futures.immediateVoidFuture().also { plays = on }
         override fun handlePrepare() = Futures.immediateVoidFuture().also { state = Player.STATE_READY }
         override fun handleSetMediaItems(items: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long) = Futures.immediateVoidFuture().also { items.forEach { put += it.localConfiguration!!.uri.toString() } }
+        val sought = mutableListOf<Long>()
+        override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int) = Futures.immediateVoidFuture().also { sought += positionMs }
         override fun handleRelease() = Futures.immediateVoidFuture().also { released = true }
         fun ends() { check(playbackState == Player.STATE_READY); state = Player.STATE_ENDED; invalidateState(); shadowOf(Looper.getMainLooper()).idle() }
     }
@@ -74,6 +77,42 @@ class PlaybackTest {
         assertEquals("Song 2", Playback.now!!.item.title); assertEquals(listOf(songs[1].uri), p.put)
         p.ends()
         assertNull(Playback.now); assertTrue(p.released)
+    }
+
+    /** What the lock screen, headphones and watches ask for. */
+    @Test fun thePhonesButtonsTurnToTheSongsBeside() {
+        val mixed = listOf(song(1), songs[2], song(2))
+        val inner = Stub(); val deck = Deck(inner); val went = mutableListOf<Int>()
+        deck.go = { went += it }
+        val told = mutableListOf<Boolean>()
+        deck.addListener(object : Player.Listener { override fun onAvailableCommandsChanged(c: Player.Commands) { told += c.contains(Player.COMMAND_SEEK_TO_NEXT) } })
+        fun can(c: Int) = deck.isCommandAvailable(c)
+        assertTrue("alone there is no next", !can(Player.COMMAND_SEEK_TO_NEXT))
+        deck.near(mixed.soundBeside(mixed[0].uri, -1) != null, mixed.soundBeside(mixed[0].uri, 1) != null); shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(can(Player.COMMAND_SEEK_TO_NEXT)); assertTrue(!can(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)); assertEquals("the phone is told", true, told.last())
+        deck.seekToNext(); assertEquals(listOf(1), went)
+        deck.near(true, false)
+        deck.seekToPrevious(); assertEquals("80 seconds in, it starts again", listOf(1), went); assertEquals(listOf(0L), inner.sought)
+        deck.seekToPreviousMediaItem(); assertEquals(listOf(1, -1), went)
+        assertEquals("past the film", 2, mixed.soundBeside(mixed[0].uri, 1)); assertNull(mixed.soundBeside(mixed[2].uri, 1)); assertNull(mixed.soundBeside("gone", 1))
+    }
+
+    @Test fun aCardNamesWhoMadeItAndNeverASite() {
+        fun of(title: String, by: String?) = com.antharmaya.siphon.ui.app.played(song(1).copy(title = title, by = LibraryItem.maker(by)), emptyList()).mediaMetadata.let { it.title.toString() to it.artist?.toString() }
+        assertEquals("Long Way" to "Asha", of("Asha - Long Way", "Asha - Topic"))
+        assertEquals("Ashanti" to "Asha", of("Ashanti", "Asha"))
+        assertEquals("Song 1" to null, of("Song 1", "<unknown>"))
+        assertEquals("Asha - " to "Asha", of("Asha - ", "Asha"))
+    }
+
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) fun aCoverIsASquareWithoutBars() {
+        val b = android.graphics.Bitmap.createBitmap(480, 360, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(b).apply { drawColor(android.graphics.Color.BLACK); drawRect(0f, 45f, 480f, 315f, android.graphics.Paint().apply { color = android.graphics.Color.RED }) }
+        val s = Covers.square(b)
+        assertEquals(270, s.width); assertEquals(270, s.height)
+        for (y in listOf(1, 135, 268)) assertEquals("line $y", android.graphics.Color.RED, s.getPixel(135, y))
+        java.io.File("build/screens").mkdirs()
+        listOf("s2.m4a", "BAD TIMES").forEachIndexed { i, n -> java.io.File("build/screens/cover-$i.png").outputStream().use { o -> Covers.drawn(n).compress(android.graphics.Bitmap.CompressFormat.PNG, 90, o) } }
     }
 
     @Test fun oneSongAtATime() {

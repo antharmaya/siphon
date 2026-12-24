@@ -60,8 +60,8 @@ fun NowBar(now: Playback.Now, onOpen: () -> Unit, modifier: Modifier = Modifier)
         ) {
             Box(Modifier.size(48.dp).travels("pic:${now.item.uri}").clip(rounded(24.dp))) { Picture(now.item.pictures, now.item.name, Modifier.size(48.dp), now.item.kind) }
             Column(Modifier.weight(1f)) {
-                Say(now.item.title, Night.Ink, 16.sp, FontWeight.SemiBold, maxLines = 1)
-                now.item.source?.let { Say(it, size = 13.sp, maxLines = 1) }
+                Say(now.item.called, Night.Ink, 16.sp, FontWeight.SemiBold, maxLines = 1)
+                (now.item.by ?: now.item.source)?.let { Say(it, size = 13.sp, maxLines = 1) }
             }
             RoundButton(if (plays) R.drawable.ph_pause_fill else R.drawable.ph_play_fill, if (plays) say(R.string.pause) else say(R.string.play), { if (plays) p.pause() else p.play() }, bg = androidx.compose.ui.graphics.Color.Transparent)
             RoundButton(R.drawable.ph_x, say(R.string.close), Playback::drop, bg = androidx.compose.ui.graphics.Color.Transparent)

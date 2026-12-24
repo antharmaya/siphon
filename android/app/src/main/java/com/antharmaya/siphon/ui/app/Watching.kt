@@ -232,7 +232,7 @@ internal fun played(i: LibraryItem, words: List<LibraryItem>): androidx.media3.c
         androidx.media3.common.MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(w.uri)).setMimeType(WORDS[w.name.substringAfterLast('.').lowercase(Locale.ROOT)]).setLanguage(tongue).setLabel(if (tongue == null) w.name.substringBeforeLast('.') else null).build()
     })
     // Only a picture that is on this phone: the lock screen is no reason to ask a site for one.
-    .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setTitle(i.title).setArtist(i.source).setArtworkUri(i.pictures.firstOrNull { i.kind == LibraryItem.Kind.SOUND && (it.startsWith("file:") || it.startsWith("content:")) }?.let(android.net.Uri::parse)).build())
+    .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setTitle(i.called).setArtist(i.by).setExtras(android.os.Bundle().apply { putString(com.antharmaya.siphon.Covers.NAME, i.name) }).setArtworkUri(i.pictures.firstOrNull { i.kind == LibraryItem.Kind.SOUND && (it.startsWith("file:") || it.startsWith("content:")) }?.let(android.net.Uri::parse)).build())
     .build()
 
 /**

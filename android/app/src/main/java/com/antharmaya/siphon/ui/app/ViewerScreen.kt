@@ -106,6 +106,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.antharmaya.siphon.R
 import com.antharmaya.siphon.data.LibraryItem
+import com.antharmaya.siphon.data.soundBeside
 import com.antharmaya.siphon.model.LinkLooks
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.ui.engine.rememberStill
@@ -190,7 +191,9 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
         ready = false; broken = null; at.longValue = 0; length.longValue = i.durationMs ?: 0; details = false; pacing = false; aspect = 16f / 9
         zooms.keys.filter { it != i.uri }.forEach(zooms::remove)
         loaded?.let { watching.leave(it, player.currentPosition, player.duration) }
-        player.stop(); player.clearMediaItems(); loaded = null; resumed = false; cues = emptyList()
+        // From song to song nothing stops in between, or the phone would take the song off its lock screen for a moment.
+        if (loaded?.kind != LibraryItem.Kind.SOUND || i.kind != LibraryItem.Kind.SOUND) { player.stop(); player.clearMediaItems() }
+        loaded = null; resumed = false; cues = emptyList()
         if (i.kind == LibraryItem.Kind.VIDEO || i.kind == LibraryItem.Kind.SOUND) {
             val from = watching.left(i)
             player.speaks(watching)
@@ -206,6 +209,13 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
         val next = all.getOrNull(n + 1)?.takeIf { n >= 0 && loaded?.kind == LibraryItem.Kind.SOUND && it.kind == LibraryItem.Kind.SOUND } ?: return
         put(next)
         scope.launch { pager.scrollToPage(n + 1) }
+    }
+
+    /** To another song, asked for here or on the lock screen. */
+    fun song(way: Int) {
+        val n = all.soundBeside(loaded?.uri, way) ?: return
+        put(all[n])
+        scope.launch { pager.scrollToPage(n) }
     }
 
     val session = remember { arrayOf(kept?.session) }
@@ -239,6 +249,8 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     var told by remember { mutableStateOf(kept != null) }
     if (playing) SideEffect { told = true }
     if (told && act != null) DisposableEffect(Unit) { if (session[0] == null) session[0] = runCatching { com.antharmaya.siphon.Playback.begin(act, player) }.getOrNull(); onDispose { if (!stays()) session[0]?.let { com.antharmaya.siphon.Playback.end(ctx, it) } } }
+
+    if (told) SideEffect { com.antharmaya.siphon.Playback.beside(session[0], all, loaded, ::song) }
 
     val window = remember(act) { act?.window?.let { WindowCompat.getInsetsController(it, view) } }
     DisposableEffect(filled) {
@@ -367,14 +379,16 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                     else SpeedFilm(speed, rememberFrames(item, length.longValue), item.name, item.kind == LibraryItem.Kind.SOUND, { speed = it }, Modifier.align(Alignment.CenterHorizontally)) { onPace(Pace.WHEEL) }
                     return@Column
                 }
-                if (!full && item.kind != LibraryItem.Kind.PHOTO) Column { Big(item.title, 24.sp, maxLines = 2); Gap(4.dp); Say(broken ?: if (waits) say(R.string.waiting_part) else whence(item), if (broken != null) Night.Warn else if (waits) Night.Live else Night.Muted) }
+                if (!full && item.kind != LibraryItem.Kind.PHOTO) Column { val song = item.kind == LibraryItem.Kind.SOUND; Big(if (song) item.called else item.title, 24.sp, maxLines = 2); Gap(4.dp); if (song) item.by?.let { Say(it, Night.Ink, 18.sp, maxLines = 1); Gap(2.dp) }; Say(broken ?: if (waits) say(R.string.waiting_part) else whence(item), if (broken != null) Night.Warn else if (waits) Night.Live else Night.Muted) }
                 if (details) Column(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(Night.Panel).padding(16.dp), Arrangement.spacedBy(4.dp)) {
                     Say(item.name, Night.Ink, 15.sp); (if (item.folder == null) say(R.string.in_downloads) else item.folder.ifEmpty { null }?.let { say(R.string.in_place, it) })?.let { Say(it, size = 15.sp) }
                     if (length.longValue > 0) Say(say(R.string.x_long, LinkLooks.formatDuration(length.longValue / 1000.0)), size = 15.sp)
                 }
                 if (broken == null && (item.kind == LibraryItem.Kind.VIDEO || item.kind == LibraryItem.Kind.SOUND)) {
                     if (resumed) SmallButton(say(R.string.from_start), { player.seekTo(0); at.longValue = 0; resumed = false }, ink = Night.Ink)
-                    Controls(wanted, at, length, toggle, { player.seekTo(it); at.longValue = it }, ::jump, ::drag)
+                    Controls(wanted, at, length, toggle, { player.seekTo(it); at.longValue = it }, ::jump, ::drag,
+                        before = { if (player.currentPosition < com.antharmaya.siphon.Deck.BEGUN && items.soundBeside(item.uri, -1) != null) song(-1) else { player.seekTo(0); at.longValue = 0 } }.takeIf { item.kind == LibraryItem.Kind.SOUND && (items.soundBeside(item.uri, -1) ?: items.soundBeside(item.uri, 1)) != null },
+                        after = { song(1) }.takeIf { item.kind == LibraryItem.Kind.SOUND && items.soundBeside(item.uri, 1) != null })
                 }
                 val fit = onFit?.takeIf { broken != null && item.kind == LibraryItem.Kind.VIDEO && item.url != null }
                 if (fit != null) MainButton(say(R.string.get_fits), { fit(item) }, icon = R.drawable.ph_download_simple)
@@ -493,12 +507,16 @@ private fun Act(icon: Int, label: String, modifier: Modifier, tint: Color = Nigh
 }
 
 @Composable
-private fun Controls(playing: Boolean, at: LongState, length: LongState, onToggle: () -> Unit, onSeek: (Long) -> Unit, onJump: (Int) -> Unit, onDrag: (Long?) -> Unit) = LeftToRight { Column {
+private fun Controls(playing: Boolean, at: LongState, length: LongState, onToggle: () -> Unit, onSeek: (Long) -> Unit, onJump: (Int) -> Unit, onDrag: (Long?) -> Unit, before: (() -> Unit)? = null, after: (() -> Unit)? = null) = LeftToRight { Column {
     Timeline(at, length, onSeek, onDrag)
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(26.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        RoundButton(R.drawable.ph_arrow_counter_clockwise, say(R.string.back_10), { onJump(-1) }, size = 60.dp, bg = Color.Transparent)
+    // Among other songs there is one before and one after, as on the lock screen.
+    val row = before != null || after != null
+    Row(Modifier.fillMaxWidth(), if (row) Arrangement.SpaceEvenly else Arrangement.spacedBy(26.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        if (row) { if (before != null) RoundButton(R.drawable.ph_skip_back_fill, say(R.string.previous), before, size = 48.dp, bg = Color.Transparent) else Box(Modifier.size(48.dp)) }
+        RoundButton(R.drawable.ph_arrow_counter_clockwise, say(R.string.back_10), { onJump(-1) }, size = if (row) 52.dp else 60.dp, bg = Color.Transparent)
         RoundButton(if (playing) R.drawable.ph_pause_fill else R.drawable.ph_play_fill, if (playing) say(R.string.pause) else say(R.string.play), onToggle, size = 78.dp, bg = Night.Ink, tint = Color.Black)
-        RoundButton(R.drawable.ph_arrow_clockwise, say(R.string.forward_10), { onJump(1) }, size = 60.dp, bg = Color.Transparent)
+        RoundButton(R.drawable.ph_arrow_clockwise, say(R.string.forward_10), { onJump(1) }, size = if (row) 52.dp else 60.dp, bg = Color.Transparent)
+        if (row) { if (after != null) RoundButton(R.drawable.ph_skip_forward_fill, say(R.string.next), after, size = 48.dp, bg = Color.Transparent) else Box(Modifier.size(48.dp)) }
     }
 } }
 

@@ -86,6 +86,12 @@ object Streams {
 
     // ---------------------------------------------------------------- colours (0xRRGGBB)
 
+    /** Bars for a sound without a picture, here and on the lock screen: [seed] always gives the same ones. */
+    const val BARS = 15
+    fun bar(seed: Int, i: Int): Float = .18f + .62f * kotlin.math.abs(kotlin.math.sin((i * 1.7f + (seed and 63)) * .9f) * kotlin.math.sin(i * .55f + (seed shr 6 and 15)))
+    /** Each thing gets its own order of the four colours, so a wall of them isn't one flat pattern. */
+    fun hue(seed: Int, i: Int): Int = (i * (if (seed shr 11 and 1 == 0) 1 else 3) + (seed shr 9 and 3)) % 4
+
     val LAGOON = intArrayOf(0xDCF763, 0x35DBA6, 0x1A9FE8, 0x4338E8)
     val AMBER = intArrayOf(0xFFE3A1, 0xFFC95E, 0xF2A02E, 0xA8620F)
     val RED = intArrayOf(0xFFC2B0, 0xFF8A70, 0xEF5548, 0x8E2330)
