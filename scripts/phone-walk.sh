@@ -122,7 +122,7 @@ alive powers
 echo "songs: the phone's own card, and its next button"
 adb shell am start -W -a android.intent.action.VIEW -d http://localhost:8099/songs --ez siphon.page true -n $app/com.antharmaya.siphon.MainActivity > /dev/null; for i in 1 2 3 4 5 6; do sleep 4; look | grep -q 'Bring Evening' && break; done
 tap 'Bring Evening' again; sleep 8; tap 'Bring Morning' again; sleep 8; kill $site 2>/dev/null
-tap 'Close the browser' again; open; tap Library again; sleep 2; shot songs; tap '[^"]*[Mm]orning' again; sleep 5; shot song; says 'Asha Rao'; says 'content-desc="Next"'
+tap 'Close the browser' again; open; tap Library again; look | grep -q 'This phone' && tap 'Siphon"'; sleep 2; shot songs; tap '[^"]*[Mm]orning' again; sleep 5; shot song; says 'Asha Rao'; says 'content-desc="Next"'
 adb shell input keyevent HOME; sleep 3
 card() { adb shell dumpsys media_session | grep -A40 "package=$app" | grep -m1 'description='; }
 card | grep -qi 'morning, Asha Rao' && echo "  the phone shows its name and who made it" || { echo "THE CARD SAYS: $(card)"; fell=1; }
