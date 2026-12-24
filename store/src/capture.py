@@ -32,6 +32,7 @@ import base64
 import json
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -185,6 +186,23 @@ class CDP:
                 await self.send("Input.dispatchMouseEvent", {"type": t, "x": x, "y": y, "button": "left", "clickCount": 1}, s)
 
 
+def start_browser(args, env=None) -> subprocess.Popen:
+    return subprocess.Popen(args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def stop_browser(proc: subprocess.Popen) -> None:
+    """The command is a small script around the real browser: stopping only the script leaves the browser running."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(proc.pid, sig)
+            for _ in range(50):
+                proc.poll()
+                os.killpg(proc.pid, 0)
+                time.sleep(0.1)
+        except ProcessLookupError:
+            return
+
+
 async def launch(ext: Path, work: Path, env_extra: dict, site_port: int, box_port: int):
     udd = work / "profile"
     (udd / "Default").mkdir(parents=True, exist_ok=True)
@@ -197,7 +215,7 @@ async def launch(ext: Path, work: Path, env_extra: dict, site_port: int, box_por
             "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check",
             "--autoplay-policy=no-user-gesture-required", "--hide-scrollbars", "--window-size=1400,900",
             f"--host-resolver-rules=MAP {SITE_HOST} 127.0.0.1:{site_port}, MAP {BOX_HOST} 127.0.0.1:{box_port}"]
-    proc = subprocess.Popen(args, env={**os.environ, **env_extra}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    proc = start_browser(args, {**os.environ, **env_extra})
     port_file = udd / "DevToolsActivePort"
     for _ in range(200):
         if port_file.exists() and len(port_file.read_text().split()) >= 2:
@@ -344,7 +362,7 @@ async def store_run(ext, work, ports, box_token):
         check("store build: no button and no content script on youtube.com", has_video and n == 0 and ctx is None,
               f"video={has_video} buttons={n} isolated_world={ctx}")
     finally:
-        proc.terminate()
+        stop_browser(proc)
 
 
 async def github_run(ext, work, ports, box_token):
@@ -387,7 +405,7 @@ async def github_run(ext, work, ports, box_token):
         ok = await cdp.wait(yt, "document.querySelectorAll('.siphon-dl-holder').length > 0", 20)
         check("github build: button present on youtube.com", ok)
     finally:
-        proc.terminate()
+        stop_browser(proc)
 
 
 async def render_frames(ports):
@@ -396,7 +414,7 @@ async def render_frames(ports):
     udd = work / "profile"
     args = [BRAVE, "--headless=new", f"--user-data-dir={udd}", "--remote-debugging-port=0", "--no-first-run",
             "--hide-scrollbars", "--allow-file-access-from-files", "--window-size=1400,900"]
-    proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    proc = start_browser(args)
     try:
         pf = udd / "DevToolsActivePort"
         for _ in range(200):
@@ -418,7 +436,7 @@ async def render_frames(ports):
             await cdp.shot(s, out, f)
             print(f"  wrote {out.relative_to(ROOT)}  {int(f['width'])}x{int(f['height'])}")
     finally:
-        proc.terminate()
+        stop_browser(proc)
         shutil.rmtree(work, ignore_errors=True)
 
 
