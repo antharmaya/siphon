@@ -3,6 +3,14 @@
 State of Siphon at the end of the laptop session, for whoever picks it up next (a Claude Duet
 session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's private notes.
 
+## 0.8.3 (2026-12-24): choosing without leaving the app you are in
+
+- **The sheet holds the choice.** A song's link shows its places as rows in `GetSheet`, with Video or Just the sound above them (`chooses`, `film`); known by its address to need a choice, it shows no "Download" that would only lead to a question, also when "take at once" is on. Other links with several things (a project, a page) open theirs in the same sheet from "More choices". Android lets a sheet come up only from a tap, so a choice found later is told in a notification, and that tap brings the same sheet (`GetActivity.ACTION_CHOOSE`), not the whole app.
+- **A picked place is taken as picked.** With its video when that is wanted (`LocalJobRecord.takeVideo`), without searching again, and the screens name the place it really comes from (`UnifiedJob.source`).
+- **Skip sponsors cuts sponsors only.** It also took openings and endings off: a 4:19 song came as 3:58. The other engines never did.
+- **A song goes on when its screen is closed**: `Playback.keep`, shown by `NowBar` on Home and in the library, taken up again by its own screen at the same moment (`Playback.take`), the next song after it. `PlaybackTest`.
+- **Names people use.** `SiphonFormatters.shownTitle`: a release name shows as "Film (2026)" or "Show S02E05". Only for showing; files keep theirs. `ShownTitleTest`.
+
 ## 0.8.2 (2026-12-24): tried by hand on a phone, and put right
 
 - **The picture never moves for the controls**, here and on the hub's page. Controls fade over it; `Subtitles` steps up only when the controls would cover it (`covered`). `ViewerTest.aVideoNeverMovesForTheControls`.

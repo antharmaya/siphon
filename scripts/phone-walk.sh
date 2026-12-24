@@ -59,7 +59,7 @@ id=$(adb shell "content query --uri content://media/external/video/media --proje
 adb shell "cmd package query-activities --brief -a android.intent.action.VIEW -t video/mp4 -d content://media/external/video/media/1" | grep -q "$app/com.antharmaya.siphon.PlayActivity" && echo "  offered by Android" || { echo "NOT OFFERED for a video"; fell=1; }
 film() { adb shell am start -W -a android.intent.action.VIEW -d "content://media/external/video/media/$id" -t video/mp4 -n $app/com.antharmaya.siphon.PlayActivity > /dev/null; }
 film; sleep 4; shot film; sleep 24; shot film-subtitles; says 'This is line'
-size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); adb shell input tap $((${size%x*} / 2)) $((${size#*x} / 3)); sleep 1; shot film-controls; tap 'Subtitles and sound'; shot film-choices; tap 'Telugu'; adb shell input keyevent BACK; sleep 9; shot film-telugu; says 'వాక్యం'
+size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); adb shell input tap $((${size%x*} / 2)) $((${size#*x} / 3)); sleep 1; shot film-controls; for i in 1 2 3; do tap 'Subtitles and sound'; look | grep -q 'Telugu' && break; adb shell input tap $((${size%x*} / 2)) $((${size#*x} / 3)); sleep 1; done; shot film-choices; tap 'Telugu'; adb shell input keyevent BACK; sleep 9; shot film-telugu; says 'వాక్యం'
 adb shell input keyevent BACK; sleep 2; film; sleep 2; says 'From the start'; shot film-goes-on; adb shell input keyevent BACK; sleep 1; alive film
 
 echo "leaving while it plays: the small window, and back"
