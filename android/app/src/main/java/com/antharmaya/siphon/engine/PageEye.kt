@@ -242,11 +242,13 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
             val page = AtomicReference(url)
             view.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = !request.url.toString().startsWith("http")
-                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { if (url != null) page.set(url); fault.set(0) }
+                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) { if (url != null) page.set(url) }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) { if (request.isForMainFrame) { lost[url] = error.errorCode; failed.set(true) } }
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, answer: WebResourceResponse) { if (request.isForMainFrame) { if (answer.statusCode in setOf(404, 410)) { lost[url] = answer.statusCode; failed.set(true) } else if (answer.statusCode in 500..599) fault.set(answer.statusCode) } }
                 override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean { gone.set(true); return true } // the page fell over; the app doesn't
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                    // Asked for anew, as after a check it passed: what the site said before no longer counts. The answer's own code is told before the page "starts".
+                    if (request.isForMainFrame) fault.set(0)
                     val host = request.url.host ?: return null
                     val ad = !request.isForMainFrame && blocks(host, runCatching { android.net.Uri.parse(page.get()).host }.getOrNull())
                     // A public page doesn't get to look around the network this phone is on.
