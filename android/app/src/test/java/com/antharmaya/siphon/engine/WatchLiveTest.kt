@@ -25,13 +25,52 @@ class WatchLiveTest {
     private val magnet = "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337"
     private val perSecond = 263.3 * 1024 * 1024 / 634
 
-    @Test fun theFirstMinute() {
+    @Test fun theFirstMinute() = live { base -> repeat(3) { watch(base.resolve("$it"), "watch$it") } }
+
+    /** Someone drags to a place far ahead: how long until there is enough to go on. */
+    @Test fun aJump() = live { base -> repeat(3) { jump(base.resolve("j$it"), "jump$it") } }
+
+    private fun live(what: (java.io.File) -> Unit) {
         assumeTrue(System.getenv("SIPHON_LIVE") == "1")
         val base = Files.createTempDirectory(java.io.File(System.getProperty("user.dir"), "build").toPath(), "watch").toFile()
         val so = base.resolve("libtorrent4j.so")
         javaClass.getResourceAsStream("/lib/x86_64/libtorrent4j.so")!!.use { i -> so.outputStream().use { i.copyTo(it) } }
         System.setProperty("libtorrent4j.jni.path", so.path)
-        try { repeat(3) { watch(base.resolve("$it"), "watch$it") } } finally { base.deleteRecursively() }
+        try { what(base) } finally { base.deleteRecursively() }
+    }
+
+    private fun jump(dir: java.io.File, job: String) {
+        var stop = false
+        val told = CopyOnWriteArrayList<JobProgress>()
+        Insides.watch(job)
+        val into = dir.resolve("into")
+        // No faster than a phone was seen to be.
+        val run = thread { runCatching { TorrentEngine(dir.resolve("kept")).download(magnet, null, into, { 1700 }, job, { told += it }, {}, { stop }) }.onFailure { if (!stop) println("  failed: $it") } }
+        Arrivals.begin(job, into) { f, at -> Insides.reins(job)?.reach(f, at) ?: 0 }
+        try {
+            val end = System.nanoTime() + 90_000_000_000L
+            while (System.nanoTime() < end && (told.lastOrNull()?.percent ?: 0.0) < 3) Thread.sleep(100)
+            val f = Insides.all.value[job]?.files?.firstOrNull { it.path.isNotEmpty() } ?: return println("nobody there")
+            val uri = Arrivals.item(job, f, null).uri
+            val factory = ArrivingSource.Factory(ApplicationProvider.getApplicationContext())
+            /** Reads from a place, as the player does, for as long as it is left to. */
+            fun reads(from: Long, forMs: Long, marks: List<Long> = emptyList()): List<Double> {
+                val s = factory.createDataSource(); s.open(DataSpec.Builder().setUri(uri).setPosition(from).build())
+                val t0 = System.nanoTime(); val at = CopyOnWriteArrayList<Double>(); val b = ByteArray(65_536)
+                val t = thread { runCatching { var got = 0L; while (at.size < maxOf(1, marks.size)) { val n = s.read(b, 0, b.size); if (n < 0) break; got += n; while (at.size < marks.size && got >= marks[at.size]) at += (System.nanoTime() - t0) / 1e9 } } }
+                t.join(forMs); t.interrupt(); t.join(2_000); s.close(); return at
+            }
+            reads(0, 8_000)
+            val here = ArrayList<String>()
+            for (to in listOf(.55, .80)) {
+                // The finger passes these on its way.
+                for (k in 1..6) reads((f.size * (to - .25 + .04 * k)).toLong(), 120)
+                val rate = told.last().speed
+                here += "to %.0f%%: %s (%s)".format(to * 100, reads((f.size * to).toLong(), 40_000, listOf(1.0, 3.0, 6.0, 11.0).map { (it * perSecond).toLong() }).joinToString { "%.1f".format(it) }, rate)
+                Thread.sleep(3_000)
+            }
+            println("JUMP: seconds until 1, 3, 6 and 11 s of film are there, %s, whole %.0f%%, %s".format(here.joinToString("; "), told.last().percent ?: 0.0, Insides.all.value[job]?.giversSay?.take(9)))
+        } finally { stop = true; run.join(15_000); Arrivals.end(job); Insides.leave(job); dir.deleteRecursively() }
     }
 
     private fun watch(dir: java.io.File, job: String) {

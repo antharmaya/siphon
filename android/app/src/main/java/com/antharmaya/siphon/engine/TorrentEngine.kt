@@ -240,11 +240,17 @@ class TorrentEngine(private val kept: File) {
     /**
      * While someone watches, less is asked of each person at a time: what was asked can't be taken back, and the part
      * that is needed now would wait behind it. Afterwards they are asked for more again, which is a little faster.
+     * And one slow person doesn't hold everything up: a film stood still for most of a minute for the last sixteenth
+     * of a piece, with all the rest there.
      */
     private fun watched(now: Boolean) {
         if (now == (playing != 0L)) { if (now) playing = System.nanoTime(); return }
         playing = if (now) System.nanoTime() else 0L
-        synchronized(lock) { session }?.applySettings(SettingsPack().setInteger(org.libtorrent4j.swig.settings_pack.int_types.request_queue_time.swigValue(), if (now) 1 else 3))
+        synchronized(lock) { session }?.applySettings(
+            SettingsPack().setInteger(org.libtorrent4j.swig.settings_pack.int_types.request_queue_time.swigValue(), if (now) 1 else 3)
+                .setInteger(org.libtorrent4j.swig.settings_pack.int_types.request_timeout.swigValue(), if (now) SLOW_S else 60)
+                .setInteger(org.libtorrent4j.swig.settings_pack.int_types.piece_timeout.swigValue(), if (now) SLOW_S else 20),
+        )
     }
 
     /**
@@ -259,14 +265,18 @@ class TorrentEngine(private val kept: File) {
         val from = fs.fileOffset(file) + at
         val last = ((fs.fileOffset(file) + size - 1) / long).toInt()
         var p = (from / long).toInt()
-        val enough = p + maxOf(4, (AHEAD / long).toInt())
+        val span = maxOf(4, (AHEAD / long).toInt())
+        val enough = p + span
         while (p <= last && p <= enough && h.havePiece(p)) p++
         if (p <= last && p <= enough && before != file to p) {
-            // Someone jumped to another place: what was urgent before no longer is.
-            if (before?.let { (f, q) -> f == file && p in q..q + enough } != true) h.clearPieceDeadlines()
+            // Someone jumped to another place: what was urgent before no longer is. A finger that drags passes many
+            // places on its way, and all of them would come before the one it stops at.
+            val jumped = before?.let { (f, q) -> f == file && p in q..q + span } != true
+            if (jumped) h.clearPieceDeadlines()
             before = file to p
             watched(true)
-            for ((n, q) in (p..minOf(last, enough)).withIndex()) if (!h.havePiece(q)) h.setPieceDeadline(q, n * PACE_MS)
+            // All that is asked for together comes at about the same moment, so first only what the picture needs to move.
+            for ((n, q) in (p..minOf(last, if (jumped) p + FIRST else enough)).withIndex()) if (!h.havePiece(q)) h.setPieceDeadline(q, n * PACE_MS)
         }
         return (p * long - from).coerceIn(0, size - at)
     }
@@ -361,6 +371,10 @@ class TorrentEngine(private val kept: File) {
         // it was equally urgent and came in any order; 4 MB, asked for in short turns, not once.
         private const val AHEAD = 4L * 1024 * 1024
         private const val PACE_MS = 80
+        /** Seconds one person may take over a small part while someone watches; then another is asked for it. */
+        private const val SLOW_S = 3
+        /** Pieces after the first one that are asked for right after a jump. */
+        private const val FIRST = 3
         private const val WATCHED_NS = 120_000_000_000L
         private const val HEAD = 2L * 1024 * 1024
         private const val TAIL = 1024L * 1024
