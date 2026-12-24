@@ -17,6 +17,7 @@ HOME = STYLE + """<title>Powers</title><video id=v src=/film muted playsinline l
 <a href=/private>Behind a password</a><input type=file id=file><p id=says>nothing yet</p><script>
 const at = (id) => document.getElementById(id), say = (t) => { at('says').textContent = t };
 at('full').onclick = () => { at('v').play(); at('v').requestFullscreen() };
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) at('v').pause() }); // a film that goes on keeps the screen from being read
 at('sign').onclick = () => { window.open('/window', 'w', 'width=400,height=500') };
 at('table').onclick = () => {
   const a = document.createElement('a');

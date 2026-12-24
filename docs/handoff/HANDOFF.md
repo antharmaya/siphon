@@ -3,6 +3,15 @@
 State of Siphon at the end of the laptop session, for whoever picks it up next (a Claude Duet
 session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's private notes.
 
+## 0.8.5 (2026-12-24): patience, parts of streams, and no invisible pictures
+
+- **"Not so fast" is not "no"** (`engine/Patience.kt`, under every request of the downloader): a site's own waiting time is kept, up to 30 s, with a little room between requests for a minute after. When it wants minutes, `rests(host)` says so: `downloadPagePictures` keeps what came, rests (25 min in all) and goes on by itself. Some places give originals to one address only so fast: two requests a second end in a ten-minute rest there, for anyone.
+- **A part of a stream** ("1:20-2:05") is taken by Siphon's own reader (`stream/Cut.kt`): only the pieces it lies in. Before, the phone's FFmpeg was handed a DASH list it can't read. 12 s of a one-hour stream: 2 s on a laptop. It begins at the whole picture before the asked second. `RealStreamsTest.parts` with SIPHON_LIVE=1.
+- **A page that is only a fault** (5xx, and it stays there) is not read for pictures, and a picture under 120 bytes is a counting dot. A missing file used to end as "Saved", with 35 bytes.
+- The public list: two live links had died and were replaced.
+- **The water moves only while something lands**, a lesson from the pattern book.
+- Numbers on the Android 17 emulator, one run each: 0.8.0 to 0.8.4, right 21 of 26 both times; middle download 12.5 to 9.4 s, first byte 3.8 to 3.2 s. 0.8.5 is still to be measured.
+
 ## 0.8.4 (2026-12-24): a whole browser underneath
 
 - **What pages may expect** (`ui/app/WebPowers.kt`): a video that fills the screen, files handed to a page, a small window that can answer the page it came from (sign-ins wait for that), pages behind a name and password, protected video plays. Camera, microphone and place are never given. None of it shows until a page needs it.
