@@ -9,7 +9,8 @@ session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's pr
 - `LibraryItem.by` and `called`: who made it, from the file's own tags (Android 11 and later) or its download. The card never shows a site's address. The song's screen has previous and next too.
 - Android 11 refuses subtitles and playlists in Downloads; they are saved as plain files there (`MediaStoreSaver`). Before, one subtitle file made a whole download fail.
 - Seen on an Android 14 emulator: the card, its picture, next from outside the app. The walk now plays two songs that way and checks that a torrent was saved.
-- Open: the app draws its own bars for a song whose cover is only inside the file, while the card shows that cover.
+- After the 0.8.6 build: `CoverInside` shows a cover that is only inside the song's file in the app too, cut to the same square as on the card. The Library opens on the tab used last, which the walk has to mind.
+- An emulator can crash by itself ("device offline"): on the laptop, 0.8.6 with a 4 GB cap, the emulator program ended with a segmentation fault.
 
 ## 0.8.5 (2026-12-24): patience, parts of streams, and no invisible pictures
 
