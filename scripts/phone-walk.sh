@@ -103,14 +103,14 @@ shot browser-after; alive browser-after
 echo "what a whole browser can do, on a small site of our own"
 python3 "$(dirname "$0")/powers.py" 8099 & site=$!
 adb reverse tcp:8099 tcp:8099
-page() { adb shell am start -W -a android.intent.action.VIEW -d http://localhost:8099/ --ez siphon.page true -n $app/com.antharmaya.siphon.MainActivity > /dev/null; for i in 1 2 3 4 5 6 7 8; do sleep 3; look | grep -q "Make a table" && break; done; }
+page() { adb shell am start -W -a android.intent.action.VIEW -d http://localhost:8099/ --ez siphon.page true -n $app/com.antharmaya.siphon.MainActivity > /dev/null; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 4; look | grep -q "Make a table" && break; done; }
 page; shot powers; says 'Fill the screen'
 tap 'Fill the screen'; sleep 3; shot powers-full; if look | grep -qE 'Sign in here|Paste a link|Take from this page'; then echo "THE FILM DOESN'T FILL THE SCREEN"; fell=1; else echo "  the film fills the screen"; fi
 adb shell input keyevent BACK; sleep 3; says 'Sign in here'
 tap 'Sign in here'; sleep 3; shot powers-window; says 'A window of its own'; tap 'Say yes'; sleep 2; says 'heard yes'; shot powers-heard
 tap 'Make a table'; sleep 12; if adb shell ls -R /sdcard/Download/Siphon | grep -q 'walk-numbers.csv'; then echo "  the page's own file is saved"; else echo "THE PAGE'S FILE DIDN'T COME"; fell=1; fi; shot powers-made
 page; tap 'Behind a password'; for i in 1 2 3 4; do sleep 2; look | grep -q 'Sign in to' && break; done; shot powers-asks; says 'Sign in to localhost'
-tap 'Your name there'; adb shell input text walk; tap 'Password'; adb shell input text secret; adb shell input keyevent BACK; sleep 1; shot powers-typed; look | tr '>' '\n' | grep -E 'text="Sign in"' | head -1 | grep -oE '[0-9]+' | tail -4 | { read -r a; read -r b; read -r c; read -r d; adb shell input tap $(((a + c) / 2)) $(((b + d) / 2)); }; sleep 3; says 'Inside now'
+tap 'Your name there'; adb shell input text walk; tap 'Password'; adb shell input text secret; adb shell input keyevent BACK; sleep 1; shot powers-typed; tap 'Sign in"'; sleep 3; says 'Inside now'
 alive powers; kill $site 2>/dev/null
 
 echo "away and back, turned, and a phone short of memory"

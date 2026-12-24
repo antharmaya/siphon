@@ -11,13 +11,24 @@ from pathlib import Path
 
 FILM = Path(__file__).with_name("walk-film.mp4").read_bytes()
 STYLE = "<meta name=viewport content='width=device-width'><style>body{font:20px sans-serif;margin:20px}button,a,input{display:block;margin:18px 0;padding:14px;font-size:20px}video{width:100%}</style>"
+# The pages' code stands in scripts of its own: inside an onclick, close, open and URL mean the document's, not the window's.
 HOME = STYLE + """<title>Powers</title><video id=v src=/film muted playsinline loop></video>
-<button onclick="v.play();v.requestFullscreen()">Fill the screen</button>
-<button onclick="open('/window','w','width=400,height=500')">Sign in here</button>
-<button onclick="const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['a,b\\n1,2\\n'],{type:'text/csv'}));a.download='walk-numbers.csv';a.click();URL.revokeObjectURL(a.href)">Make a table</button>
-<a href=/private>Behind a password</a><input type=file id=f onchange="says.textContent='handed over '+f.files.length">
-<p id=says>nothing yet</p><script>addEventListener('message',e=>{says.textContent='heard '+e.data})</script>"""
-WINDOW = STYLE + "<title>Window</title><p>A window of its own</p><button onclick=\"opener.postMessage('yes','*');close()\">Say yes</button>"
+<button id=full>Fill the screen</button><button id=sign>Sign in here</button><button id=table>Make a table</button>
+<a href=/private>Behind a password</a><input type=file id=file><p id=says>nothing yet</p><script>
+const at = (id) => document.getElementById(id), say = (t) => { at('says').textContent = t };
+at('full').onclick = () => { at('v').play(); at('v').requestFullscreen() };
+at('sign').onclick = () => { window.open('/window', 'w', 'width=400,height=500') };
+at('table').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['a,b\\n1,2\\n'], { type: 'text/csv' })); a.download = 'walk-numbers.csv'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 0);
+};
+at('file').onchange = () => say('handed over ' + at('file').files.length);
+addEventListener('message', (e) => say('heard ' + e.data));
+</script>"""
+WINDOW = STYLE + """<title>Window</title><p>A window of its own</p><button id=yes>Say yes</button><script>
+document.getElementById('yes').onclick = () => { window.opener.postMessage('yes', '*'); window.close() };
+</script>"""
 
 
 class Site(http.server.BaseHTTPRequestHandler):
@@ -32,7 +43,7 @@ class Site(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_GET(self):  # noqa: N802
+    def do_GET(self):
         at = self.path.split("?")[0]
         if at == "/film":
             self.say(FILM, "video/mp4")
