@@ -49,7 +49,8 @@ data class LibraryItem(
     val pictures: List<String> get() = when (kind) {
         Kind.PHOTO -> listOf(uri)
         Kind.VIDEO -> listOfNotNull(kept?.picture, thumb, uri)
-        else -> listOfNotNull(kept?.picture, thumb)
+        Kind.SOUND -> listOfNotNull(kept?.picture, thumb, CoverInside.of(uri))
+        Kind.FILE -> listOfNotNull(kept?.picture, thumb)
     }.distinct()
 
     val day: LocalDate get() = Instant.ofEpochMilli(savedAt).atZone(ZoneId.systemDefault()).toLocalDate()

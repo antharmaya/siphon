@@ -14,7 +14,7 @@ import com.antharmaya.siphon.engine.WhyClosed
 import com.antharmaya.siphon.engine.guarded
 import okhttp3.OkHttpClient
 
-class SiphonApp : Application() {
+class SiphonApp : Application(), SingletonImageLoader.Factory {
     lateinit var repository: SiphonRepository
         private set
 
@@ -26,15 +26,15 @@ class SiphonApp : Application() {
         why.listen()
         createChannels()
         repository = SiphonRepository(this, why)
-        // Named here rather than found by reflection, so a shrunken release build keeps them.
-        SingletonImageLoader.setSafe { ctx ->
-            ImageLoader.Builder(ctx).components {
-                add(OkHttpNetworkFetcherFactory(callFactory = { OkHttpClient().guarded() }))
-                add(BrightFrame())
-                if (Build.VERSION.SDK_INT >= 29) add(com.antharmaya.siphon.data.PhoneThumbs.Factory())
-            }.build()
-        }
     }
+
+    /** Named here rather than found by reflection, so a shrunken release build keeps them. */
+    override fun newImageLoader(context: coil3.PlatformContext): ImageLoader = ImageLoader.Builder(context).components {
+        add(OkHttpNetworkFetcherFactory(callFactory = { OkHttpClient().guarded() }))
+        add(BrightFrame())
+        add(com.antharmaya.siphon.data.CoverInside.Factory())
+        if (Build.VERSION.SDK_INT >= 29) add(com.antharmaya.siphon.data.PhoneThumbs.Factory())
+    }.build()
 
     /** The names of its notifications follow the phone's language too. */
     override fun onConfigurationChanged(now: android.content.res.Configuration) {

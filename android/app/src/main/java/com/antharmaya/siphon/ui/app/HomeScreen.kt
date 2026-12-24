@@ -87,7 +87,7 @@ fun UnifiedJob.isBox(): Boolean = savedFiles.size > 1 && (url.startsWith("magnet
 /** A job's pictures, best first: a photo is itself; a video leads with the one its site chose. */
 fun UnifiedJob.pictures(): List<String> {
     val f = lead()
-    val own = f?.uri?.takeIf { LibraryItem.kindOf(f.mimeType, f.name).let { it == LibraryItem.Kind.VIDEO || it == LibraryItem.Kind.PHOTO } }
+    val own = f?.uri?.let { when (LibraryItem.kindOf(f.mimeType, f.name)) { LibraryItem.Kind.VIDEO, LibraryItem.Kind.PHOTO -> it; LibraryItem.Kind.SOUND -> com.antharmaya.siphon.data.CoverInside.of(it); else -> null } }
     return if (f != null && LibraryItem.kindOf(f.mimeType, f.name) == LibraryItem.Kind.PHOTO) listOfNotNull(own, thumb) else listOfNotNull(thumb, own)
 }
 
