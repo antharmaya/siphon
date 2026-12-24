@@ -127,8 +127,14 @@ fun HomeScreen(
     bars: Boolean = true,
     /** The song that goes on, brought back to its own screen. */
     onNow: (com.antharmaya.siphon.Playback.Now) -> Unit = {},
+    /** The picture that opens the folder below, and what opens it. */
+    belowKey: String? = null,
+    onBelow: () -> Unit = {},
     onRefresh: () -> Unit,
 ) {
+    val keyCarry = rememberKeyCarry()
+    // A download whose file is the key; it is found by name and size, as the Library finds it.
+    fun key(i: HomeItem): Carried? = belowKey?.let { k -> (i as? HomeItem.One)?.job?.takeIf { j -> j.savedFiles.any { "${it.name}|${it.sizeBytes ?: 0}" == k } }?.let { j -> Carried(j.pictures(), j.id, j.kind()) } }
     val now = if (bars) com.antharmaya.siphon.Playback.now else null
     var refreshing by remember { mutableStateOf(false) }
     val pull = rememberPullToRefreshState()
@@ -154,12 +160,12 @@ fun HomeScreen(
                 item("top", wide) { Header(onLibrary.takeIf { look.beside == Beside.BROWSER }, feed, moment, { pull.distanceFraction }, refreshing, connectionDot, rising == null, onMark, onConnections, onYours) }
                 if (feed.isEmpty) item("empty", wide) { Box(lift) { Empty(onConnections) } } else {
                     item("headline", wide) { Big(feed.headline, modifier = lift.padding(top = 2.dp, bottom = 6.dp)) }
-                    items(feed.moving, { it.key }, { GridItemSpan(if (tight) 1 else maxLineSpan - half) }) { i -> Box(slides().then(lift)) { if (tight) SmallCard(i, false, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } else if (pictures && i.live) WideCard(i, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } else ListRow(i, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } } }
+                    items(feed.moving, { it.key }, { GridItemSpan(if (tight) 1 else maxLineSpan - half) }) { i -> Box(slides().then(lift)) { if (tight) SmallCard(i, false, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } else if (pictures && i.live) WideCard(i, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } else Box(Modifier.carriesKey(keyCarry, key(i)) { onHold(i) }) { ListRow(i, i.jobs.any { it.url in looking }, if (key(i) != null) null else ({ onHold(i) })) { onOpen(i) } } } }
                     items(feed.needs, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(slides().then(lift)) { NeedsCard(i, { onHold(i) }) { onOpen(i) } } }
                     feed.days.forEach { (day, list) ->
                         item("day:$day", wide) { Section(day, slides().then(lift).padding(top = 14.dp, bottom = 2.dp)) }
-                        if (pictures) items(list, { it.key }, { GridItemSpan(if (list.size == 1 && !tight) maxLineSpan - half else 1) }) { i -> Box(slides().then(lift)) { SmallCard(i, list.size == 1 && !tight, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } } }
-                        else items(list, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(slides().then(lift)) { ListRow(i, i.jobs.any { it.url in looking }, { onHold(i) }) { onOpen(i) } } }
+                        if (pictures) items(list, { it.key }, { GridItemSpan(if (list.size == 1 && !tight) maxLineSpan - half else 1) }) { i -> Box(slides().then(lift)) { Box(Modifier.carriesKey(keyCarry, key(i)) { onHold(i) }) { SmallCard(i, list.size == 1 && !tight, i.jobs.any { it.url in looking }, if (key(i) != null) null else ({ onHold(i) })) { onOpen(i) } } } }
+                        else items(list, { it.key }, { GridItemSpan(maxLineSpan - half) }) { i -> Box(slides().then(lift)) { Box(Modifier.carriesKey(keyCarry, key(i)) { onHold(i) }) { ListRow(i, i.jobs.any { it.url in looking }, if (key(i) != null) null else ({ onHold(i) })) { onOpen(i) } } } }
                     }
                 }
             }
@@ -169,6 +175,7 @@ fun HomeScreen(
             indicator = {}, // the header's own logo is the indicator
         ) { body() } else body()
 
+        KeyLock(keyCarry, onBelow)
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg.copy(alpha = .92f), Night.Bg)))

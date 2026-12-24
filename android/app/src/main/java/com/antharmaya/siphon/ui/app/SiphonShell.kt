@@ -286,6 +286,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         onLibrary = { go(Screen.Library) }, onConnections = { go(Screen.Connections) }, onYours = { go(Screen.Yours) }, onBrowser = { go(Screen.Browser("https://duckduckgo.com")) },
                                         onOpen = ::openItem, onHold = { held = it }, looking = faces.looking, onRefresh = { repo.connectBoxStream() },
                                         onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) },
+                                        belowKey = repo.prefs.belowKey, onBelow = ::openBelow,
                                     )
                                 }
                                 is Screen.Link -> LookScreen(

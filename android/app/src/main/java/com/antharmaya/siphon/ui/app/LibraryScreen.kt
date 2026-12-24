@@ -107,35 +107,10 @@ private val KINDS get() = listOf(null to say(R.string.all), LibraryItem.Kind.VID
  */
 @Composable
 fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String> = emptySet(), arriving: List<UnifiedJob> = emptyList(), onJob: (UnifiedJob) -> Unit = {}, onHoldJob: (UnifiedJob) -> Unit = {}, onDo: (LibraryDeed, List<LibraryItem>) -> Unit = { _, _ -> }, pickedAtFirst: Set<String> = emptySet(), phone: PhoneSide? = null, offer: (@Composable () -> Unit)? = null, onNow: (com.antharmaya.siphon.Playback.Now) -> Unit = {}, /** For the folder below: what is being chosen here. */ mode: LibraryMode = LibraryMode.ALL, belowKey: String? = null, onBelow: () -> Unit = {}, onChosen: (LibraryItem) -> Unit = {}, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
-    var carried by remember { mutableStateOf<Pair<LibraryItem, Offset>?>(null) }
-    var sinking by remember { mutableStateOf<Pair<LibraryItem, Offset>?>(null) }
-    var root by remember { mutableStateOf(Offset.Zero) }
-    var lock by remember { mutableStateOf(Offset.Zero) }
-    val sink = remember { Animatable(0f) }
-    val turn = remember { Animatable(0f) }
-    LaunchedEffect(sinking) {
-        if (sinking == null) return@LaunchedEffect
-        sink.snapTo(0f); turn.snapTo(0f)
-        sink.animateTo(1f, androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-        // A key turns with weight: quickly at first, slowly into place.
-        turn.animateTo(1f, androidx.compose.animation.core.tween(620, easing = androidx.compose.animation.core.CubicBezierEasing(.2f, .7f, .2f, 1f)))
-        kotlinx.coroutines.delay(160)
-        onBelow()
-        kotlinx.coroutines.delay(400)
-        sinking = null; sink.snapTo(0f); turn.snapTo(0f)
-    }
-    Box(Modifier.fillMaxSize().onGloballyPositioned { root = it.positionInRoot() }) {
-    LibraryBody(items, prefs, grid, onBack, onYours, looking, arriving, onJob, onHoldJob, onDo, pickedAtFirst, phone, offer, onNow, mode, belowKey, { i, o -> carried = if (i != null && o != null) i to o else null }, { carried?.let { sinking = it }; carried = null }, onChosen, onOpen)
-    // The lock shows itself only to its key, and only while it is carried.
-    val shows by animateFloatAsState(if (carried != null || sinking != null) 1f else 0f, label = "lock")
-    if (shows > .01f) Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 14.dp).onGloballyPositioned { val p = it.positionInRoot(); lock = Offset(p.x + it.size.width / 2f, p.y + it.size.height / 2f) }.graphicsLayer { alpha = shows; rotationZ = 90f * turn.value; val z = .7f + .3f * shows; scaleX = z; scaleY = z }) { com.antharmaya.siphon.ui.engine.StreamMark(com.antharmaya.siphon.ui.engine.MarkState.REST, 64.dp) }
-    val d = LocalDensity.current
-    (carried ?: sinking)?.let { (i, o) ->
-        val k = if (carried != null) 0f else sink.value
-        val at = Offset(o.x + (lock.x - o.x) * k, o.y + (lock.y - o.y) * k) - root
-        val z = 1f - .9f * k
-        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset((at.x - with(d) { 55.dp.toPx() }).roundToInt(), (at.y - with(d) { 55.dp.toPx() }).roundToInt()) }.size(110.dp).graphicsLayer { scaleX = z; scaleY = z; alpha = 1f - k * k; shadowElevation = 24f * (1 - k); shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp); clip = true }) { Picture(i.pictures, i.name, Modifier.fillMaxSize(), i.kind) }
-    }
+    val k = rememberKeyCarry()
+    Box(Modifier.fillMaxSize()) {
+        LibraryBody(items, prefs, grid, onBack, onYours, looking, arriving, onJob, onHoldJob, onDo, pickedAtFirst, phone, offer, onNow, mode, belowKey, { i, o -> k.move(i?.let { Carried(it.pictures, it.name, it.kind) }, o) }, { at -> if (k.lock != Offset.Zero && at.y < k.lock.y + 220f) k.drop() else k.move(null, null) }, onChosen, onOpen)
+        KeyLock(k, onBelow)
     }
 }
 
@@ -143,7 +118,7 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
 enum class LibraryMode { ALL, BRING, KEY }
 
 @Composable
-private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String>, arriving: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, onDo: (LibraryDeed, List<LibraryItem>) -> Unit, pickedAtFirst: Set<String>, phone: PhoneSide?, offer: (@Composable () -> Unit)?, onNow: (com.antharmaya.siphon.Playback.Now) -> Unit, mode: LibraryMode, belowKey: String?, onCarry: (LibraryItem?, Offset?) -> Unit, onKey: () -> Unit, onChosen: (LibraryItem) -> Unit, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
+private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String>, arriving: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, onDo: (LibraryDeed, List<LibraryItem>) -> Unit, pickedAtFirst: Set<String>, phone: PhoneSide?, offer: (@Composable () -> Unit)?, onNow: (com.antharmaya.siphon.Playback.Now) -> Unit, mode: LibraryMode, belowKey: String?, onCarry: (LibraryItem?, Offset?) -> Unit, onKey: (Offset) -> Unit, onChosen: (LibraryItem) -> Unit, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
     val all = mode == LibraryMode.ALL
     @Suppress("NAME_SHADOWING") val items = if (mode == LibraryMode.BRING && belowKey != null) items?.filterNot { com.antharmaya.siphon.data.Below.keyOf(it) == belowKey } else items
     @Suppress("NAME_SHADOWING") val phone = phone.takeIf { all }
@@ -236,7 +211,7 @@ internal fun PickBar(chosen: List<LibraryItem>, sure: Boolean, bringing: Boolean
 }
 
 @Composable
-internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, cols: Int, set: (Int) -> Unit, grid: LazyGridState, looking: Set<String>, travels: Boolean, picked: Set<String>, onPick: (Set<String>) -> Unit, lockKey: String? = null, onCarry: (LibraryItem?, Offset?) -> Unit = { _, _ -> }, onKey: () -> Unit = {}, onOpen: (LibraryItem) -> Unit) {
+internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, cols: Int, set: (Int) -> Unit, grid: LazyGridState, looking: Set<String>, travels: Boolean, picked: Set<String>, onPick: (Set<String>) -> Unit, lockKey: String? = null, onCarry: (LibraryItem?, Offset?) -> Unit = { _, _ -> }, onKey: (Offset) -> Unit = {}, onOpen: (LibraryItem) -> Unit) {
     var origin by remember { mutableStateOf(Offset.Zero) }
     val picking = picked.isNotEmpty()
     val now by rememberUpdatedState(picked)
@@ -315,7 +290,7 @@ internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Un
                     e.changes.forEach { it.consume() }
                     val o = e.changes[0].position
                     lastY = o.y
-                    if (isKey && !carrying && o.y < 0f) { carrying = true; onPick(before) }
+                    if (isKey && !carrying && down.position.y - o.y > 24.dp.toPx()) { carrying = true; onPick(before) }
                     if (carrying) { pull = 0f; onCarry(shown[from], origin + o); continue }
                     pull = if (o.y < edge) (o.y - edge) / 7 else if (o.y > size.height - edge) (o.y - size.height + edge) / 7 else 0f
                     val to = at(o - inset)
@@ -326,7 +301,7 @@ internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Un
                     }
                 } while (e.changes.any { it.pressed })
                 pull = 0f
-                if (carrying) { if (lastY < -24.dp.toPx()) onKey() else onCarry(null, null) }
+                if (carrying) onKey(origin + Offset(0f, lastY))
             }
         },
         grid, PaddingValues(20.dp, 0.dp, 20.dp, if (picking) 130.dp else 40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
