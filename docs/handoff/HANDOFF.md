@@ -3,6 +3,15 @@
 State of Siphon at the end of the laptop session, for whoever picks it up next (a Claude Duet
 session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's private notes.
 
+## 0.8.4 (2026-12-24): a whole browser underneath
+
+- **What pages may expect** (`ui/app/WebPowers.kt`): a video that fills the screen, files handed to a page, a small window that can answer the page it came from (sign-ins wait for that), pages behind a name and password, protected video plays. Camera, microphone and place are never given. None of it shows until a page needs it.
+- **A page's own files.** What exists only in a page's memory (`blob:`, `data:`) is passed over after a tap, piece by piece, with a key, and saved as it is: `PageGift`, `listen.js` (`siphon-give`). `PageGiftTest`, `tests/js/listen.test.mjs`.
+- **Nothing is offered on protected pages**: the save bar isn't there.
+- **Each visit of the browser is its own** (`Screen.Browser`): a page sent to Siphon while its browser was open used to leave the old page standing.
+- The walk tries all of it on `scripts/powers.py`, a small site of our own. In such pages keep code out of `onclick`: `close`, `open` and `URL` mean the document's there.
+- Not possible: passkeys for every site, which Google allows known browsers only. The engine is the phone's own Chromium; another one would add far more to the app than it brings.
+
 ## 0.8.3 (2026-12-24): choosing without leaving the app you are in
 
 - **The sheet holds the choice.** A song's link shows its places as rows in `GetSheet`, with Video or Just the sound above them (`chooses`, `film`); known by its address to need a choice, it shows no "Download" that would only lead to a question, also when "take at once" is on. Other links with several things (a project, a page) open theirs in the same sheet from "More choices". Android lets a sheet come up only from a tap, so a choice found later is told in a notification, and that tap brings the same sheet (`GetActivity.ACTION_CHOOSE`), not the whole app.
