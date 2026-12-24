@@ -81,7 +81,12 @@ sealed class Screen(val key: String) {
     data class Viewer(val uris: List<String>, val start: String) : Screen("viewer:$start")
     /** A file that is still arriving, played already. */
     data class Arriving(val item: LibraryItem) : Screen("viewer:${item.uri}")
-    data class Browser(val url: String, val signInFor: String? = null, val signIn: Boolean = signInFor != null) : Screen("browser")
+    /** Each time it is opened is a visit of its own: a page sent here while another is open must not find that one still there. */
+    class Browser(val url: String, val signInFor: String? = null, val signIn: Boolean = signInFor != null) : Screen("browser:${visits++}") {
+        /** Where it was, while another screen is in front. */
+        val kept = android.os.Bundle()
+        private companion object { var visits = 0 }
+    }
     data object Library : Screen("library")
     data class Folder(val id: String) : Screen("folder:$id")
     data object Connections : Screen("connections")
@@ -127,7 +132,6 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                 copied = copiedAt != usedCopy && System.currentTimeMillis() - copiedAt < 10 * 60_000 && d.classificationStatus == android.content.ClipDescription.CLASSIFICATION_COMPLETE && d.getConfidenceScore(android.view.textclassifier.TextClassifier.TYPE_URL) > .6f
             }
         }
-        val browsed = remember { android.os.Bundle() } // where the browser was, while another screen is in front
         var held by remember { mutableStateOf<HomeItem?>(null) }
         var opened by remember { mutableStateOf<((String) -> Unit)?>(null) }
         val openFile = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
@@ -136,7 +140,6 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
 
         fun go(s: Screen) { if (stack.last().key != s.key) stack.add(s) }
         fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
-        LaunchedEffect(stack.none { it is Screen.Browser }) { if (stack.none { it is Screen.Browser }) { delay(600); browsed.clear() } }
         fun homeNow() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
         fun open(url: String, headers: Map<String, String> = emptyMap()) = go(Screen.Link(url, headers, repo.newJobId()))
         fun found(url: String, look: LinkLook) = go(Screen.Link(url, mapOf("Referer" to url), repo.newJobId(), look))
@@ -311,7 +314,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     repo::updateYtDlp, repo::clearFinishedLocal, { android.webkit.CookieManager.getInstance().removeAllCookies(null) }, { repo.networkChanged(); repo.carryOn() }, ::back, onLicences = { go(Screen.Licences) }, vault = Places.isHub(state))
                                 Screen.Licences -> LicencesScreen(::back)
                                 is Screen.Browser -> BrowserScreen(
-                                    kept = browsed,
+                                    kept = s.kept,
                                     initialUrl = s.url,
                                     onDismiss = {
                                         back()
