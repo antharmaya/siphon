@@ -77,6 +77,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -298,9 +301,32 @@ fun MainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
         ) {
             val c = if (enabled) ink else Night.Muted
             if (icon != null) Ic(icon, null, 22.dp, c)
-            Text(text, color = c, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
+            val style = androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(color = c, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center))
+            if (c.luminance() < 0.2f) InkText(text, style, 2) else Text(text, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
+
+/**
+ * Dark words drawn as a picture of themselves. Some phones repaint dark writing light for their dark
+ * mode even where the app asked them not to (a sheet over another app, on some phones), which leaves dark
+ * words unreadable on a light button; pictures are left as they are. Read out and found as words.
+ */
+@Composable
+private fun InkText(text: String, style: androidx.compose.ui.text.TextStyle, maxLines: Int) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    BoxWithConstraints(Modifier.semantics { this.text = androidx.compose.ui.text.AnnotatedString(text) }, contentAlignment = Alignment.Center) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
+        val wide = constraints.maxWidth
+        val picture = remember(text, style, maxLines, wide, density, dir) {
+            val laid = measurer.measure(text, style, TextOverflow.Ellipsis, maxLines = maxLines, constraints = androidx.compose.ui.unit.Constraints(maxWidth = wide), layoutDirection = dir, density = density)
+            val img = androidx.compose.ui.graphics.ImageBitmap(laid.size.width.coerceAtLeast(1), laid.size.height.coerceAtLeast(1))
+            androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(density, dir, androidx.compose.ui.graphics.Canvas(img), Size(img.width.toFloat(), img.height.toFloat())) { drawText(laid) }
+            img
+        }
+        androidx.compose.foundation.Image(picture, null)
+    }
+}
 
 @Composable
 fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, ink: Color = Night.Ink) =
