@@ -222,3 +222,54 @@ describe("several relays", () => {
 		expect(old.job.claimedBy).toBe("box:box");
 	});
 });
+
+describe("relay allowance", () => {
+	const at = (s: string) => Date.parse(s);
+	it("the billing month turns on the 22nd", async () => {
+		const { billingMonth } = await import("../src/container.ts");
+		expect(billingMonth(at("2026-12-21T23:59:00Z"))).toBe("2026-11");
+		expect(billingMonth(at("2026-12-22T00:00:00Z"))).toBe("2026-12");
+		expect(billingMonth(at("2027-01-05T00:00:00Z"))).toBe("2026-12");
+		expect(billingMonth(at("2027-01-22T00:00:00Z"))).toBe("2027-01");
+	});
+	it("counts awake time, never a long sleep, and starts over each month", async () => {
+		const { tick, KEEPALIVE_MS, IDLE_TIMEOUT_MS } = await import("../src/container.ts");
+		const t0 = at("2026-12-25T10:00:00Z");
+		let m = tick(undefined, t0);
+		expect(m.ms).toBe(0);
+		m = tick(m, t0 + KEEPALIVE_MS);
+		expect(m.ms).toBe(KEEPALIVE_MS);
+		m = tick(m, t0 + 10 * 60 * 60_000); // slept for hours in between
+		expect(m.ms).toBe(2 * KEEPALIVE_MS + IDLE_TIMEOUT_MS);
+		m = tick(m, at("2027-01-22T01:00:00Z"));
+		expect(m.month).toBe("2027-01");
+		expect(m.ms).toBe(0);
+	});
+	it("reads the limit in hours, with a default", async () => {
+		const { monthLimitMs, DEFAULT_MONTH_HOURS } = await import("../src/container.ts");
+		expect(monthLimitMs("3")).toBe(3 * HOUR);
+		expect(monthLimitMs("0.5")).toBe(HOUR / 2);
+		expect(monthLimitMs(undefined)).toBe(DEFAULT_MONTH_HOURS * HOUR);
+		expect(monthLimitMs("nonsense")).toBe(DEFAULT_MONTH_HOURS * HOUR);
+	});
+	it("a job the resting relay can't take goes back to the person", async () => {
+		await insertJob("rest1", "pending", iso(0), iso(0));
+		const ns = {
+			getByName: () => ({
+				wake: async () => {
+					throw new Error("relay allowance used");
+				},
+			}),
+		};
+		const relay = new ContainerRelay(testEnv({ RELAY_CONTAINER: ns as never }));
+		const row = await env.DB.prepare("SELECT * FROM jobs WHERE id = 'rest1'").first();
+		const r = await relay.dispatch(row as never);
+		expect(r.woken).toBe(false);
+		const after = await env.DB.prepare("SELECT status, error FROM jobs WHERE id = 'rest1'").first<{
+			status: string;
+			error: string;
+		}>();
+		expect(after?.status).toBe("error");
+		expect(after?.error).toContain("phone or computer");
+	});
+});

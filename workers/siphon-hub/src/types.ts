@@ -14,6 +14,8 @@ export interface Env {
 	RELAY_MODE?: string;
 	/** Public hub URL the relay container calls back to. */
 	HUB_URL?: string;
+	/** Hours the relay container may be awake per billing month (from the 22nd). */
+	RELAY_MONTH_HOURS?: string;
 	RELAY_CONTAINER?: DurableObjectNamespace<import("./container.ts").RelayContainer>;
 }
 

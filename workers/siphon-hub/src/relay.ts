@@ -1,4 +1,4 @@
-import { RELAY_INSTANCE } from "./container.ts";
+import { ALLOWANCE_USED, RELAY_INSTANCE } from "./container.ts";
 import { appendEvent } from "./vault.ts";
 import { type AuthActor, type Env, type JobRow, errResp, jsonResp, nowIso } from "./types.ts";
 
@@ -109,7 +109,7 @@ export class ContainerRelay implements RelayBackend {
 	readonly mode = "container" as const;
 	constructor(private readonly env: Env) {}
 
-	async dispatch(_job: JobRow): Promise<{ woken: boolean; note: string }> {
+	async dispatch(job: JobRow): Promise<{ woken: boolean; note: string }> {
 		const ns = this.env.RELAY_CONTAINER;
 		if (!ns) return { woken: false, note: "container relay not bound; queued" };
 		try {
@@ -120,6 +120,10 @@ export class ContainerRelay implements RelayBackend {
 			};
 		} catch (e) {
 			const why = e instanceof Error ? e.message : String(e);
+			if (why.includes(ALLOWANCE_USED)) {
+				await handBack(this.env, job);
+				return { woken: false, note: "relay resting this month; handed back" };
+			}
 			return { woken: false, note: `container relay did not start (${why.slice(0, 80)}); queued` };
 		}
 	}
@@ -127,6 +131,19 @@ export class ContainerRelay implements RelayBackend {
 	async health(): Promise<RelayHealth> {
 		return { mode: "container", ...(await readHeartbeat(this.env)), onDemand: true };
 	}
+}
+
+/** The cloud box has used this month's time: the job fails with a line the person can act on. */
+export const RESTING =
+	"Siphon's cloud box is resting until the 22nd. Get this on your phone or computer instead.";
+
+async function handBack(env: Env, job: JobRow): Promise<void> {
+	const row = await env.DB.prepare(
+		"UPDATE jobs SET status = 'error', stage = 'failed', error = ?1, updated_at = ?2 WHERE id = ?3 AND status = 'pending' RETURNING *",
+	)
+		.bind(RESTING, nowIso(), job.id)
+		.first<JobRow>();
+	if (row) await appendEvent(env, "job", serializeJob(row));
 }
 
 export function getRelayBackend(env: Env): RelayBackend {

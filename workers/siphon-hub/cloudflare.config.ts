@@ -2,7 +2,8 @@ import { bindings, defineConfig, defineContainer, exports, triggers } from "cf/c
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 // Relay for jobs the edge can't do (full yt-dlp, ffmpeg). One instance, started on
-// demand by RelayContainer (src/container.ts), "basic" size, asleep after 5 idle minutes.
+// demand by RelayContainer (src/container.ts), "basic" size, asleep after 1 idle minute,
+// awake at most RELAY_MONTH_HOURS a billing month (a few cents past the plan at most).
 // The image builds from the repo root so it installs this repo's own siphon package.
 const relayContainer = defineContainer({
 	name: "siphon-relay",
@@ -38,6 +39,7 @@ export default defineConfig({
 			// "container" runs hard jobs in RelayContainer; "tunnel" sends them to the laptop.
 			RELAY_MODE: bindings.text("container"),
 			HUB_URL: bindings.text("https://siphon.antharmaya.com"),
+			RELAY_MONTH_HOURS: bindings.text("3"),
 			RELAY_CONTAINER: bindings.durableObject({
 				worker: "siphon-hub",
 				exportName: "RelayContainer",
