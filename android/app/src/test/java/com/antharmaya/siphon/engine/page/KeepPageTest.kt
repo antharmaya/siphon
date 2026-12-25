@@ -25,6 +25,9 @@ class KeepPageTest {
         // A heading that is only a turn's name can't name a page.
         assertEquals("Chatbot", Readable.title("Chatbot", "Chatbot", "Chatbot", "chatbot.example", "You"))
         assertEquals("a.example", Readable.title("", "", "", "a.example", ""))
+        // The place's name goes from a shared chat's title; an article's own title stays, whatever its first section is called.
+        assertEquals("User research for an offline app", Readable.title("User research for an offline app | Shared Bot Conversation", "", "", "bot.example", "You"))
+        assertEquals("Link rot", Readable.title("Link rot", "Link rot - Encyclopedia", "Encyclopedia", "en.m.encyclopedia.example", "Prevention and detection"))
     }
 
     @Test fun theMainNameOfAnAddress() {

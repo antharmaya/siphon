@@ -112,17 +112,22 @@ object Readable {
      * way to that heading.
      */
     fun title(said: String, pageTitle: String, site: String, host: String, heading: String): String {
-        val first = bare(said).ifEmpty { bare(pageTitle) }
-        fun brand(t: String): Boolean {
-            val k = key(t)
-            if (k.isEmpty()) return true
-            if (k == key(site) || k == key(mainLabel(host))) return true
-            return names(heading) && wordSet(t).intersect(wordSet(heading)).isEmpty()
+        val places = host.lowercase(Locale.ROOT).split('.').filter { it.length > 2 && it != "www" && it != "com" }.toSet() + wordSet(site)
+        fun named(t: String) = key(t).let { k -> k.isEmpty() || k == key(site) || k == key(mainLabel(host)) }
+        // "Link rot - Wikipedia", "A chat | Shared Bot Conversation", "Bot - direct access to Big AI": the parts that name the place go.
+        fun own(t: String): String {
+            val parts = bare(t).split(SEPARATOR)
+            if (parts.size < 2) return if (named(t)) "" else bare(t)
+            val kept = parts.filterNot { p -> named(p) || wordSet(p).any { it in places } }
+            return if (kept.size == parts.size) bare(t) else kept.joinToString(" - ")
         }
-        if (!brand(first)) return first
+        val first = own(said).ifEmpty { own(pageTitle) }
+        if (first.isNotEmpty()) return first.replace(SPACE, " ")
         if (names(heading)) return bare(heading).replace(SPACE, " ")
-        return bare(pageTitle).takeIf { it.isNotEmpty() && !brand(it) } ?: first.ifEmpty { host }
+        return bare(said).ifEmpty { bare(pageTitle) }.ifEmpty { host }
     }
+
+    private val SEPARATOR = Regex("""\s+[|\-–—·]\s+""")
 
     /** "Title.pdf", cut near [NAME] letters at a word. Nothing to call it by: the time it was kept. */
     fun fileName(title: String, ending: String, now: Long = System.currentTimeMillis()): String {
