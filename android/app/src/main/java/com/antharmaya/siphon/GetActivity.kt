@@ -51,6 +51,8 @@ class GetActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        // Already dark: phones that repaint apps for dark mode must leave the colours alone, as in the app itself.
+        if (Build.VERSION.SDK_INT >= 29) window.decorView.isForceDarkAllowed = false
         val repo = (application as SiphonApp).repository
         if (intent?.action == ACTION_CHOOSE) return choose(repo, intent.getStringExtra(DownloadNotifications.EXTRA_JOB_ID))
         clip = intent?.action == ACTION_COPIED
