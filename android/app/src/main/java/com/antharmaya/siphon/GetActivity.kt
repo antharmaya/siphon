@@ -129,7 +129,7 @@ class GetActivity : ComponentActivity() {
         val kind = LibraryItem.kindOf(type, name.orEmpty())
         // Android 10 lets a shared photo or video be read but not asked about: then the size comes from the file itself.
         val size = if (files.size == 1) runCatching { contentResolver.query(first, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null } }.getOrNull()
-            ?: runCatching { contentResolver.openAssetFileDescriptor(first, "r")?.use { it.length.takeIf { n -> n >= 0 } } }.getOrNull() else null
+            ?: runCatching { contentResolver.openFileDescriptor(first, "r")?.use { it.statSize.takeIf { n -> n >= 0 } } }.getOrNull() else null
         val what = say(when (kind) { LibraryItem.Kind.VIDEO -> R.string.video; LibraryItem.Kind.SOUND -> R.string.sound; LibraryItem.Kind.PHOTO -> R.string.picture; else -> R.string.file })
         val facts = LinkFacts(
             // Without its name, one file is called what it is: "Video", and its size below.
