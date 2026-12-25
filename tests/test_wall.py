@@ -45,6 +45,9 @@ PAGES = {
     # A blog's front page, a shop, and what stands beside a video are not walls.
     "/blog": "".join(f'<article><a href="/post/{i}">{PIC.format(i=i)}<h2>Story {i}</h2></a></article>' for i in range(6)),
     "/watch/1": '<video src="/v.mp4"></video>' + "".join(f'<div><a href="/watch/{i}">{PIC.format(i=i)}<b>0{i}:12</b></a></div>' for i in range(2, 8)),
+    # A page of shared writing at a share address: one link (a sign-in button with its logo), and a size and a time in the text.
+    "/s/t_chat": '<main><div class="turn"><p>' + "A phone backup can grow to 100 GB if every video is kept. " * 6 + '</p><p>Sent at 12:16</p></div>'
+                 '<div class="bar"><a href="/auth/login"><img src="/g.png" width="20" height="20">Continue</a></div></main>',
 }
 
 
@@ -125,6 +128,7 @@ def test_what_is_not_a_wall(site):
     assert seen(site + "/album/larger") is None, "small pictures of larger ones are the page's own"
     assert seen(site + "/blog") is None
     assert seen(site + "/watch/1") is None
+    assert seen(site + "/s/t_chat") is None, "a size and a time in someone's writing are not a video"
 
 
 @pytest.mark.skipif(not find_chrome(), reason="needs Chrome")

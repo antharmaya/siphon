@@ -54,7 +54,11 @@ sealed class LinkLook {
     data object Locked : LinkLook()
     /** The site takes this phone for a robot, whichever way it was asked. */
     data object Doubted : LinkLook()
-    /** The page was read whole, and there is nothing on it to take. */
+    /**
+     * The page was read whole, and there is nothing on it to take: it is a page and only that (an article, a shared
+     * conversation), its pictures no more than its own logos, icons and buttons. The sheet offers the page itself.
+     * Every look that finds no file, picture, sound or video on a page it could read ends here, never in a guess.
+     */
     data object Empty : LinkLook()
     /** Nothing was learned (no answer, an error, or a page yt-dlp doesn't know): download as usual. */
     data object Unknown : LinkLook()

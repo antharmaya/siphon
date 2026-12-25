@@ -31,8 +31,8 @@ object CaptureInspector {
         val sizeBytes: Long?,
         val choices: List<Choice>,
     ) {
-        /** The size to show for the item as a whole: a plain file's own size, else the best quality's estimate. */
-        val bestSize: Long? get() = sizeBytes ?: choices.firstOrNull()?.sizeBytes
+        /** The size to show for the item as a whole: a plain file's own size, else the best quality's estimate; none when it can't be true. */
+        val bestSize: Long? get() = Sizes.believable(sizeBytes ?: choices.firstOrNull()?.sizeBytes, durationSec)
     }
 
     data class HlsVariant(val uri: String, val bandwidth: Long?, val width: Int?, val height: Int?, val codecs: String?)
@@ -116,7 +116,7 @@ object CaptureInspector {
     }
 
     private fun inspectFile(media: SniffedMedia, format: String, http: OkHttpClient): Details {
-        val size = media.sizeBytes ?: headSize(media, http) ?: rangeSize(media, http)
+        val size = Sizes.believable(media.sizeBytes ?: headSize(media, http) ?: rangeSize(media, http), null)
         val height = heightFromUrl(media.url)
         val label = height?.let { "${it}p" } ?: if (media.kind == "audio") "Audio" else "Original"
         return Details(media, format, null, size, listOf(Choice(label, height, null, size, format, null, media.kind == "audio")))
@@ -213,7 +213,7 @@ object CaptureInspector {
         Regex("""([\w:]+)="([^"]*)"""").findAll(s).associate { it.groupValues[1] to it.groupValues[2] }
 
     fun estimateSize(bandwidth: Long?, durationSec: Double?): Long? =
-        if (bandwidth != null && bandwidth > 0 && durationSec != null && durationSec > 0) (bandwidth * durationSec / 8).toLong() else null
+        if (bandwidth != null && bandwidth > 0 && durationSec != null && durationSec > 0) Sizes.believable((bandwidth * durationSec / 8).toLong(), durationSec) else null
 
     fun heightFromUrl(url: String): Int? =
         Regex("""(?<![0-9])(144|240|360|480|540|576|720|1080|1440|2160)p(?![a-z0-9])""", RegexOption.IGNORE_CASE)

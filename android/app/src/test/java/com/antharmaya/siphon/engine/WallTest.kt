@@ -25,6 +25,12 @@ class WallTest {
 
     @Test fun anOrdinaryPageIsNoAlbum() { assertNull(Wall.read("<html><img src='/a.png'></html>")); assertNull(Wall.read(page(""))) }
 
+    @Test fun oneCardAloneMustNameItsFile() {
+        // A page of shared text read as one card: a size and a length from the writing, and a sign-in button's picture.
+        assertNull(Wall.read(page("""{"url":"https://a.example/login","name":"Continue","picture":"https://a.example/g.png","size":8589934592,"seconds":736,"kind":"video"}""")))
+        assertEquals("beach day.mp4", Wall.read(page("""{"url":"https://a.example/f/1","name":"beach day.mp4","picture":"","size":1000,"seconds":0,"kind":"video"}"""))!!.cards.single().name)
+    }
+
     @Test fun anItemIsGotFromItsOwnPage() {
         assertEquals(Picks.ITEM, Picks.kind(Picks.item("video"))); assertEquals(listOf(2), Picks.chosen(Picks.item("picture"))); assertEquals(listOf(1), Picks.chosen(Picks.item("piece")))
     }

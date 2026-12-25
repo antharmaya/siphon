@@ -23,7 +23,13 @@ object PageContents {
     fun isPost(url: String) = POST.containsMatchIn(url.toHttpUrlOrNull()?.encodedPath.orEmpty())
 
     private const val MOST = 300
-    private val TAG = Regex("""<(img|source|a|video|audio|base|article)\b([^>]*)>|</(a|picture|video|audio|article)\s*>""", RegexOption.IGNORE_CASE)
+    private val TAG = Regex("""<(img|source|a|video|audio|base|article|header|nav|footer)\b([^>]*)>|</(a|picture|video|audio|article|header|nav|footer)\s*>""", RegexOption.IGNORE_CASE)
+    /** The page's frame, not its matter: what stands in these is a logo, an icon or a button's picture. A header counts only outside an article, whose own header may hold its picture. Forms are left alone: some sites put a whole page in one. */
+    private val FRAME = setOf("header", "nav", "footer")
+    /** Where a link leads to sign in: its picture is the button's, a sign-in service's logo. */
+    private val SIGN_IN = Regex("""(^|[/?&=._-])(login|log-in|signin|sign-in|sign_in|signup|sign-up|auth|oauth2?|sso|accounts?|ServiceLogin)([/?&=._-]|$)""", RegexOption.IGNORE_CASE)
+    /** Meta and link tags name pictures for previews and icons; they are not the page showing them. */
+    private val HEAD_TAGS = Regex("""<(meta|link)\b[^>]*>""", RegexOption.IGNORE_CASE)
     private val ATTR = Regex("""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""")
     private val QUIET = Regex("""<(script|style|noscript|template)\b[^>]*>.*?</\1\s*>|<!--.*?-->""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val WORDS = Regex("""<[^>]*>""")
@@ -71,12 +77,16 @@ object PageContents {
         var medium = false
         var article = 0 // which <article> we are in, counted from 1
         var depth = 0
+        var frame = 0 // how deep inside the page's frame (its header, its menu, its footer) we are
+        val headers = ArrayDeque<Boolean>() // for each open header: whether it is the page's own
+        var signIn = false // the <a> we are inside of leads to signing in
         val within = HashMap<String, Int>()
         TAG.findAll(body).forEach { m ->
-            when (m.groupValues[3].lowercase()) { "a" -> { link = null; leaves = false; return@forEach }; "picture" -> { offered = null; return@forEach }; "video", "audio" -> { medium = false; return@forEach }; "article" -> { depth = maxOf(0, depth - 1); return@forEach } }
+            when (m.groupValues[3].lowercase()) { "a" -> { link = null; leaves = false; signIn = false; return@forEach }; in FRAME -> { if (m.groupValues[3].lowercase() != "header" || headers.removeLastOrNull() == true) frame = maxOf(0, frame - 1); return@forEach }; "picture" -> { offered = null; return@forEach }; "video", "audio" -> { medium = false; return@forEach }; "article" -> { depth = maxOf(0, depth - 1); return@forEach } }
             val a = attrs(m.groupValues[2])
             when (m.groupValues[1].lowercase()) {
                 "article" -> { if (depth == 0) article++; depth++ }
+                in FRAME -> if (m.groupValues[1].lowercase() != "header") frame++ else (depth == 0).let { mine -> headers.addLast(mine); if (mine) frame++ }
                 "base" -> a["href"]?.let { h -> base.resolve(h)?.let { base = it } }
                 "video", "audio" -> { medium = true; at(a["src"])?.let { files.putIfAbsent(it, last(it)) } }
                 "source" -> if (medium) at(a["src"])?.takeIf { !path(it).endsWith(".m3u8") }?.let { files.putIfAbsent(it, last(it)) } else (a["srcset"] ?: a["data-srcset"])?.let { s -> at(largest(s))?.takeIf { offered == null && !it.contains(".avif") }?.let { offered = it } }
@@ -84,6 +94,7 @@ object PageContents {
                     link = null
                     leaves = false
                     val raw = a["href"].orEmpty().trim()
+                    signIn = SIGN_IN.containsMatchIn(raw.substringAfter("://").substringAfter('/', ""))
                     val end = m.range.last + 1
                     val words by lazy { LinkLooks.unescapeHtml(body.substring(end, minOf(body.length, end + 600)).substringBefore("</a", "").replace(WORDS, " ")).replace(Regex("\\s+"), " ").trim() }
                     if (raw.startsWith("magnet:?", true)) { files.putIfAbsent(raw, Magnets.name(raw) ?: words.ifEmpty { "Torrent" }); return@forEach }
@@ -97,6 +108,10 @@ object PageContents {
                     // The browser that showed the page wrote down how large each picture really is.
                     val real = a["data-siphon"]?.split('x')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }
                     if (link == null && real != null && (real.max() < 240 || real.min() < 100)) return@forEach
+                    // As large as the page drew it: a large file drawn icon-sized, or as a thin strip, is a logo or an icon.
+                    val box = a["data-siphon-box"]?.split('x')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 && it.min() > 0 }
+                    if (link == null && box != null && (box.max() < 72 || box.min() < 40)) return@forEach
+                    if (frame > 0 || signIn) return@forEach
                     val u = link ?: offered?.takeIf { a["srcset"] == null } ?: at(shown) ?: return@forEach
                     val shape = Names.ext(last(u))
                     if (link == null && TINY.containsMatchIn(u)) return@forEach
@@ -110,7 +125,8 @@ object PageContents {
             }
         }
         // A picture named for previews counts when the page's own code shows the same file.
-        declared.filter { d -> last(d).substringBeforeLast('.').let { it.length >= 8 && body.contains(it) } && !Regex("""opengraph|social-?preview|/og[/-]|og-image""", RegexOption.IGNORE_CASE).containsMatchIn(d) }
+        val drawn = body.replace(HEAD_TAGS, " ")
+        declared.filter { d -> last(d).substringBeforeLast('.').let { it.length >= 8 && drawn.contains(it) } && !Regex("""opengraph|social-?preview|/og[/-]|og-image""", RegexOption.IGNORE_CASE).containsMatchIn(d) }
             .asReversed().forEach { d -> if (same(d) !in pictures) { val rest = LinkedHashMap(pictures); pictures.clear(); pictures[same(d)] = d; pictures.putAll(rest) } }
         val held = files.map { it.key to it.value }.take(MOST)
         val own = OWN.firstOrNull { it.first.containsMatchIn(base.host) && it.second.containsMatchIn(base.encodedPath) }?.let { o -> pictures.values.filter { o.third.containsMatchIn(it) } }.orEmpty()
@@ -121,7 +137,8 @@ object PageContents {
         // Below a post come other posts, each an article of its own: the first with pictures is this one.
         val first = main.mapNotNull { within[it.key]?.takeIf { n -> n > 0 } }.distinct().takeIf { it.size > 1 && isPost(pageUrl) }?.min()
         if (first != null) return main.partition { within[it.key] == first }.let { (own, below) -> Found(own.map { it.value }.take(MOST), held, (below + others).map { it.value }.take(MOST)) }
-        return if (main.isEmpty()) Found(others.map { it.value }.take(MOST), held) else Found(main.map { it.value }.take(MOST), held, others.map { it.value }.take(MOST))
+        // Pictures that all lead elsewhere are the page's own only when there are several: one alone is a way out (a sign-in, an ad).
+        return if (main.isEmpty()) Found(others.takeIf { it.size > 1 }.orEmpty().map { it.value }.take(MOST), held) else Found(main.map { it.value }.take(MOST), held, others.map { it.value }.take(MOST))
     }
 }
 

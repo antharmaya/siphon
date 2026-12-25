@@ -16,6 +16,7 @@ class FoundFormats(val title: String?, val site: String?, val seconds: Double?, 
 
         fun parse(out: String): FoundFormats {
             val o = Json.parseToJsonElement(out.lineSequence().first { it.startsWith("{") }).jsonObject
+            val seconds = o.num("duration")?.takeIf { it > 0 }
             val formats = (o["formats"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
                 .filter { it.str("format_id") != null && it.str("ext") != "mhtml" }
                 .sortedWith(compareByDescending<JsonObject> { it.num("height") ?: 0.0 }.thenByDescending { it.num("tbr") ?: 0.0 })
@@ -25,10 +26,10 @@ class FoundFormats(val title: String?, val site: String?, val seconds: Double?, 
                     FormatOption(
                         id = f.str("format_id").orEmpty(), ext = f.str("ext").orEmpty(), height = f.num("height")?.toInt()?.takeIf { it > 0 }, fps = f.num("fps")?.takeIf { it > 0 },
                         vcodec = f.str("vcodec")?.takeIf { it != "none" }, acodec = f.str("acodec")?.takeIf { it != "none" },
-                        size = (exact ?: f.num("filesize_approx"))?.toLong()?.takeIf { it > 0 }, approx = exact == null, note = f.str("format_note"),
+                        size = Sizes.believable((exact ?: f.num("filesize_approx"))?.toLong(), seconds), approx = exact == null, note = f.str("format_note"),
                     )
                 }
-            return FoundFormats(o.str("title"), o.str("extractor"), o.num("duration")?.takeIf { it > 0 }, formats)
+            return FoundFormats(o.str("title"), o.str("extractor"), seconds, formats)
         }
 
         /** Whether `--dump-single-json` holds one finished video in all its qualities: those above the smallest come with picture and sound apart. */

@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicReference
  * nobody is looking and doesn't load the pictures further down.
  */
 class PageEye(private val context: Context, private val guard: NetGuard, private val blocks: (String, String?) -> Boolean) {
-    /** The page after it settled. [url] is where it ended up; [html] has each picture's real size in `data-siphon`. */
+    /** The page after it settled. [url] is where it ended up; [html] has each picture's real size in `data-siphon` and the size it was drawn at in `data-siphon-box`. */
     class Seen(val url: String, val title: String?, val html: String)
 
     /** Why the page asked for last didn't come, by address: a number below zero is WebViewClient's, 404 and 410 the site's own. */
@@ -281,7 +281,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
         const val SIZE = "document.readyState==='loading'?'wait':'ready '+[...document.images].filter(i=>i.naturalWidth>=240&&i.naturalHeight>=100).length+' '+document.title.length+' '+Math.round(document.documentElement.outerHTML.length/2000)"
         val TAKE = """
             (()=>{
-              for (const i of document.images) { if (i.naturalWidth) i.setAttribute('data-siphon', i.naturalWidth + 'x' + i.naturalHeight); if (i.currentSrc && !i.getAttribute('src')) i.setAttribute('src', i.currentSrc) }
+              for (const i of document.images) { if (i.naturalWidth) i.setAttribute('data-siphon', i.naturalWidth + 'x' + i.naturalHeight); const r = i.getBoundingClientRect(); if (r.width && r.height) i.setAttribute('data-siphon-box', Math.round(r.width) + 'x' + Math.round(r.height)); if (i.currentSrc && !i.getAttribute('src')) i.setAttribute('src', i.currentSrc) }
               const m = document.querySelector('meta[property="og:title"],meta[name="twitter:title"]');
               return JSON.stringify([location.href, (m && m.content) || document.title || '', document.documentElement.outerHTML.slice(0, 3000000)])
             })()
