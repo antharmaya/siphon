@@ -25,6 +25,11 @@ libtorrent (https://libtorrent.org), BSD-3-Clause, Copyright (c) 2003-2020 Arvid
 yt-dlp (The Unlicense), Python (PSF License Agreement, python.org's Android build), OpenSSL (Apache-2.0), SQLite (public domain),
 QuickJS-ng (MIT), certifi's certificate list (MPL-2.0).
 
+"Keep this page" reads pages with Readability (https://github.com/mozilla/readability), Apache License 2.0,
+Copyright (c) 2010 Arc90 Inc and the Readability contributors, minified and with its list of video players that stay in an
+article left empty (assets/page/readability.js). Text is made with Turndown (https://github.com/mixmark-io/turndown) and
+turndown-plugin-gfm (https://github.com/mixmark-io/turndown-plugin-gfm), MIT License, Copyright (c) 2017 Dom Christie, minified.
+
 Jetpack Compose, AndroidX, WebKit and Media3 (The Android Open Source Project), Kotlin and its libraries (JetBrains), OkHttp and
 Okio (Square), Coil (Coil Contributors): Apache License 2.0.
 
