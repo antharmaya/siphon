@@ -119,6 +119,8 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         val feed = remember(state.jobs, tongue) { HomeFeed.of(state.jobs) }
         val homeGrid = rememberLazyGridState()
         val libraryGrid = rememberLazyGridState()
+        // The shelf the library was left on: coming back from what was opened there finds it again.
+        var shelf by rememberSaveable { mutableStateOf<LibraryItem.Kind?>(null) }
         val scope = rememberCoroutineScope()
         val clip = LocalClipboardManager.current
         var library by remember { mutableStateOf<List<LibraryItem>?>(null) }
@@ -313,7 +315,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         state.boxPaired, homeGrid, start, { o, z -> if (start != null) mark = o to z },
                                         pasteLabel = if (copied) say(R.string.paste_copied) else say(R.string.paste_link),
                                         onPaste = { usedCopy = copiedAt; copied = false; open(SiphonFormatters.extractUrlFromShareText(clip.getText()?.text).orEmpty()) },
-                                        onLibrary = { go(Screen.Library) }, onConnections = { go(Screen.Connections) }, onYours = { go(Screen.Yours) }, onBrowser = { go(Screen.Browser("https://duckduckgo.com")) },
+                                        onLibrary = { shelf = null; go(Screen.Library) }, onConnections = { go(Screen.Connections) }, onYours = { go(Screen.Yours) }, onBrowser = { go(Screen.Browser("https://duckduckgo.com")) },
                                         onOpen = ::openItem, onHold = { held = it }, looking = faces.looking, onRefresh = { repo.connectBoxStream() },
                                         onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) },
                                         belowKey = repo.prefs.belowKey, onBelow = { openBelow() }, makes = makes, onMade = { openBelow(it) },
@@ -367,7 +369,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         i.url?.let { u -> repo.submitGrab(GrabOptions(u, preset = com.antharmaya.siphon.model.SiphonPreset.FIT, title = i.title, thumb = i.pictures.firstOrNull()), rememberChoices = false); homeNow(); repo.showBanner(say(R.string.getting_fits)) }
                                     }
                                 }
-                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = ::doWith, phone = PhoneSide(onPhone, { onPhone = it }) { q, cols -> PhoneFolders(phone, may, q, cols, askPhone) { go(Screen.Folder(it.id)) } }.takeIf { wanted }, onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) }, offer = if (offered) ({ GalleryOffer(turnOn, { repo.prefs.galleryDeclined = true; answered++ }, Modifier.padding(horizontal = 20.dp)) }) else null, belowKey = repo.prefs.belowKey, onBelow = { openBelow() }, makes = makes, onMade = { openBelow(it) }, excerpts = excerpts, findWords = repo::findWords) { list, i -> if (i.kind == LibraryItem.Kind.READ) { if (Reader.opens(i)) go(Screen.Reader(i)) else repo.openToRead(i) } else go(Screen.Viewer(list.map { it.uri }, i.uri)) }
+                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = ::doWith, phone = PhoneSide(onPhone, { onPhone = it }) { q, cols -> PhoneFolders(phone, may, q, cols, askPhone) { go(Screen.Folder(it.id)) } }.takeIf { wanted }, onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) }, offer = if (offered) ({ GalleryOffer(turnOn, { repo.prefs.galleryDeclined = true; answered++ }, Modifier.padding(horizontal = 20.dp)) }) else null, belowKey = repo.prefs.belowKey, onBelow = { openBelow() }, makes = makes, onMade = { openBelow(it) }, excerpts = excerpts, findWords = repo::findWords, kindAtFirst = shelf, onShelf = { shelf = it }) { list, i -> if (i.kind == LibraryItem.Kind.READ) { if (Reader.opens(i)) go(Screen.Reader(i)) else repo.openToRead(i) } else go(Screen.Viewer(list.map { it.uri }, i.uri)) }
                                 is Screen.Reader -> ReaderScreen(s.item, ::back, { repo.shareSavedFile(s.item.uri, s.item.mimeType) }) { copy, what -> repo.showBanner(say(R.string.keeping_it)); repo.keepAgain(copy, what) }
                                 Screen.Bring -> {
                                     BackHandler(bringAlbum != null) { bringAlbum = null }
