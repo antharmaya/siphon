@@ -15,6 +15,7 @@ import java.io.FileInputStream
 
 object MediaStoreSaver {
     private const val PLAIN = "application/octet-stream"
+    private val VAGUE = setOf("text/plain", PLAIN, "binary/octet-stream")
 
     fun guessMimeType(name: String, fallback: String? = null): String {
         val ext = name.substringAfterLast('.', "").lowercase()
@@ -31,6 +32,7 @@ object MediaStoreSaver {
             "flac" -> "audio/flac"
             "srt" -> "application/x-subrip"
             "vtt" -> "text/vtt"
+            "md", "markdown" -> "text/markdown"
             else -> fallback ?: PLAIN
         }
     }
@@ -45,7 +47,9 @@ object MediaStoreSaver {
     ): SavedFileRef {
         val place = if (folder.isBlank()) "Siphon" else "Siphon/$folder"
         val cleanName = SiphonFormatters.sanitizeFilename(desiredName).ifBlank { "siphon_${System.currentTimeMillis()}" }
-        val resolvedMime = mimeType ?: guessMimeType(cleanName)
+        // A server that calls a README.md plain text would get it renamed README.md.txt: the name's own kind wins over a vague one.
+        val named = guessMimeType(cleanName)
+        val resolvedMime = mimeType?.takeUnless { it.substringBefore(';').trim() in VAGUE && named != PLAIN } ?: named
         val size = sourceFile.length()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) move(context, sourceFile, cleanName, resolvedMime, place)?.let { return it }
@@ -58,9 +62,11 @@ object MediaStoreSaver {
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             // Android 11 wants what it knows as subtitles or playlists in Movies or Music only. As a plain file it may lie beside its film.
-            val uri: Uri = try { resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) } catch (_: IllegalArgumentException) {
+            fun insert() = try { resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) } catch (_: IllegalArgumentException) {
                 resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values.apply { put(MediaStore.Downloads.MIME_TYPE, PLAIN) })
             }
+            // A file deleted behind the phone's back can leave its name taken: then the next free name.
+            val uri: Uri = insert() ?: (1..5).firstNotNullOfOrNull { n -> values.put(MediaStore.Downloads.DISPLAY_NAME, numbered(cleanName, n)); runCatching { insert() }.getOrNull() }
                 ?: throw IllegalStateException("MediaStore failed to allocate Download URI")
             try {
                 resolver.openOutputStream(uri)?.use { out ->
@@ -73,10 +79,11 @@ object MediaStoreSaver {
                     put(MediaStore.Downloads.IS_PENDING, 0)
                 }
                 resolver.update(uri, doneValues, null, null)
+                val given = values.getAsString(MediaStore.Downloads.DISPLAY_NAME) ?: cleanName
                 return SavedFileRef(
-                    name = cleanName,
+                    name = given,
                     uri = uri.toString(),
-                    path = "${Environment.DIRECTORY_DOWNLOADS}/$place/$cleanName",
+                    path = "${Environment.DIRECTORY_DOWNLOADS}/$place/$given",
                     mimeType = resolvedMime,
                     sizeBytes = size,
                 )
@@ -122,6 +129,13 @@ object MediaStoreSaver {
         val uri = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, android.content.ContentUris.parseId(seen))
         SavedFileRef(target.name, uri.toString(), "${Environment.DIRECTORY_DOWNLOADS}/$place/${target.name}", mime, size)
     }.getOrNull()
+
+    /** "Name_2.pdf" for the second of a name, as [uniqueFile] counts. */
+    private fun numbered(name: String, n: Int): String {
+        val stem = name.substringBeforeLast('.', name)
+        val ext = name.substringAfterLast('.', "")
+        return if (ext.isBlank()) "${stem}_$n" else "${stem}_$n.$ext"
+    }
 
     private fun uniqueFile(dir: File, name: String): File {
         var candidate = File(dir, name)
