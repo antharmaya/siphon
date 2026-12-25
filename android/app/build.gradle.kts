@@ -183,6 +183,10 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.82.0")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.82.0")
+    // The screen tour on a real phone (scripts/phone_tour.sh).
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test:core-ktx:1.7.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
