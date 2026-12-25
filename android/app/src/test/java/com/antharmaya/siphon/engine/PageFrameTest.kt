@@ -40,4 +40,10 @@ class PageFrameTest {
         val page = """<body><img src="https://cdn.example/a/mark.png" data-siphon="512x512" data-siphon-box="24x24"><img src="https://cdn.example/a/strip.png" data-siphon="1200x300" data-siphon-box="160x32"><img src="https://cdn.example/a/photo.jpg" data-siphon="1600x900" data-siphon-box="360x203"><img src="https://cdn.example/a/tile.jpg" data-siphon="600x600" data-siphon-box="86x86"></body>"""
         assertEquals(listOf("https://cdn.example/a/photo.jpg", "https://cdn.example/a/tile.jpg"), pics(page))
     }
+
+    @Test fun aControlsPictureAndTheSitesNameDrawnAreNotThePages() {
+        val page = """<body><img src="https://cdn.example/m/i/menu_2.png" alt="Menu"><img src=https://cdn.example/aah/words/essays-3.gif style="max-width:240px" alt="Words" />
+            <p>A long essay.</p><img src="https://cdn.example/aah/words/garden.jpg" alt="The garden in May"><img alt="Back to Top" src="https://cdn.example/m/i/mobile-back-to-top_2.png" /></body>"""
+        assertEquals(listOf("https://cdn.example/aah/words/garden.jpg"), pics(page))
+    }
 }

@@ -33,7 +33,9 @@ object PageContents {
     private val ATTR = Regex("""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""")
     private val QUIET = Regex("""<(script|style|noscript|template)\b[^>]*>.*?</\1\s*>|<!--.*?-->""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val WORDS = Regex("""<[^>]*>""")
-    private val FURNITURE = Regex("""(^|[^a-z])(sprite|logo|icons?|favicon|avatar|badge|pixel|spacer|blank|emoji|button|loading|placeholder|captcha|tracking|gravatar)([^a-z]|$)""", RegexOption.IGNORE_CASE)
+    private val FURNITURE = Regex("""(^|[^a-z])(sprite|logo|icons?|favicon|avatar|badge|pixel|spacer|blank|emoji|button|loading|placeholder|captcha|tracking|gravatar|back-to-top|to-top|cart)([^a-z]|$)""", RegexOption.IGNORE_CASE)
+    /** A picture whose words say only what it does when touched is a control, not part of the page. */
+    private val CONTROL = Regex("""^\s*(back to top|to top|top|menu|cart|basket|search|close|share|home|logo|next|previous|prev|play|pause|more)\s*$""", RegexOption.IGNORE_CASE)
     private val FILES = setOf(
         "zip", "rar", "7z", "tar", "gz", "tgz", "xz", "bz2", "zst", "pdf", "epub", "mobi", "azw3", "djvu", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "csv", "apk", "iso", "img", "dmg", "exe", "msi",
         "deb", "rpm", "appimage", "torrent", "mp3", "m4a", "flac", "wav", "ogg", "opus", "aac", "mp4", "webm", "mkv", "mov", "m4v", "avi", "srt", "vtt", "ttf", "otf", "woff2", "psd", "svgz", "stl", "gpx", "kml",
@@ -118,6 +120,9 @@ object PageContents {
                     // A small picture that opens a large one still counts: the large one is taken.
                     if ((small && link == null) || shape in setOf("svg", "ico") || !u.startsWith("http")) return@forEach
                     if (link == null && (FURNITURE.containsMatchIn(last(u)) || FURNITURE.containsMatchIn(a["class"].orEmpty() + " " + a["id"].orEmpty()))) return@forEach
+                    // Its words are a control's, or only the site's own name: the site's name drawn as a picture is its logo.
+                    val alt = a["alt"].orEmpty()
+                    if (link == null && (CONTROL.matches(alt) || alt.filter(Char::isLetterOrDigit).lowercase().let { n -> n.length >= 4 && base.host.split('.').any { it == n } })) return@forEach
                     picture(u)
                     within.putIfAbsent(same(u), if (depth > 0) article else 0)
                     if (leaves) away += same(u) else away -= same(u)
