@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.util.Log
+import androidx.activity.compose.setContent
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
@@ -101,6 +102,61 @@ class ScreenTour {
             app.startActivity(Intent(Intent.ACTION_SEND).setClass(app, GetActivity::class.java).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             Thread.sleep(90_000) // its download runs on in the app; the job's log says how it went
         } finally { prefs.edit().putBoolean("share_straight", false).commit() }
+    }
+
+    /** A file another app shares as "anything", the way some apps do: one sheet, and "Keep it" puts it in Downloads/Siphon. */
+    @Test fun file() {
+        val clip = InstrumentationRegistry.getArguments().getString("file") ?: return
+        app.getSharedPreferences("siphon_prefs", Context.MODE_PRIVATE).edit().putBoolean("share_straight", false).commit()
+        val f = File(app.cacheDir, clip).also { File(app.getExternalFilesDir(null), clip).copyTo(it, true) }
+        val u = androidx.core.content.FileProvider.getUriForFile(app, app.packageName + ".fileprovider", f)
+        app.startActivity(Intent(Intent.ACTION_SEND).setClass(app, GetActivity::class.java).setType("*/*").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        waitFor(hasText(app.getString(R.string.keep_it)), 15_000)
+        shot("20-file-sheet")
+        if (tap(hasText(app.getString(R.string.keep_it)), "keep")) { Thread.sleep(3000); shot("21-file-kept") }
+        val kept = app.contentResolver.query(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(android.provider.MediaStore.MediaColumns._ID, android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.provider.MediaStore.MediaColumns.SIZE),
+            "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME} = ?", arrayOf(clip), null)?.use { c -> buildList { while (c.moveToNext()) add("${c.getString(1)} ${c.getLong(2)}") } }
+        Log.i(TAG, "kept: $kept")
+        // What the walk kept, it takes away again.
+        app.contentResolver.delete(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME} = ?", arrayOf(clip))
+        f.delete()
+    }
+
+    /** The folder below on a real phone, with real files in it: the wall, picking, the bin, and a video playing. */
+    @Test fun folder() {
+        val clip = InstrumentationRegistry.getArguments().getString("folder") ?: return
+        val B = com.antharmaya.siphon.data.Below
+        val src = File(app.getExternalFilesDir(null), clip)
+        val made = (1..3).map { n -> File(app.cacheDir, "tour-clip-$n.mp4").also { src.copyTo(it, true) } } +
+            (1..4).map { n -> File(app.cacheDir, "tour-picture-$n.jpg").also { f ->
+                val b = Bitmap.createBitmap(if (n % 2 == 0) 900 else 600, if (n % 2 == 0) 600 else 900, Bitmap.Config.ARGB_8888)
+                b.eraseColor(listOf(0xFF2E6F95, 0xFFD9A441, 0xFF6A994E, 0xFFBC4749)[n - 1].toInt())
+                f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            } }
+        val names = made.map { it.name }.toSet()
+        try {
+            made.forEach { B.keepShared(app, android.net.Uri.fromFile(it)) }
+            B.setAlbum(app, B.load(app).filter { it.name.startsWith("tour-picture-1") || it.name.startsWith("tour-clip-1") }, "Trips")
+            val scenario = ActivityScenario.launch(androidx.activity.ComponentActivity::class.java)
+            fun show(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {
+                scenario.onActivity { a -> a.setShowWhenLocked(true); a.setTurnScreenOn(true); (a as androidx.activity.ComponentActivity).setContent { com.antharmaya.siphon.ui.theme.SiphonTheme(com.antharmaya.siphon.ui.theme.Look()) { content() } } }
+                Thread.sleep(1500); shot(name)
+            }
+            val inside = B.load(app).filter { it.name in names }
+            show("30-folder") { com.antharmaya.siphon.ui.app.BelowScreen(inside, emptyList(), 3, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}) }
+            show("31-folder-picked") { com.antharmaya.siphon.ui.app.BelowScreen(inside, emptyList(), 3, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}, pickedAtFirst = inside.take(2).map { it.uri }.toSet()) }
+            B.delete(app, inside.filter { it.name.startsWith("tour-picture-4") || it.name.startsWith("tour-clip-3") })
+            val left = B.load(app).filter { it.name in names }; val bin = B.binned(app).filter { it.name in names }
+            show("32-folder-bin") { com.antharmaya.siphon.ui.app.BelowScreen(left, bin, 3, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}, binAtFirst = true) }
+            val film = left.first { it.name.endsWith(".mp4") }
+            show("33-folder-viewer") { com.antharmaya.siphon.ui.app.ViewerScreen(listOf(film), 0, {}, {}, {}, {}, alone = true) }
+            Log.i(TAG, "folder: ${left.size} in, ${bin.size} in the bin, shared link ${B.shareable(app, film)}")
+            scenario.close()
+        } finally {
+            B.forget(app, B.binned(app).filter { it.name in names })
+            B.delete(app, B.load(app).filter { it.name in names }); B.forget(app, B.binned(app).filter { it.name in names })
+            made.forEach { it.delete() }
+        }
     }
 
     private companion object { const val TAG = "SiphonTour" }
