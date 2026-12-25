@@ -992,11 +992,20 @@ class LocalDownloader(
             if (isCancelled()) throw e
             val why = ytdlpError(e)
             tried += listOf("ytdlp", why.take(110))
-            if (NO_VIDEO.containsMatchIn(why)) return fromPictures(job, headers, tried, onStage, onProgress, onLog, isCancelled) ?: throw IOException(why)
+            // The page as a browser shows it, opened once and only when it is needed.
+            val seen by lazy { eye.look(job.url, useInAppSignIn(), isCancelled) }
+            // A page that is mostly writing is kept as a page, as the sheet offers it first; never a file it only links to.
+            fun asPage(): LocalDownloadResult? {
+                if (job.audioOnly || !job.selectedFormat.isNullOrBlank() || seen?.html?.let(Prose::isArticle) != true) return null
+                if (isCancelled()) throw InterruptedException("Paused or cancelled")
+                tried += listOf("page", "mostly writing")
+                return keepPage(job.copy(selectedFormat = Picks.keep(com.antharmaya.siphon.model.Quick.KEEP_PDF)), false, onStage, onLog, isCancelled)
+            }
+            if (NO_VIDEO.containsMatchIn(why)) return asPage() ?: fromPictures(job, headers, tried, onStage, onProgress, onLog, isCancelled) ?: throw IOException(why)
             // The page refused; its official embed player, asked with the page as Referer, often doesn't.
             onLog("The page refused ($why). Looking for its official embed player...")
             val players = runCatching { embedFinder.discover(job.url) }.getOrDefault(emptyList())
-                .ifEmpty { eye.look(job.url, useInAppSignIn(), isCancelled)?.let { EmbedFinder.frames(it.url, it.html) }.orEmpty() }
+                .ifEmpty { seen?.let { EmbedFinder.frames(it.url, it.html) }.orEmpty() }
                 .filterNot { guard.inward(it, job.url) }
             if (players.isEmpty()) tried += listOf("embed", "no embed player found")
             for (player in players) {
@@ -1015,6 +1024,7 @@ class LocalDownloader(
                 if (isCancelled()) throw InterruptedException("Paused or cancelled")
                 throw IOException(tried.first { t -> FailureReason.isLocked(t.last()) }.last())
             }
+            asPage()?.let { return it }
             fromPictures(job, headers, tried, onStage, onProgress, onLog, isCancelled)?.let { return it }
             // A page whose file waits behind a play or a download button.
             bringItem(job, null, false, tried, onStage, onProgress, onLog, isCancelled)?.let { return it }
