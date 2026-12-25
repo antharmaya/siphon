@@ -115,6 +115,8 @@ object BenchRun {
         val options = when {
             many?.pieceOf == Picks.TORRENT -> base.copy(url = many.link ?: link.url, title = many.title, formatSelector = Picks.tag(Picks.TORRENT, link.pick?.let { listOf(it) }))
             look is LinkLook.Gone -> return result(Bench.outcome(link, "error", 0, emptyList(), null, look.why, false))
+            // A page of words: the one tap keeps it, as the person picked.
+            q.keeps -> q.options!!.copy(formatSelector = Picks.keep(link.keep ?: Quick.KEEP_PDF))
             look == LinkLook.Empty -> return result(Bench.outcome(link, "error", 0, emptyList(), null, "Nothing to download here", false))
             look == LinkLook.Locked -> return result(Bench.outcome(link, "error", 0, emptyList(), null, "sign in", true))
             q.options == null -> return result("asked_to_choose")
@@ -146,6 +148,7 @@ object BenchRun {
         val door = FailureReason.needsSignIn(j.error)
         val r = result(Bench.outcome(link, if (over) "timeout" else j.status, files.size, files.map { it.mimeType }, played.takeIf { it.isNotEmpty() }?.all { it != null }, if (j.status == "error") FailureReason.plain(j.error, j.tried) else "", door), j, w)
             .copy(doneMs = ms.takeIf { j.status == "done" }, bytes = files.sumOf { it.sizeBytes ?: 0 }, files = files.size, media = played.filterNotNull().joinToString(", "))
+        if (link.leave) return r
         repo.deleteJob(j)
         files.forEach { f -> if (f.uri.startsWith("content")) runCatching { app.contentResolver.delete(Uri.parse(f.uri), null, null) } }
         return r

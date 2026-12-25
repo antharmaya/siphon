@@ -30,7 +30,7 @@ PAGE = f"{APP}/com.antharmaya.siphon.bench.BenchActivity"
 THERE = f"/sdcard/Android/data/{APP}/files/bench"
 APK = ROOT / "android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk"
 GOOD = {"got_it", "refused_rightly"}
-FIELDS = {"url", "kind", "expect", "fails", "audio", "section", "live", "pick", "limit"}
+FIELDS = {"url", "kind", "expect", "fails", "audio", "section", "live", "pick", "limit", "keep", "leave"}
 
 
 def load(path: Path) -> list[dict]:

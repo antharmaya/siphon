@@ -3,11 +3,15 @@ package com.antharmaya.siphon.bench
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** One link to try. [fails]: it can't be had, and this is what should be said (a word from the reason). */
+/**
+ * One link to try. [fails]: it can't be had, and this is what should be said (a word from the reason). [keep]: a page is
+ * kept as 1 a PDF, 2 text, 3 a picture, as the person picks in the sheet. [leave]: what came stays on the phone to be looked at.
+ */
 @Serializable
 data class BenchLink(
     val url: String, val kind: String = "mine", val expect: String = "any", val fails: String? = null,
     val audio: Boolean = false, val section: String? = null, val live: Double? = null, val pick: Int? = null, val limit: Int = 240,
+    val keep: Int? = null, val leave: Boolean = false,
 )
 
 /** What the screen said, from [ms] on. */
@@ -103,6 +107,7 @@ object Bench {
     private fun fits(expect: String, types: List<String>) = when (expect) {
         "video", "audio", "image" -> types.any { it.startsWith("$expect/") }
         "pdf" -> types.any { it == "application/pdf" }
+        "text" -> types.any { it.startsWith("text/") }
         else -> true
     }
 
