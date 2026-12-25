@@ -90,6 +90,8 @@ sealed class Screen(val key: String) {
         private companion object { var visits = 0 }
     }
     data object Library : Screen("library")
+    /** Something to read, in Siphon's own reader (see [Reader.opens]). */
+    data class Reader(val item: LibraryItem) : Screen("reader:${item.uri}")
     /** The folder below, what is in it large, and the Library while things are brought there or the key is chosen. */
     data object Below : Screen("below")
     data class BelowView(val start: String) : Screen("below-view:$start")
@@ -365,7 +367,8 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                         i.url?.let { u -> repo.submitGrab(GrabOptions(u, preset = com.antharmaya.siphon.model.SiphonPreset.FIT, title = i.title, thumb = i.pictures.firstOrNull()), rememberChoices = false); homeNow(); repo.showBanner(say(R.string.getting_fits)) }
                                     }
                                 }
-                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = ::doWith, phone = PhoneSide(onPhone, { onPhone = it }) { q, cols -> PhoneFolders(phone, may, q, cols, askPhone) { go(Screen.Folder(it.id)) } }.takeIf { wanted }, onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) }, offer = if (offered) ({ GalleryOffer(turnOn, { repo.prefs.galleryDeclined = true; answered++ }, Modifier.padding(horizontal = 20.dp)) }) else null, belowKey = repo.prefs.belowKey, onBelow = { openBelow() }, makes = makes, onMade = { openBelow(it) }, excerpts = excerpts, findWords = repo::findWords) { list, i -> if (i.kind == LibraryItem.Kind.READ) repo.openToRead(i) else go(Screen.Viewer(list.map { it.uri }, i.uri)) }
+                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = ::doWith, phone = PhoneSide(onPhone, { onPhone = it }) { q, cols -> PhoneFolders(phone, may, q, cols, askPhone) { go(Screen.Folder(it.id)) } }.takeIf { wanted }, onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) }, offer = if (offered) ({ GalleryOffer(turnOn, { repo.prefs.galleryDeclined = true; answered++ }, Modifier.padding(horizontal = 20.dp)) }) else null, belowKey = repo.prefs.belowKey, onBelow = { openBelow() }, makes = makes, onMade = { openBelow(it) }, excerpts = excerpts, findWords = repo::findWords) { list, i -> if (i.kind == LibraryItem.Kind.READ) { if (Reader.opens(i)) go(Screen.Reader(i)) else repo.openToRead(i) } else go(Screen.Viewer(list.map { it.uri }, i.uri)) }
+                                is Screen.Reader -> ReaderScreen(s.item, ::back, { repo.shareSavedFile(s.item.uri, s.item.mimeType) }) { copy, what -> repo.showBanner(say(R.string.keeping_it)); repo.keepAgain(copy, what) }
                                 Screen.Bring -> {
                                     BackHandler(bringAlbum != null) { bringAlbum = null }
                                     LibraryScreen(bringAlbum?.items ?: library, repo.prefs, rememberLazyGridState(), { if (bringAlbum != null) bringAlbum = null else back() }, {}, onDo = ::doWith, mode = LibraryMode.BRING, belowKey = repo.prefs.belowKey,
