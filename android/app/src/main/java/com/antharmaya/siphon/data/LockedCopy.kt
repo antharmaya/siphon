@@ -50,7 +50,7 @@ object LockedCopy {
 
     private class Keys(secret: ByteArray, salt: ByteArray) {
         private val master = hmac(salt, secret)
-        val seal = hmac(master, "seal".toByteArray())
+        val shut = hmac(master, "lock".toByteArray())
         val check = hmac(master, "check".toByteArray())
     }
 
@@ -114,7 +114,7 @@ object LockedCopy {
 
         private fun piece(last: Boolean) {
             val c = Cipher.getInstance("AES/GCM/NoPadding")
-            c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(keys.seal, "AES"), GCMParameterSpec(TAG_BITS, nonce(prefix, n)))
+            c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(keys.shut, "AES"), GCMParameterSpec(TAG_BITS, nonce(prefix, n)))
             c.updateAAD(aad(n, last))
             val sealed = c.doFinal(buf, 0, filled)
             out.write(ByteBuffer.allocate(4).putInt(sealed.size).array()); out.write(sealed)
@@ -161,11 +161,11 @@ object LockedCopy {
             if (len < 16 || len > PIECE + 16) throw Broken("piece size")
             val sealed = ByteArray(len)
             try { data.readFully(sealed) } catch (e: EOFException) { throw Broken("cut short", e) }
-            // Which piece this is, and whether it is the last, is part of what was sealed: try both, the seal says which.
+            // Which piece this is, and whether it is the last, is part of what was sealed: try both, the tag says which.
             val c = Cipher.getInstance("AES/GCM/NoPadding")
             piece = listOf(false, true).firstNotNullOfOrNull { last ->
                 try {
-                    c.init(Cipher.DECRYPT_MODE, SecretKeySpec(keys.seal, "AES"), GCMParameterSpec(TAG_BITS, nonce(prefix, n)))
+                    c.init(Cipher.DECRYPT_MODE, SecretKeySpec(keys.shut, "AES"), GCMParameterSpec(TAG_BITS, nonce(prefix, n)))
                     c.updateAAD(aad(n, last))
                     c.doFinal(sealed).also { ended = last }
                 } catch (_: GeneralSecurityException) { null }
