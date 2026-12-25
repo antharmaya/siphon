@@ -30,6 +30,9 @@
     <string name="photos">Ảnh</string>
     <string name="file">Tệp</string>
     <string name="files">Tệp</string>
+    <string name="reading">Đọc</string>
+    <string name="kept_as_note">Đã lưu thành ghi chú</string>
+    <string name="note">Ghi chú</string>
     <string name="library">Thư viện</string>
     <string name="browser">Trình duyệt</string>
     <string name="this_phone">Máy này</string>

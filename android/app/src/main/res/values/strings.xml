@@ -29,6 +29,9 @@
     <string name="photos">Photos</string>
     <string name="file">File</string>
     <string name="files">Files</string>
+    <string name="reading">Reading</string>
+    <string name="kept_as_note">Kept as a note</string>
+    <string name="note">Note</string>
     <string name="library">Library</string>
     <string name="browser">Browser</string>
     <string name="this_phone">This phone</string>

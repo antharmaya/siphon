@@ -30,6 +30,9 @@
     <string name="photos">照片</string>
     <string name="file">文件</string>
     <string name="files">文件</string>
+    <string name="reading">阅读</string>
+    <string name="kept_as_note">已存为笔记</string>
+    <string name="note">笔记</string>
     <string name="library">媒体库</string>
     <string name="browser">浏览器</string>
     <string name="this_phone">这部手机</string>

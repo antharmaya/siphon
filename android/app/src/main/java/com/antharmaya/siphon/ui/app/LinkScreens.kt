@@ -150,7 +150,7 @@ private fun fileWord(f: LinkLook.File): String = when (LibraryItem.kindOf(f.mime
     LibraryItem.Kind.PHOTO -> say(R.string.a_picture)
     LibraryItem.Kind.VIDEO -> say(R.string.a_video_file)
     LibraryItem.Kind.SOUND -> say(R.string.a_sound_file)
-    LibraryItem.Kind.FILE -> when (extension(f.name)) { "PDF" -> say(R.string.a_pdf); "APK" -> say(R.string.an_app); "ZIP", "GZ", "RAR", "7Z", "TAR", "XZ" -> say(R.string.an_archive); "EPUB" -> say(R.string.a_book); else -> say(R.string.a_file) }
+    LibraryItem.Kind.READ, LibraryItem.Kind.FILE -> when (extension(f.name)) { "PDF" -> say(R.string.a_pdf); "APK" -> say(R.string.an_app); "ZIP", "GZ", "RAR", "7Z", "TAR", "XZ" -> say(R.string.an_archive); "EPUB" -> say(R.string.a_book); else -> say(R.string.a_file) }
 }
 
 @Composable

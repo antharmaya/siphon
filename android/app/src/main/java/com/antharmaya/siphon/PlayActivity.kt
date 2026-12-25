@@ -68,7 +68,7 @@ class PlayActivity : ComponentActivity() {
                 Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
                 else -> listOfNotNull(i.data)
             }
-            return uris.filter { it.scheme == "content" || it.scheme == "file" }.distinct().map { u -> item(c, u, i.type) }.filter { it.kind != LibraryItem.Kind.FILE }
+            return uris.filter { it.scheme == "content" || it.scheme == "file" }.distinct().map { u -> item(c, u, i.type) }.filter { !it.kind.plain }
         }
 
         private fun item(c: Context, u: Uri, said: String?): LibraryItem {

@@ -174,6 +174,18 @@ class ScreenshotTest {
         .mapIndexed { i, (n, m) -> LibraryItem("content://x/$i", n, m, 1_000_000, System.currentTimeMillis() - i * 14_000_000L, n.substringBefore('.'), "vimeo.com", null, if (m.startsWith("video") || m.startsWith("audio")) 100_000L * (i + 1) else null) }
 
     @Test fun library() = shoot("library") { LibraryScreen(items, prefs, rememberLazyGridState(), {}, {}) { _, _ -> } }
+    private val reads = listOf(
+        LibraryItem("content://r/1", "Plans for the weekend.md", "text/markdown", 2_000, System.currentTimeMillis() - 60_000, "Plans for the weekend.md"),
+        LibraryItem("content://r/2", "How rivers carve valleys.html", "text/html", 90_000, System.currentTimeMillis() - 3_600_000, "How rivers carve valleys", "example.org"),
+        LibraryItem("content://r/3", "The open book.epub", "application/epub+zip", 4_000_000, System.currentTimeMillis() - 90_000_000, "The open book", "example.net"),
+        LibraryItem("content://r/4", "Quarterly slides.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", 9_000_000, System.currentTimeMillis() - 200_000_000, "Quarterly slides"),
+    )
+    private val excerpts = mapOf(
+        "content://r/1" to "Saturday: the hills early, before the heat. Sunday: the lake, and back by four so there is time to rest before the week.",
+        "content://r/2" to "A river does most of its work in floods. Over thousands of years the water and the stones it carries cut down into the rock.",
+    )
+    @Test fun libraryReading() = shoot("library-reading") { LibraryScreen(items + reads, prefs, rememberLazyGridState(), {}, {}, excerpts = excerpts, kindAtFirst = LibraryItem.Kind.READ) { _, _ -> } }
+    @Test fun libraryAllWithReading() = shoot("library-all-reading") { LibraryScreen(items + reads, prefs, rememberLazyGridState(), {}, {}, excerpts = excerpts) { _, _ -> } }
     private fun settings(name: String, part: com.antharmaya.siphon.ui.app.SettingsPart, look: Look = Look(), c: com.antharmaya.siphon.model.Choices = com.antharmaya.siphon.model.Choices()) = shoot(name, look = look, photos = true) {
         prefs.choices = c
         com.antharmaya.siphon.ui.app.SettingsScreen(look, {}, prefs, listOf(arriving.copy(thumb = photo(0)), saved[0].copy(thumb = photo(1)), saved[3].copy(thumb = photo(2))), "yt-dlp 2026.12.12", false, {}, {}, {}, {}, {}, part)

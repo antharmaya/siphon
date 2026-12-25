@@ -30,6 +30,9 @@
     <string name="photos">Foto</string>
     <string name="file">File</string>
     <string name="files">File</string>
+    <string name="reading">Bacaan</string>
+    <string name="kept_as_note">Disimpan sebagai catatan</string>
+    <string name="note">Catatan</string>
     <string name="library">Koleksi</string>
     <string name="browser">Browser</string>
     <string name="this_phone">HP ini</string>

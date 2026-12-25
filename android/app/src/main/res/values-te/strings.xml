@@ -30,6 +30,9 @@
     <string name="photos">ఫోటోలు</string>
     <string name="file">ఫైల్</string>
     <string name="files">ఫైల్స్</string>
+    <string name="reading">చదవడం</string>
+    <string name="kept_as_note">నోట్‌గా సేవ్ అయింది</string>
+    <string name="note">నోట్</string>
     <string name="library">లైబ్రరీ</string>
     <string name="browser">బ్రౌజర్</string>
     <string name="this_phone">ఈ ఫోన్</string>

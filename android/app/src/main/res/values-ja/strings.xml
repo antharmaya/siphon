@@ -30,6 +30,9 @@
     <string name="photos">写真</string>
     <string name="file">ファイル</string>
     <string name="files">ファイル</string>
+    <string name="reading">読みもの</string>
+    <string name="kept_as_note">メモとして保存しました</string>
+    <string name="note">メモ</string>
     <string name="library">ライブラリ</string>
     <string name="browser">ブラウザ</string>
     <string name="this_phone">このスマホ</string>

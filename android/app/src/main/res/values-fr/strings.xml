@@ -30,6 +30,9 @@
     <string name="photos">Photos</string>
     <string name="file">Fichier</string>
     <string name="files">Fichiers</string>
+    <string name="reading">Lecture</string>
+    <string name="kept_as_note">Enregistré comme note</string>
+    <string name="note">Note</string>
     <string name="library">Bibliothèque</string>
     <string name="browser">Navigateur</string>
     <string name="this_phone">Ce téléphone</string>

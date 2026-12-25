@@ -30,6 +30,9 @@
     <string name="photos">Фото</string>
     <string name="file">Файл</string>
     <string name="files">Файлы</string>
+    <string name="reading">Чтение</string>
+    <string name="kept_as_note">Сохранено как заметка</string>
+    <string name="note">Заметка</string>
     <string name="library">Медиатека</string>
     <string name="browser">Браузер</string>
     <string name="this_phone">Этот телефон</string>

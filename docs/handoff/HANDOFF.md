@@ -3,6 +3,16 @@
 State of Siphon at the end of the laptop session, for whoever picks it up next (a Claude Duet
 session or the laptop). Rules and checks: `AGENTS.md`. Direction: the owner's private notes.
 
+## Not released yet (branch feat/reading): a shelf for things to read
+
+- `LibraryItem.Kind.READ`: pdf, epub, doc(x), odt, rtf, ppt(x), odp, md, txt, html, mhtml, and `text/*` (subtitles, csv and json stay files). `Kind.plain` is READ or FILE: shown by its ending, opened by another app. `kindOf` in `data/LibraryStore.kt` is the one place that decides.
+- The Library has a Reading tab between Photos and Files. Things to read are lines, not tiles (`ReadLine` in `LibraryScreen.kt`): name, where from and when, two lines of first words. In All they stand under each day's pictures. A tap opens the phone's own app through Android's chooser (`SiphonRepository.openToRead`).
+- Six tabs: `SegBar(flowing = true)` gives each word the room it needs; when that is too wide the bar scrolls, the words keep their size.
+- Shared text without a link (or long writing with a link in it) is a note: `data/Notes.kt` saves `Downloads/Siphon/Notes/<first line>.md` through `MediaStoreSaver`, from `GetActivity` (the share sheet) and `MainActivity`. "Kept as a note".
+- `data/TextIndex.kt`: words inside kept things, FTS4 in Android's SQLite. `put(uri, title, text)`, `remove(uri)`, `search(query)`, `excerpts(uris)`. Notes go in when saved; md, txt and html files are read in the background when the Library loads (`SiphonRepository.readWords`). Library search matches title, source or words inside. Kept pages and PDF text go in through `put` too.
+- `engine/Sizes.kt`: a size over 250 Mbit/s for its length, or over 50 GB with no length, is not shown (captures, found formats, album cards). The cause was an album card read off a page of shared writing: `wall.js` let a lone card grow to the whole page, so any "100 GB" and "12:16" in the text, with a sign-in button's logo as its picture, became one video. Now a card stops growing past 300 letters of text, and one card alone counts only when it names its file (also checked in `Wall.read`); an icon-sized picture is no card's picture.
+- Pages of words are pages, not pictures (`PageContents`): a preview picture named only in the page's head tags is not "shown" (a share page's brand card was saved as its picture); pictures in the page's own header, menu or footer, behind a sign-in link, or drawn icon-sized (`data-siphon-box`, written by `PageEye`) are left out; one lone picture that leads elsewhere is a way out, not the page's. Such a page ends as `LinkLook.Empty`, the page-only answer the sheet offers as a page.
+
 ## 0.8.7 (2026-12-24): pages that would rather have you in their app
 
 - `DeskPage.kt`: a page as a computer gets it. In the browser's menu, and offered on the page itself when it tries to hand the person to its own app (`leavesForApp`). The site is remembered (`prefs.deskSites`) and opens that way from then on. On such a page `canPlayType` says no to stream lists, as on a computer, so the page brings its own player.

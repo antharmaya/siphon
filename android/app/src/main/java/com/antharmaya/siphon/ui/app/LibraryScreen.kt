@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.antharmaya.siphon.model.say
+import com.antharmaya.siphon.model.row
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -98,18 +99,19 @@ import kotlinx.coroutines.launch
 /** From one picture across to five. */
 internal val COLUMNS = 1..5
 
-private val KINDS get() = listOf(null to say(R.string.all), LibraryItem.Kind.VIDEO to say(R.string.video), LibraryItem.Kind.SOUND to say(R.string.sound), LibraryItem.Kind.PHOTO to say(R.string.photos), LibraryItem.Kind.FILE to say(R.string.files))
+private val KINDS get() = listOf(null to say(R.string.all), LibraryItem.Kind.VIDEO to say(R.string.video), LibraryItem.Kind.SOUND to say(R.string.sound), LibraryItem.Kind.PHOTO to say(R.string.photos), LibraryItem.Kind.READ to say(R.string.reading), LibraryItem.Kind.FILE to say(R.string.files))
 
 /**
  * Everything you kept, as pictures. Swipe sideways, or slide the bar, to go between kinds; pinch, or
  * use the two buttons, to see more or fewer at once. What is still on its way ([arriving]) comes first,
- * its picture filling up as the bytes land.
+ * its picture filling up as the bytes land. Things to read are lines with their first words ([excerpts]);
+ * search also finds what is written inside them ([findWords]).
  */
 @Composable
-fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String> = emptySet(), arriving: List<UnifiedJob> = emptyList(), onJob: (UnifiedJob) -> Unit = {}, onHoldJob: (UnifiedJob) -> Unit = {}, onDo: (LibraryDeed, List<LibraryItem>) -> Unit = { _, _ -> }, pickedAtFirst: Set<String> = emptySet(), phone: PhoneSide? = null, offer: (@Composable () -> Unit)? = null, onNow: (com.antharmaya.siphon.Playback.Now) -> Unit = {}, /** For the folder below: what is being chosen here. */ mode: LibraryMode = LibraryMode.ALL, belowKey: String? = null, onBelow: () -> Unit = {}, onChosen: (LibraryItem) -> Unit = {}, makes: Boolean = false, onMade: (String) -> Unit = {}, heading: String? = null, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
+fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String> = emptySet(), arriving: List<UnifiedJob> = emptyList(), onJob: (UnifiedJob) -> Unit = {}, onHoldJob: (UnifiedJob) -> Unit = {}, onDo: (LibraryDeed, List<LibraryItem>) -> Unit = { _, _ -> }, pickedAtFirst: Set<String> = emptySet(), phone: PhoneSide? = null, offer: (@Composable () -> Unit)? = null, onNow: (com.antharmaya.siphon.Playback.Now) -> Unit = {}, /** For the folder below: what is being chosen here. */ mode: LibraryMode = LibraryMode.ALL, belowKey: String? = null, onBelow: () -> Unit = {}, onChosen: (LibraryItem) -> Unit = {}, makes: Boolean = false, onMade: (String) -> Unit = {}, heading: String? = null, excerpts: Map<String, String> = emptyMap(), findWords: suspend (String) -> Set<String> = { emptySet() }, /** The shelf it opens on; null for All. */ kindAtFirst: LibraryItem.Kind? = null, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
     val k = rememberKeyCarry()
     Box(Modifier.fillMaxSize()) {
-        LibraryBody(items, prefs, grid, onBack, onYours, looking, arriving, onJob, onHoldJob, onDo, pickedAtFirst, phone, offer, onNow, mode, belowKey, { i, o -> k.move(i?.let { Carried(it.pictures, it.name, it.kind, com.antharmaya.siphon.data.Below.keyOf(it), com.antharmaya.siphon.data.Below.keyOf(it) == belowKey) }, o) }, { at -> k.release(at) }, onChosen, makes, heading, onOpen)
+        LibraryBody(items, prefs, grid, onBack, onYours, looking, arriving, onJob, onHoldJob, onDo, pickedAtFirst, phone, offer, onNow, mode, belowKey, { i, o -> k.move(i?.let { Carried(it.pictures, it.name, it.kind, com.antharmaya.siphon.data.Below.keyOf(it), com.antharmaya.siphon.data.Below.keyOf(it) == belowKey) }, o) }, { at -> k.release(at) }, onChosen, makes, heading, excerpts, findWords, kindAtFirst, onOpen)
         KeyLock(k, onBelow, onMade)
     }
 }
@@ -118,7 +120,7 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
 enum class LibraryMode { ALL, BRING, KEY }
 
 @Composable
-private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String>, arriving: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, onDo: (LibraryDeed, List<LibraryItem>) -> Unit, pickedAtFirst: Set<String>, phone: PhoneSide?, offer: (@Composable () -> Unit)?, onNow: (com.antharmaya.siphon.Playback.Now) -> Unit, mode: LibraryMode, belowKey: String?, onCarry: (LibraryItem?, Offset?) -> Unit, onKey: (Offset) -> Unit, onChosen: (LibraryItem) -> Unit, makes: Boolean, heading: String?, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
+private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String>, arriving: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, onDo: (LibraryDeed, List<LibraryItem>) -> Unit, pickedAtFirst: Set<String>, phone: PhoneSide?, offer: (@Composable () -> Unit)?, onNow: (com.antharmaya.siphon.Playback.Now) -> Unit, mode: LibraryMode, belowKey: String?, onCarry: (LibraryItem?, Offset?) -> Unit, onKey: (Offset) -> Unit, onChosen: (LibraryItem) -> Unit, makes: Boolean, heading: String?, excerpts: Map<String, String>, findWords: suspend (String) -> Set<String>, kindAtFirst: LibraryItem.Kind?, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
     val all = mode == LibraryMode.ALL
     @Suppress("NAME_SHADOWING") val items = if (mode == LibraryMode.BRING && belowKey != null) items?.filterNot { com.antharmaya.siphon.data.Below.keyOf(it) == belowKey } else items
     // Things come below from the phone as well as from Siphon: the same two halves, and the phone's folders.
@@ -134,7 +136,11 @@ private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: Laz
     var cols by rememberSaveable { mutableIntStateOf(prefs.libraryColumns) }
     var query by rememberSaveable { mutableStateOf("") }
     var find by rememberSaveable { mutableStateOf(false) }
-    val pager = rememberPagerState { KINDS.size }
+    // What is written inside things is looked up beside the screen, once the typing pauses.
+    var inside by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(query) { inside = if (query.isBlank()) emptySet() else { kotlinx.coroutines.delay(150); findWords(query.trim()) } }
+    fun LibraryItem.found() = query.isBlank() || title.contains(query.trim(), true) || source.orEmpty().contains(query.trim(), true) || uri in inside
+    val pager = rememberPagerState(KINDS.indexOfFirst { it.first == kindAtFirst }.coerceAtLeast(0)) { KINDS.size }
     val scope = rememberCoroutineScope()
     val still = LocalLook.current.motion == Motion.STILL
     fun set(n: Int) { val v = n.coerceIn(COLUMNS); if (v != cols) { cols = v; prefs.libraryColumns = v } }
@@ -145,7 +151,7 @@ private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: Laz
             Box(Modifier.weight(1f).padding(start = 6.dp)) { if (side && phone != null && !picking) Halves(phone, 22.sp) else if (side) Big(if (picking) pickedLine(chosen) else heading ?: title(mode), 22.sp, maxLines = 1) }
             if (picking) {
                 val kind = KINDS[pager.currentPage].first
-                SmallButton(say(R.string.all), { pick(picked + items.orEmpty().filter { (kind == null || it.kind == kind) && (query.isBlank() || it.title.contains(query.trim(), true) || it.source.orEmpty().contains(query.trim(), true)) }.map { it.uri }) }, ink = Night.Ink)
+                SmallButton(say(R.string.all), { pick(picked + items.orEmpty().filter { (kind == null || it.kind == kind) && it.found() }.map { it.uri }) }, ink = Night.Ink)
             } else RoundButton(R.drawable.ph_magnifying_glass, say(R.string.search_library), { find = !find; query = "" })
             RoundButton(R.drawable.ph_minus, say(R.string.smaller_pictures), { set(cols + 1) }, tint = if (cols < COLUMNS.last) Night.Ink else Night.Muted)
             RoundButton(R.drawable.ph_plus, say(R.string.bigger_pictures), { set(cols - 1) }, tint = if (cols > COLUMNS.first) Night.Ink else Night.Muted)
@@ -157,18 +163,18 @@ private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: Laz
         SegBar(
             KINDS, KINDS[pager.targetPage].first,
             { k -> scope.launch { KINDS.indexOfFirst { it.first == k }.let { if (still) pager.scrollToPage(it) else pager.animateScrollToPage(it) } } },
-            Modifier.padding(horizontal = 20.dp), at = { pager.currentPage + pager.currentPageOffsetFraction },
+            Modifier.padding(horizontal = 20.dp), at = { pager.currentPage + pager.currentPageOffsetFraction }, flowing = true,
         )
         // A film's subtitle files are part of the film; by themselves they are found under Files.
         val quiet = remember(items) { items.orEmpty().let { all -> all.filter { it.kind == LibraryItem.Kind.VIDEO }.takeIf { all.any(::isWords) }.orEmpty().flatMap { v -> beside(v, all) }.mapTo(HashSet()) { it.uri } } }
         Box(Modifier.weight(1f)) { HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { p ->
             val kind = KINDS[p].first
-            val shown = remember(items, query) { items.orEmpty().distinctBy { it.key }.filter { (kind != null || query.isNotBlank() || it.uri !in quiet) && (kind == null || it.kind == kind) && (query.isBlank() || it.title.contains(query.trim(), true) || it.source.orEmpty().contains(query.trim(), true)) } }
+            val shown = remember(items, query, inside) { items.orEmpty().distinctBy { it.key }.filter { (kind != null || query.isNotBlank() || it.uri !in quiet) && (kind == null || it.kind == kind) && it.found() } }
             val coming = remember(arriving, query) { arriving.filter { (kind == null || it.kind() == kind) && (query.isBlank() || it.displayTitle.contains(query.trim(), true) || it.url.contains(query.trim(), true)) } }
             if (items != null && shown.isEmpty() && coming.isEmpty()) Column(Modifier.fillMaxSize().padding(20.dp, 50.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
                 StreamMark(MarkState.REST, 120.dp)
                 Say(if (items.isEmpty()) say(R.string.library_empty) else say(R.string.library_none), size = 17.sp)
-            } else Wall(shown, coming, onJob, onHoldJob, cols, ::set, if (p == 0) grid else rememberLazyGridState(), looking, travels = p == pager.currentPage, picked = picked, onPick = ::pick, lockKey = belowKey.takeIf { all }, makes = makes && all, onCarry = onCarry, onKey = onKey) { when (mode) { LibraryMode.ALL -> onOpen(shown, it); LibraryMode.KEY -> onChosen(it); LibraryMode.BRING -> pick(if (it.uri in picked) picked - it.uri else picked + it.uri) } }
+            } else Wall(shown, coming, onJob, onHoldJob, cols, ::set, if (p == 0) grid else rememberLazyGridState(), looking, travels = p == pager.currentPage, picked = picked, onPick = ::pick, lockKey = belowKey.takeIf { all }, makes = makes && all, onCarry = onCarry, onKey = onKey, excerpts = excerpts) { when (mode) { LibraryMode.ALL -> onOpen(shown, it); LibraryMode.KEY -> onChosen(it); LibraryMode.BRING -> pick(if (it.uri in picked) picked - it.uri else picked + it.uri) } }
         }
             val now = com.antharmaya.siphon.Playback.now
             if (now != null && !picking && all) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg.copy(alpha = .94f), Night.Bg))).navigationBarsPadding().padding(20.dp, 36.dp, 20.dp, 16.dp), Alignment.Center) { NowBar(now, { onNow(now) }, Modifier.widthIn(max = 520.dp)) }
@@ -212,7 +218,7 @@ internal fun PickBar(chosen: List<LibraryItem>, sure: Boolean, bringing: Boolean
 }
 
 @Composable
-internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, cols: Int, set: (Int) -> Unit, grid: LazyGridState, looking: Set<String>, travels: Boolean, picked: Set<String>, onPick: (Set<String>) -> Unit, lockKey: String? = null, makes: Boolean = false, onCarry: (LibraryItem?, Offset?) -> Unit = { _, _ -> }, onKey: (Offset) -> Unit = {}, onOpen: (LibraryItem) -> Unit) {
+internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, cols: Int, set: (Int) -> Unit, grid: LazyGridState, looking: Set<String>, travels: Boolean, picked: Set<String>, onPick: (Set<String>) -> Unit, lockKey: String? = null, makes: Boolean = false, onCarry: (LibraryItem?, Offset?) -> Unit = { _, _ -> }, onKey: (Offset) -> Unit = {}, excerpts: Map<String, String> = emptyMap(), onOpen: (LibraryItem) -> Unit) {
     var origin by remember { mutableStateOf(Offset.Zero) }
     val picking = picked.isNotEmpty()
     val now by rememberUpdatedState(picked)
@@ -235,6 +241,9 @@ internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Un
     if (shown.size > 400) LaunchedEffect(key) { whole = key to kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { wall(shown, across, gap, lanes) } }
     val days = whole?.takeIf { it.first == key }?.second ?: first
     val blocks by rememberUpdatedState(remember(days) { days.flatMap { d -> d.bands.mapIndexed { n, b -> "band:${d.name}:$n" to (d to b) } }.toMap() })
+    val lines by rememberUpdatedState(remember(days) { days.flatMap { d -> d.reads.map { "read:${it.key}" to it } }.toMap() })
+    // In the order they stand on the screen, pictures before the lines of each day, so that dragging picks what it passes.
+    val seq = remember(days) { days.flatMap { it.items + it.reads } }
     LazyVerticalGrid(
         GridCells.Fixed(if (side) cols * 2 else cols),
         Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }.fadesUnder { grid.canScrollBackward }.graphicsLayer { scaleX = squeeze.value; scaleY = squeeze.value }.pointerInput(Unit) {
@@ -259,10 +268,12 @@ internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Un
                 } while (e.changes.any { it.pressed })
                 if (used) scope.launch { squeeze.animateTo(1f, spring(.8f, 500f)) }
             }
-        }.pointerInput(shown) {
+        }.pointerInput(seq) {
+            val shown = seq
             val order = shown.mapIndexed { n, i -> i.key to n }.toMap()
             fun at(o: Offset): Int? {
                 val v = grid.layoutInfo.visibleItemsInfo.firstOrNull { v -> o.x.toInt() in v.offset.x..(v.offset.x + v.size.width) && o.y.toInt() in v.offset.y..(v.offset.y + v.size.height) } ?: return null
+                lines[v.key]?.let { return order[it.key] }
                 val (d, b) = blocks[v.key] ?: return null
                 val x = if (rtl) v.size.width - (o.x - v.offset.x) else o.x - v.offset.x
                 val y = o.y - v.offset.y
@@ -340,17 +351,50 @@ internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Un
                     layout(room.maxWidth, band.height.roundToInt()) { placed.forEachIndexed { k, p -> p.placeRelative(band.tiles[k].x.roundToInt(), band.tiles[k].y.roundToInt()) } }
                 }
             }
+            items(day.reads, { "read:${it.key}" }, { GridItemSpan(maxLineSpan) }) { i ->
+                ReadLine(i, excerpts[i.uri], i.uri in picked, picking, looking, { onPick(picked + i.uri) }) { if (picking) onPick(if (i.uri in picked) picked - i.uri else picked + i.uri) else onOpen(i) }
+            }
         }
     } }
 }
 
-/** One day on the wall, already cut into blocks. */
-internal class WallDay(val name: String, val items: List<LibraryItem>, val bands: List<Mosaic.Band>)
+/** One day on the wall: its pictures, already cut into blocks, and below them its things to read, one to a line. */
+internal class WallDay(val name: String, val items: List<LibraryItem>, val bands: List<Mosaic.Band>, val reads: List<LibraryItem> = emptyList())
 
 /** What isn't a picture is square; a picture nobody has measured is taken for the usual one of its kind. */
 private fun LibraryItem.stands(): Float = shape?.takeIf { kind == LibraryItem.Kind.PHOTO || kind == LibraryItem.Kind.VIDEO } ?: if (kind == LibraryItem.Kind.VIDEO) 16f / 9 else 1f
 
-internal fun wall(shown: List<LibraryItem>, width: Float, gap: Float, across: Int): List<WallDay> = LocalDate.now().let { t -> shown.groupBy { HomeFeed.dayName(it.day, t) } }.map { (day, l) -> WallDay(day, l, Mosaic.of(l.map { it.stands() }, width, gap, across)) }
+internal fun wall(shown: List<LibraryItem>, width: Float, gap: Float, across: Int): List<WallDay> = LocalDate.now().let { t -> shown.groupBy { HomeFeed.dayName(it.day, t) } }.map { (day, l) ->
+    val (reads, pictures) = l.partition { it.kind == LibraryItem.Kind.READ }
+    WallDay(day, pictures, Mosaic.of(pictures.map { it.stands() }, width, gap, across), reads)
+}
+
+/** Where it came from and when: a note written on the phone has no address, so it says what it is. */
+internal fun LibraryItem.shelfLine(): String = listOfNotNull(
+    source ?: say(R.string.note).takeIf { name.substringAfterLast('.', "").lowercase() in setOf("md", "markdown", "txt") },
+    java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(com.antharmaya.siphon.model.Words.locale).format(day),
+).row()
+
+/** Its name without the ending, which its small square already shows. */
+internal fun LibraryItem.shelfTitle(): String = name.substringAfterLast('.', "").takeIf { it.isNotEmpty() && title.endsWith(".$it", true) }?.let { title.dropLast(it.length + 1).ifBlank { null } } ?: title
+
+/** One thing to read, as a line: its name, where it came from and when, and its first words when it has any. */
+@Composable
+private fun ReadLine(i: LibraryItem, excerpt: String?, on: Boolean, picking: Boolean, looking: Set<String>, onHold: () -> Unit, onTap: () -> Unit) {
+    val accent = LocalLook.current.accent.color
+    val shape = rounded(24.dp)
+    Tap(onTap, Modifier.fillMaxWidth().semantics { if (picking) selected = on; onLongClick(say(R.string.pick_several)) { onHold(); true } }, i.title) {
+        Row(Modifier.fillMaxWidth().clip(shape).background(Night.Panel).then(if (on) Modifier.border(3.dp, accent, shape) else Modifier).padding(12.dp, 12.dp, 16.dp, 12.dp), Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(56.dp).clip(rounded(16.dp))) { Picture(i.pictures, i.name, Modifier.fillMaxSize(), i.kind, label = extension(i.name), loading = i.url != null && i.url in looking) }
+            Column(Modifier.weight(1f).padding(top = 1.dp), Arrangement.spacedBy(2.dp)) {
+                Text(i.shelfTitle(), color = Night.Ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Say(i.shelfLine(), size = 14.sp, maxLines = 1)
+                if (!excerpt.isNullOrBlank()) Say(excerpt, Night.Ink.copy(alpha = .72f), 14.sp, modifier = Modifier.padding(top = 2.dp), maxLines = 2)
+            }
+            if (picking) Box(Modifier.align(Alignment.CenterVertically).size(26.dp).clip(CircleShape).background(if (on) accent else Color.Black.copy(alpha = .5f)).then(if (on) Modifier else Modifier.border(2.dp, Night.Ink.copy(alpha = .8f), CircleShape)), Alignment.Center) { if (on) Ic(R.drawable.ph_check_bold, null, 15.dp, Color.Black) }
+        }
+    }
+}
 
 /** One kept thing on the wall, in its own shape. [small]: its shorter side, which says how much fits on it. */
 @Composable

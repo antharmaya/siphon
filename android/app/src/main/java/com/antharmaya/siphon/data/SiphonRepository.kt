@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.withLock
@@ -299,8 +300,41 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         // Files saved before Siphon kept pictures: work out where they came from and fetch one.
         val from by lazy { prefs.savedFrom() + boxNames() }
         items.filter { it.kept == null && it.kind != LibraryItem.Kind.PHOTO }.forEach { i -> (i.url ?: from[i.name])?.let { faces.keep(listOf(i.uri), it, null, null) } }
+        readWords(items)
         items
     }
+
+    /** The words inside what was kept, for searching the Library; see [TextIndex]. */
+    val words: TextIndex by lazy { TextIndex(context) }
+
+    private val _excerpts = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /** The first words of each thing to read, by its address, for the lines under its title. */
+    val excerpts: StateFlow<Map<String, String>> = _excerpts.asStateFlow()
+
+    private val reading = kotlinx.coroutines.sync.Mutex()
+
+    /** Reads, in the background, the words of what the index doesn't have yet; then the excerpts are told again. */
+    private fun readWords(items: List<LibraryItem>) {
+        scope.launch {
+            reading.withLock {
+                runCatching {
+                    val known = words.known()
+                    // Read once: a file with no words in it is noted as empty, not read again every time.
+                    items.filter { it.uri !in known && TextIndex.readable(it) }.forEach { i -> words.put(i.uri, i.title, TextIndex.textOf(context, i).orEmpty()) }
+                    // A Library that couldn't be read says nothing about what was deleted.
+                    if (items.isNotEmpty()) words.keepOnly(items.mapTo(HashSet()) { it.uri })
+                    _excerpts.value = words.excerpts(items.filter { it.kind == LibraryItem.Kind.READ }.map { it.uri })
+                }
+            }
+        }
+    }
+
+    /** Addresses whose words hold [query]; empty when nothing does or the index can't be read. */
+    suspend fun findWords(query: String): Set<String> = withContext(Dispatchers.IO) { runCatching { words.search(query) }.getOrDefault(emptySet()) }
+
+    /** Shared text without a link, kept as a note in Downloads/Siphon/Notes. */
+    suspend fun keepNote(text: String, subject: String?): Result<SavedFileRef> = withContext(Dispatchers.IO) { runCatching { Notes.keep(context, text, subject, words) } }
 
     /** File name → link, for what the paired machine downloaded. */
     private fun boxNames(): Map<String, String> = synchronized(boxJobsMap) { boxJobsMap.values.flatMap { j -> j.files.map { SiphonFormatters.sanitizeFilename(it.substringAfterLast('/')) to j.url } } }.toMap()
@@ -310,6 +344,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         val ok = LibraryStore.delete(context, item)
         if (ok) {
             faces.forget(item.uri)
+            runCatching { words.remove(item.uri) }
             synchronized(localJobsLock) {
                 for (i in localJobs.indices) {
                     val j = localJobs[i]
@@ -1122,6 +1157,20 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         }.onFailure {
             Toast.makeText(context, say(R.string.no_app, mimeType), Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /**
+     * Something to read, in the phone's own app for it, picked from the list Android shows. Plain text of any kind is
+     * offered as text, so that every app that reads text is on the list, not only those that know Markdown.
+     */
+    fun openToRead(item: LibraryItem) {
+        val type = item.mimeType.substringBefore(';').trim().lowercase().takeUnless { it.isEmpty() || it == "application/octet-stream" }
+            ?: com.antharmaya.siphon.engine.MediaStoreSaver.guessMimeType(item.name)
+        val shown = if (type.startsWith("text/") && type != "text/html") "text/plain" else type
+        runCatching {
+            val view = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(item.uri), shown).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(Intent.createChooser(view, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        }.onFailure { Toast.makeText(context, say(R.string.no_app, shown), Toast.LENGTH_SHORT).show() }
     }
 
     fun shareSavedFile(fileUri: String, mimeType: String) {

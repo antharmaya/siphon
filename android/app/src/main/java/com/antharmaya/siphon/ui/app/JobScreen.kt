@@ -196,7 +196,7 @@ fun JobScreen(
                     }
                     job.status == "done" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         // Every file in it, what plays first. Each opens by itself.
-                        if (job.isBox()) remember(job.savedFiles) { job.savedFiles.sortedBy { listOf(LibraryItem.Kind.VIDEO, LibraryItem.Kind.SOUND, LibraryItem.Kind.PHOTO, LibraryItem.Kind.FILE).indexOf(LibraryItem.kindOf(it.mimeType, it.name)) }.take(200) }
+                        if (job.isBox()) remember(job.savedFiles) { job.savedFiles.sortedBy { listOf(LibraryItem.Kind.VIDEO, LibraryItem.Kind.SOUND, LibraryItem.Kind.PHOTO, LibraryItem.Kind.READ, LibraryItem.Kind.FILE).indexOf(LibraryItem.kindOf(it.mimeType, it.name)) }.take(200) }
                             .forEachIndexed { i, f -> FileRow(com.antharmaya.siphon.model.InnerFile(i, f.name, f.sizeBytes ?: 0, 1f, com.antharmaya.siphon.model.Turn.YES, f.name, true), saved = true) { onOpenOne(f) } }
                         Facts(job)
                     }

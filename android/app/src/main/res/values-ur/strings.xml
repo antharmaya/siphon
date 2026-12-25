@@ -30,6 +30,9 @@
     <string name="photos">تصویریں</string>
     <string name="file">فائل</string>
     <string name="files">فائلیں</string>
+    <string name="reading">پڑھیں</string>
+    <string name="kept_as_note">نوٹ کے طور پر رکھ لیا</string>
+    <string name="note">نوٹ</string>
     <string name="library">لائبریری</string>
     <string name="browser">براؤزر</string>
     <string name="this_phone">یہ فون</string>

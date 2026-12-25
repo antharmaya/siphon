@@ -64,6 +64,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -316,8 +318,9 @@ fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
  * the light moves with the page instead of after it.
  */
 @Composable
-fun <T> SegBar(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, modifier: Modifier = Modifier, at: (() -> Float)? = null) {
+fun <T> SegBar(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit, modifier: Modifier = Modifier, at: (() -> Float)? = null, /** Words keep their size: see [FlowingBar]. */ flowing: Boolean = false) {
     val index = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    if (flowing) return FlowingBar(options, index, onPick, modifier, at)
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val still = LocalLook.current.motion == Motion.STILL
@@ -453,6 +456,70 @@ private fun BoxScope.Drawn(seed: String, kind: LibraryItem.Kind, grey: Boolean, 
         )
     }
 }
+}
+
+/**
+ * The bar for many choices: each word takes the room it needs and the rest is shared out, so no word is made smaller
+ * to fit. When even that is too wide, the bar scrolls sideways and keeps the chosen one in view. The light still moves
+ * with the page ([at]), growing or shrinking to the word it goes to.
+ */
+@Composable
+private fun <T> FlowingBar(options: List<Pair<T, String>>, index: Int, onPick: (T) -> Unit, modifier: Modifier, at: (() -> Float)?) {
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val still = LocalLook.current.motion == Motion.STILL
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val pick by rememberUpdatedState(onPick)
+    val now by rememberUpdatedState(index)
+    val own by animateFloatAsState(index.toFloat(), if (still) tween(0) else spring(dampingRatio = .81f, stiffness = Spring.StiffnessMediumLow), label = "seg")
+    val letters = if (options.size > 3) 15.sp else 16.sp
+    val words = options.map { o -> with(density) { measurer.measure(o.second, TextStyle(fontSize = letters, fontWeight = FontWeight.SemiBold), maxLines = 1).size.width.toDp() } }
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    BoxWithConstraints(modifier.fillMaxWidth().height(56.dp).clip(rounded(28.dp)).background(Night.Panel).padding(4.dp)) {
+        val room = 18.dp // around each word, inside its light
+        val need = words.fold(0.dp) { a, w -> a + w + room }
+        val fits = need <= maxWidth
+        val spare = if (fits) (maxWidth - need) / options.size else 0.dp
+        val widths = words.map { it + room + spare }
+        val starts = widths.runningFold(0.dp) { a, w -> a + w }
+        if (!fits) LaunchedEffect(index, maxWidth) {
+            val middle = with(density) { (starts[index] + widths[index] / 2 - maxWidth / 2).roundToPx() }.coerceIn(0, scroll.maxValue)
+            if (still) scroll.scrollTo(middle) else scroll.animateScrollTo(middle)
+        }
+        val light = Night.Ink
+        Row(
+            Modifier.then(if (fits) Modifier.pointerInput(options, rtl, widths) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    val from = if (rtl) size.width - change.position.x else change.position.x
+                    val to = starts.indexOfLast { it.toPx() <= from }.coerceIn(0, options.lastIndex)
+                    if (to != now) { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); pick(options[to].first) }
+                }
+            } else Modifier.horizontalScroll(scroll)).width(starts.last()).fillMaxHeight().drawBehind {
+                val p = (at?.invoke() ?: own).coerceIn(0f, options.lastIndex.toFloat())
+                val a = p.toInt().coerceAtMost(options.lastIndex)
+                val b = (a + 1).coerceAtMost(options.lastIndex)
+                val f = p - a
+                val x = (starts[a] + (starts[b] - starts[a]) * f).toPx()
+                val w = (widths[a] + (widths[b] - widths[a]) * f).toPx()
+                drawRoundRect(light, Offset(if (rtl) size.width - x - w else x, 0f), Size(w, size.height), androidx.compose.ui.geometry.CornerRadius(24.dp.toPx()))
+            },
+        ) {
+            options.forEachIndexed { i, (v, label) ->
+                val c by animateColorAsState(if (i == index) Color.Black else Night.Ink, tween(180), label = "segText")
+                Box(Modifier.width(widths[i]).fillMaxHeight().selectable(i == index, remember { MutableInteractionSource() }, null, role = Role.Tab) { onPick(v) }, Alignment.Center) {
+                    Text(label, color = c, fontSize = letters, lineHeight = letters * 1.25f, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        // Words run on past the edge: it fades there, so the bar reads as one that goes on.
+        if (!fits) {
+            fun fade(toEnd: Boolean) = Brush.horizontalGradient(if (toEnd != rtl) listOf(Color.Transparent, Night.Panel) else listOf(Night.Panel, Color.Transparent))
+            if (scroll.canScrollForward) Box(Modifier.align(Alignment.CenterEnd).width(28.dp).fillMaxHeight().background(fade(true)))
+            if (scroll.canScrollBackward) Box(Modifier.align(Alignment.CenterStart).width(28.dp).fillMaxHeight().background(fade(false)))
+        }
+    }
 }
 
 /** A stream's colour over the app's dark, [k] strong. */

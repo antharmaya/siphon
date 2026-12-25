@@ -77,12 +77,12 @@ import kotlinx.coroutines.delay
 /** The file a download is known by: a film before the subtitles and notes that came with it. Otherwise the first. */
 fun UnifiedJob.lead(): SavedFileRef? {
     fun kind(f: SavedFileRef) = LibraryItem.kindOf(f.mimeType, f.name)
-    val first = savedFiles.firstOrNull()?.takeIf { kind(it) == LibraryItem.Kind.FILE || isBox() } ?: return savedFiles.firstOrNull()
+    val first = savedFiles.firstOrNull()?.takeIf { kind(it).plain || isBox() } ?: return savedFiles.firstOrNull()
     return listOf(LibraryItem.Kind.VIDEO, LibraryItem.Kind.SOUND, LibraryItem.Kind.PHOTO).firstNotNullOfOrNull { k -> savedFiles.filter { kind(it) == k }.maxByOrNull { it.sizeBytes ?: 0 } } ?: first
 }
 
 /** Several files that belong together but aren't one set of pictures: a film with its subtitles, a program with its notes. */
-fun UnifiedJob.isBox(): Boolean = savedFiles.size > 1 && (url.startsWith("magnet:", true) || savedFiles.any { LibraryItem.kindOf(it.mimeType, it.name) == LibraryItem.Kind.FILE })
+fun UnifiedJob.isBox(): Boolean = savedFiles.size > 1 && (url.startsWith("magnet:", true) || savedFiles.any { LibraryItem.kindOf(it.mimeType, it.name).plain })
 
 /** A job's pictures, best first: a photo is itself; a video leads with the one its site chose. */
 fun UnifiedJob.pictures(): List<String> {
@@ -95,7 +95,7 @@ fun UnifiedJob.kind(): LibraryItem.Kind = lead()?.let { LibraryItem.kindOf(it.mi
     ?: if (audioOnly) LibraryItem.Kind.SOUND else if (pieces != null) LibraryItem.Kind.PHOTO else LibraryItem.Kind.VIDEO
 
 /** "PDF", "APK": what a file without a picture shows instead. */
-fun UnifiedJob.pictureLabel(): String? = (lead()?.name ?: title)?.takeIf { kind() == LibraryItem.Kind.FILE }?.let(::extension)
+fun UnifiedJob.pictureLabel(): String? = (lead()?.name ?: title)?.takeIf { kind().plain }?.let(::extension)
 
 fun extension(name: String): String? = name.substringAfterLast('.', "").uppercase().takeIf { it.length in 1..5 }
 

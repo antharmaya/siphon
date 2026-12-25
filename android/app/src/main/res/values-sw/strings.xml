@@ -30,6 +30,9 @@
     <string name="photos">Picha</string>
     <string name="file">Faili</string>
     <string name="files">Faili</string>
+    <string name="reading">Kusoma</string>
+    <string name="kept_as_note">Imehifadhiwa kama dokezo</string>
+    <string name="note">Dokezo</string>
     <string name="library">Maktaba</string>
     <string name="browser">Kivinjari</string>
     <string name="this_phone">Simu hii</string>

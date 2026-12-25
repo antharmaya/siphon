@@ -30,6 +30,9 @@
     <string name="photos">Fotoğraf</string>
     <string name="file">Dosya</string>
     <string name="files">Dosyalar</string>
+    <string name="reading">Okuma</string>
+    <string name="kept_as_note">Not olarak saklandı</string>
+    <string name="note">Not</string>
     <string name="library">Kitaplık</string>
     <string name="browser">Tarayıcı</string>
     <string name="this_phone">Bu telefon</string>

@@ -34,7 +34,13 @@ data class LibraryItem(
     /** Who made it, when its download or the file itself says. */
     val by: String? = null,
 ) {
-    enum class Kind { VIDEO, SOUND, PHOTO, FILE }
+    /** [READ]: something to read (a kept page, a note, a PDF, a book, a document). [FILE]: anything else. */
+    enum class Kind {
+        VIDEO, SOUND, PHOTO, READ, FILE;
+
+        /** Neither seen nor heard in Siphon: another app opens it, and its ending (PDF, ZIP) stands for a picture. */
+        val plain: Boolean get() = this == READ || this == FILE
+    }
 
     val kind: Kind = kindOf(mimeType, name)
     val key: String get() = "lib:$uri"
@@ -50,7 +56,7 @@ data class LibraryItem(
         Kind.PHOTO -> listOf(uri)
         Kind.VIDEO -> listOfNotNull(kept?.picture, thumb, uri)
         Kind.SOUND -> listOfNotNull(kept?.picture, thumb, CoverInside.of(uri))
-        Kind.FILE -> listOfNotNull(kept?.picture, thumb)
+        Kind.READ, Kind.FILE -> listOfNotNull(kept?.picture, thumb)
     }.distinct()
 
     val day: LocalDate get() = Instant.ofEpochMilli(savedAt).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -61,15 +67,37 @@ data class LibraryItem(
         /** A maker's name as people say it. Android writes "<unknown>" for none, and some channels carry a word a program added. */
         fun maker(said: String?): String? = said?.trim()?.removeSuffix(" - Topic")?.trim()?.takeIf { it.isNotEmpty() && it != MediaStore.UNKNOWN_STRING }
 
-        fun kindOf(mime: String, name: String): Kind = when {
-            mime.startsWith("video/") -> Kind.VIDEO
-            mime.startsWith("audio/") -> Kind.SOUND
-            mime.startsWith("image/") -> Kind.PHOTO
-            else -> when (name.substringAfterLast('.', "").lowercase()) {
-                "mp4", "mkv", "webm", "mov", "m4v", "avi", "m2ts", "3gp", "flv", "mpg", "mpeg" -> Kind.VIDEO
-                "mp3", "m4a", "opus", "ogg", "flac", "wav", "aac" -> Kind.SOUND
-                "jpg", "jpeg", "png", "webp", "gif", "heic", "avif" -> Kind.PHOTO
-                else -> Kind.FILE
+        /** Endings of things to read: pages, notes, PDFs, books, documents and slides. */
+        val READ_ENDINGS = setOf("pdf", "epub", "doc", "docx", "odt", "rtf", "ppt", "pptx", "odp", "md", "markdown", "txt", "html", "htm", "mhtml")
+
+        /** Types of things to read. Spreadsheets, archives and the like stay files. */
+        private val READ_TYPES = setOf(
+            "application/pdf", "application/epub+zip", "application/rtf", "application/msword", "application/vnd.ms-powerpoint",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/vnd.oasis.opendocument.text", "application/vnd.oasis.opendocument.presentation",
+            "application/xhtml+xml", "application/x-mimearchive", "multipart/related", "message/rfc822",
+        )
+
+        /** Text that is part of something else, or data for programs: a film's subtitles, a table, a list of songs. */
+        private val TEXT_NOT_READ = setOf("vtt", "srt", "ass", "ssa", "sub", "lrc", "csv", "tsv", "m3u", "m3u8", "xml", "json", "ics", "vcf", "nfo", "log")
+
+        fun kindOf(mime: String, name: String): Kind {
+            val type = mime.substringBefore(';').trim().lowercase()
+            val ending = name.substringAfterLast('.', "").lowercase()
+            return when {
+                type.startsWith("video/") -> Kind.VIDEO
+                type.startsWith("audio/") -> Kind.SOUND
+                type.startsWith("image/") -> Kind.PHOTO
+                ending in TEXT_NOT_READ -> Kind.FILE
+                type in READ_TYPES || type.startsWith("text/") -> Kind.READ
+                else -> when (ending) {
+                    "mp4", "mkv", "webm", "mov", "m4v", "avi", "m2ts", "3gp", "flv", "mpg", "mpeg" -> Kind.VIDEO
+                    "mp3", "m4a", "opus", "ogg", "flac", "wav", "aac" -> Kind.SOUND
+                    "jpg", "jpeg", "png", "webp", "gif", "heic", "avif" -> Kind.PHOTO
+                    in READ_ENDINGS -> Kind.READ
+                    else -> Kind.FILE
+                }
             }
         }
     }
@@ -95,7 +123,17 @@ object LibraryStore {
             j.savedFiles.filter { it.uri.isNotBlank() && it.uri !in have && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && exists(it.uri) }
                 .map { f -> LibraryItem(f.uri, f.name, f.mimeType, f.sizeBytes, millis(j.finished), title(f.name, j, kept[f.uri]), SiphonFormatters.host(j.url), j.thumb, url = j.url, kept = kept[f.uri], by = LibraryItem.maker(j.author)) }
         }
-        return (found + rest).sortedByDescending { it.savedAt }
+        val seen = (found + rest).mapTo(HashSet()) { it.uri }
+        return (found + rest + notesOnDisk().filter { it.uri !in seen }).sortedByDescending { it.savedAt }
+    }
+
+    /** Before Android 10 the Library knows files by their downloads; notes have none, so their folder is read. */
+    private fun notesOnDisk(): List<LibraryItem> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return emptyList()
+        @Suppress("DEPRECATION")
+        val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Siphon/${Notes.FOLDER}")
+        return runCatching { dir.listFiles().orEmpty().filter { it.isFile && it.length() > 0 } }.getOrDefault(emptyList())
+            .map { f -> LibraryItem(Uri.fromFile(f).toString(), f.name, "text/markdown", f.length(), f.lastModified(), f.nameWithoutExtension) }
     }
 
     private fun index(context: Context, byUri: Map<String, LocalJobRecord>, kept: Map<String, Kept>): List<LibraryItem> {

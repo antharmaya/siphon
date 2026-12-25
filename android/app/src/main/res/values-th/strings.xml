@@ -30,6 +30,9 @@
     <string name="photos">รูปภาพ</string>
     <string name="file">ไฟล์</string>
     <string name="files">ไฟล์</string>
+    <string name="reading">อ่าน</string>
+    <string name="kept_as_note">เก็บเป็นโน้ตแล้ว</string>
+    <string name="note">โน้ต</string>
     <string name="library">คลัง</string>
     <string name="browser">เบราว์เซอร์</string>
     <string name="this_phone">เครื่องนี้</string>

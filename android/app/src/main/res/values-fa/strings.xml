@@ -30,6 +30,9 @@
     <string name="photos">عکس‌ها</string>
     <string name="file">فایل</string>
     <string name="files">فایل‌ها</string>
+    <string name="reading">خواندنی‌ها</string>
+    <string name="kept_as_note">به‌صورت یادداشت نگه داشته شد</string>
+    <string name="note">یادداشت</string>
     <string name="library">کتابخانه</string>
     <string name="browser">مرورگر</string>
     <string name="this_phone">این گوشی</string>

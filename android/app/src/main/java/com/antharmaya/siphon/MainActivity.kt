@@ -57,6 +57,15 @@ class MainActivity : ComponentActivity() {
     private fun take(intent: Intent?) {
         val file = if (intent?.action == Intent.ACTION_SEND) androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java) else intent?.data
         if (file != null && file.scheme == "content") { incoming = Incoming("", file = file); return }
+        if (intent?.action == Intent.ACTION_SEND) {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+            val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+            if (text != null && com.antharmaya.siphon.data.Notes.isNote(text, subject)) {
+                val repo = (application as SiphonApp).repository
+                lifecycleScope.launch { repo.showBanner(com.antharmaya.siphon.model.say(if (repo.keepNote(text, subject).isSuccess) R.string.kept_as_note else R.string.couldnt_save)) }
+                return
+            }
+        }
         val url = when (intent?.action) {
             Intent.ACTION_SEND -> SiphonFormatters.extractUrlFromShareText(intent.getStringExtra(Intent.EXTRA_TEXT))
             Intent.ACTION_VIEW -> intent.dataString?.let { SiphonFormatters.extractUrlFromShareText(it) ?: it }

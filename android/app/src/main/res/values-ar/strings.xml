@@ -30,6 +30,9 @@
     <string name="photos">الصور</string>
     <string name="file">ملف</string>
     <string name="files">الملفات</string>
+    <string name="reading">القراءة</string>
+    <string name="kept_as_note">حُفظ كملاحظة</string>
+    <string name="note">ملاحظة</string>
     <string name="library">المكتبة</string>
     <string name="browser">المتصفح</string>
     <string name="this_phone">هذا الهاتف</string>

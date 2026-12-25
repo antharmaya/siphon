@@ -393,7 +393,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                 val fit = onFit?.takeIf { broken != null && item.kind == LibraryItem.Kind.VIDEO && item.url != null }
                 if (fit != null) MainButton(say(R.string.get_fits), { fit(item) }, icon = R.drawable.ph_download_simple)
                 if (fit != null && onOpenWith != null) QuietButton(say(R.string.open_other), { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
-                else if (onOpenWith != null && (broken != null || item.kind == LibraryItem.Kind.FILE)) MainButton(say(R.string.open_other), { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
+                else if (onOpenWith != null && (broken != null || item.kind.plain)) MainButton(say(R.string.open_other), { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
                 if (!full) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (onShare != null) Act(R.drawable.ph_share_fat, say(R.string.share), Modifier.weight(1f)) { onShare(item) }
                     Act(R.drawable.ph_info, say(R.string.details), Modifier.weight(1f)) { details = !details }

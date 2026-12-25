@@ -17,6 +17,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import com.antharmaya.siphon.data.Notes
 import com.antharmaya.siphon.data.SiphonRepository
 import com.antharmaya.siphon.engine.DownloadNotifications
 import com.antharmaya.siphon.engine.sites.Magnets
@@ -51,6 +54,10 @@ class GetActivity : ComponentActivity() {
         val repo = (application as SiphonApp).repository
         if (intent?.action == ACTION_CHOOSE) return choose(repo, intent.getStringExtra(DownloadNotifications.EXTRA_JOB_ID))
         clip = intent?.action == ACTION_COPIED
+        // Shared writing without a link is kept, not dropped: a note, and the sheet never comes up.
+        val text = intent?.takeIf { it.action == Intent.ACTION_SEND }?.getStringExtra(Intent.EXTRA_TEXT)
+        val subject = intent?.takeIf { it.action == Intent.ACTION_SEND }?.getStringExtra(Intent.EXTRA_SUBJECT)
+        if (text != null && Notes.isNote(text, subject)) return keepNote(repo, text, subject)
         if (!clip) open(linkIn(intent))
         setContent {
             SiphonTheme(remember { Look.from(repo.prefs) }) {
@@ -80,6 +87,14 @@ class GetActivity : ComponentActivity() {
                     onApp = {}, onGone = ::finish, known = offer, more = false, filmAtFirst = !job.audioOnly && !Songs.knows(job.url),
                 )
             }
+        }
+    }
+
+    private fun keepNote(repo: SiphonRepository, text: String, subject: String?) {
+        lifecycleScope.launch {
+            val kept = repo.keepNote(text, subject).isSuccess
+            Toast.makeText(applicationContext, say(if (kept) R.string.kept_as_note else R.string.couldnt_save), Toast.LENGTH_SHORT).show()
+            finish()
         }
     }
 

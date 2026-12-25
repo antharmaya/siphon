@@ -53,7 +53,7 @@ fun BelowScreen(items: List<LibraryItem>, onClose: () -> Unit, onAdd: () -> Unit
         else LazyVerticalGrid(GridCells.Adaptive(110.dp), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(items, { it.uri }) { i ->
                 Tap({ onOpen(i) }, Modifier.aspectRatio(1f), i.title, onHold = { held = i }, holdLabel = say(R.string.what_you_can_do)) {
-                    Box(Modifier.fillMaxSize().clip(rounded(18.dp))) { Picture(i.pictures, i.name, Modifier.fillMaxSize(), i.kind, label = extension(i.name).takeIf { i.kind == LibraryItem.Kind.FILE }) }
+                    Box(Modifier.fillMaxSize().clip(rounded(18.dp))) { Picture(i.pictures, i.name, Modifier.fillMaxSize(), i.kind, label = extension(i.name).takeIf { i.kind.plain }) }
                 }
             }
         }
