@@ -61,11 +61,6 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" android:mimeType="application/x-bittorrent" />
             </intent-filter>
-            <intent-filter android:label="@string/share_grab_title">
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="application/x-bittorrent" />
-            </intent-filter>
         </activity>
 
         <!-- Over the app someone is in: a sheet with one button. -->
@@ -80,6 +75,18 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- A file shared from another app is kept; a torrent file goes on to the app. One door for all, so a share
+                 that calls its file "anything" finds one "Get with Siphon", not one per kind. -->
+            <intent-filter android:label="@string/share_grab_title">
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/x-bittorrent" />
             </intent-filter>
             <intent-filter android:label="@string/share_grab_title">
                 <action android:name="android.intent.action.VIEW" />

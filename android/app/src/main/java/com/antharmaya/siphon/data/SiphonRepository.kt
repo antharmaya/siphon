@@ -366,6 +366,11 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
     }
 
     /** Shared text without a link, kept as a note in Downloads/Siphon/Notes. */
+    /** Files another app shared, kept beside the downloads. How many were kept. */
+    suspend fun keepShared(files: List<android.net.Uri>): Int = withContext(Dispatchers.IO) {
+        files.count { u -> runCatching { SharedFiles.keep(context, u) }.onFailure { android.util.Log.w("Siphon", "shared file not kept", it) }.isSuccess }
+    }
+
     suspend fun keepNote(text: String, subject: String?): Result<SavedFileRef> = withContext(Dispatchers.IO) { runCatching { Notes.keep(context, text, subject, words) } }
 
     /** File name → link, for what the paired machine downloaded. */

@@ -23,9 +23,17 @@ class PlayActivityTest {
     @Test fun itIsOfferedForVideoSoundAndPhotos() {
         listOf("video/mp4", "video/x-matroska", "audio/mpeg", "image/jpeg").forEach { type ->
             assertEquals(type, listOf("PlayActivity"), offered(Intent(Intent.ACTION_VIEW).setDataAndType(film, type)))
-            assertEquals("shared $type", listOf("PlayActivity"), offered(Intent(Intent.ACTION_SEND).setType(type)))
-            assertEquals("several $type", listOf("PlayActivity"), offered(Intent(Intent.ACTION_SEND_MULTIPLE).setType(type)))
+            // Shared, it can be kept as well as played.
+            assertEquals("shared $type", listOf("GetActivity", "PlayActivity"), offered(Intent(Intent.ACTION_SEND).setType(type)).sorted())
+            assertEquals("several $type", listOf("GetActivity", "PlayActivity"), offered(Intent(Intent.ACTION_SEND_MULTIPLE).setType(type)).sorted())
         }
+    }
+
+    @Test fun aFileSharedAsAnythingFindsOneGet() {
+        // Some apps call every file "*/*": once that showed two "Get with Siphon", one of them a torrent reader.
+        assertEquals(listOf("GetActivity", "PlayActivity"), offered(Intent(Intent.ACTION_SEND).setType("*/*")).sorted())
+        assertEquals(listOf("GetActivity"), offered(Intent(Intent.ACTION_SEND).setType("application/x-bittorrent")))
+        assertEquals(listOf("GetActivity"), offered(Intent(Intent.ACTION_SEND).setType("application/pdf")))
     }
 
     @Test fun aLinkAndADocumentStayWithTheRest() {

@@ -274,3 +274,79 @@ private fun Face(facts: LinkFacts, size: Dp) = Box(Modifier.size(size).clip(roun
         }
     }
 }
+
+/**
+ * A file another app shared: what it is, and one button that keeps it. Where the folder below is set up, the picture held
+ * and pulled down sinks into the same logo as a link's does, and the file goes straight there instead. [onKeep] is told
+ * which, as the move starts; [onGone] when the sheet has gone.
+ */
+@Composable
+fun FileSheet(facts: LinkFacts, sinks: Boolean, onKeep: (below: Boolean) -> Unit, onGone: () -> Unit) {
+    var sunk by remember { mutableFloatStateOf(0f) }
+    val sinking = remember { Animatable(0f) }
+    val turn = remember { Animatable(0f) }
+    val still = rememberStill()
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val up = remember { Animatable(if (still) 1f else 0f) }
+    val away = remember { Animatable(0f) }
+    var going by remember { mutableStateOf(false) }
+    var tall by remember { mutableFloatStateOf(1200f) }
+    LaunchedEffect(Unit) { up.animateTo(1f, spring(.86f, 420f)) }
+    fun leave() { if (!going) { going = true; scope.launch { if (!still) up.animateTo(0f, tween(210, easing = FastOutSlowInEasing)); onGone() } } }
+    fun keep(below: Boolean) {
+        if (going) return
+        going = true
+        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+        onKeep(below)
+        scope.launch {
+            if (!still) {
+                if (below) {
+                    sinking.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    turn.animateTo(1f, tween(620, easing = androidx.compose.animation.core.CubicBezierEasing(.2f, .7f, .2f, 1f)))
+                    kotlinx.coroutines.delay(160)
+                    up.animateTo(0f, tween(360, easing = FastOutSlowInEasing))
+                } else coroutineScope {
+                    launch { up.animateTo(0f, tween(300, easing = FastOutSlowInEasing)) }
+                    launch { away.animateTo(1f, tween(480, easing = LinearEasing)) }
+                }
+            }
+            onGone()
+        }
+    }
+    BackHandler { leave() }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = up.value.coerceIn(0f, 1f) }.background(Color.Black.copy(alpha = .5f)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = say(R.string.leave_it)) { leave() })
+        Column(
+            Modifier.align(Alignment.BottomCenter).widthIn(max = 520.dp).fillMaxWidth()
+                .onSizeChanged { tall = it.height.toFloat() }
+                .graphicsLayer { translationY = (1 - up.value) * tall }
+                .clip(rounded(32.dp).let { s -> androidx.compose.foundation.shape.RoundedCornerShape(topStart = s.topStart, topEnd = s.topEnd, bottomEnd = androidx.compose.foundation.shape.CornerSize(0.dp), bottomStart = androidx.compose.foundation.shape.CornerSize(0.dp)) })
+                .background(Night.Panel).clickable(remember { MutableInteractionSource() }, null) {}
+                .navigationBarsPadding().padding(20.dp, 22.dp, 20.dp, 16.dp)
+                .semantics { paneTitle = "Siphon" },
+            Arrangement.spacedBy(18.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                val lockAt = with(LocalDensity.current) { 172.dp.toPx() }
+                Box {
+                    if (sinks) Box(Modifier.offset(14.dp, 186.dp).graphicsLayer {
+                        val shows = if (sinking.value > 0f) 1f else (sunk / (lockAt * .55f)).coerceIn(0f, 1f)
+                        alpha = shows; rotationZ = 90f * turn.value; val z = .7f + .3f * shows; scaleX = z; scaleY = z
+                    }.clearAndSetSemantics {}) { StreamMark(MarkState.REST, 64.dp) }
+                    Box(Modifier.then(if (sinks) Modifier.pointerInput(Unit) {
+                            detectDragGesturesAfterLongPress(onDragEnd = { if (sunk > lockAt * .55f) keep(true) else sunk = 0f }, onDragCancel = { sunk = 0f }) { ch, d -> ch.consume(); sunk = (sunk + d.y).coerceIn(0f, lockAt) }
+                        } else Modifier)
+                        .graphicsLayer { alpha = if (away.value > 0f) 1f - away.value else 1f - sinking.value * sinking.value; translationY = sunk + (lockAt - sunk) * sinking.value; val z = 1f - .75f * sinking.value; scaleX = z; scaleY = z }) { Face(facts, 92.dp) }
+                }
+                Column(Modifier.weight(1f)) {
+                    Big(facts.title.orEmpty(), 20.sp, maxLines = 2)
+                    Gap(4.dp)
+                    Say(facts.line, size = 15.sp, maxLines = 2)
+                }
+            }
+            MainButton(say(R.string.keep_it), { keep(false) })
+        }
+    }
+}

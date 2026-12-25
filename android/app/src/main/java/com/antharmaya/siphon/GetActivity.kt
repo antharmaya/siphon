@@ -1,6 +1,7 @@
 package com.antharmaya.siphon
 
 import com.antharmaya.siphon.model.say
+import com.antharmaya.siphon.model.sayThings
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
@@ -19,7 +20,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import com.antharmaya.siphon.data.LibraryItem
 import com.antharmaya.siphon.data.Notes
+import com.antharmaya.siphon.data.SharedFiles
 import com.antharmaya.siphon.data.SiphonRepository
 import com.antharmaya.siphon.engine.DownloadNotifications
 import com.antharmaya.siphon.engine.sites.Magnets
@@ -30,7 +33,9 @@ import com.antharmaya.siphon.model.Option
 import com.antharmaya.siphon.model.Quick
 import com.antharmaya.siphon.model.SiphonFormatters
 import com.antharmaya.siphon.ui.app.Allow
+import com.antharmaya.siphon.ui.app.FileSheet
 import com.antharmaya.siphon.ui.app.GetSheet
+import com.antharmaya.siphon.ui.app.LinkFacts
 import com.antharmaya.siphon.ui.app.placeLine
 import com.antharmaya.siphon.ui.theme.Look
 import com.antharmaya.siphon.ui.theme.SiphonTheme
@@ -56,6 +61,9 @@ class GetActivity : ComponentActivity() {
         val repo = (application as SiphonApp).repository
         if (intent?.action == ACTION_CHOOSE) return choose(repo, intent.getStringExtra(DownloadNotifications.EXTRA_JOB_ID))
         clip = intent?.action == ACTION_COPIED
+        // A file another app shared (a video, a document) is kept as it is; a torrent file goes on to choose its files.
+        val files = SharedFiles.of(intent)
+        if (files.isNotEmpty()) return keepFiles(repo, files)
         // Shared writing without a link is kept, not dropped: a note, and the sheet never comes up.
         val text = intent?.takeIf { it.action == Intent.ACTION_SEND }?.getStringExtra(Intent.EXTRA_TEXT)
         val subject = intent?.takeIf { it.action == Intent.ACTION_SEND }?.getStringExtra(Intent.EXTRA_SUBJECT)
@@ -97,6 +105,40 @@ class GetActivity : ComponentActivity() {
             val kept = repo.keepNote(text, subject).isSuccess
             Toast.makeText(applicationContext, say(if (kept) R.string.kept_as_note else R.string.couldnt_save), Toast.LENGTH_SHORT).show()
             finish()
+        }
+    }
+
+    private fun keepFiles(repo: SiphonRepository, files: List<Uri>) {
+        if (files.size == 1 && SharedFiles.isTorrent(this, files[0])) {
+            startActivity(Intent(Intent.ACTION_SEND, null, this, MainActivity::class.java).setType("application/x-bittorrent").putExtra(Intent.EXTRA_STREAM, files[0]).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            return finish()
+        }
+        var keeping: kotlinx.coroutines.Job? = null
+        fun keep(below: Boolean) {
+            keeping = lifecycleScope.launch {
+                val kept = if (below) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { files.count { com.antharmaya.siphon.data.Below.keepShared(applicationContext, it) } } else repo.keepShared(files)
+                // Below, a file arrives without a word; only a failure is said, and without its name.
+                if (!below || kept == 0) Toast.makeText(applicationContext, if (kept > 0) say(R.string.kept_in, "Downloads/Siphon") else say(R.string.couldnt_save), Toast.LENGTH_SHORT).show()
+            }
+        }
+        // Set in Settings: taken at once, as a link is.
+        if (repo.prefs.shareStraight) { keep(false); lifecycleScope.launch { keeping?.join(); finish() }; return }
+        val first = files[0]
+        val name = if (files.size == 1) SharedFiles.name(this, first) else null
+        val type = contentResolver.getType(first)?.takeUnless { it == "*/*" } ?: name?.let { com.antharmaya.siphon.engine.MediaStoreSaver.guessMimeType(it) } ?: ""
+        val kind = LibraryItem.kindOf(type, name.orEmpty())
+        val size = if (files.size == 1) runCatching { contentResolver.query(first, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null } }.getOrNull() else null
+        val what = say(when (kind) { LibraryItem.Kind.VIDEO -> R.string.video; LibraryItem.Kind.SOUND -> R.string.sound; LibraryItem.Kind.PHOTO -> R.string.picture; else -> R.string.file })
+        val facts = LinkFacts(
+            name?.let { SiphonFormatters.shownTitle(it.substringBeforeLast('.')) } ?: sayThings("files", files.size),
+            first.toString().takeIf { kind == LibraryItem.Kind.PHOTO || kind == LibraryItem.Kind.VIDEO },
+            if (files.size == 1) listOfNotNull(what, size?.let(SiphonFormatters::formatBytes)).joinToString(", ") else "",
+            kind, false,
+        )
+        setContent {
+            SiphonTheme(remember { Look.from(repo.prefs) }) {
+                FileSheet(facts, repo.prefs.belowKey != null, ::keep) { lifecycleScope.launch { keeping?.join(); finish() } }
+            }
         }
     }
 
