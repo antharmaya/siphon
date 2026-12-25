@@ -333,6 +333,38 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
     /** Addresses whose words hold [query]; empty when nothing does or the index can't be read. */
     suspend fun findWords(query: String): Set<String> = withContext(Dispatchers.IO) { runCatching { words.search(query) }.getOrDefault(emptySet()) }
 
+    /**
+     * Keeps a page as [what] (see [com.antharmaya.siphon.model.Picks.keep]) in the queue, so it goes on with the app
+     * closed. [read]: what the browser already read of it, with the person's sign-in; the job uses that.
+     */
+    fun keepPage(url: String, title: String?, what: Int, read: com.antharmaya.siphon.engine.page.Article?, signedIn: Boolean) {
+        scope.launch {
+            val id = newJobId()
+            if (read != null) com.antharmaya.siphon.engine.page.KeepPage.writeDraft(context, id, read)
+            runCatching { submitGrab(GrabOptions(url, "device", formatSelector = com.antharmaya.siphon.model.Picks.keep(what, signedIn), id = id, title = title), rememberChoices = false) }
+                .onFailure { showBanner(it.message ?: say(R.string.didnt_start)) }
+        }
+    }
+
+    /** A kept page's file stands for it: the reader opens its copy, and the search finds its words. */
+    private fun kept(k: com.antharmaya.siphon.engine.page.KeepPage.Kept) {
+        k.files.forEach { f -> faces.keepPage(f.uri, k.url, k.title, k.copy?.path) }
+        if (k.text.isNotBlank()) scope.launch { runCatching { words.put(k.main.uri, k.title, k.text) } }
+    }
+
+    /**
+     * The reader's "Save a copy as": the readable copy at [copy] kept again, in the background so leaving the reader
+     * doesn't stop it. Said in the banner when it is there.
+     */
+    fun keepAgain(copy: java.io.File, what: com.antharmaya.siphon.engine.page.KeepPage.As) {
+        scope.launch {
+            when (val r = localDownloader.keepAgain(copy, what)) {
+                is com.antharmaya.siphon.engine.page.KeepPage.Result.Done -> { kept(r.kept); _state.update { it.copy(broughtHere = it.broughtHere + 1) }; showBanner(say(R.string.kept_in, "Downloads/Siphon/${com.antharmaya.siphon.engine.page.KeepPage.FOLDER}")) }
+                is com.antharmaya.siphon.engine.page.KeepPage.Result.Failed -> showBanner(r.why)
+            }
+        }
+    }
+
     /** Shared text without a link, kept as a note in Downloads/Siphon/Notes. */
     suspend fun keepNote(text: String, subject: String?): Result<SavedFileRef> = withContext(Dispatchers.IO) { runCatching { Notes.keep(context, text, subject, words) } }
 
@@ -935,8 +967,8 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
             it.copy(
                 status = "done",
                 stage = "saved",
-                // The page's own title beats a file name cut to fit.
-                title = it.title?.takeIf { t -> t.isNotBlank() } ?: result.title,
+                // The page's own title beats a file name cut to fit. A kept page read its own title more carefully than a peek.
+                title = (if (result.kept != null) result.title else null) ?: it.title?.takeIf { t -> t.isNotBlank() } ?: result.title,
                 savedFiles = result.files,
                 size = result.size,
                 tried = result.tried,
@@ -952,6 +984,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         if (finished != null && finished.sending.isNotEmpty()) return
         if (finished != null) (prefs.ownPlaces.filter { it.always || it.id == finished.sendTo }).forEach { send(finished.savedFiles, it, finished.title, finished.thumb, finished.url) }
         if (finished != null) faces.keep(finished.savedFiles.map { it.uri }, finished.takeFrom?.takeIf { it.startsWith("http") } ?: finished.url, finished.title.takeIf { finished.savedFiles.size == 1 || finished.chosen?.source in setOf("x", "page", "gallery") }, finished.thumb)
+        result.kept?.let { k -> kept(k) }
         if (finished != null && prefs.backupToVault && prefs.hasBoxConfig && hubHasVault) {
             backupToVault(finished)
         }
@@ -1089,6 +1122,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         stage = if (j.status == "pending" && waitsForWifi()) "wifi" else j.stage,
         title = j.title ?: faces.state.value.of(j.url)?.title,
         subtitleSource = "On device",
+        keeps = com.antharmaya.siphon.model.Picks.keeps(j.selectedFormat),
         preset = j.preset,
         audioOnly = j.audioOnly,
         found = j.found,

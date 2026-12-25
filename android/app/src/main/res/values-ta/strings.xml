@@ -33,6 +33,19 @@
     <string name="reading">படிக்க</string>
     <string name="kept_as_note">நோட்டாக சேமிக்கப்பட்டது</string>
     <string name="note">நோட்</string>
+    <string name="keep_page">இந்தப் பக்கத்தை வைத்துக்கொள்</string>
+    <string name="kept">வைக்கப்பட்டது</string>
+    <string name="opening_page">பக்கம் திறக்கிறது</string>
+    <string name="opened_page">பக்கம் திறந்தது</string>
+    <string name="keeping_it">வைக்கிறது</string>
+    <string name="as_text">டெக்ஸ்ட்</string>
+    <string name="as_picture">படம்</string>
+    <string name="save_copy_as">நகலை இப்படிச் சேவ் செய்</string>
+    <string name="text_size">எழுத்தின் அளவு</string>
+    <string name="a_page">ஒரு பக்கம்</string>
+    <string name="kept_in">%1$s-இல் வைக்கப்பட்டது</string>
+    <string name="err_keep_open">பக்கம் திறக்கவில்லை, அதனால் எதுவும் வைக்கப்படவில்லை</string>
+    <string name="err_keep_save">பக்கம் திறந்தது, ஆனால் வைக்க முடியவில்லை</string>
     <string name="library">லைப்ரரி</string>
     <string name="browser">பிரவுசர்</string>
     <string name="this_phone">இந்த ஃபோன்</string>
@@ -278,7 +291,6 @@
     <string name="record_it">ரெக்கார்டு செய்</string>
     <string name="live_now">இப்போது லைவ்</string>
     <string name="take_what">%1$s-இலிருந்து வேண்டியதை எடுத்துக்கொள்ளுங்கள்</string>
-    <string name="nothing_here">இங்கே டவுன்லோடு செய்ய எதுவும் இல்லை. பக்கத்தைத் திறந்தால், அதில் இயங்குவதை எடுக்கலாம்.</string>
     <string name="doubted">இங்கே ஒரு மனிதர் இருக்கிறாரா என %1$s-க்குச் சந்தேகம், அதனால் இப்போதைக்குத் தடுத்துள்ளது. இது வந்து போகும்: Siphon தானாகவே தொடர்ந்து முயற்சிக்கலாம்</string>
     <string name="locked">இதைப் பார்க்க %1$s-இல் சைன் இன் செய்ய வேண்டும்</string>
     <string name="songs_elsewhere">இவை அவற்றின் சொந்த ஆப்பில் மட்டுமே இயங்கும். வேறு இடங்களிலும் கிடைக்கின்றன.</string>

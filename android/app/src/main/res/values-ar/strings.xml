@@ -33,6 +33,19 @@
     <string name="reading">القراءة</string>
     <string name="kept_as_note">حُفظ كملاحظة</string>
     <string name="note">ملاحظة</string>
+    <string name="keep_page">احفظ هذه الصفحة</string>
+    <string name="kept">حُفظت</string>
+    <string name="opening_page">جارٍ فتح الصفحة</string>
+    <string name="opened_page">فُتحت الصفحة</string>
+    <string name="keeping_it">جارٍ الحفظ</string>
+    <string name="as_text">نص</string>
+    <string name="as_picture">صورة</string>
+    <string name="save_copy_as">احفظ نسخة بصيغة</string>
+    <string name="text_size">حجم الخط</string>
+    <string name="a_page">صفحة</string>
+    <string name="kept_in">حُفظت في %1$s</string>
+    <string name="err_keep_open">لم تُفتح الصفحة، فلم يُحفظ شيء</string>
+    <string name="err_keep_save">فُتحت الصفحة، لكن تعذّر حفظها</string>
     <string name="library">المكتبة</string>
     <string name="browser">المتصفح</string>
     <string name="this_phone">هذا الهاتف</string>
@@ -326,7 +339,6 @@
     <string name="record_it">سجّله</string>
     <string name="live_now">مباشر الآن</string>
     <string name="take_what">خذ ما جئت من أجله من %1$s</string>
-    <string name="nothing_here">لا يوجد ما يمكن تنزيله هنا. افتح الصفحة لالتقاط ما يُشغَّل فيها.</string>
     <string name="doubted">%1$s غير متأكد من أن هنا شخصًا حقيقيًا ويؤخره حاليًا. هذا يأتي ويذهب: يمكن لـ Siphon أن يستمر في المحاولة وحده</string>
     <string name="locked">يطلب %1$s تسجيل الدخول لرؤية هذا</string>
     <string name="songs_elsewhere">هذه تعمل فقط في تطبيقها الخاص. وهي متاحة في أماكن أخرى أيضًا.</string>

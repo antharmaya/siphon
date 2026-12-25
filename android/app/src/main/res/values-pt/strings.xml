@@ -33,6 +33,19 @@
     <string name="reading">Leitura</string>
     <string name="kept_as_note">Salvo como nota</string>
     <string name="note">Nota</string>
+    <string name="keep_page">Salvar esta página</string>
+    <string name="kept">Salva</string>
+    <string name="opening_page">Abrindo a página</string>
+    <string name="opened_page">Página aberta</string>
+    <string name="keeping_it">Salvando</string>
+    <string name="as_text">Texto</string>
+    <string name="as_picture">Imagem</string>
+    <string name="save_copy_as">Salvar uma cópia como</string>
+    <string name="text_size">Tamanho do texto</string>
+    <string name="a_page">Uma página</string>
+    <string name="kept_in">Salva em %1$s</string>
+    <string name="err_keep_open">A página não abriu, então nada foi salvo</string>
+    <string name="err_keep_save">A página abriu, mas não deu para salvar</string>
     <string name="library">Biblioteca</string>
     <string name="browser">Navegador</string>
     <string name="this_phone">Este celular</string>
@@ -290,7 +303,6 @@
     <string name="record_it">Gravar</string>
     <string name="live_now">Ao vivo agora</string>
     <string name="take_what">Leve o que você veio buscar em %1$s</string>
-    <string name="nothing_here">Nada para baixar aqui. Abra a página para pegar o que tocar.</string>
     <string name="doubted">%1$s não tem certeza de que há uma pessoa aqui e segurou por enquanto. Isso vai e volta: o Siphon pode continuar tentando sozinho</string>
     <string name="locked">%1$s pede login para ver isto</string>
     <string name="songs_elsewhere">Só tocam no próprio app. Também estão disponíveis em outros lugares.</string>

@@ -33,6 +33,19 @@
     <string name="reading">Đọc</string>
     <string name="kept_as_note">Đã lưu thành ghi chú</string>
     <string name="note">Ghi chú</string>
+    <string name="keep_page">Giữ trang này</string>
+    <string name="kept">Đã giữ</string>
+    <string name="opening_page">Đang mở trang</string>
+    <string name="opened_page">Đã mở trang</string>
+    <string name="keeping_it">Đang lưu</string>
+    <string name="as_text">Văn bản</string>
+    <string name="as_picture">Hình ảnh</string>
+    <string name="save_copy_as">Lưu bản sao dạng</string>
+    <string name="text_size">Cỡ chữ</string>
+    <string name="a_page">Một trang</string>
+    <string name="kept_in">Đã lưu vào %1$s</string>
+    <string name="err_keep_open">Không mở được trang nên chưa lưu gì</string>
+    <string name="err_keep_save">Đã mở được trang nhưng không lưu được</string>
     <string name="library">Thư viện</string>
     <string name="browser">Trình duyệt</string>
     <string name="this_phone">Máy này</string>
@@ -266,7 +279,6 @@
     <string name="record_it">Ghi lại</string>
     <string name="live_now">Đang trực tiếp</string>
     <string name="take_what">Lấy thứ bạn cần từ %1$s</string>
-    <string name="nothing_here">Ở đây không có gì để tải. Mở trang để bắt lấy thứ đang phát.</string>
     <string name="doubted">%1$s không chắc đây là người thật nên tạm giữ lại. Chuyện này lúc có lúc không: Siphon có thể tự thử tiếp</string>
     <string name="locked">%1$s muốn bạn đăng nhập để xem</string>
     <string name="songs_elsewhere">Chúng chỉ phát trong ứng dụng riêng. Nơi khác cũng có.</string>

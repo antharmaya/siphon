@@ -22,9 +22,12 @@ import java.security.MessageDigest
 @Serializable
 data class Face(val title: String? = null, val image: String? = null)
 
-/** What a saved file came from, kept after its job leaves the list. [picture] is a file on the phone. */
+/**
+ * What a saved file came from, kept after its job leaves the list. [picture] is a file on the phone. [page]: for a kept
+ * page, its readable copy in the app's storage, which the reader opens instead of the file.
+ */
 @Serializable
-data class Kept(val url: String, val title: String? = null, val picture: String? = null)
+data class Kept(val url: String, val title: String? = null, val picture: String? = null, val page: String? = null)
 
 /** [looking]: links whose picture is being fetched right now. */
 data class FaceState(val faces: Map<String, Face> = emptyMap(), val kept: Map<String, Kept> = emptyMap(), val looking: Set<String> = emptySet()) {
@@ -97,7 +100,7 @@ class Faces(
     fun keep(uris: List<String>, url: String, title: String?, image: String?) {
         val new = uris.filter { it.isNotBlank() && _state.value.kept[it]?.picture == null }
         if (new.isEmpty()) return
-        _state.update { s -> s.copy(kept = s.kept + new.associateWith { Kept(url, title ?: s.faces[url]?.title, s.kept[it]?.picture) }) }
+        _state.update { s -> s.copy(kept = s.kept + new.associateWith { Kept(url, title ?: s.faces[url]?.title, s.kept[it]?.picture, s.kept[it]?.page) }) }
         save()
         scope.launch {
             val from = image ?: _state.value.faces[url]?.image ?: gate.withPermit { peek(url) }?.image ?: return@launch
@@ -107,9 +110,17 @@ class Faces(
         }
     }
 
+    /** A kept page: its title, and the readable copy [page] that stands behind its file [uri]. */
+    fun keepPage(uri: String, url: String, title: String, page: String?) {
+        _state.update { s -> s.copy(kept = s.kept + (uri to (s.kept[uri] ?: Kept(url)).copy(url = url, title = title, page = page))) }
+        save()
+    }
+
     fun forget(uri: String) {
         val gone = _state.value.kept[uri] ?: return
         _state.update { s -> s.copy(kept = s.kept - uri) }
+        // The readable copy goes with the file it stands behind, unless another file of the same page still has it.
+        gone.page?.takeIf { p -> _state.value.kept.values.none { it.page == p } }?.let { runCatching { File(it).delete() } }
         // One picture can serve several files from the same post.
         gone.picture?.takeIf { p -> _state.value.kept.values.none { it.picture == p } }?.let { runCatching { File(java.net.URI(it)).delete() } }
         save()

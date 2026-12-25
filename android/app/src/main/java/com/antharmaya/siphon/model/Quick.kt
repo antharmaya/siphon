@@ -16,10 +16,15 @@ data class Quick(
     val inApp: Boolean = false,
     /** Picture and sound, or just the sound, makes sense here. */
     val clip: Boolean = false,
+    /** A page and only that: the tap keeps it to read (a PDF unless the person picks Text or Picture). */
+    val keeps: Boolean = false,
 ) {
     companion object {
         /** A list longer than this is chosen from, not taken whole by one tap. */
         const val WHOLE = 30
+
+        /** What "Keep this page" keeps when nothing else was picked (see [com.antharmaya.siphon.engine.page.KeepPage.As]). */
+        const val KEEP_PDF = 1
 
         fun of(url: String, look: LinkLook?, base: GrabOptions, audio: Boolean): Quick {
             val offer = look as? LinkLook.Offer
@@ -29,7 +34,7 @@ data class Quick(
             return when (shown) {
                 is LinkLook.Gone -> Quick(say(R.string.close))
                 LinkLook.Locked -> Quick(say(R.string.sign_in_once), inApp = true)
-                LinkLook.Empty -> Quick(say(R.string.open_page), inApp = true)
+                LinkLook.Empty -> Quick(say(R.string.keep_page), at.copy(formatSelector = Picks.keep(KEEP_PDF), audioOnly = false), keeps = true)
                 LinkLook.Doubted -> Quick(say(R.string.keep_trying), at.copy(audioOnly = audio))
                 is LinkLook.File -> Quick(say(R.string.download), at)
                 is LinkLook.Single -> {

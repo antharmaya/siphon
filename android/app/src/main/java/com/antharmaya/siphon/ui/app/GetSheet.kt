@@ -131,7 +131,8 @@ fun GetSheet(
     val rows = offer?.options?.takeIf { offer.song != null || (all && it.size > 1) }
     var film by rememberSaveable { mutableStateOf(filmAtFirst) }
     val awaits = chooses && (look == null || look == LinkLook.Looking)
-    val quick = Quick.of(url, look, base.copy(title = facts.title, thumb = facts.picture), audio)
+    var keepAs by rememberSaveable { mutableStateOf(Quick.KEEP_PDF) }
+    val quick = Quick.of(url, look, base.copy(title = facts.title, thumb = facts.picture), audio).let { q -> if (q.keeps) q.copy(options = q.options?.copy(formatSelector = com.antharmaya.siphon.model.Picks.keep(keepAs))) else q }
 
     val list = rememberScrollState()
     val still = rememberStill()
@@ -229,7 +230,12 @@ fun GetSheet(
             if (quick.clip) SegBar(listOf(false to say(R.string.video), true to say(R.string.just_sound)), audio, { audio = it })
             if (rows == null && !awaits) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 MainButton(quick.button, { get(quick) }, Modifier.weight(1f))
-                if (quick.options != null) RoundButton(R.drawable.ph_sliders_horizontal, say(R.string.more_choices), { if ((offer?.options?.size ?: 0) > 1) all = true else leave { onApp(look) } }, bg = Night.PanelHigh, size = 60.dp)
+                if (quick.options != null && !quick.keeps) RoundButton(R.drawable.ph_sliders_horizontal, say(R.string.more_choices), { if ((offer?.options?.size ?: 0) > 1) all = true else leave { onApp(look) } }, bg = Night.PanelHigh, size = 60.dp)
+            }
+            // A page and nothing else: kept as a PDF by the one tap above; Text or Picture one tap before it; the page itself below.
+            if (quick.keeps && rows == null && !awaits) Column(Modifier.fillMaxWidth()) {
+                KeepChoices(keepAs, { keepAs = it })
+                SmallLink(say(R.string.open_page)) { leave { onApp(look) } }
             }
         }
         // The one thing that moves: the picture itself, up to where its notification is.

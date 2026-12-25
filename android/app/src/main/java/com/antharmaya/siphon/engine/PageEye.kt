@@ -1,16 +1,10 @@
 package com.antharmaya.siphon.engine
 
 import android.annotation.SuppressLint
-import android.app.Presentation
 import android.content.Context
-import android.graphics.PixelFormat
-import android.hardware.display.DisplayManager
-import android.hardware.display.VirtualDisplay
-import android.media.ImageReader
 import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -19,6 +13,8 @@ import android.webkit.WebViewClient
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.antharmaya.siphon.engine.page.OffScreen
+import com.antharmaya.siphon.engine.page.Sheet
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
@@ -84,6 +80,41 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
             null
         } catch (_: OutOfMemoryError) {
             null // a page larger than this phone can hold
+        } finally {
+            sight.get()?.let { s -> main.post { s.close() } }
+            one.release()
+        }
+    }
+
+    /**
+     * Opens the page as [look] does (settled, and every part of it loaded on the way down) and hands it to [read],
+     * which may take its time: a kept page is read and drawn here. Never throws; null when the page didn't open or
+     * [read] had nothing. Not for the main thread.
+     */
+    fun <T> study(url: String, signedIn: Boolean, isCancelled: () -> Boolean = { false }, read: (Sheet) -> T?): T? {
+        if (!url.startsWith("http")) return null
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(LONGEST_S)
+        if (!one.tryAcquire(LONGEST_S * 3, TimeUnit.SECONDS)) return null
+        val sight = AtomicReference<Sight?>()
+        return try {
+            onMain({ sight.get()?.close() }) { sight.set(open(url, signedIn)) }
+            val s = sight.get() ?: return null
+            if (!settle(s, until, 12, isCancelled)) return null
+            if (s.fault.get() != 0) { lost[url] = s.fault.get(); return null }
+            for (i in 1..SCREENS) {
+                if (isCancelled()) return null
+                if (System.nanoTime() > until || ask(s, "(()=>{const e=document.scrollingElement;if(!e)return'end';const b=e.scrollTop;e.scrollTop=b+innerHeight*.9;return e.scrollTop>b?'on':'end'})()") != "on") break
+                Thread.sleep(220)
+            }
+            ask(s, "(()=>{const e=document.scrollingElement;if(e)e.scrollTop=0;return''})()")
+            Thread.sleep(400)
+            if (isCancelled()) null else read(Sheet(s.view, s.gone))
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt(); null
+        } catch (_: Exception) {
+            null
+        } catch (_: OutOfMemoryError) {
+            null
         } finally {
             sight.get()?.let { s -> main.post { s.close() } }
             one.release()
@@ -175,12 +206,10 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
     private val WALL by lazy { script("wall.js") }
     private val ITEM by lazy { script("item.js") }
 
-    private class Sight(val view: WebView, val window: Presentation?, val display: VirtualDisplay?, val reader: ImageReader?, val gone: java.util.concurrent.atomic.AtomicBoolean, /** What a site said when its own page went wrong; 0 while it is well. */ val fault: java.util.concurrent.atomic.AtomicInteger) {
+    private class Sight(val view: WebView, val stage: OffScreen, val gone: java.util.concurrent.atomic.AtomicBoolean, /** What a site said when its own page went wrong; 0 while it is well. */ val fault: java.util.concurrent.atomic.AtomicInteger) {
         fun close() {
             runCatching { view.stopLoading(); (view.parent as? ViewGroup)?.removeView(view); view.destroy() }
-            runCatching { window?.dismiss() }
-            runCatching { display?.release() }
-            runCatching { reader?.close() }
+            stage.close()
         }
     }
 
@@ -214,21 +243,13 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
         val apart = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
         // On an older phone browser there is one jar for everything: a stranger can't be played with a sign-in in it.
         if (!signedIn && !apart && !CookieManager.getInstance().getCookie(url).isNullOrBlank()) return null
-        var reader: ImageReader? = null
-        var display: VirtualDisplay? = null
-        var window: Presentation? = null
-        runCatching {
-            // Nothing reads the picture, and its last frames are simply dropped.
-            reader = ImageReader.newInstance(WIDE, TALL, PixelFormat.RGBA_8888, 2).apply { setOnImageAvailableListener({ r -> runCatching { r.acquireLatestImage()?.close() } }, main) }
-            display = (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).createVirtualDisplay("Siphon page", WIDE, TALL, 320, reader!!.surface, DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY)
-            window = Presentation(context, display!!.display).also { p -> p.window?.setType(WindowManager.LayoutParams.TYPE_PRIVATE_PRESENTATION); p.window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) }
-        }
-        val view = WebView(window?.context ?: context)
+        val stage = OffScreen.open(context, WIDE, TALL, "Siphon page")
+        val view = runCatching { WebView(stage.context) }.getOrElse { stage.close(); throw it }
         val gone = java.util.concurrent.atomic.AtomicBoolean(false)
         val failed = gone // there is nothing to read either way
         lost.remove(url)
         val fault = java.util.concurrent.atomic.AtomicInteger(0)
-        val sight = { Sight(view, window, display, reader, gone, fault) }
+        val sight = { Sight(view, stage, gone, fault) }
         try {
             if (!signedIn && apart) WebViewCompat.setProfile(view, ProfileStore.getInstance().getOrCreateProfile("stranger").name)
             view.settings.apply {
@@ -257,12 +278,7 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
                     return if (shut) WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) else null
                 }
             }
-            val shown = window?.let { w -> runCatching { w.setContentView(view, ViewGroup.LayoutParams(WIDE, TALL)); w.show() }.isSuccess } == true
-            if (!shown) {
-                (view.parent as? ViewGroup)?.removeView(view)
-                view.measure(android.view.View.MeasureSpec.makeMeasureSpec(WIDE, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(TALL, android.view.View.MeasureSpec.EXACTLY))
-                view.layout(0, 0, WIDE, TALL)
-            }
+            stage.show(view, WIDE, TALL)
             view.loadUrl(url)
             return sight()
         } catch (e: Exception) {

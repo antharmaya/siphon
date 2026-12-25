@@ -33,6 +33,19 @@
     <string name="reading">পড়া</string>
     <string name="kept_as_note">নোট হিসেবে রাখা হলো</string>
     <string name="note">নোট</string>
+    <string name="keep_page">এই পেজটা রাখুন</string>
+    <string name="kept">রাখা হলো</string>
+    <string name="opening_page">পেজ খোলা হচ্ছে</string>
+    <string name="opened_page">পেজ খোলা হলো</string>
+    <string name="keeping_it">রাখা হচ্ছে</string>
+    <string name="as_text">লেখা</string>
+    <string name="as_picture">ছবি</string>
+    <string name="save_copy_as">কপি সেভ করুন এভাবে</string>
+    <string name="text_size">লেখার সাইজ</string>
+    <string name="a_page">একটা পেজ</string>
+    <string name="kept_in">%1$s-এ রাখা হলো</string>
+    <string name="err_keep_open">পেজটা খুলল না, তাই কিছু রাখা হয়নি</string>
+    <string name="err_keep_save">পেজ খুলেছে, কিন্তু রাখা গেল না</string>
     <string name="library">লাইব্রেরি</string>
     <string name="browser">ব্রাউজার</string>
     <string name="this_phone">এই ফোন</string>
@@ -278,7 +291,6 @@
     <string name="record_it">রেকর্ড করুন</string>
     <string name="live_now">এখন লাইভ</string>
     <string name="take_what">%1$s থেকে যা চান নিয়ে নিন</string>
-    <string name="nothing_here">এখানে ডাউনলোড করার কিছু নেই। পেজটা খুলুন, তাতে যা চলবে সেটা ধরা যাবে।</string>
     <string name="doubted">এখানে সত্যিই মানুষ আছে কি না %1$s নিশ্চিত নয়, তাই আপাতত আটকে রেখেছে। এটা আসে যায়: Siphon নিজেই চেষ্টা চালিয়ে যেতে পারে</string>
     <string name="locked">এটা দেখতে %1$s-এ সাইন ইন করতে হবে</string>
     <string name="songs_elsewhere">এগুলো শুধু নিজের অ্যাপে চলে। তবে অন্য জায়গাতেও পাওয়া যায়।</string>

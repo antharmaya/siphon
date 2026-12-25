@@ -43,6 +43,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -73,6 +75,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -115,6 +118,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 
+/**
+ * What "Keep this page" keeps, in one quiet line under its button: a PDF unless another is picked. [pill] stands
+ * behind the picked one, a step lighter than what the line is on.
+ */
+@Composable
+internal fun KeepChoices(picked: Int, onPick: (Int) -> Unit, pill: Color = Night.PanelHigh, modifier: Modifier = Modifier) =
+    Row(modifier.fillMaxWidth().selectableGroup(), Arrangement.Center, Alignment.CenterVertically) {
+        listOf(1 to "PDF", 2 to say(R.string.as_text), 3 to say(R.string.as_picture)).forEachIndexed { i, (n, word) ->
+            if (i > 0) Text("\u00b7", color = Night.Muted, fontSize = 15.sp, modifier = Modifier.clearAndSetSemantics {})
+            val on = n == picked
+            Box(
+                Modifier.heightIn(min = 48.dp).clip(rounded(24.dp)).background(if (on) pill else Color.Transparent)
+                    .selectable(on, role = Role.RadioButton) { onPick(n) }.padding(horizontal = 16.dp),
+                Alignment.Center,
+            ) { Text(word, color = if (on) Night.Ink else Night.Muted, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1) }
+        }
+    }
+
 /** What a link turned out to be, as the look screen shows it. */
 data class LinkFacts(val title: String?, val picture: String?, val line: String, val kind: LibraryItem.Kind, val looking: Boolean)
 
@@ -126,7 +147,7 @@ fun linkFacts(url: String, look: LinkLook?, peek: PagePeek.Peek?): LinkFacts {
         is LinkLook.Single -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, say(R.string.x_from, listOf(if (look.live) say(R.string.live_now) else sayThings(if (look.sound) "tracks" else "videos", 1), LinkLooks.formatDuration(look.durationSec)).filter { it.isNotEmpty() }.row(), host), if (look.sound) LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
         is LinkLook.Offer -> LinkFacts(look.title ?: peek?.title, look.picture ?: peek?.image, look.line ?: say(R.string.take_what, host), LibraryItem.Kind.PHOTO, false)
         is LinkLook.Gone -> LinkFacts(peek?.title, peek?.image, look.why, LibraryItem.Kind.FILE, false)
-        LinkLook.Empty -> LinkFacts(peek?.title, peek?.image, say(R.string.nothing_here), LibraryItem.Kind.FILE, false)
+        LinkLook.Empty -> LinkFacts(peek?.title, peek?.image, say(R.string.x_from, say(R.string.a_page), host), LibraryItem.Kind.READ, false)
         LinkLook.Doubted -> LinkFacts(peek?.title, peek?.image, say(R.string.doubted, host), LibraryItem.Kind.VIDEO, false)
         LinkLook.Locked -> LinkFacts(peek?.title, peek?.image, say(R.string.locked, host), LibraryItem.Kind.VIDEO, false)
         is LinkLook.Post -> LinkFacts(look.title ?: peek?.title, look.pieces.firstOrNull()?.picture ?: peek?.image, say(R.string.x_from, postLine(look), host), LibraryItem.Kind.PHOTO, false)
@@ -187,6 +208,7 @@ fun LookScreen(
     var section by rememberSaveable { mutableStateOf("") }
     var engine by rememberSaveable { mutableStateOf(prefs.defaultEngineMode) }
     var panel by rememberSaveable { mutableStateOf("") }
+    var keepAs by rememberSaveable { mutableStateOf(com.antharmaya.siphon.model.Quick.KEEP_PDF) }
     val haptic = LocalHapticFeedback.current
     val phone = rememberPhone()
 
@@ -281,7 +303,11 @@ fun LookScreen(
                 }
                 Gap(12.dp)
                 if (look == LinkLook.Locked) MainButton(say(R.string.sign_in_to, SiphonFormatters.host(url.orEmpty())), { onSignIn(url.orEmpty()) }, icon = R.drawable.ph_sign_in, bg = Night.Warn, ink = Color(0xFF2A1F05))
-                else if (look == LinkLook.Empty) MainButton(say(R.string.open_page), { onBrowse(url.orEmpty()) }, icon = R.drawable.ph_globe_simple)
+                else if (look == LinkLook.Empty) {
+                    MainButton(say(R.string.keep_page), { haptic.performHapticFeedback(HapticFeedbackType.Confirm); onGet(options().copy(destination = "device", formatSelector = Picks.keep(keepAs), audioOnly = false, reviewFirst = false, sponsorBlock = false, section = null)) }, icon = R.drawable.ph_file_text)
+                    KeepChoices(keepAs, { keepAs = it }, pill = Night.Panel, modifier = Modifier.padding(top = 6.dp))
+                    SmallLink(say(R.string.open_page)) { onBrowse(url.orEmpty()) }
+                }
                 else MainButton(
                     when {
                         held?.entries?.size == 1 -> say(R.string.download)

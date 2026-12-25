@@ -33,6 +33,19 @@
     <string name="reading">वाचन</string>
     <string name="kept_as_note">नोट म्हणून ठेवले</string>
     <string name="note">नोट</string>
+    <string name="keep_page">हे पेज ठेवा</string>
+    <string name="kept">ठेवलं</string>
+    <string name="opening_page">पेज उघडत आहे</string>
+    <string name="opened_page">पेज उघडलं</string>
+    <string name="keeping_it">ठेवत आहे</string>
+    <string name="as_text">मजकूर</string>
+    <string name="as_picture">चित्र</string>
+    <string name="save_copy_as">कॉपी अशी सेव्ह करा</string>
+    <string name="text_size">अक्षरांचा आकार</string>
+    <string name="a_page">एक पेज</string>
+    <string name="kept_in">%1$s मध्ये ठेवलं</string>
+    <string name="err_keep_open">पेज उघडलं नाही, म्हणून काहीही ठेवलं नाही</string>
+    <string name="err_keep_save">पेज उघडलं, पण ठेवता आलं नाही</string>
     <string name="library">लायब्ररी</string>
     <string name="browser">ब्राउझर</string>
     <string name="this_phone">हा फोन</string>
@@ -278,7 +291,6 @@
     <string name="record_it">रेकॉर्ड करा</string>
     <string name="live_now">आत्ता लाइव्ह</string>
     <string name="take_what">%1$s वरून जे हवं ते घ्या</string>
-    <string name="nothing_here">इथे डाउनलोड करण्यासारखं काही नाही. पेज उघडा, त्यात जे चालेल ते घेता येईल.</string>
     <string name="doubted">इथे खरंच माणूस आहे का याची %1$s ला खात्री नाही, म्हणून सध्या अडवलं आहे. हे अधूनमधून होतं: Siphon स्वतः प्रयत्न करत राहू शकतं</string>
     <string name="locked">हे पाहण्यासाठी %1$s वर साइन इन करावं लागेल</string>
     <string name="songs_elsewhere">हे फक्त त्यांच्या स्वतःच्या ॲपमध्ये चालतात. पण दुसरीकडेही मिळतात.</string>

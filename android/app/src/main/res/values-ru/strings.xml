@@ -33,6 +33,19 @@
     <string name="reading">Чтение</string>
     <string name="kept_as_note">Сохранено как заметка</string>
     <string name="note">Заметка</string>
+    <string name="keep_page">Сохранить страницу</string>
+    <string name="kept">Сохранено</string>
+    <string name="opening_page">Открываем страницу</string>
+    <string name="opened_page">Страница открыта</string>
+    <string name="keeping_it">Сохраняем</string>
+    <string name="as_text">Текст</string>
+    <string name="as_picture">Картинка</string>
+    <string name="save_copy_as">Сохранить копию как</string>
+    <string name="text_size">Размер текста</string>
+    <string name="a_page">Страница</string>
+    <string name="kept_in">Сохранено в %1$s</string>
+    <string name="err_keep_open">Страница не открылась, ничего не сохранено</string>
+    <string name="err_keep_save">Страница открылась, но сохранить её не вышло</string>
     <string name="library">Медиатека</string>
     <string name="browser">Браузер</string>
     <string name="this_phone">Этот телефон</string>
@@ -302,7 +315,6 @@
     <string name="record_it">Записать</string>
     <string name="live_now">Сейчас в эфире</string>
     <string name="take_what">Берите с %1$s то, за чем пришли</string>
-    <string name="nothing_here">Здесь нечего скачивать. Откройте страницу, чтобы поймать то, что на ней играет.</string>
     <string name="doubted">%1$s не уверен, что здесь живой человек, и пока придерживает. Так бывает временами: Siphon может пробовать дальше сам</string>
     <string name="locked">%1$s просит войти, чтобы это посмотреть</string>
     <string name="songs_elsewhere">Они играют только в своём приложении. Но есть и в других местах.</string>

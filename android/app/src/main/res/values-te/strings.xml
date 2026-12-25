@@ -33,6 +33,19 @@
     <string name="reading">చదవడం</string>
     <string name="kept_as_note">నోట్‌గా సేవ్ అయింది</string>
     <string name="note">నోట్</string>
+    <string name="keep_page">ఈ పేజీని దాచుకోండి</string>
+    <string name="kept">దాచాం</string>
+    <string name="opening_page">పేజీ తెరుస్తోంది</string>
+    <string name="opened_page">పేజీ తెరిచింది</string>
+    <string name="keeping_it">దాస్తోంది</string>
+    <string name="as_text">టెక్స్ట్</string>
+    <string name="as_picture">చిత్రం</string>
+    <string name="save_copy_as">కాపీని ఇలా సేవ్ చేయండి</string>
+    <string name="text_size">అక్షరాల సైజు</string>
+    <string name="a_page">ఒక పేజీ</string>
+    <string name="kept_in">%1$s లో దాచాం</string>
+    <string name="err_keep_open">పేజీ తెరుచుకోలేదు, కాబట్టి ఏమీ దాచలేదు</string>
+    <string name="err_keep_save">పేజీ తెరుచుకుంది, కానీ దాచలేకపోయాం</string>
     <string name="library">లైబ్రరీ</string>
     <string name="browser">బ్రౌజర్</string>
     <string name="this_phone">ఈ ఫోన్</string>
@@ -278,7 +291,6 @@
     <string name="record_it">రికార్డ్ చేయండి</string>
     <string name="live_now">ఇప్పుడు లైవ్</string>
     <string name="take_what">%1$s నుంచి మీకు కావాల్సింది తీసుకోండి</string>
-    <string name="nothing_here">ఇక్కడ డౌన్‌లోడ్ చేయడానికి ఏమీ లేదు. పేజీ తెరిస్తే, అందులో ప్లే అయ్యేది తీసుకోవచ్చు.</string>
     <string name="doubted">ఇది నిజంగా మనిషేనా అని %1$sకి డౌట్, అందుకే ప్రస్తుతానికి ఆపింది. ఇది వచ్చిపోతూ ఉంటుంది: Siphon తనే ట్రై చేస్తూ ఉండగలదు</string>
     <string name="locked">ఇది చూడాలంటే %1$sలో సైన్ ఇన్ చేయాలి</string>
     <string name="songs_elsewhere">ఇవి వాటి సొంత యాప్‌లోనే ప్లే అవుతాయి. కానీ వేరే చోట కూడా దొరుకుతాయి.</string>

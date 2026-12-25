@@ -33,6 +33,19 @@
     <string name="reading">Lecture</string>
     <string name="kept_as_note">Enregistré comme note</string>
     <string name="note">Note</string>
+    <string name="keep_page">Garder cette page</string>
+    <string name="kept">Gardée</string>
+    <string name="opening_page">Ouverture de la page</string>
+    <string name="opened_page">Page ouverte</string>
+    <string name="keeping_it">Enregistrement</string>
+    <string name="as_text">Texte</string>
+    <string name="as_picture">Image</string>
+    <string name="save_copy_as">Enregistrer une copie en</string>
+    <string name="text_size">Taille du texte</string>
+    <string name="a_page">Une page</string>
+    <string name="kept_in">Gardée dans %1$s</string>
+    <string name="err_keep_open">La page ne s\'est pas ouverte, rien n\'a été gardé</string>
+    <string name="err_keep_save">La page s\'est ouverte, mais impossible de la garder</string>
     <string name="library">Bibliothèque</string>
     <string name="browser">Navigateur</string>
     <string name="this_phone">Ce téléphone</string>
@@ -290,7 +303,6 @@
     <string name="record_it">L\'enregistrer</string>
     <string name="live_now">En direct maintenant</string>
     <string name="take_what">Prends ce que tu cherchais sur %1$s</string>
-    <string name="nothing_here">Rien à télécharger ici. Ouvre la page pour attraper ce qui s\'y lit.</string>
     <string name="doubted">%1$s n\'est pas sûr qu\'il y ait quelqu\'un ici et retient pour l\'instant. Ça va et ça vient : Siphon peut continuer d\'essayer tout seul</string>
     <string name="locked">%1$s demande que tu te connectes pour voir ça</string>
     <string name="songs_elsewhere">Ils ne se lisent que dans leur propre appli. Ils sont aussi en accès libre ailleurs.</string>

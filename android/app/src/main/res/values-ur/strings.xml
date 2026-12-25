@@ -33,6 +33,19 @@
     <string name="reading">پڑھیں</string>
     <string name="kept_as_note">نوٹ کے طور پر رکھ لیا</string>
     <string name="note">نوٹ</string>
+    <string name="keep_page">یہ پیج رکھ لیں</string>
+    <string name="kept">رکھ لیا</string>
+    <string name="opening_page">پیج کھل رہا ہے</string>
+    <string name="opened_page">پیج کھل گیا</string>
+    <string name="keeping_it">رکھا جا رہا ہے</string>
+    <string name="as_text">متن</string>
+    <string name="as_picture">تصویر</string>
+    <string name="save_copy_as">کاپی اس طرح محفوظ کریں</string>
+    <string name="text_size">حروف کا سائز</string>
+    <string name="a_page">ایک پیج</string>
+    <string name="kept_in">%1$s میں رکھ لیا</string>
+    <string name="err_keep_open">پیج نہیں کھلا، اس لیے کچھ نہیں رکھا گیا</string>
+    <string name="err_keep_save">پیج کھل گیا، مگر رکھا نہیں جا سکا</string>
     <string name="library">لائبریری</string>
     <string name="browser">براؤزر</string>
     <string name="this_phone">یہ فون</string>
@@ -278,7 +291,6 @@
     <string name="record_it">ریکارڈ کریں</string>
     <string name="live_now">ابھی لائیو</string>
     <string name="take_what">%1$s سے جو چاہیے وہ لیں</string>
-    <string name="nothing_here">یہاں ڈاؤن لوڈ کرنے کو کچھ نہیں ہے۔ پیج کھولیں، اس میں جو چلے گا وہ مل جائے گا۔</string>
     <string name="doubted">%1$s کو یقین نہیں کہ یہاں کوئی انسان ہے، اس لیے فی الحال روک رکھا ہے۔ ایسا آتا جاتا رہتا ہے: Siphon خود کوشش کرتا رہ سکتا ہے</string>
     <string name="locked">اسے دیکھنے کے لیے %1$s پر سائن اِن کرنا ہوگا</string>
     <string name="songs_elsewhere">یہ صرف اپنی ایپ میں چلتے ہیں۔ مگر دوسری جگہ بھی ملتے ہیں۔</string>

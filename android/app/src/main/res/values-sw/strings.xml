@@ -33,6 +33,19 @@
     <string name="reading">Kusoma</string>
     <string name="kept_as_note">Imehifadhiwa kama dokezo</string>
     <string name="note">Dokezo</string>
+    <string name="keep_page">Hifadhi ukurasa huu</string>
+    <string name="kept">Imehifadhiwa</string>
+    <string name="opening_page">Inafungua ukurasa</string>
+    <string name="opened_page">Ukurasa umefunguka</string>
+    <string name="keeping_it">Inahifadhi</string>
+    <string name="as_text">Maandishi</string>
+    <string name="as_picture">Picha</string>
+    <string name="save_copy_as">Hifadhi nakala kama</string>
+    <string name="text_size">Ukubwa wa maandishi</string>
+    <string name="a_page">Ukurasa</string>
+    <string name="kept_in">Imehifadhiwa kwenye %1$s</string>
+    <string name="err_keep_open">Ukurasa haukufunguka, kwa hiyo hakuna kilichohifadhiwa</string>
+    <string name="err_keep_save">Ukurasa ulifunguka, lakini haukuweza kuhifadhiwa</string>
     <string name="library">Maktaba</string>
     <string name="browser">Kivinjari</string>
     <string name="this_phone">Simu hii</string>
@@ -278,7 +291,6 @@
     <string name="record_it">Irekodi</string>
     <string name="live_now">Mubashara sasa</string>
     <string name="take_what">Chukua ulichofuata kwenye %1$s</string>
-    <string name="nothing_here">Hakuna cha kupakua hapa. Fungua ukurasa ili kunasa kinachocheza.</string>
     <string name="doubted">%1$s haina uhakika kama hapa kuna mtu, kwa hiyo imeizuia kwa sasa. Hali hii huja na kuondoka: Siphon inaweza kuendelea kujaribu yenyewe</string>
     <string name="locked">%1$s inataka uingie ili uone hii</string>
     <string name="songs_elsewhere">Hizi hucheza kwenye programu yake tu. Zipo wazi kwingine pia.</string>

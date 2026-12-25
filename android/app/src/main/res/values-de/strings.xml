@@ -33,6 +33,19 @@
     <string name="reading">Lesen</string>
     <string name="kept_as_note">Als Notiz gespeichert</string>
     <string name="note">Notiz</string>
+    <string name="keep_page">Diese Seite speichern</string>
+    <string name="kept">Gespeichert</string>
+    <string name="opening_page">Seite wird geöffnet</string>
+    <string name="opened_page">Seite geöffnet</string>
+    <string name="keeping_it">Wird gespeichert</string>
+    <string name="as_text">Text</string>
+    <string name="as_picture">Bild</string>
+    <string name="save_copy_as">Kopie speichern als</string>
+    <string name="text_size">Textgröße</string>
+    <string name="a_page">Eine Seite</string>
+    <string name="kept_in">Gespeichert in %1$s</string>
+    <string name="err_keep_open">Die Seite ließ sich nicht öffnen, nichts wurde gespeichert</string>
+    <string name="err_keep_save">Die Seite ging auf, ließ sich aber nicht speichern</string>
     <string name="library">Sammlung</string>
     <string name="browser">Browser</string>
     <string name="this_phone">Dieses Handy</string>
@@ -278,7 +291,6 @@
     <string name="record_it">Aufnehmen</string>
     <string name="live_now">Jetzt live</string>
     <string name="take_what">Nimm dir von %1$s, was du wolltest</string>
-    <string name="nothing_here">Hier gibt es nichts zu laden. Öffne die Seite, um zu holen, was dort läuft.</string>
     <string name="doubted">%1$s ist nicht sicher, ob hier ein Mensch sitzt, und bremst gerade. Das kommt und geht: Siphon kann es von selbst weiter versuchen</string>
     <string name="locked">%1$s will, dass du dich dafür anmeldest</string>
     <string name="songs_elsewhere">Sie laufen nur in ihrer eigenen App. Woanders sind sie auch frei zu haben.</string>

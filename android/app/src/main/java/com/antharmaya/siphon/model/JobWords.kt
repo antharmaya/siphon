@@ -18,6 +18,8 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
             val p = j.progress?.percent?.let { (it / 100).toFloat().coerceIn(0f, 1f) }
             return when (j.status) {
                 "active" -> when {
+                    // A page being kept says only what is true of it: it opens, then it is kept.
+                    j.keeps -> if (j.stage == "downloading") JobWords(say(R.string.keeping_it), Tone.LIVE, MarkState.BACKING_UP, 1f) else JobWords(say(R.string.opening_page), Tone.LIVE, MarkState.LOOKING, 0f)
                     j.sendingTo != null -> JobWords(if (p != null) say(R.string.sending_to_at, j.sendingTo, (p * 100).toInt()) else say(R.string.sending_to, j.sendingTo), Tone.LIVE, MarkState.BACKING_UP, p ?: 0f)
                     j.logs.lastOrNull()?.let(JOINING::containsMatchIn) == true ->
                         JobWords(if (j.audioOnly) say(R.string.preparing_sound) else say(R.string.joining), Tone.LIVE, MarkState.JOINING, 1f)
@@ -42,6 +44,7 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
                     else -> JobWords(say(R.string.couldnt_download), Tone.BAD, MarkState.FAILED)
                 }
                 "done" -> when {
+                    j.keeps -> JobWords(say(R.string.kept), Tone.GOOD, MarkState.REST)
                     j.sendingTo != null -> JobWords(say(R.string.in_place, j.sendingTo), Tone.GOOD, MarkState.REST)
                     j.origin == JobOrigin.BOX && j.savedFiles.isEmpty() -> JobWords(say(R.string.on_place, name), Tone.GOOD, MarkState.REST)
                     j.savedFiles.size > 1 -> JobWords(say(R.string.things_saved, sayThings(if (j.savedFiles.all { it.mimeType.startsWith("image/") }) "pictures" else "files", j.savedFiles.size)), Tone.GOOD, MarkState.REST)
@@ -57,7 +60,7 @@ data class JobWords(val text: String, val tone: Tone, val mark: MarkState, val p
 /** What is going on, in one line anyone understands: how much of how much, how fast, how long yet, or whom Siphon waits for. */
 fun JobWords.Companion.detail(j: UnifiedJob, waited: Long = 0): String? {
     if (j.status == "error") return firstSentence(FailureReason.plain(j.error, j.tried)).ifBlank { null }
-    if (j.status != "active") return null
+    if (j.status != "active" || j.keeps) return null
     val host = SiphonFormatters.host(j.source).removePrefix("www.")
     val p = j.progress
     return when (of(j).mark) {

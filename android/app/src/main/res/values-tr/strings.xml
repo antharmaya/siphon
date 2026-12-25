@@ -33,6 +33,19 @@
     <string name="reading">Okuma</string>
     <string name="kept_as_note">Not olarak saklandı</string>
     <string name="note">Not</string>
+    <string name="keep_page">Bu sayfayı sakla</string>
+    <string name="kept">Saklandı</string>
+    <string name="opening_page">Sayfa açılıyor</string>
+    <string name="opened_page">Sayfa açıldı</string>
+    <string name="keeping_it">Saklanıyor</string>
+    <string name="as_text">Metin</string>
+    <string name="as_picture">Görsel</string>
+    <string name="save_copy_as">Kopyayı farklı kaydet</string>
+    <string name="text_size">Yazı boyutu</string>
+    <string name="a_page">Bir sayfa</string>
+    <string name="kept_in">%1$s içinde saklandı</string>
+    <string name="err_keep_open">Sayfa açılmadı, bu yüzden hiçbir şey saklanmadı</string>
+    <string name="err_keep_save">Sayfa açıldı ama saklanamadı</string>
     <string name="library">Kitaplık</string>
     <string name="browser">Tarayıcı</string>
     <string name="this_phone">Bu telefon</string>
@@ -278,7 +291,6 @@
     <string name="record_it">Kaydet</string>
     <string name="live_now">Şu an canlı</string>
     <string name="take_what">%1$s sitesinden istediğini al</string>
-    <string name="nothing_here">Burada indirilecek bir şey yok. Oynayanı yakalamak için sayfayı aç.</string>
     <string name="doubted">%1$s burada gerçek biri olduğundan emin değil, şimdilik bekletiyor. Bu gelip geçer: Siphon kendi kendine denemeye devam edebilir</string>
     <string name="locked">%1$s bunu görmek için giriş yapmanı istiyor</string>
     <string name="songs_elsewhere">Bunlar yalnızca kendi uygulamasında açılıyor. Başka yerlerde de açık olarak var.</string>

@@ -85,6 +85,14 @@ fun steps(j: UnifiedJob): List<Step> {
         val now = j.status == "active"
         return listOf(Step(say(R.string.step_on_phone), "", Step.At.DONE), Step(say(R.string.step_send, j.sendingTo), if (now) j.progress?.speed.orEmpty() else "", if (now) Step.At.NOW else Step.At.NEXT), Step(say(R.string.step_check), "", Step.At.NEXT))
     }
+    if (j.keeps) {
+        val n = if (j.status == "done") 2 else if (j.stage == "downloading") 1 else 0
+        val live = j.status == "active"
+        return listOf(say(R.string.opening_page) to say(R.string.opened_page), say(R.string.keeping_it) to say(R.string.kept)).mapIndexed { i, (doing, did) ->
+            val at = if (i < n) Step.At.DONE else if (i == n && live) Step.At.NOW else Step.At.NEXT
+            Step(if (at == Step.At.DONE) did else doing, "", at)
+        }
+    }
     val post = j.pieces != null
     val n = when {
         j.status == "done" -> 9

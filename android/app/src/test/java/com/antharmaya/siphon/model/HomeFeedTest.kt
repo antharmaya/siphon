@@ -149,4 +149,15 @@ class HomeFeedTest {
         listOf("23 December 2026", "December 23, 2026", "2026-12-23", "23.12.2026").forEach { assertTrue(it, SiphonFormatters.isOnlyADate(it)) }
         listOf("23 December 2026, the storm", "1984", "Top 10 2026", "Blade Runner 2049").forEach { assertFalse(it, SiphonFormatters.isOnlyADate(it)) }
     }
+
+    @Test fun aKeptPageSaysOnlyWhatIsTrueOfIt() {
+        fun kept(status: String, stage: String?) = job("k", status, stage).copy(keeps = true)
+        assertEquals("Opening the page", JobWords.of(kept("active", "resolving")).text)
+        assertEquals("Keeping it", JobWords.of(kept("active", "downloading")).text)
+        assertEquals("Kept", JobWords.of(kept("done", "saved")).text)
+        assertEquals(null, JobWords.detail(kept("active", "resolving")))
+        val steps = com.antharmaya.siphon.ui.app.steps(kept("active", "downloading"))
+        assertEquals(listOf("Opened the page", "Keeping it"), steps.map { it.text })
+        assertEquals(listOf(com.antharmaya.siphon.ui.app.Step.At.DONE, com.antharmaya.siphon.ui.app.Step.At.NOW), steps.map { it.at })
+    }
 }

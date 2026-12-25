@@ -402,6 +402,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                             .onSuccess { repo.showBanner(say(R.string.putting_together)) }.onFailure { r.dir.deleteRecursively(); repo.showBanner(it.message ?: say(R.string.couldnt_save)) }
                                     },
                                     signIn = s.signIn,
+                                    onKeep = { u, t, what, read -> repo.keepPage(u, t, what, read, signedIn = true); repo.showBanner(say(R.string.keeping_it)) },
                                 )
                             } }
                         }

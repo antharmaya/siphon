@@ -33,6 +33,19 @@
     <string name="reading">阅读</string>
     <string name="kept_as_note">已存为笔记</string>
     <string name="note">笔记</string>
+    <string name="keep_page">保存此页面</string>
+    <string name="kept">已保存</string>
+    <string name="opening_page">正在打开网页</string>
+    <string name="opened_page">已打开网页</string>
+    <string name="keeping_it">正在保存</string>
+    <string name="as_text">文本</string>
+    <string name="as_picture">图片</string>
+    <string name="save_copy_as">另存一份为</string>
+    <string name="text_size">文字大小</string>
+    <string name="a_page">一个网页</string>
+    <string name="kept_in">已保存到 %1$s</string>
+    <string name="err_keep_open">网页没有打开，所以没有保存任何内容</string>
+    <string name="err_keep_save">网页已打开，但没能保存</string>
     <string name="library">媒体库</string>
     <string name="browser">浏览器</string>
     <string name="this_phone">这部手机</string>
@@ -266,7 +279,6 @@
     <string name="record_it">录制</string>
     <string name="live_now">正在直播</string>
     <string name="take_what">从 %1$s 拿走你想要的</string>
-    <string name="nothing_here">这里没有可下载的内容。打开网页，可以抓取正在播放的内容。</string>
     <string name="doubted">%1$s 不确定这里是不是真人，暂时拦住了。这种情况时有时无，Siphon 可以自动继续尝试</string>
     <string name="locked">%1$s 要求登录后才能查看</string>
     <string name="songs_elsewhere">它们只能在自己的应用里播放，不过在别处也能公开获取。</string>

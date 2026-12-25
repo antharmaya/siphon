@@ -271,6 +271,8 @@ data class UnifiedJob(
     val elsewhere: List<Elsewhere> = emptyList(),
     /** Where it is taken from, when the person picked another place than the link's own. */
     val from: String? = null,
+    /** A page being kept to read (see [Picks.KEEP]): its steps are said as such. */
+    val keeps: Boolean = false,
 ) {
     /** The site it really comes from. */
     val source: String get() = from ?: url

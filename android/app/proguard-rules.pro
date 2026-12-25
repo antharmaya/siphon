@@ -9,3 +9,6 @@
 
 # libtorrent calls back into these by name.
 -keep class org.libtorrent4j.swig.** { *; }
+
+# Printing a kept page answers the print adapter from inside its own package (see android/print/PrintCalls.kt).
+-keep class android.print.PrintCalls** { *; }

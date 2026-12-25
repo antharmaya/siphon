@@ -47,7 +47,17 @@ class QuickTest {
         assertTrue(of(LinkLook.Collection("C", null, entries(5), false)).options!!.playlist)
         assertEquals(3, of(LinkLook.Collection("C", null, entries(3), false, noun = "files")).group!!.entries.size)
         assertTrue(of(LinkLook.Locked).inApp)
-        assertEquals("Open the page" to true, of(LinkLook.Empty).let { it.button to it.inApp })
         assertNull(of(LinkLook.Gone("It isn't there any more")).options)
+    }
+
+    @Test fun aPageAndOnlyThatIsKeptToRead() {
+        val q = of(LinkLook.Empty)
+        assertEquals("Keep this page", q.button)
+        assertTrue(q.keeps && !q.inApp)
+        assertEquals(Picks.keep(Quick.KEEP_PDF), q.options!!.formatSelector)
+        assertEquals("keep-page:1", q.options!!.formatSelector)
+        assertTrue(Picks.keeps("keep-signed:3"))
+        assertEquals(listOf(3), Picks.chosen(Picks.keep(3, signedIn = true)))
+        assertFalse(Picks.keeps(Picks.PAGE))
     }
 }

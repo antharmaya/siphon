@@ -33,6 +33,19 @@
     <string name="reading">Bacaan</string>
     <string name="kept_as_note">Disimpan sebagai catatan</string>
     <string name="note">Catatan</string>
+    <string name="keep_page">Simpan halaman ini</string>
+    <string name="kept">Tersimpan</string>
+    <string name="opening_page">Membuka halaman</string>
+    <string name="opened_page">Halaman terbuka</string>
+    <string name="keeping_it">Menyimpan</string>
+    <string name="as_text">Teks</string>
+    <string name="as_picture">Gambar</string>
+    <string name="save_copy_as">Simpan salinan sebagai</string>
+    <string name="text_size">Ukuran teks</string>
+    <string name="a_page">Sebuah halaman</string>
+    <string name="kept_in">Tersimpan di %1$s</string>
+    <string name="err_keep_open">Halaman tidak terbuka, jadi tidak ada yang disimpan</string>
+    <string name="err_keep_save">Halaman terbuka, tapi tidak bisa disimpan</string>
     <string name="library">Koleksi</string>
     <string name="browser">Browser</string>
     <string name="this_phone">HP ini</string>
@@ -266,7 +279,6 @@
     <string name="record_it">Rekam</string>
     <string name="live_now">Sedang live</string>
     <string name="take_what">Ambil yang kamu cari dari %1$s</string>
-    <string name="nothing_here">Tidak ada yang bisa didownload di sini. Buka halamannya untuk menangkap yang diputar.</string>
     <string name="doubted">%1$s ragu ini orang atau bukan, jadi ditahan dulu. Ini datang dan pergi: Siphon bisa terus mencoba sendiri</string>
     <string name="locked">%1$s minta kamu login untuk melihat ini</string>
     <string name="songs_elsewhere">Hanya bisa diputar di aplikasinya sendiri. Tersedia juga di tempat lain.</string>

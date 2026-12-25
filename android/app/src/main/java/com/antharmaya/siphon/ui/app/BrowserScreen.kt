@@ -16,6 +16,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -99,7 +101,7 @@ class Written(val bytes: Long, val place: PageRecording.Place?) {
 
 /** The browser's one row of actions, and the line above it when there is something to say. */
 @Composable
-fun BrowserActions(found: Int, inMemory: Boolean, locked: Boolean, saving: Written?, signIn: Boolean, busy: Boolean, onDone: () -> Unit, onPage: () -> Unit, onSee: () -> Unit, onSave: () -> Unit, onStop: (keep: Boolean) -> Unit, /** The page pushes towards its app; this shows its desktop page instead. */ onDesk: (() -> Unit)? = null) =
+fun BrowserActions(found: Int, inMemory: Boolean, locked: Boolean, saving: Written?, signIn: Boolean, busy: Boolean, onDone: () -> Unit, onPage: () -> Unit, onSee: () -> Unit, onSave: () -> Unit, onStop: (keep: Boolean) -> Unit, /** The page pushes towards its app; this shows its desktop page instead. */ onDesk: (() -> Unit)? = null, /** Keeps the page as the person sees it, to read (a PDF). */ onKeep: (() -> Unit)? = null) =
     Column(Modifier.fillMaxWidth().padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) {
         if (saving != null) Say(saving.words, Night.Ink, 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
         else if (locked && !signIn) Say(say(R.string.page_locked), Night.Ink, 15.sp, modifier = Modifier.padding(horizontal = 6.dp))
@@ -114,11 +116,17 @@ fun BrowserActions(found: Int, inMemory: Boolean, locked: Boolean, saving: Writt
                     QuietButton(say(R.string.cancel), { onStop(false) }, Modifier.weight(1f))
                     MainButton(say(R.string.keep_this_much), { onStop(true) }, Modifier.weight(1f), enabled = saving.bytes > 0)
                 }
-                found == 0 && !inMemory -> MainButton(if (busy) say(R.string.looking_page) else say(R.string.take_page), onPage, enabled = !busy)
+                found == 0 && !inMemory -> {
+                    MainButton(if (busy) say(R.string.looking_page) else say(R.string.take_page), onPage, Modifier.weight(1f), enabled = !busy)
+                    // A page to read is kept as it is, at the end of the row, the same place on every page.
+                    if (onKeep != null) RoundButton(R.drawable.ph_file_text, say(R.string.keep_page), onKeep, size = 60.dp)
+                }
                 else -> {
-                    QuietButton(if (busy) say(R.string.looking) else say(R.string.this_page), onPage, Modifier.weight(1f))
+                    // With the keep button too, the quiet one takes only the room its words need.
+                    QuietButton(if (busy) say(R.string.looking) else say(R.string.this_page), onPage, if (onKeep == null) Modifier.weight(1f) else Modifier.width(IntrinsicSize.Max))
                     if (found == 0) MainButton(say(R.string.save_plays), onSave, Modifier.weight(1f))
                     else (found + if (inMemory) 1 else 0).let { n -> MainButton(if (n == 1) say(R.string.get_plays) else say(R.string.see_playing, n), onSee, Modifier.weight(1f)) }
+                    if (onKeep != null) RoundButton(R.drawable.ph_file_text, say(R.string.keep_page), onKeep, size = 60.dp)
                 }
             }
         }
@@ -150,6 +158,8 @@ fun BrowserScreen(
     newRecording: () -> PageRecording,
     onRecorded: (PageRecording, SniffedMedia) -> Unit,
     signIn: Boolean = false,
+    /** Keeps the page the browser is on, as [Picks.keep] says, with what [KeepPage] read of it here (or null). */
+    onKeep: (url: String, title: String?, what: Int, read: com.antharmaya.siphon.engine.page.Article?) -> Unit = { _, _, _, _ -> },
 ) {
     var urlInput by remember { mutableStateOf(initialUrl) }
     var pageTitle by remember { mutableStateOf("") }
@@ -271,6 +281,23 @@ fun BrowserScreen(
             }
         }
     }
+
+    /** What the person sees, read here with their sign-in before anything changes; the job does the rest. */
+    fun keep(what: Int) {
+        val view = webViewRef ?: return
+        val at = view.url ?: shown
+        if (!at.startsWith("http")) return
+        val script = runCatching { com.antharmaya.siphon.engine.page.KeepPage.script(context, markdown = what == 2) }.getOrNull()
+        if (script == null) return onKeep(at, pageTitle.ifBlank { null }, what, null)
+        view.evaluateJavascript(script) { said ->
+            val text = runCatching { (Json.parseToJsonElement(said) as JsonPrimitive).content }.getOrNull()
+            scope.launch {
+                val read = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.antharmaya.siphon.engine.page.Article.of(text, at) }
+                onKeep(at, read?.title ?: pageTitle.ifBlank { null }, what, read)
+            }
+        }
+    }
+    var keepAs by remember { mutableStateOf(false) }
 
     // The phone's back goes back a page first, as in any browser.
     BackHandler(canGoBack || saving != null) { if (saving != null) stop(keep = true) else webViewRef?.goBack() }
@@ -463,6 +490,7 @@ fun BrowserScreen(
         if (lost == null && !(locked && !signIn && saving == null)) BrowserActions(
             captured.filter { it.kind != IN_MEMORY }.distinctBy(::streamKey).size, captured.any { it.kind == IN_MEMORY } && captured.none(::isStream), locked, written.takeIf { saving != null }, signIn, busy,
             onDone = onDismiss, onPage = ::take, onSee = { showCaptured = true }, onSave = ::save, onStop = ::stop, onDesk = { turn(true) }.takeIf { pushes },
+            onKeep = { keep(1) }.takeIf { !locked && !signIn },
         )
     }
 
@@ -483,9 +511,15 @@ fun BrowserScreen(
         Deed(R.drawable.ph_arrow_clockwise, say(R.string.load_again)) { stop(keep = true); webViewRef?.reload() },
         Deed(if (wide) R.drawable.ph_device_mobile else R.drawable.ph_desktop_tower, if (wide) say(R.string.phone_page) else say(R.string.desktop_page)) { stop(keep = true); turn(!wide) },
         Deed(R.drawable.ph_shield_check, if (block) say(R.string.ads_let) else say(R.string.ads_keep)) { block = !block; prefs.blockAds = block; webViewRef?.reload(); onSay(if (block) say(R.string.ads_out) else say(R.string.ads_in)) },
+        Deed(R.drawable.ph_file_text, say(R.string.save_copy_as)) { keepAs = true },
         Deed(R.drawable.ph_copy, say(R.string.copy_address)) { clip.setText(AnnotatedString(urlInput)); onSay(say(R.string.copied)) },
         Deed(R.drawable.ph_arrow_square_out, say(R.string.other_browser)) { runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(urlInput)), null)) } },
     ), { menu = false }) { Box(Modifier.fillMaxSize().background(Night.PanelHigh), Alignment.Center) { Ic(R.drawable.ph_globe_simple, null, 32.dp) } }
+    if (keepAs) DeedSheet(say(R.string.save_copy_as), pageTitle.ifBlank { SiphonFormatters.host(urlInput) }, listOf(
+        Deed(R.drawable.ph_file, "PDF") { keep(1) },
+        Deed(R.drawable.ph_file_text, say(R.string.as_text)) { keep(2) },
+        Deed(R.drawable.ph_image, say(R.string.as_picture)) { keep(3) },
+    ), { keepAs = false }) { Box(Modifier.fillMaxSize().background(Night.PanelHigh), Alignment.Center) { Ic(R.drawable.ph_file_text, null, 32.dp) } }
     touched?.let { t ->
         val page = urlInput
         DeedSheet(if (t.picture != null) say(R.string.this_picture) else say(R.string.this_link), SiphonFormatters.host(t.link ?: t.picture.orEmpty()), listOfNotNull(

@@ -67,6 +67,8 @@ data class LocalDownloadResult(
     val size: Long,
     val tried: List<List<String>>,
     val chosen: JobChoice,
+    /** Set for a kept page: what the Library and the search remember of it. */
+    val kept: com.antharmaya.siphon.engine.page.KeepPage.Kept? = null,
 )
 
 class LocalDownloader(
@@ -118,6 +120,20 @@ class LocalDownloader(
     private val runner = Runner(context, httpClient)
     private val eye = PageEye(context, guard, blocks)
     private val follow = Follow(httpClient)
+    private val keeper by lazy { com.antharmaya.siphon.engine.page.KeepPage(context, eye, httpClient, guard) }
+
+    /** A page kept to read. Its words are said by the job; a page that gave nothing fails with why. */
+    private fun keepPage(job: LocalJobRecord, signedIn: Boolean, onStage: (String) -> Unit, onLog: (String) -> Unit, isCancelled: () -> Boolean): LocalDownloadResult {
+        val what = com.antharmaya.siphon.engine.page.KeepPage.As.of(Picks.chosen(job.selectedFormat)?.firstOrNull())
+        onLog("Keeping the page as ${what.ending}")
+        val r = keeper.keep(job.id, job.url, signedIn, what, onStage, isCancelled)
+        if (isCancelled()) throw InterruptedException("Paused or cancelled")
+        val k = (r as? com.antharmaya.siphon.engine.page.KeepPage.Result.Done)?.kept ?: throw IOException((r as com.antharmaya.siphon.engine.page.KeepPage.Result.Failed).why)
+        return LocalDownloadResult(k.title, k.files, k.files.sumOf { it.sizeBytes ?: 0L }, listOf(listOf("page", "kept as ${what.ending}")), JobChoice(source = "keep", kind = "page", note = what.type), k)
+    }
+
+    /** The readable copy of a kept page, kept again as [what] (the reader's "Save a copy as"). */
+    fun keepAgain(copy: File, what: com.antharmaya.siphon.engine.page.KeepPage.As) = keeper.again(copy, what)
     private val openWeb = OpenWeb(httpClient)
 
     fun ensureInitialized(): Result<String> = synchronized(initLock) {
@@ -834,6 +850,7 @@ class LocalDownloader(
             Picks.SONG -> { onStage("downloading"); return runYtdlp(job.copy(audioOnly = true), job.url, headers, false, tried, onStage, onProgress, onLog, isCancelled) }
             Picks.ITEM -> return bringItem(job, job.title, Picks.chosen(job.selectedFormat)?.first() == 2, tried, onStage, onProgress, onLog, isCancelled) ?: throw IOException(say(R.string.err_page_file))
             Picks.RECORDED -> { onStage("downloading"); return saveRecorded(job, onLog) }
+            Picks.KEEP, Picks.KEEP_SIGNED -> return keepPage(job, Picks.kind(job.selectedFormat) == Picks.KEEP_SIGNED, onStage, onLog, isCancelled)
             Picks.PAGE -> { onStage("downloading"); return downloadPagePictures(job, headers, onProgress, onLog, isCancelled) }
             Picks.OPEN -> {
                 val post = openWeb.read(job.url, if (job.pieces == null) OPEN_ALL else maxOf(OpenPosts.CAP, Picks.chosen(job.selectedFormat)?.max() ?: 0, job.pieces)) ?: throw IOException(say(R.string.err_post))

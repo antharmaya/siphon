@@ -130,14 +130,16 @@ object DownloadPump {
         var label = if (job.below) "Siphon" else job.title?.takeIf { it.isNotBlank() }?.let(com.antharmaya.siphon.model.SiphonFormatters::shownTitle) ?: com.antharmaya.siphon.model.SiphonFormatters.nameless(job.url)
         show(context, job.id, Showing(label, say(R.string.getting_details), null))
         try {
-            var word = if (job.sending.isEmpty()) say(R.string.downloading) else say(R.string.sending)
+            val keeps = com.antharmaya.siphon.model.Picks.keeps(job.selectedFormat)
+            if (keeps) show(context, job.id, Showing(label, say(R.string.opening_page), null))
+            var word = if (keeps) say(R.string.keeping_it) else if (job.sending.isEmpty()) say(R.string.downloading) else say(R.string.sending)
             val run = if (job.sending.isEmpty()) repo.localDownloader::executeJob else repo.sender::run
             val result = run(
                 job,
                 { st ->
                     repo.updateLocalStage(job.id, st)
                     if (st == "live") word = say(R.string.recording) else if (word == say(R.string.recording)) word = say(R.string.downloading)
-                    show(context, job.id, Showing(label, if (st == "uploading" && job.sending.isEmpty()) say(R.string.saving) else if (st == "downloading" || st == "uploading" || st == "live") word else say(R.string.getting_details), null))
+                    show(context, job.id, Showing(label, if (st == "uploading" && job.sending.isEmpty()) say(R.string.saving) else if (st == "downloading" || st == "uploading" || st == "live") word else if (keeps) say(R.string.opening_page) else say(R.string.getting_details), null))
                 },
                 { p: JobProgress ->
                     repo.updateLocalProgress(job.id, p)

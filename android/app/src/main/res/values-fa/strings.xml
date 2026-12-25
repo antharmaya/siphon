@@ -33,6 +33,19 @@
     <string name="reading">خواندنی‌ها</string>
     <string name="kept_as_note">به‌صورت یادداشت نگه داشته شد</string>
     <string name="note">یادداشت</string>
+    <string name="keep_page">این صفحه را نگه دار</string>
+    <string name="kept">نگه داشته شد</string>
+    <string name="opening_page">در حال باز کردن صفحه</string>
+    <string name="opened_page">صفحه باز شد</string>
+    <string name="keeping_it">در حال نگه داشتن</string>
+    <string name="as_text">متن</string>
+    <string name="as_picture">تصویر</string>
+    <string name="save_copy_as">ذخیرهٔ یک نسخه به‌صورت</string>
+    <string name="text_size">اندازهٔ متن</string>
+    <string name="a_page">یک صفحه</string>
+    <string name="kept_in">در %1$s نگه داشته شد</string>
+    <string name="err_keep_open">صفحه باز نشد، پس چیزی نگه داشته نشد</string>
+    <string name="err_keep_save">صفحه باز شد، ولی نگه داشتنش نشد</string>
     <string name="library">کتابخانه</string>
     <string name="browser">مرورگر</string>
     <string name="this_phone">این گوشی</string>
@@ -278,7 +291,6 @@
     <string name="record_it">ضبطش کن</string>
     <string name="live_now">الان زنده</string>
     <string name="take_what">هرچه می‌خواستی از %1$s بردار</string>
-    <string name="nothing_here">اینجا چیزی برای دانلود نیست. صفحه را باز کن تا هرچه پخش می‌شود گرفته شود.</string>
     <string name="doubted">%1$s مطمئن نیست اینجا یک آدم واقعی است و فعلاً نگهش داشته. این می‌آید و می‌رود: Siphon می‌تواند خودش باز هم امتحان کند</string>
     <string name="locked">%1$s برای دیدن این می‌خواهد وارد شوی</string>
     <string name="songs_elsewhere">این‌ها فقط در برنامهٔ خودشان پخش می‌شوند. جاهای دیگر هم آزادانه هستند.</string>

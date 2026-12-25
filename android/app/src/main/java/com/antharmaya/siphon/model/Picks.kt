@@ -24,8 +24,15 @@ object Picks {
     const val ITEM = "item"
     fun item(kind: String) = if (kind == "song") SONG_BEST else if (kind == "picture") "$ITEM:2" else "$ITEM:1"
 
+    /** A page kept to read (engine/page/KeepPage): "keep-page:1" a PDF, ":2" Markdown, ":3" one tall picture. */
+    const val KEEP = "keep-page"
+    /** The same, kept from Siphon's browser with what the person signed in to there. */
+    const val KEEP_SIGNED = "keep-signed"
+    fun keep(what: Int, signedIn: Boolean = false) = "${if (signedIn) KEEP_SIGNED else KEEP}:$what"
+    fun keeps(format: String?) = kind(format).let { it == KEEP || it == KEEP_SIGNED }
+
     fun tag(kind: String, chosen: Collection<Int>? = null): String = if (chosen.isNullOrEmpty()) kind else kind + ":" + chosen.sorted().joinToString(",")
-    fun kind(format: String?): String? = format?.substringBefore(':')?.takeIf { it == X || it == GALLERY || it == PAGE || it == TORRENT || it == OPEN || it == RECORDED || it == SONG || it == SONG_BEST || it == ITEM }
+    fun kind(format: String?): String? = format?.substringBefore(':')?.takeIf { it == X || it == GALLERY || it == PAGE || it == TORRENT || it == OPEN || it == RECORDED || it == SONG || it == SONG_BEST || it == ITEM || it == KEEP || it == KEEP_SIGNED }
     fun chosen(format: String?): List<Int>? = format?.substringAfter(':', "")?.split(',')?.mapNotNull { it.toIntOrNull()?.takeIf { n -> n > 0 } }?.takeIf { it.isNotEmpty() }
 
     /** The chosen ones of [all], in their own order; all of them when nothing was singled out. */
