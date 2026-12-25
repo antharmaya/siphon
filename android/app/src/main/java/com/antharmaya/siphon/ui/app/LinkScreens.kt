@@ -142,12 +142,14 @@ data class LinkFacts(val title: String?, val picture: String?, val line: String,
 fun linkFacts(url: String, look: LinkLook?, peek: PagePeek.Peek?): LinkFacts {
     val host = SiphonFormatters.host(url)
     val busy = look == null || look == LinkLook.Looking
+    // A page is called what it will be kept as: without the part that names the site.
+    fun kept(t: String?) = t?.takeIf { it.isNotBlank() }?.let { com.antharmaya.siphon.engine.page.Readable.title(it, it, peek?.site.orEmpty(), host, "") }
     return when (look) {
         is LinkLook.File -> LinkFacts(look.name, null, say(R.string.x_from, listOfNotNull(fileWord(look), look.size?.let(SiphonFormatters::formatBytes)).row(), host), LibraryItem.kindOf(look.mimeType, look.name), false)
         is LinkLook.Single -> LinkFacts(look.title ?: peek?.title, look.thumb ?: peek?.image, say(R.string.x_from, listOf(if (look.live) say(R.string.live_now) else sayThings(if (look.sound) "tracks" else "videos", 1), LinkLooks.formatDuration(look.durationSec)).filter { it.isNotEmpty() }.row(), host), if (look.sound) LibraryItem.Kind.SOUND else LibraryItem.Kind.VIDEO, false)
-        is LinkLook.Offer -> LinkFacts(look.title ?: peek?.title, look.picture ?: peek?.image, look.line ?: say(R.string.take_what, host), LibraryItem.Kind.PHOTO, false)
+        is LinkLook.Offer -> LinkFacts((look.title ?: peek?.title).let { if (look.options.firstOrNull()?.kind == Option.Kind.PAGE) kept(it) else it }, look.picture ?: peek?.image, look.line ?: say(R.string.take_what, host), LibraryItem.Kind.PHOTO, false)
         is LinkLook.Gone -> LinkFacts(peek?.title, peek?.image, look.why, LibraryItem.Kind.FILE, false)
-        LinkLook.Empty -> LinkFacts(peek?.title, peek?.image, say(R.string.x_from, say(R.string.a_page), host), LibraryItem.Kind.READ, false)
+        LinkLook.Empty -> LinkFacts(kept(peek?.title), peek?.image, say(R.string.x_from, say(R.string.a_page), host), LibraryItem.Kind.READ, false)
         LinkLook.Doubted -> LinkFacts(peek?.title, peek?.image, say(R.string.doubted, host), LibraryItem.Kind.VIDEO, false)
         LinkLook.Locked -> LinkFacts(peek?.title, peek?.image, say(R.string.locked, host), LibraryItem.Kind.VIDEO, false)
         is LinkLook.Post -> LinkFacts(look.title ?: peek?.title, look.pieces.firstOrNull()?.picture ?: peek?.image, say(R.string.x_from, postLine(look), host), LibraryItem.Kind.PHOTO, false)
