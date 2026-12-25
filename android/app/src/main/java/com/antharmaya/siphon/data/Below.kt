@@ -124,7 +124,7 @@ object Below {
 
     /** A file another app shared, taken straight here: it was never in Downloads or the gallery. */
     fun keepShared(c: Context, u: Uri): Boolean = runCatching {
-        val name = SiphonFormatters.sanitizeFilename(SharedFiles.name(c, u) ?: "siphon_${System.currentTimeMillis()}").ifBlank { "siphon_${System.currentTimeMillis()}" }
+        val name = SiphonFormatters.sanitizeFilename(SharedFiles.fileName(c, u)).ifBlank { "siphon_${System.currentTimeMillis()}" }
         val to = store(c).unique(dir(c), name)
         val part = File(dir(c).parentFile, "below-part-${System.nanoTime()}")
         try {

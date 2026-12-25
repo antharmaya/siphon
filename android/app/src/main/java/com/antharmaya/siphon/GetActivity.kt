@@ -127,12 +127,15 @@ class GetActivity : ComponentActivity() {
         val name = if (files.size == 1) SharedFiles.name(this, first) else null
         val type = contentResolver.getType(first)?.takeUnless { it == "*/*" } ?: name?.let { com.antharmaya.siphon.engine.MediaStoreSaver.guessMimeType(it) } ?: ""
         val kind = LibraryItem.kindOf(type, name.orEmpty())
-        val size = if (files.size == 1) runCatching { contentResolver.query(first, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null } }.getOrNull() else null
+        // Android 10 lets a shared photo or video be read but not asked about: then the size comes from the file itself.
+        val size = if (files.size == 1) runCatching { contentResolver.query(first, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null } }.getOrNull()
+            ?: runCatching { contentResolver.openAssetFileDescriptor(first, "r")?.use { it.length.takeIf { n -> n >= 0 } } }.getOrNull() else null
         val what = say(when (kind) { LibraryItem.Kind.VIDEO -> R.string.video; LibraryItem.Kind.SOUND -> R.string.sound; LibraryItem.Kind.PHOTO -> R.string.picture; else -> R.string.file })
         val facts = LinkFacts(
-            name?.let { SiphonFormatters.shownTitle(it.substringBeforeLast('.')) } ?: sayThings("files", files.size),
+            // Without its name, one file is called what it is: "Video", and its size below.
+            name?.let { SiphonFormatters.shownTitle(it.substringBeforeLast('.')) } ?: if (files.size == 1) what else sayThings("files", files.size),
             first.toString().takeIf { kind == LibraryItem.Kind.PHOTO || kind == LibraryItem.Kind.VIDEO },
-            if (files.size == 1) listOfNotNull(what, size?.let(SiphonFormatters::formatBytes)).joinToString(", ") else "",
+            if (files.size == 1) listOfNotNull(what.takeIf { name != null }, size?.let(SiphonFormatters::formatBytes)).joinToString(", ") else "",
             kind, false,
         )
         setContent {
