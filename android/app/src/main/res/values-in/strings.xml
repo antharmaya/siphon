@@ -916,4 +916,27 @@
     <string name="below_off">Matikan</string>
     <string name="below_off_first">Untuk mematikan, keluarkan dulu semua isi folder</string>
     <string name="below_unlock">Buka folder</string>
+    <string name="below_newest">Terbaru dulu</string>
+    <string name="below_largest">Terbesar dulu</string>
+    <string name="below_take_out">Keluarkan</string>
+    <string name="below_move_to">Pindahkan ke</string>
+    <string name="below_new_album">Album baru</string>
+    <string name="below_no_album">Tanpa album</string>
+    <string name="below_moved_to">Dipindahkan ke %1$s</string>
+    <string name="below_moved_out_n">Kembali ke pustaka: %1$d</string>
+    <string name="below_bin">Sampah</string>
+    <string name="below_bin_line">Isi sampah hilang selamanya setelah 30 hari</string>
+    <string name="below_binned">Di sampah selama 30 hari</string>
+    <string name="below_put_back">Kembalikan</string>
+    <string name="below_delete_forever">Hapus selamanya</string>
+    <string name="below_empty_bin">Kosongkan sampah</string>
+    <string name="below_save_copy">Simpan salinan terkunci</string>
+    <string name="below_open_copy">Buka salinan terkunci</string>
+    <string name="below_saving_copy">Menyimpan salinan terkunci</string>
+    <string name="below_copy_saved">Salinan terkunci tersimpan. Hanya gambar kunci folder ini yang bisa membukanya</string>
+    <string name="below_copy_opened">Dikembalikan dari salinan: %1$d</string>
+    <string name="below_copy_other_key">Salinan ini dikunci dengan gambar kunci lain</string>
+    <string name="below_copy_cant">Siphon tidak bisa membuka ini sebagai salinan terkunci</string>
+    <string name="below_key_missing">Gambar kunci tidak ada di HP ini</string>
+    <string name="below_edited_stay">Salinan yang diedit dan cadangan di cloud tetap di tempatnya</string>
 </resources>

@@ -996,4 +996,27 @@
     <string name="below_off">أوقفه</string>
     <string name="below_off_first">لإيقافه، أخرج كل ما في المجلد أولًا</string>
     <string name="below_unlock">افتح المجلد</string>
+    <string name="below_newest">الأحدث أولًا</string>
+    <string name="below_largest">الأكبر أولًا</string>
+    <string name="below_take_out">أخرِج</string>
+    <string name="below_move_to">انقل إلى</string>
+    <string name="below_new_album">ألبوم جديد</string>
+    <string name="below_no_album">بلا ألبوم</string>
+    <string name="below_moved_to">نُقل إلى %1$s</string>
+    <string name="below_moved_out_n">عاد إلى المكتبة: %1$d</string>
+    <string name="below_bin">سلة المهملات</string>
+    <string name="below_bin_line">ما في السلة يُحذف نهائيًا بعد 30 يومًا</string>
+    <string name="below_binned">في السلة لمدة 30 يومًا</string>
+    <string name="below_put_back">أعِده</string>
+    <string name="below_delete_forever">احذف نهائيًا</string>
+    <string name="below_empty_bin">أفرغ السلة</string>
+    <string name="below_save_copy">احفظ نسخة مقفلة</string>
+    <string name="below_open_copy">افتح نسخة مقفلة</string>
+    <string name="below_saving_copy">جارٍ حفظ نسخة مقفلة</string>
+    <string name="below_copy_saved">حُفظت النسخة المقفلة. لا يفتحها إلا صورة المفتاح لهذا المجلد</string>
+    <string name="below_copy_opened">عاد من النسخة: %1$d</string>
+    <string name="below_copy_other_key">قُفلت هذه النسخة بصورة مفتاح أخرى</string>
+    <string name="below_copy_cant">لا يستطيع Siphon فتح هذا كنسخة مقفلة</string>
+    <string name="below_key_missing">صورة المفتاح ليست على هذا الهاتف</string>
+    <string name="below_edited_stay">النسخ المعدّلة والنسخ الاحتياطية في السحابة تبقى في مكانها</string>
 </resources>

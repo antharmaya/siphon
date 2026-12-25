@@ -933,4 +933,27 @@
     <string name="below_off">Turn it off</string>
     <string name="below_off_first">To turn it off, move everything out of the folder first</string>
     <string name="below_unlock">Open the folder</string>
+    <string name="below_newest">Newest first</string>
+    <string name="below_largest">Largest first</string>
+    <string name="below_take_out">Take out</string>
+    <string name="below_move_to">Move to</string>
+    <string name="below_new_album">New album</string>
+    <string name="below_no_album">No album</string>
+    <string name="below_moved_to">Moved to %1$s</string>
+    <string name="below_moved_out_n">Back in your Library: %1$d</string>
+    <string name="below_bin">Bin</string>
+    <string name="below_bin_line">Things in the bin go for good after 30 days</string>
+    <string name="below_binned">In the bin for 30 days</string>
+    <string name="below_put_back">Put back</string>
+    <string name="below_delete_forever">Delete for good</string>
+    <string name="below_empty_bin">Empty the bin</string>
+    <string name="below_save_copy">Save a locked copy</string>
+    <string name="below_open_copy">Open a locked copy</string>
+    <string name="below_saving_copy">Saving a locked copy</string>
+    <string name="below_copy_saved">Locked copy saved. Only this folder\'s key picture opens it</string>
+    <string name="below_copy_opened">Brought back from the copy: %1$d</string>
+    <string name="below_copy_other_key">This copy was locked with another key picture</string>
+    <string name="below_copy_cant">Siphon can\'t open this as a locked copy</string>
+    <string name="below_key_missing">The key picture isn\'t on this phone</string>
+    <string name="below_edited_stay">Edited copies and cloud backups stay where they were</string>
 </resources>

@@ -38,12 +38,25 @@ class BelowTest {
         assertEquals(Below.keyOf(item(f)), Below.keyOf(item(f).copy(uri = "content://media/external/downloads/7")))
     }
 
-    @Test fun onlyItsOwnFilesCanBeDeleted() {
+    @Test fun onlyItsOwnFilesCanBeDeletedAndTheyWaitInTheBin() {
         val outside = file("mine.jpg", "keep me")
-        assertFalse(Below.delete(c, item(outside)))
+        assertEquals(0, Below.delete(c, listOf(item(outside))))
         assertTrue(outside.exists())
         Below.bring(c, item(file("gone.jpg", "x")))
-        assertTrue(Below.delete(c, Below.load(c).first { it.name == "gone.jpg" }))
+        assertEquals(1, Below.delete(c, listOf(Below.load(c).first { it.name == "gone.jpg" })))
+        assertTrue(Below.load(c).none { it.name == "gone.jpg" })
+        val binned = Below.binned(c).single()
+        assertEquals("gone.jpg", binned.name)
+        // The bin is part of the folder: nothing in it is shown or shared anywhere else.
+        assertTrue(Below.owns(binned.uri))
+        assertEquals(1, Below.putBack(c, listOf(binned)))
+        assertTrue(Below.load(c).any { it.name == "gone.jpg" })
+    }
+
+    @Test fun aSharedFileGoesStraightIn() {
+        val shared = file("from-a-chat.mp4", "a clip")
+        assertTrue(Below.keepShared(c, Uri.fromFile(shared)))
+        assertTrue(Below.load(c).any { it.name == "from-a-chat.mp4" && it.size == 6L })
     }
 
     @Test fun aCopyWhoseOriginalStaysLeavesNoTrace() {

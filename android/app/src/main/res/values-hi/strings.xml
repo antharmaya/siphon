@@ -932,4 +932,27 @@
     <string name="below_off">बंद करें</string>
     <string name="below_off_first">बंद करने के लिए पहले फ़ोल्डर से सब कुछ बाहर निकालें</string>
     <string name="below_unlock">फ़ोल्डर खोलें</string>
+    <string name="below_newest">नए पहले</string>
+    <string name="below_largest">बड़े पहले</string>
+    <string name="below_take_out">बाहर निकालें</string>
+    <string name="below_move_to">यहां ले जाएं</string>
+    <string name="below_new_album">नया एल्बम</string>
+    <string name="below_no_album">कोई एल्बम नहीं</string>
+    <string name="below_moved_to">%1$s में ले गए</string>
+    <string name="below_moved_out_n">लाइब्रेरी में वापस: %1$d</string>
+    <string name="below_bin">बिन</string>
+    <string name="below_bin_line">बिन की चीज़ें 30 दिन बाद हमेशा के लिए चली जाती हैं</string>
+    <string name="below_binned">30 दिन के लिए बिन में</string>
+    <string name="below_put_back">वापस रखें</string>
+    <string name="below_delete_forever">हमेशा के लिए डिलीट करें</string>
+    <string name="below_empty_bin">बिन खाली करें</string>
+    <string name="below_save_copy">लॉक वाली कॉपी सेव करें</string>
+    <string name="below_open_copy">लॉक वाली कॉपी खोलें</string>
+    <string name="below_saving_copy">लॉक वाली कॉपी सेव हो रही है</string>
+    <string name="below_copy_saved">लॉक वाली कॉपी सेव हो गई। इसे सिर्फ़ इस फ़ोल्डर की चाबी वाली तस्वीर खोलती है</string>
+    <string name="below_copy_opened">कॉपी से वापस आए: %1$d</string>
+    <string name="below_copy_other_key">यह कॉपी किसी और चाबी वाली तस्वीर से लॉक है</string>
+    <string name="below_copy_cant">Siphon इसे लॉक वाली कॉपी की तरह नहीं खोल पा रहा</string>
+    <string name="below_key_missing">चाबी वाली तस्वीर इस फ़ोन पर नहीं है</string>
+    <string name="below_edited_stay">एडिट की हुई कॉपियां और क्लाउड बैकअप जहां थे वहीं रहते हैं</string>
 </resources>

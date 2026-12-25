@@ -932,4 +932,27 @@
     <string name="below_off">বন্ধ করুন</string>
     <string name="below_off_first">বন্ধ করতে আগে ফোল্ডার থেকে সব বের করুন</string>
     <string name="below_unlock">ফোল্ডার খুলুন</string>
+    <string name="below_newest">নতুনগুলো আগে</string>
+    <string name="below_largest">বড়গুলো আগে</string>
+    <string name="below_take_out">বের করুন</string>
+    <string name="below_move_to">এখানে সরান</string>
+    <string name="below_new_album">নতুন অ্যালবাম</string>
+    <string name="below_no_album">কোনো অ্যালবাম নয়</string>
+    <string name="below_moved_to">%1$s-এ সরানো হলো</string>
+    <string name="below_moved_out_n">লাইব্রেরিতে ফিরল: %1$d</string>
+    <string name="below_bin">বিন</string>
+    <string name="below_bin_line">বিনের জিনিস ৩০ দিন পরে চিরতরে মুছে যায়</string>
+    <string name="below_binned">৩০ দিনের জন্য বিনে</string>
+    <string name="below_put_back">ফেরত রাখুন</string>
+    <string name="below_delete_forever">চিরতরে ডিলিট করুন</string>
+    <string name="below_empty_bin">বিন খালি করুন</string>
+    <string name="below_save_copy">তালা দেওয়া কপি সেভ করুন</string>
+    <string name="below_open_copy">তালা দেওয়া কপি খুলুন</string>
+    <string name="below_saving_copy">তালা দেওয়া কপি সেভ হচ্ছে</string>
+    <string name="below_copy_saved">তালা দেওয়া কপি সেভ হলো। শুধু এই ফোল্ডারের চাবির ছবি এটা খোলে</string>
+    <string name="below_copy_opened">কপি থেকে ফিরল: %1$d</string>
+    <string name="below_copy_other_key">এই কপিতে অন্য চাবির ছবি দিয়ে তালা দেওয়া</string>
+    <string name="below_copy_cant">Siphon এটাকে তালা দেওয়া কপি হিসেবে খুলতে পারছে না</string>
+    <string name="below_key_missing">চাবির ছবিটা এই ফোনে নেই</string>
+    <string name="below_edited_stay">এডিট করা কপি আর ক্লাউড ব্যাকআপ যেখানে ছিল সেখানেই থাকে</string>
 </resources>

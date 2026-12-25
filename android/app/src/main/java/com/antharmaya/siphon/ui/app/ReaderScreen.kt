@@ -161,7 +161,7 @@ object Reader {
  * pages. Letters come in three sizes; each thing opens where it was left. "Save a copy as" and Share stand in sight.
  */
 @Composable
-fun ReaderScreen(item: LibraryItem, onBack: () -> Unit, onShare: () -> Unit, onSaveAs: (File, KeepPage.As) -> Unit) {
+fun ReaderScreen(item: LibraryItem, onBack: () -> Unit, onShare: () -> Unit, /** Null where a copy must not leave (the folder below). */ onSaveAs: ((File, KeepPage.As) -> Unit)?) {
     val context = LocalContext.current
     val reading = remember { Reading(context) }
     val shown by produceState<Reader.Shown?>(null, item.uri) { value = withContext(Dispatchers.IO) { Reader.load(context, item) } }
@@ -188,14 +188,14 @@ fun ReaderScreen(item: LibraryItem, onBack: () -> Unit, onShare: () -> Unit, onS
                 Reader.Shown.Lost -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) { Say(say(R.string.file_gone), Night.Ink, 18.sp) }
             }
         }
-        if (page?.copy != null) Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp)) {
+        if (page?.copy != null && onSaveAs != null) Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp)) {
             QuietButton(say(R.string.save_copy_as), { saving = true }, icon = R.drawable.ph_download_simple)
         }
     }
-    if (saving && page?.copy != null) {
+    if (saving && page?.copy != null && onSaveAs != null) {
         fun save(what: KeepPage.As) {
             val copy = Reader.copyOf(item) ?: File(File(context.cacheDir, "reader").apply { mkdirs() }, "${item.name.hashCode()}.html").apply { writeText(page.copy) }
-            onSaveAs(copy, what)
+            onSaveAs?.invoke(copy, what)
         }
         DeedSheet(say(R.string.save_copy_as), item.title, listOf(
             Deed(R.drawable.ph_file, "PDF") { save(KeepPage.As.PDF) },

@@ -932,4 +932,27 @@
     <string name="below_off">خاموش کردن</string>
     <string name="below_off_first">برای خاموش کردن، اول همه‌چیز را از پوشه بیرون بیاورید</string>
     <string name="below_unlock">باز کردن پوشه</string>
+    <string name="below_newest">اول جدیدترها</string>
+    <string name="below_largest">اول بزرگ‌ترها</string>
+    <string name="below_take_out">بیرون بیاور</string>
+    <string name="below_move_to">انتقال به</string>
+    <string name="below_new_album">آلبوم تازه</string>
+    <string name="below_no_album">بدون آلبوم</string>
+    <string name="below_moved_to">به %1$s منتقل شد</string>
+    <string name="below_moved_out_n">برگشت به کتابخانه: %1$d</string>
+    <string name="below_bin">سطل زباله</string>
+    <string name="below_bin_line">چیزهای داخل سطل بعد از ۳۰ روز برای همیشه پاک می‌شوند</string>
+    <string name="below_binned">۳۰ روز در سطل زباله</string>
+    <string name="below_put_back">برگردان</string>
+    <string name="below_delete_forever">برای همیشه حذف کن</string>
+    <string name="below_empty_bin">سطل را خالی کن</string>
+    <string name="below_save_copy">ذخیرهٔ نسخهٔ قفل‌دار</string>
+    <string name="below_open_copy">باز کردن نسخهٔ قفل‌دار</string>
+    <string name="below_saving_copy">در حال ذخیرهٔ نسخهٔ قفل‌دار</string>
+    <string name="below_copy_saved">نسخهٔ قفل‌دار ذخیره شد. فقط تصویر کلید همین پوشه بازش می‌کند</string>
+    <string name="below_copy_opened">از نسخه برگشت: %1$d</string>
+    <string name="below_copy_other_key">این نسخه با تصویر کلید دیگری قفل شده</string>
+    <string name="below_copy_cant">Siphon نمی‌تواند این را به‌عنوان نسخهٔ قفل‌دار باز کند</string>
+    <string name="below_key_missing">تصویر کلید روی این گوشی نیست</string>
+    <string name="below_edited_stay">نسخه‌های ویرایش‌شده و پشتیبان‌های ابری همان‌جا که بودند می‌مانند</string>
 </resources>

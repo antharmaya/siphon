@@ -932,4 +932,27 @@
     <string name="below_off">Zima</string>
     <string name="below_off_first">Ili kuzima, kwanza toa kila kitu kwenye folda</string>
     <string name="below_unlock">Fungua folda</string>
+    <string name="below_newest">Mpya kwanza</string>
+    <string name="below_largest">Kubwa kwanza</string>
+    <string name="below_take_out">Toa</string>
+    <string name="below_move_to">Hamishia</string>
+    <string name="below_new_album">Albamu mpya</string>
+    <string name="below_no_album">Bila albamu</string>
+    <string name="below_moved_to">Imehamishiwa %1$s</string>
+    <string name="below_moved_out_n">Zimerudi kwenye maktaba: %1$d</string>
+    <string name="below_bin">Pipa</string>
+    <string name="below_bin_line">Vilivyo kwenye pipa hufutwa kabisa baada ya siku 30</string>
+    <string name="below_binned">Kwenye pipa kwa siku 30</string>
+    <string name="below_put_back">Rudisha</string>
+    <string name="below_delete_forever">Futa kabisa</string>
+    <string name="below_empty_bin">Safisha pipa</string>
+    <string name="below_save_copy">Hifadhi nakala iliyofungwa</string>
+    <string name="below_open_copy">Fungua nakala iliyofungwa</string>
+    <string name="below_saving_copy">Inahifadhi nakala iliyofungwa</string>
+    <string name="below_copy_saved">Nakala iliyofungwa imehifadhiwa. Picha ya ufunguo ya folda hii pekee ndiyo inaifungua</string>
+    <string name="below_copy_opened">Zimerudishwa kutoka kwenye nakala: %1$d</string>
+    <string name="below_copy_other_key">Nakala hii ilifungwa kwa picha nyingine ya ufunguo</string>
+    <string name="below_copy_cant">Siphon haiwezi kufungua hii kama nakala iliyofungwa</string>
+    <string name="below_key_missing">Picha ya ufunguo haipo kwenye simu hii</string>
+    <string name="below_edited_stay">Nakala zilizohaririwa na nakala za akiba kwenye wingu hubaki zilipokuwa</string>
 </resources>

@@ -932,4 +932,27 @@
     <string name="below_off">ఆపేయండి</string>
     <string name="below_off_first">ఆపేయడానికి ముందు ఫోల్డర్‌లోనివన్నీ బయటికి తీయండి</string>
     <string name="below_unlock">ఫోల్డర్ తెరవండి</string>
+    <string name="below_newest">కొత్తవి ముందు</string>
+    <string name="below_largest">పెద్దవి ముందు</string>
+    <string name="below_take_out">బయటికి తీయండి</string>
+    <string name="below_move_to">ఇక్కడికి మార్చండి</string>
+    <string name="below_new_album">కొత్త ఆల్బమ్</string>
+    <string name="below_no_album">ఆల్బమ్ వద్దు</string>
+    <string name="below_moved_to">%1$s కి మార్చాం</string>
+    <string name="below_moved_out_n">లైబ్రరీలోకి తిరిగి: %1$d</string>
+    <string name="below_bin">బిన్</string>
+    <string name="below_bin_line">బిన్‌లోవి 30 రోజుల తర్వాత శాశ్వతంగా పోతాయి</string>
+    <string name="below_binned">30 రోజులు బిన్‌లో ఉంటాయి</string>
+    <string name="below_put_back">తిరిగి పెట్టండి</string>
+    <string name="below_delete_forever">శాశ్వతంగా డిలీట్ చేయండి</string>
+    <string name="below_empty_bin">బిన్ ఖాళీ చేయండి</string>
+    <string name="below_save_copy">తాళం వేసిన కాపీ సేవ్ చేయండి</string>
+    <string name="below_open_copy">తాళం వేసిన కాపీ తెరవండి</string>
+    <string name="below_saving_copy">తాళం వేసిన కాపీ సేవ్ అవుతోంది</string>
+    <string name="below_copy_saved">తాళం వేసిన కాపీ సేవ్ అయింది. ఈ ఫోల్డర్ తాళంచెవి ఫోటో మాత్రమే దీన్ని తెరుస్తుంది</string>
+    <string name="below_copy_opened">కాపీ నుంచి తిరిగి వచ్చాయి: %1$d</string>
+    <string name="below_copy_other_key">ఈ కాపీకి వేరే తాళంచెవి ఫోటోతో తాళం వేశారు</string>
+    <string name="below_copy_cant">దీన్ని తాళం వేసిన కాపీగా Siphon తెరవలేకపోతోంది</string>
+    <string name="below_key_missing">తాళంచెవి ఫోటో ఈ ఫోన్‌లో లేదు</string>
+    <string name="below_edited_stay">ఎడిట్ చేసిన కాపీలు, క్లౌడ్ బ్యాకప్‌లు ఉన్నచోటే ఉంటాయి</string>
 </resources>

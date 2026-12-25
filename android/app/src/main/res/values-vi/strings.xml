@@ -916,4 +916,27 @@
     <string name="below_off">Tắt</string>
     <string name="below_off_first">Muốn tắt, hãy lấy hết mọi thứ ra khỏi thư mục trước</string>
     <string name="below_unlock">Mở thư mục</string>
+    <string name="below_newest">Mới nhất trước</string>
+    <string name="below_largest">Lớn nhất trước</string>
+    <string name="below_take_out">Lấy ra</string>
+    <string name="below_move_to">Chuyển đến</string>
+    <string name="below_new_album">Album mới</string>
+    <string name="below_no_album">Không album</string>
+    <string name="below_moved_to">Đã chuyển đến %1$s</string>
+    <string name="below_moved_out_n">Đã về lại thư viện: %1$d</string>
+    <string name="below_bin">Thùng rác</string>
+    <string name="below_bin_line">Đồ trong thùng rác sẽ mất hẳn sau 30 ngày</string>
+    <string name="below_binned">Ở trong thùng rác 30 ngày</string>
+    <string name="below_put_back">Đặt lại</string>
+    <string name="below_delete_forever">Xóa hẳn</string>
+    <string name="below_empty_bin">Dọn sạch thùng rác</string>
+    <string name="below_save_copy">Lưu bản sao có khóa</string>
+    <string name="below_open_copy">Mở bản sao có khóa</string>
+    <string name="below_saving_copy">Đang lưu bản sao có khóa</string>
+    <string name="below_copy_saved">Đã lưu bản sao có khóa. Chỉ ảnh chìa khóa của thư mục này mở được nó</string>
+    <string name="below_copy_opened">Đã lấy lại từ bản sao: %1$d</string>
+    <string name="below_copy_other_key">Bản sao này được khóa bằng một ảnh chìa khóa khác</string>
+    <string name="below_copy_cant">Siphon không mở được tệp này như bản sao có khóa</string>
+    <string name="below_key_missing">Ảnh chìa khóa không có trên điện thoại này</string>
+    <string name="below_edited_stay">Bản đã chỉnh sửa và bản sao lưu trên đám mây vẫn ở chỗ cũ</string>
 </resources>

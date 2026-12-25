@@ -128,7 +128,7 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onShare: ((LibraryItem) -> Unit)?, onOpenWith: ((LibraryItem) -> Unit)?, onDelete: ((LibraryItem) -> Unit)?, onPace: (Pace) -> Unit = {}, /** The subtitle files that belong to a video. */ words: (LibraryItem) -> List<LibraryItem> = { emptyList() }, onFit: ((LibraryItem) -> Unit)? = null) {
+fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onShare: ((LibraryItem) -> Unit)?, onOpenWith: ((LibraryItem) -> Unit)?, onDelete: ((LibraryItem) -> Unit)?, onPace: (Pace) -> Unit = {}, /** The subtitle files that belong to a video. */ words: (LibraryItem) -> List<LibraryItem> = { emptyList() }, /** The folder below: nothing of it outside this screen (no lock-screen card, no small window, no sound once Siphon is left). */ alone: Boolean = false, onFit: ((LibraryItem) -> Unit)? = null) {
     if (items.isEmpty()) { LaunchedEffect(Unit) { onBack() }; return }
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -179,7 +179,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     val zooms = remember { mutableStateMapOf<String, ZoomState>() }
     fun zoom(i: LibraryItem) = zooms.getOrPut(i.uri) { ZoomState() }
     val act = ctx as? Activity
-    val small = floating(act as? androidx.activity.ComponentActivity, item.kind == LibraryItem.Kind.VIDEO && playing && broken == null, aspect, spot)
+    val small = floating(act as? androidx.activity.ComponentActivity, !alone && item.kind == LibraryItem.Kind.VIDEO && playing && broken == null, aspect, spot)
     val shown = (bars || !looks || spoken) && !small
     var covered by remember { mutableStateOf(0.dp) } // how far up the controls reach, for the subtitles
     val density = LocalDensity.current
@@ -220,7 +220,7 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
 
     val session = remember { arrayOf(kept?.session) }
     /** Closing a song's screen doesn't end the song. Only in Siphon itself: what another app handed over ends with its screen. */
-    fun stays() = act is com.antharmaya.siphon.MainActivity && loaded?.kind == LibraryItem.Kind.SOUND && player.playWhenReady && broken == null && player.playbackState != Player.STATE_ENDED && player.playbackState != Player.STATE_IDLE
+    fun stays() = !alone && act is com.antharmaya.siphon.MainActivity && loaded?.kind == LibraryItem.Kind.SOUND && player.playWhenReady && broken == null && player.playbackState != Player.STATE_ENDED && player.playbackState != Player.STATE_IDLE
 
     DisposableEffect(Unit) {
         val l = object : Player.Listener {
@@ -245,12 +245,12 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     LaunchedEffect(speed, held) { player.setPlaybackSpeed((held ?: speed) / 10f) }
     LaunchedEffect(jumped) { if (jumped != null) { delay(700); jumped = null } }
     // A video that can't be seen waits. A sound goes on, and the phone shows it.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (loaded?.kind != LibraryItem.Kind.SOUND) player.pause() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (alone || loaded?.kind != LibraryItem.Kind.SOUND) player.pause() }
     var told by remember { mutableStateOf(kept != null) }
     if (playing) SideEffect { told = true }
-    if (told && act != null) DisposableEffect(Unit) { if (session[0] == null) session[0] = runCatching { com.antharmaya.siphon.Playback.begin(act, player) }.getOrNull(); onDispose { if (!stays()) session[0]?.let { com.antharmaya.siphon.Playback.end(ctx, it) } } }
+    if (told && act != null && !alone) DisposableEffect(Unit) { if (session[0] == null) session[0] = runCatching { com.antharmaya.siphon.Playback.begin(act, player) }.getOrNull(); onDispose { if (!stays()) session[0]?.let { com.antharmaya.siphon.Playback.end(ctx, it) } } }
 
-    if (told) SideEffect { com.antharmaya.siphon.Playback.beside(session[0], all, loaded, ::song) }
+    if (told && !alone) SideEffect { com.antharmaya.siphon.Playback.beside(session[0], all, loaded, ::song) }
 
     val window = remember(act) { act?.window?.let { WindowCompat.getInsetsController(it, view) } }
     DisposableEffect(filled) {

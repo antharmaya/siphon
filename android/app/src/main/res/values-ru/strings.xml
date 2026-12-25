@@ -964,4 +964,27 @@
     <string name="below_off">Выключить</string>
     <string name="below_off_first">Чтобы выключить, сначала достаньте всё из папки</string>
     <string name="below_unlock">Открыть папку</string>
+    <string name="below_newest">Сначала новые</string>
+    <string name="below_largest">Сначала большие</string>
+    <string name="below_take_out">Достать</string>
+    <string name="below_move_to">Переместить в</string>
+    <string name="below_new_album">Новый альбом</string>
+    <string name="below_no_album">Без альбома</string>
+    <string name="below_moved_to">Перемещено в %1$s</string>
+    <string name="below_moved_out_n">Снова в библиотеке: %1$d</string>
+    <string name="below_bin">Корзина</string>
+    <string name="below_bin_line">Всё в корзине удаляется навсегда через 30 дней</string>
+    <string name="below_binned">В корзине на 30 дней</string>
+    <string name="below_put_back">Вернуть</string>
+    <string name="below_delete_forever">Удалить навсегда</string>
+    <string name="below_empty_bin">Очистить корзину</string>
+    <string name="below_save_copy">Сохранить запертую копию</string>
+    <string name="below_open_copy">Открыть запертую копию</string>
+    <string name="below_saving_copy">Сохраняем запертую копию</string>
+    <string name="below_copy_saved">Запертая копия сохранена. Открыть её можно только картинкой-ключом этой папки</string>
+    <string name="below_copy_opened">Возвращено из копии: %1$d</string>
+    <string name="below_copy_other_key">Эта копия заперта другой картинкой-ключом</string>
+    <string name="below_copy_cant">Siphon не может открыть это как запертую копию</string>
+    <string name="below_key_missing">Картинки-ключа нет на этом телефоне</string>
+    <string name="below_edited_stay">Отредактированные копии и резервные копии в облаке остаются на месте</string>
 </resources>

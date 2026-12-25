@@ -203,14 +203,20 @@ internal fun PickBar(chosen: List<LibraryItem>, sure: Boolean, bringing: Boolean
         if (links > 0) Deed(R.drawable.ph_copy, if (links == 1) say(R.string.copy_link) else say(R.string.copy_links)) { onDo(LibraryDeed.COPY_LINK) } else null,
         Deed(R.drawable.ph_trash, if (sure) say(R.string.delete_n, chosen.size) else say(R.string.delete), if (sure) Color.Black else Night.Ink) { onDo(LibraryDeed.DELETE) },
     )
-    Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg.copy(alpha = .94f), Night.Bg))).navigationBarsPadding().padding(20.dp, 36.dp, 20.dp, 16.dp), Alignment.Center) {
+    DeedBar(deeds, R.drawable.ph_trash.takeIf { sure })
+}
+
+/** A row of what can be done with what is picked, rising from the bottom. [asks]: the icon of the one that asks once more. */
+@Composable
+internal fun DeedBar(deeds: List<Deed>, asks: Int?, fade: Color = Night.Bg) {
+    Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, fade.copy(alpha = .94f), fade))).navigationBarsPadding().padding(20.dp, 36.dp, 20.dp, 16.dp), Alignment.Center) {
         Row(Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(rounded(34.dp)).background(Night.PanelHigh).padding(6.dp), Arrangement.spacedBy(4.dp)) {
             deeds.forEach { d ->
-                val hot = sure && d.icon == R.drawable.ph_trash
+                val hot = asks != null && d.icon == asks
                 Tap(d.act, Modifier.weight(1f)) {
                     Column(Modifier.fillMaxWidth().clip(rounded(28.dp)).background(if (hot) Night.Bad else Color.Transparent).padding(vertical = 10.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
                         Ic(d.icon, null, 24.dp, if (hot) Color.Black else Night.Ink)
-                        Text(d.name, color = d.tint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        WordsLabel(d.name, d.tint)
                     }
                 }
             }
@@ -218,8 +224,26 @@ internal fun PickBar(chosen: List<LibraryItem>, sure: Boolean, bringing: Boolean
     }
 }
 
+/**
+ * A short label under an icon, in any language: on two lines if it must, but only between words; a word too wide for
+ * the space makes the letters smaller instead of being broken in two.
+ */
 @Composable
-internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, cols: Int, set: (Int) -> Unit, grid: LazyGridState, looking: Set<String>, travels: Boolean, picked: Set<String>, onPick: (Set<String>) -> Unit, lockKey: String? = null, makes: Boolean = false, onCarry: (LibraryItem?, Offset?) -> Unit = { _, _ -> }, onKey: (Offset) -> Unit = {}, excerpts: Map<String, String> = emptyMap(), onOpen: (LibraryItem) -> Unit) {
+private fun WordsLabel(text: String, tint: Color) = androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    val measure = androidx.compose.ui.text.rememberTextMeasurer()
+    val room = constraints.maxWidth
+    val words = remember(text) { text.split(' ').filter { it.isNotEmpty() } }
+    val base = androidx.compose.material3.LocalTextStyle.current
+    val size = remember(text, room, base) {
+        generateSequence(14f) { it - .5f }.takeWhile { it >= 10f }.firstOrNull { sp ->
+            words.all { w -> measure.measure(w, base.merge(androidx.compose.ui.text.TextStyle(fontSize = sp.sp, fontWeight = FontWeight.SemiBold)), softWrap = false, maxLines = 1).size.width <= room }
+        } ?: 10f
+    }
+    Text(text, color = tint, fontSize = size.sp, lineHeight = (size + 2).sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+}
+
+@Composable
+internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, cols: Int, set: (Int) -> Unit, grid: LazyGridState, looking: Set<String>, travels: Boolean, picked: Set<String>, onPick: (Set<String>) -> Unit, lockKey: String? = null, makes: Boolean = false, onCarry: (LibraryItem?, Offset?) -> Unit = { _, _ -> }, onKey: (Offset) -> Unit = {}, excerpts: Map<String, String> = emptyMap(), /** False: one run in the order given (largest first), without days. */ byDay: Boolean = true, onOpen: (LibraryItem) -> Unit) {
     var origin by remember { mutableStateOf(Offset.Zero) }
     val picking = picked.isNotEmpty()
     val now by rememberUpdatedState(picked)
@@ -234,12 +258,12 @@ internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Un
     val density = LocalDensity.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     BoxWithConstraints { val across = with(density) { (maxWidth - 40.dp).toPx() }; val gap = with(density) { 6.dp.toPx() }
-    val key = Triple(shown, cols, across)
+    val key = listOf(shown, cols, across, byDay)
     // The first screens are there at once; the rest of a phone full of photos is worked out beside them.
     val lanes = if (side) cols * 2 else cols
     var whole by remember { mutableStateOf<Pair<Any, List<WallDay>>?>(null) }
-    val first = remember(key) { wall(if (shown.size > 400) shown.subList(0, 400) else shown, across, gap, lanes) }
-    if (shown.size > 400) LaunchedEffect(key) { whole = key to kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { wall(shown, across, gap, lanes) } }
+    val first = remember(key) { wall(if (shown.size > 400) shown.subList(0, 400) else shown, across, gap, lanes, byDay) }
+    if (shown.size > 400) LaunchedEffect(key) { whole = key to kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { wall(shown, across, gap, lanes, byDay) } }
     val days = whole?.takeIf { it.first == key }?.second ?: first
     val blocks by rememberUpdatedState(remember(days) { days.flatMap { d -> d.bands.mapIndexed { n, b -> "band:${d.name}:$n" to (d to b) } }.toMap() })
     val lines by rememberUpdatedState(remember(days) { days.flatMap { d -> d.reads.map { "read:${it.key}" to it } }.toMap() })
@@ -339,7 +363,7 @@ internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Un
             }
         }
         days.forEachIndexed { d, day ->
-            item("day:${day.name}", { GridItemSpan(maxLineSpan) }) { Section(day.name, Modifier.padding(top = if (d == 0 && coming.isEmpty()) 2.dp else 18.dp, bottom = 4.dp)) }
+            if (day.name.isNotEmpty()) item("day:${day.name}", { GridItemSpan(maxLineSpan) }) { Section(day.name, Modifier.padding(top = if (d == 0 && coming.isEmpty()) 2.dp else 18.dp, bottom = 4.dp)) }
             items(day.bands.size, { "band:${day.name}:$it" }, { GridItemSpan(maxLineSpan) }) { n ->
                 val band = day.bands[n]
                 androidx.compose.ui.layout.Layout({
@@ -365,7 +389,7 @@ internal class WallDay(val name: String, val items: List<LibraryItem>, val bands
 /** What isn't a picture is square; a picture nobody has measured is taken for the usual one of its kind. */
 private fun LibraryItem.stands(): Float = shape?.takeIf { kind == LibraryItem.Kind.PHOTO || kind == LibraryItem.Kind.VIDEO } ?: if (kind == LibraryItem.Kind.VIDEO) 16f / 9 else 1f
 
-internal fun wall(shown: List<LibraryItem>, width: Float, gap: Float, across: Int): List<WallDay> = LocalDate.now().let { t -> shown.groupBy { HomeFeed.dayName(it.day, t) } }.map { (day, l) ->
+internal fun wall(shown: List<LibraryItem>, width: Float, gap: Float, across: Int, byDay: Boolean = true): List<WallDay> = (if (byDay) LocalDate.now().let { t -> shown.groupBy { HomeFeed.dayName(it.day, t) } } else mapOf("" to shown)).map { (day, l) ->
     val (reads, pictures) = l.partition { it.kind == LibraryItem.Kind.READ }
     WallDay(day, pictures, Mosaic.of(pictures.map { it.stands() }, width, gap, across), reads)
 }

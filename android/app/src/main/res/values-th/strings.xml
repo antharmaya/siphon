@@ -916,4 +916,27 @@
     <string name="below_off">ปิด</string>
     <string name="below_off_first">ถ้าจะปิด ให้ย้ายทุกอย่างออกจากโฟลเดอร์ก่อน</string>
     <string name="below_unlock">เปิดโฟลเดอร์</string>
+    <string name="below_newest">ใหม่สุดก่อน</string>
+    <string name="below_largest">ใหญ่สุดก่อน</string>
+    <string name="below_take_out">เอาออก</string>
+    <string name="below_move_to">ย้ายไปที่</string>
+    <string name="below_new_album">อัลบั้มใหม่</string>
+    <string name="below_no_album">ไม่มีอัลบั้ม</string>
+    <string name="below_moved_to">ย้ายไปที่ %1$s แล้ว</string>
+    <string name="below_moved_out_n">กลับไปที่คลังแล้ว: %1$d</string>
+    <string name="below_bin">ถังขยะ</string>
+    <string name="below_bin_line">ของในถังขยะจะหายไปถาวรหลัง 30 วัน</string>
+    <string name="below_binned">อยู่ในถังขยะ 30 วัน</string>
+    <string name="below_put_back">ใส่คืน</string>
+    <string name="below_delete_forever">ลบถาวร</string>
+    <string name="below_empty_bin">ล้างถังขยะ</string>
+    <string name="below_save_copy">บันทึกสำเนาที่ล็อกไว้</string>
+    <string name="below_open_copy">เปิดสำเนาที่ล็อกไว้</string>
+    <string name="below_saving_copy">กำลังบันทึกสำเนาที่ล็อกไว้</string>
+    <string name="below_copy_saved">บันทึกสำเนาที่ล็อกไว้แล้ว เปิดได้ด้วยรูปกุญแจของโฟลเดอร์นี้เท่านั้น</string>
+    <string name="below_copy_opened">นำกลับจากสำเนาแล้ว: %1$d</string>
+    <string name="below_copy_other_key">สำเนานี้ล็อกด้วยรูปกุญแจอื่น</string>
+    <string name="below_copy_cant">Siphon เปิดไฟล์นี้เป็นสำเนาที่ล็อกไว้ไม่ได้</string>
+    <string name="below_key_missing">ไม่มีรูปกุญแจอยู่ในโทรศัพท์เครื่องนี้</string>
+    <string name="below_edited_stay">สำเนาที่แก้ไขแล้วและข้อมูลสำรองบนคลาวด์ยังอยู่ที่เดิม</string>
 </resources>

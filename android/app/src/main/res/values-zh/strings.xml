@@ -916,4 +916,27 @@
     <string name="below_off">关闭</string>
     <string name="below_off_first">要关闭，先把文件夹里的东西都移出来</string>
     <string name="below_unlock">打开文件夹</string>
+    <string name="below_newest">最新的在前</string>
+    <string name="below_largest">最大的在前</string>
+    <string name="below_take_out">拿出来</string>
+    <string name="below_move_to">移到</string>
+    <string name="below_new_album">新相册</string>
+    <string name="below_no_album">不放相册</string>
+    <string name="below_moved_to">已移到%1$s</string>
+    <string name="below_moved_out_n">已放回媒体库：%1$d</string>
+    <string name="below_bin">回收站</string>
+    <string name="below_bin_line">回收站里的东西 30 天后会彻底删除</string>
+    <string name="below_binned">在回收站里放 30 天</string>
+    <string name="below_put_back">放回去</string>
+    <string name="below_delete_forever">彻底删除</string>
+    <string name="below_empty_bin">清空回收站</string>
+    <string name="below_save_copy">保存上锁的副本</string>
+    <string name="below_open_copy">打开上锁的副本</string>
+    <string name="below_saving_copy">正在保存上锁的副本</string>
+    <string name="below_copy_saved">上锁的副本已保存。只有这个文件夹的钥匙图片能打开它</string>
+    <string name="below_copy_opened">已从副本找回：%1$d</string>
+    <string name="below_copy_other_key">这个副本是用另一张钥匙图片锁上的</string>
+    <string name="below_copy_cant">Siphon 无法把它当作上锁的副本打开</string>
+    <string name="below_key_missing">钥匙图片不在这台手机上</string>
+    <string name="below_edited_stay">编辑过的副本和云端备份会留在原处</string>
 </resources>

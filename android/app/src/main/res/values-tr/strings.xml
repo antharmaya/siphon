@@ -932,4 +932,27 @@
     <string name="below_off">Kapat</string>
     <string name="below_off_first">Kapatmak için önce klasördeki her şeyi çıkar</string>
     <string name="below_unlock">Klasörü aç</string>
+    <string name="below_newest">Önce en yeniler</string>
+    <string name="below_largest">Önce en büyükler</string>
+    <string name="below_take_out">Çıkar</string>
+    <string name="below_move_to">Şuraya taşı</string>
+    <string name="below_new_album">Yeni albüm</string>
+    <string name="below_no_album">Albüm yok</string>
+    <string name="below_moved_to">%1$s albümüne taşındı</string>
+    <string name="below_moved_out_n">Kitaplığa döndü: %1$d</string>
+    <string name="below_bin">Çöp kutusu</string>
+    <string name="below_bin_line">Çöp kutusundakiler 30 gün sonra tamamen silinir</string>
+    <string name="below_binned">30 gün çöp kutusunda</string>
+    <string name="below_put_back">Geri koy</string>
+    <string name="below_delete_forever">Tamamen sil</string>
+    <string name="below_empty_bin">Çöp kutusunu boşalt</string>
+    <string name="below_save_copy">Kilitli kopya kaydet</string>
+    <string name="below_open_copy">Kilitli kopya aç</string>
+    <string name="below_saving_copy">Kilitli kopya kaydediliyor</string>
+    <string name="below_copy_saved">Kilitli kopya kaydedildi. Onu yalnızca bu klasörün anahtar resmi açar</string>
+    <string name="below_copy_opened">Kopyadan geri geldi: %1$d</string>
+    <string name="below_copy_other_key">Bu kopya başka bir anahtar resimle kilitlenmiş</string>
+    <string name="below_copy_cant">Siphon bunu kilitli kopya olarak açamıyor</string>
+    <string name="below_key_missing">Anahtar resim bu telefonda yok</string>
+    <string name="below_edited_stay">Düzenlenmiş kopyalar ve buluttaki yedekler yerinde kalır</string>
 </resources>

@@ -932,4 +932,27 @@
     <string name="below_off">بند کریں</string>
     <string name="below_off_first">بند کرنے کے لیے پہلے فولڈر سے سب کچھ نکالیں</string>
     <string name="below_unlock">فولڈر کھولیں</string>
+    <string name="below_newest">نئے پہلے</string>
+    <string name="below_largest">بڑے پہلے</string>
+    <string name="below_take_out">باہر نکالیں</string>
+    <string name="below_move_to">یہاں لے جائیں</string>
+    <string name="below_new_album">نیا البم</string>
+    <string name="below_no_album">کوئی البم نہیں</string>
+    <string name="below_moved_to">%1$s میں لے گئے</string>
+    <string name="below_moved_out_n">لائبریری میں واپس: %1$d</string>
+    <string name="below_bin">بِن</string>
+    <string name="below_bin_line">بِن کی چیزیں 30 دن بعد ہمیشہ کے لیے چلی جاتی ہیں</string>
+    <string name="below_binned">30 دن کے لیے بِن میں</string>
+    <string name="below_put_back">واپس رکھیں</string>
+    <string name="below_delete_forever">ہمیشہ کے لیے ڈیلیٹ کریں</string>
+    <string name="below_empty_bin">بِن خالی کریں</string>
+    <string name="below_save_copy">تالے والی کاپی سیو کریں</string>
+    <string name="below_open_copy">تالے والی کاپی کھولیں</string>
+    <string name="below_saving_copy">تالے والی کاپی سیو ہو رہی ہے</string>
+    <string name="below_copy_saved">تالے والی کاپی سیو ہو گئی۔ اسے صرف اس فولڈر کی چابی والی تصویر کھولتی ہے</string>
+    <string name="below_copy_opened">کاپی سے واپس آئے: %1$d</string>
+    <string name="below_copy_other_key">یہ کاپی کسی اور چابی والی تصویر سے بند ہے</string>
+    <string name="below_copy_cant">Siphon اسے تالے والی کاپی کے طور پر نہیں کھول پا رہا</string>
+    <string name="below_key_missing">چابی والی تصویر اس فون پر نہیں ہے</string>
+    <string name="below_edited_stay">ایڈٹ کی ہوئی کاپیاں اور کلاؤڈ بیک اپ جہاں تھے وہیں رہتے ہیں</string>
 </resources>

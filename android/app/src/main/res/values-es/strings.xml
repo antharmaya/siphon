@@ -948,4 +948,27 @@
     <string name="below_off">Desactivar</string>
     <string name="below_off_first">Para desactivarla, primero saca todo de la carpeta</string>
     <string name="below_unlock">Abrir la carpeta</string>
+    <string name="below_newest">Lo más nuevo primero</string>
+    <string name="below_largest">Lo más grande primero</string>
+    <string name="below_take_out">Sacar</string>
+    <string name="below_move_to">Mover a</string>
+    <string name="below_new_album">Álbum nuevo</string>
+    <string name="below_no_album">Sin álbum</string>
+    <string name="below_moved_to">Movido a %1$s</string>
+    <string name="below_moved_out_n">De vuelta en tu biblioteca: %1$d</string>
+    <string name="below_bin">Papelera</string>
+    <string name="below_bin_line">Lo que está en la papelera se borra para siempre a los 30 días</string>
+    <string name="below_binned">En la papelera durante 30 días</string>
+    <string name="below_put_back">Devolver</string>
+    <string name="below_delete_forever">Borrar para siempre</string>
+    <string name="below_empty_bin">Vaciar la papelera</string>
+    <string name="below_save_copy">Guardar una copia con llave</string>
+    <string name="below_open_copy">Abrir una copia con llave</string>
+    <string name="below_saving_copy">Guardando una copia con llave</string>
+    <string name="below_copy_saved">Copia con llave guardada. Solo la imagen llave de esta carpeta la abre</string>
+    <string name="below_copy_opened">Recuperado de la copia: %1$d</string>
+    <string name="below_copy_other_key">Esta copia se cerró con otra imagen llave</string>
+    <string name="below_copy_cant">Siphon no puede abrir esto como copia con llave</string>
+    <string name="below_key_missing">La imagen llave no está en este teléfono</string>
+    <string name="below_edited_stay">Las copias editadas y las copias de seguridad en la nube se quedan donde estaban</string>
 </resources>

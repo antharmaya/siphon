@@ -932,4 +932,27 @@
     <string name="below_off">Ausschalten</string>
     <string name="below_off_first">Zum Ausschalten erst alles aus dem Ordner holen</string>
     <string name="below_unlock">Ordner öffnen</string>
+    <string name="below_newest">Neueste zuerst</string>
+    <string name="below_largest">Größte zuerst</string>
+    <string name="below_take_out">Rausholen</string>
+    <string name="below_move_to">Verschieben nach</string>
+    <string name="below_new_album">Neues Album</string>
+    <string name="below_no_album">Kein Album</string>
+    <string name="below_moved_to">Verschoben nach %1$s</string>
+    <string name="below_moved_out_n">Zurück in der Bibliothek: %1$d</string>
+    <string name="below_bin">Papierkorb</string>
+    <string name="below_bin_line">Was im Papierkorb liegt, ist nach 30 Tagen endgültig weg</string>
+    <string name="below_binned">30 Tage im Papierkorb</string>
+    <string name="below_put_back">Zurücklegen</string>
+    <string name="below_delete_forever">Endgültig löschen</string>
+    <string name="below_empty_bin">Papierkorb leeren</string>
+    <string name="below_save_copy">Verschlossene Kopie speichern</string>
+    <string name="below_open_copy">Verschlossene Kopie öffnen</string>
+    <string name="below_saving_copy">Verschlossene Kopie wird gespeichert</string>
+    <string name="below_copy_saved">Verschlossene Kopie gespeichert. Nur das Schlüsselbild dieses Ordners öffnet sie</string>
+    <string name="below_copy_opened">Aus der Kopie zurückgeholt: %1$d</string>
+    <string name="below_copy_other_key">Diese Kopie wurde mit einem anderen Schlüsselbild verschlossen</string>
+    <string name="below_copy_cant">Siphon kann das nicht als verschlossene Kopie öffnen</string>
+    <string name="below_key_missing">Das Schlüsselbild ist nicht auf diesem Handy</string>
+    <string name="below_edited_stay">Bearbeitete Kopien und Cloud-Backups bleiben, wo sie waren</string>
 </resources>

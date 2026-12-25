@@ -948,4 +948,27 @@
     <string name="below_off">Desligar</string>
     <string name="below_off_first">Para desligar, tire tudo da pasta antes</string>
     <string name="below_unlock">Abrir a pasta</string>
+    <string name="below_newest">Mais novos primeiro</string>
+    <string name="below_largest">Maiores primeiro</string>
+    <string name="below_take_out">Tirar</string>
+    <string name="below_move_to">Mover para</string>
+    <string name="below_new_album">Novo álbum</string>
+    <string name="below_no_album">Sem álbum</string>
+    <string name="below_moved_to">Movido para %1$s</string>
+    <string name="below_moved_out_n">De volta na biblioteca: %1$d</string>
+    <string name="below_bin">Lixeira</string>
+    <string name="below_bin_line">O que está na lixeira some de vez depois de 30 dias</string>
+    <string name="below_binned">Na lixeira por 30 dias</string>
+    <string name="below_put_back">Devolver</string>
+    <string name="below_delete_forever">Apagar de vez</string>
+    <string name="below_empty_bin">Esvaziar a lixeira</string>
+    <string name="below_save_copy">Salvar uma cópia trancada</string>
+    <string name="below_open_copy">Abrir uma cópia trancada</string>
+    <string name="below_saving_copy">Salvando uma cópia trancada</string>
+    <string name="below_copy_saved">Cópia trancada salva. Só a imagem-chave desta pasta abre ela</string>
+    <string name="below_copy_opened">Trazido de volta da cópia: %1$d</string>
+    <string name="below_copy_other_key">Esta cópia foi trancada com outra imagem-chave</string>
+    <string name="below_copy_cant">O Siphon não consegue abrir isso como cópia trancada</string>
+    <string name="below_key_missing">A imagem-chave não está neste celular</string>
+    <string name="below_edited_stay">Cópias editadas e backups na nuvem ficam onde estavam</string>
 </resources>

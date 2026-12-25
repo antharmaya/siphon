@@ -932,4 +932,27 @@
     <string name="below_off">அணைக்கவும்</string>
     <string name="below_off_first">அணைக்க, முதலில் கோப்புறையில் உள்ள அனைத்தையும் வெளியே எடுங்கள்</string>
     <string name="below_unlock">கோப்புறையைத் திற</string>
+    <string name="below_newest">புதியவை முதலில்</string>
+    <string name="below_largest">பெரியவை முதலில்</string>
+    <string name="below_take_out">வெளியே எடு</string>
+    <string name="below_move_to">இங்கு நகர்த்து</string>
+    <string name="below_new_album">புதிய ஆல்பம்</string>
+    <string name="below_no_album">ஆல்பம் வேண்டாம்</string>
+    <string name="below_moved_to">%1$s-க்கு நகர்த்தப்பட்டது</string>
+    <string name="below_moved_out_n">லைப்ரரிக்குத் திரும்பியவை: %1$d</string>
+    <string name="below_bin">குப்பை</string>
+    <string name="below_bin_line">குப்பையில் உள்ளவை 30 நாட்களுக்குப் பிறகு நிரந்தரமாகப் போகும்</string>
+    <string name="below_binned">30 நாட்கள் குப்பையில்</string>
+    <string name="below_put_back">திரும்ப வை</string>
+    <string name="below_delete_forever">நிரந்தரமாக நீக்கு</string>
+    <string name="below_empty_bin">குப்பையைக் காலி செய்</string>
+    <string name="below_save_copy">பூட்டிய நகலைச் சேமி</string>
+    <string name="below_open_copy">பூட்டிய நகலைத் திற</string>
+    <string name="below_saving_copy">பூட்டிய நகல் சேமிக்கப்படுகிறது</string>
+    <string name="below_copy_saved">பூட்டிய நகல் சேமிக்கப்பட்டது. இந்த ஃபோல்டரின் சாவிப் படம் மட்டுமே இதைத் திறக்கும்</string>
+    <string name="below_copy_opened">நகலிலிருந்து திரும்பியவை: %1$d</string>
+    <string name="below_copy_other_key">இந்த நகல் வேறொரு சாவிப் படத்தால் பூட்டப்பட்டது</string>
+    <string name="below_copy_cant">இதைப் பூட்டிய நகலாக Siphon-ஆல் திறக்க முடியவில்லை</string>
+    <string name="below_key_missing">சாவிப் படம் இந்த ஃபோனில் இல்லை</string>
+    <string name="below_edited_stay">திருத்திய நகல்களும் கிளவுட் பேக்கப்களும் இருந்த இடத்திலேயே இருக்கும்</string>
 </resources>

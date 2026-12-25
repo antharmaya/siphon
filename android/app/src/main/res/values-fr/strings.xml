@@ -948,4 +948,27 @@
     <string name="below_off">Désactiver</string>
     <string name="below_off_first">Pour le désactiver, sors d\'abord tout du dossier</string>
     <string name="below_unlock">Ouvrir le dossier</string>
+    <string name="below_newest">Les plus récents d\'abord</string>
+    <string name="below_largest">Les plus lourds d\'abord</string>
+    <string name="below_take_out">Sortir</string>
+    <string name="below_move_to">Déplacer vers</string>
+    <string name="below_new_album">Nouvel album</string>
+    <string name="below_no_album">Aucun album</string>
+    <string name="below_moved_to">Déplacé vers %1$s</string>
+    <string name="below_moved_out_n">De retour dans ta bibliothèque : %1$d</string>
+    <string name="below_bin">Corbeille</string>
+    <string name="below_bin_line">Ce qui est dans la corbeille part pour de bon au bout de 30 jours</string>
+    <string name="below_binned">Dans la corbeille pendant 30 jours</string>
+    <string name="below_put_back">Remettre</string>
+    <string name="below_delete_forever">Supprimer pour de bon</string>
+    <string name="below_empty_bin">Vider la corbeille</string>
+    <string name="below_save_copy">Enregistrer une copie verrouillée</string>
+    <string name="below_open_copy">Ouvrir une copie verrouillée</string>
+    <string name="below_saving_copy">Enregistrement d\'une copie verrouillée</string>
+    <string name="below_copy_saved">Copie verrouillée enregistrée. Seule l\'image-clé de ce dossier l\'ouvre</string>
+    <string name="below_copy_opened">Récupéré depuis la copie : %1$d</string>
+    <string name="below_copy_other_key">Cette copie a été verrouillée avec une autre image-clé</string>
+    <string name="below_copy_cant">Siphon ne peut pas ouvrir ceci comme copie verrouillée</string>
+    <string name="below_key_missing">L\'image-clé n\'est pas sur ce téléphone</string>
+    <string name="below_edited_stay">Les copies modifiées et les sauvegardes dans le cloud restent où elles étaient</string>
 </resources>

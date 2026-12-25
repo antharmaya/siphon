@@ -916,4 +916,27 @@
     <string name="below_off">オフにする</string>
     <string name="below_off_first">オフにするには、まずフォルダの中身をすべて出してください</string>
     <string name="below_unlock">フォルダを開く</string>
+    <string name="below_newest">新しい順</string>
+    <string name="below_largest">大きい順</string>
+    <string name="below_take_out">取り出す</string>
+    <string name="below_move_to">移動</string>
+    <string name="below_new_album">新しいアルバム</string>
+    <string name="below_no_album">アルバムなし</string>
+    <string name="below_moved_to">%1$sに移動しました</string>
+    <string name="below_moved_out_n">ライブラリに戻しました：%1$d件</string>
+    <string name="below_bin">ゴミ箱</string>
+    <string name="below_bin_line">ゴミ箱の中身は30日後に完全に消えます</string>
+    <string name="below_binned">30日間ゴミ箱に入れました</string>
+    <string name="below_put_back">元に戻す</string>
+    <string name="below_delete_forever">完全に削除</string>
+    <string name="below_empty_bin">ゴミ箱を空にする</string>
+    <string name="below_save_copy">鍵付きコピーを保存</string>
+    <string name="below_open_copy">鍵付きコピーを開く</string>
+    <string name="below_saving_copy">鍵付きコピーを保存しています</string>
+    <string name="below_copy_saved">鍵付きコピーを保存しました。このフォルダの鍵の写真でしか開けません</string>
+    <string name="below_copy_opened">コピーから戻しました：%1$d件</string>
+    <string name="below_copy_other_key">このコピーは別の鍵の写真でロックされています</string>
+    <string name="below_copy_cant">鍵付きコピーとして開けませんでした</string>
+    <string name="below_key_missing">鍵の写真がこのスマホにありません</string>
+    <string name="below_edited_stay">編集したコピーやクラウドのバックアップは元の場所に残ります</string>
 </resources>

@@ -56,7 +56,7 @@ class LanguagesTest {
 
     @After fun english() = Words.use(EnglishWords())
 
-    private val screens = listOf("home", "empty", "job", "failed", "saved", "group", "look", "doubted", "list", "connections", "pair", "library", "folders", "no-folders", "folder") + SettingsPart.entries.map { "set-${it.name.lowercase()}" }
+    private val screens = listOf("home", "empty", "job", "failed", "saved", "group", "look", "doubted", "list", "connections", "pair", "library", "folders", "no-folders", "folder", "below", "below-pick", "below-bin") + SettingsPart.entries.map { "set-${it.name.lowercase()}" }
 
     private val onPhone get() = List(26) { n ->
         val film = n % 3 == 0
@@ -81,6 +81,12 @@ class LanguagesTest {
         "folders" -> com.antharmaya.siphon.ui.app.LibraryScreen(made.items, made.prefs, androidx.compose.foundation.lazy.grid.rememberLazyGridState(), {}, {}, phone = com.antharmaya.siphon.ui.app.PhoneSide(true, {}) { q, cols -> com.antharmaya.siphon.ui.app.PhoneFolders(onPhone, com.antharmaya.siphon.data.PhoneGallery.May.SOME, q, cols, {}) {} }) { _, _ -> }
         "no-folders" -> com.antharmaya.siphon.ui.app.LibraryScreen(made.items, made.prefs, androidx.compose.foundation.lazy.grid.rememberLazyGridState(), {}, {}, phone = com.antharmaya.siphon.ui.app.PhoneSide(true, {}) { q, cols -> com.antharmaya.siphon.ui.app.PhoneFolders(emptyList(), com.antharmaya.siphon.data.PhoneGallery.May.NONE, q, cols, {}) {} }) { _, _ -> }
         "folder" -> com.antharmaya.siphon.ui.app.AlbumScreen(com.antharmaya.siphon.data.PhoneGallery.albums(onPhone)[2], made.prefs, {}, { _, _ -> }) {}
+        "below", "below-pick", "below-bin" -> {
+            val inside = onPhone.take(9).mapIndexed { n, i -> i.copy(uri = "file:///below/p$n", folder = listOf("Trips", null, "Family", null)[n % 4]) }
+            val bin = onPhone.drop(9).take(3).mapIndexed { n, i -> i.copy(uri = "file:///below-bin/p$n", folder = null) }
+            com.antharmaya.siphon.ui.app.BelowScreen(inside, bin, 3, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {},
+                pickedAtFirst = when (name) { "below-pick" -> inside.take(2).map { it.uri }.toSet(); "below-bin" -> setOf(bin[0].uri); else -> emptySet() }, binAtFirst = name == "below-bin")
+        }
         else -> SettingsScreen(Look(motion = Motion.STILL), {}, made.prefs, listOf(made.arriving, made.saved[0]), "yt-dlp 2026.12.12", false, {}, {}, {}, {}, {}, SettingsPart.entries.first { name == "set-${it.name.lowercase()}" })
     }
 
