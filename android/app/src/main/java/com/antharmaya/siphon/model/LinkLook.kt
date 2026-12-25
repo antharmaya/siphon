@@ -69,7 +69,7 @@ sealed class LinkLook {
 
 /** One thing an [LinkLook.Offer] holds: what it is, in words, and what taking it means. [url] is what gets downloaded, [referer] the page it sits on when that has to be said. */
 data class Option(val kind: Kind, val name: String, val line: String, val url: String, val look: LinkLook, val referer: String? = null) {
-    enum class Kind { PROJECT, APP, FILES, FILE, PICTURES, VIDEO, SONG }
+    enum class Kind { PROJECT, APP, FILES, FILE, PICTURES, VIDEO, SONG, PAGE }
 }
 
 /** One picture or video of a [LinkLook.Post]: [url] is the file, [picture] something small to show. */

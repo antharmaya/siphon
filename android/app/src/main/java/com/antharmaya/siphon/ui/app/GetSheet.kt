@@ -230,7 +230,7 @@ fun GetSheet(
             if (quick.clip) SegBar(listOf(false to say(R.string.video), true to say(R.string.just_sound)), audio, { audio = it })
             if (rows == null && !awaits) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 MainButton(quick.button, { get(quick) }, Modifier.weight(1f))
-                if (quick.options != null && !quick.keeps) RoundButton(R.drawable.ph_sliders_horizontal, say(R.string.more_choices), { if ((offer?.options?.size ?: 0) > 1) all = true else leave { onApp(look) } }, bg = Night.PanelHigh, size = 60.dp)
+                if (quick.options != null && (!quick.keeps || (offer?.options?.size ?: 0) > 1)) RoundButton(R.drawable.ph_sliders_horizontal, say(R.string.more_choices), { if ((offer?.options?.size ?: 0) > 1) all = true else leave { onApp(look) } }, bg = Night.PanelHigh, size = 60.dp)
             }
             // A page and nothing else: kept as a PDF by the one tap above; Text or Picture one tap before it; the page itself below.
             if (quick.keeps && rows == null && !awaits) Column(Modifier.fillMaxWidth()) {

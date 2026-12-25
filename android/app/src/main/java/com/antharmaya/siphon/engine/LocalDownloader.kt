@@ -6,6 +6,7 @@ import com.antharmaya.siphon.model.say
 import com.antharmaya.siphon.model.sayMany
 import com.antharmaya.siphon.model.sayThings
 import android.content.Context
+import com.antharmaya.siphon.engine.page.Prose
 import com.antharmaya.siphon.engine.sites.Address
 import com.antharmaya.siphon.engine.sites.HttpWeb
 import com.antharmaya.siphon.engine.sites.Magnets
@@ -316,7 +317,9 @@ class LocalDownloader(
         val seen = if (plain) null else runCatching { page.get(45, TimeUnit.SECONDS) }.getOrNull()
         // The page itself isn't there: said now, and nothing is taken from the site's "not found" page.
         if (seen == null && video is LinkLook.Unknown) eye.lost(url)?.let { return LinkLook.Gone(lostPage(it)) }
-        val wall = seen != null && PagePeek.isWall(seen.title, seen.url, url)
+        // A page full of its own writing is no sign-in wall, even when its title is only the site's name.
+        val wall = seen != null && PagePeek.isWall(seen.title, seen.url, url) && !Prose.isArticle(seen.html)
+        if (com.antharmaya.siphon.BuildConfig.DEBUG && seen != null) android.util.Log.i("SiphonPage", "look ${seen.url} title=${seen.title} words=${Prose.words(seen.html)} wall=$wall video=${video::class.simpleName}")
         // An album: its cards lead to the files, and all the page itself shows is their small pictures.
         if (seen != null && !wall && (video !is LinkLook.Single || generic)) Wall.read(seen.html)?.let { w -> album(url, w, cap) { lookId in leftLooks } }?.let { return it.look(seen.title) }
         // The page of one thing, with a player: the thing is what the player plays, not the still in front of it.
@@ -609,7 +612,10 @@ class LocalDownloader(
     /** Everything worth taking from a page: its video, its pictures, its files. One kind is shown as itself. [html]: the page as it stands in the browser, and [at] where it stood. */
     fun offer(url: String, html: String?, title: String?, video: LinkLook.Single?, at: String = url, inFrames: List<Option> = emptyList()): LinkLook? {
         val held = contents(url, html, at) ?: if (inFrames.isEmpty()) return null else PageContents.Found(emptyList(), emptyList(), emptyList())
+        // Mostly writing: the page itself is what is wanted, first unless it plays something; what it links to is one tap away.
+        val page = if (html != null && Prose.isArticle(html)) Option(Option.Kind.PAGE, say(R.string.keep_page), say(R.string.a_page), url, LinkLook.Empty) else null
         val options = buildList {
+            if (page != null && inFrames.isEmpty() && video == null) add(page)
             addAll(inFrames)
             if (video != null) add(Option(Option.Kind.VIDEO, say(R.string.opt_video), LinkLooks.formatDuration(video.durationSec).ifEmpty { say(R.string.opt_picture_sound) }, url, video))
             if (held.pictures.isNotEmpty()) add(Option(Option.Kind.PICTURES, if (held.pictures.size == 1) say(R.string.opt_picture) else say(R.string.opt_pictures), if (held.pictures.size == 1) say(R.string.opt_one_shown) else say(R.string.opt_all_largest, held.pictures.size), url, LinkLook.Post(title, held.pictures.map { Piece(it, it) }, declared = true)))
@@ -618,6 +624,7 @@ class LocalDownloader(
             if (held.files.isNotEmpty()) add(Option(Option.Kind.FILES, if (held.files.size == 1) say(R.string.opt_file) else say(R.string.opt_files), if (held.files.size == 1) held.files[0].second else sayThings("files", held.files.size), if (held.files.size == 1) held.files[0].first else url,
                 held.files.singleOrNull()?.let { (u, n) -> if (Magnets.isOne(u)) null else LinkLook.File(n, Names.mime(n), null) }
                     ?: LinkLook.Collection(title, null, held.files.mapIndexed { i, (u, n) -> LinkLook.Entry(i + 1, u, n, null, url.takeIf { !Magnets.isOne(u) }) }, false, null, "files")))
+            if (page != null && (inFrames.isNotEmpty() || video != null)) add(page)
         }
         return when {
             options.isEmpty() -> null

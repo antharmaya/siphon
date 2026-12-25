@@ -382,7 +382,7 @@ private fun Offers(options: List<Option>, taken: Int, onPick: (Int) -> Unit) = C
         val on = i == taken
         Tap({ onPick(i) }, Modifier.fillMaxWidth().semantics { selected = on; role = Role.RadioButton }) {
             Row(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(if (on) Night.PanelHigh else Night.Panel).then(if (on) Modifier.border(2.dp, accent, rounded(24.dp)) else Modifier).padding(16.dp, 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                Ic(when (o.kind) { Option.Kind.PROJECT -> R.drawable.ph_folder_simple; Option.Kind.APP -> R.drawable.ph_package; Option.Kind.FILES -> R.drawable.ph_files; Option.Kind.FILE -> R.drawable.ph_file; Option.Kind.PICTURES -> R.drawable.ph_images_square; Option.Kind.VIDEO -> R.drawable.ph_play; Option.Kind.SONG -> R.drawable.ph_music_note }, null, 26.dp, if (on) accent else Night.Muted)
+                Ic(when (o.kind) { Option.Kind.PROJECT -> R.drawable.ph_folder_simple; Option.Kind.APP -> R.drawable.ph_package; Option.Kind.FILES -> R.drawable.ph_files; Option.Kind.FILE -> R.drawable.ph_file; Option.Kind.PICTURES -> R.drawable.ph_images_square; Option.Kind.VIDEO -> R.drawable.ph_play; Option.Kind.SONG -> R.drawable.ph_music_note; Option.Kind.PAGE -> R.drawable.ph_file_text }, null, 26.dp, if (on) accent else Night.Muted)
                 Column(Modifier.weight(1f)) {
                     Text(o.name, color = Night.Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Say(o.line, size = 14.5.sp, maxLines = 2)
