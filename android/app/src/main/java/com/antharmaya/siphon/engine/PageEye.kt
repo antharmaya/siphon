@@ -98,9 +98,10 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
         val sight = AtomicReference<Sight?>()
         return try {
             onMain({ sight.get()?.close() }) { sight.set(open(url, signedIn)) }
-            val s = sight.get() ?: return null
-            if (!settle(s, until, 12, isCancelled)) return null
-            if (s.fault.get() != 0) { lost[url] = s.fault.get(); return null }
+            val s = sight.get() ?: return null.also { why("didn't open") }
+            // A page kept to read waits for its writing: some first stand still for seconds as an empty frame with a logo.
+            if (!settle(s, until, 16, isCancelled, WRITING)) return null.also { why("never settled") }
+            if (s.fault.get() != 0) { lost[url] = s.fault.get(); return null.also { why("answered ${s.fault.get()}") } }
             for (i in 1..SCREENS) {
                 if (isCancelled()) return null
                 if (System.nanoTime() > until || ask(s, "(()=>{const e=document.scrollingElement;if(!e)return'end';const b=e.scrollTop;e.scrollTop=b+innerHeight*.9;return e.scrollTop>b?'on':'end'})()") != "on") break
@@ -108,27 +109,30 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
             }
             ask(s, "(()=>{const e=document.scrollingElement;if(e)e.scrollTop=0;return''})()")
             Thread.sleep(400)
-            if (isCancelled()) null else read(Sheet(s.view, s.gone))
+            if (isCancelled()) null else read(Sheet(s.view, s.gone)).also { if (it == null) why("gave nothing to read") }
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt(); null
-        } catch (_: Exception) {
-            null
+        } catch (e: Exception) {
+            null.also { why("$e") }
         } catch (_: OutOfMemoryError) {
-            null
+            null.also { why("ran out of memory") }
         } finally {
             sight.get()?.let { s -> main.post { s.close() } }
             one.release()
         }
     }
 
+    /** In the test app only: why a studied page gave nothing, for the log. */
+    private fun why(said: String) { if (com.antharmaya.siphon.BuildConfig.DEBUG) android.util.Log.i("SiphonPage", said) }
+
     /** Waits until the page stands still. A page can do that for a while as an empty frame: without a picture yet, it gets [rounds]. False when it was cancelled. */
-    private fun settle(s: Sight, until: Long, rounds: Int, isCancelled: () -> Boolean): Boolean {
+    private fun settle(s: Sight, until: Long, rounds: Int, isCancelled: () -> Boolean, probe: String = SIZE): Boolean {
         var last = ""
         var still = 0
         while (!s.gone.get() && System.nanoTime() < until && still < (if (last.isEmpty() || last.startsWith("ready 0")) rounds else 2)) {
             Thread.sleep(450)
             if (isCancelled()) return false
-            val now = ask(s, SIZE) ?: continue
+            val now = ask(s, probe) ?: continue
             if (!now.startsWith("ready")) continue
             still = if (now == last) still + 1 else 0
             last = now
@@ -294,6 +298,8 @@ class PageEye(private val context: Context, private val guard: NetGuard, private
         const val SCREENS = 14
         const val LONGEST_S = 22L
         const val FIND_S = 45L
+        /** As [SIZE], but "ready 0" until the page shows some writing of its own. */
+        const val WRITING = "document.readyState==='loading'?'wait':'ready '+((document.body&&document.body.innerText.length>=400)?1:0)+' '+[...document.images].filter(i=>i.naturalWidth>=240&&i.naturalHeight>=100).length+' '+document.title.length+' '+Math.round(document.documentElement.outerHTML.length/2000)"
         const val SIZE = "document.readyState==='loading'?'wait':'ready '+[...document.images].filter(i=>i.naturalWidth>=240&&i.naturalHeight>=100).length+' '+document.title.length+' '+Math.round(document.documentElement.outerHTML.length/2000)"
         val TAKE = """
             (()=>{

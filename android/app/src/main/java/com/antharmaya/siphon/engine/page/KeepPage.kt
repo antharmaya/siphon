@@ -68,7 +68,8 @@ class KeepPage(private val context: Context, private val eye: PageEye, private v
     } catch (e: InterruptedException) {
         Thread.currentThread().interrupt()
         Result.Failed(say(R.string.paused))
-    } catch (_: Throwable) {
+    } catch (e: Throwable) {
+        if (com.antharmaya.siphon.BuildConfig.DEBUG) android.util.Log.i("SiphonPage", "keeping failed", e)
         Result.Failed(say(R.string.err_keep_save))
     }
 
@@ -129,7 +130,11 @@ class KeepPage(private val context: Context, private val eye: PageEye, private v
     }
 
     /** Readability (and Turndown for Markdown) inside the page as it stands. */
-    private fun read(sheet: Sheet, url: String, markdown: Boolean): Article? = Article.of(sheet.ask(script(context, markdown), 25), url)
+    private fun read(sheet: Sheet, url: String, markdown: Boolean): Article? {
+        val began = System.currentTimeMillis()
+        val said = sheet.ask(script(context, markdown), 25)
+        return Article.of(said, url).also { if (it == null && com.antharmaya.siphon.BuildConfig.DEBUG) android.util.Log.i("SiphonPage", "read in ${System.currentTimeMillis() - began} ms, ${said?.length}: ${said?.take(600)}") }
+    }
 
     /**
      * A copy kept again as [what], from the reader: its pictures are already inside it. A picture of the copy is what
@@ -188,7 +193,7 @@ class KeepPage(private val context: Context, private val eye: PageEye, private v
         /** Everything keep.js needs, in one function that leaves nothing on the page; it answers with JSON text. */
         fun script(context: Context, markdown: Boolean): String {
             val parts = listOf("readability.js") + (if (markdown) listOf("turndown.js", "turndown-gfm.js") else emptyList()) + "keep.js"
-            return "(function(){" + parts.joinToString("\n;\n") { asset(context, it) } + "\n;return siphonKeep({markdown:$markdown})})()"
+            return "(function(){" + parts.joinToString("\n;\n") { asset(context, it) } + "\n;try{return siphonKeep({markdown:$markdown})}catch(e){return JSON.stringify({error:String(e&&e.stack||e).slice(0,600)})}})()"
         }
 
         /** Turndown over a readable copy's writing, each picture by the address it came from rather than its bytes. */

@@ -24,10 +24,11 @@ function siphonKeep(want) {
 
   function absolute(u) { try { return new URL(u, location.href).href; } catch (e) { return ''; } }
 
-  // A document of its own that loads nothing and runs nothing: what is put into it stays words and tags.
-  function clean(html) {
+  // A document of its own that loads nothing and runs nothing: what is put into it stays words and tags. The article
+  // is moved in as nodes, never written in as markup, so pages that allow no markup to be written (Trusted Types) keep too.
+  function clean(node) {
     var inert = doc.implementation.createHTMLDocument('');
-    inert.body.innerHTML = html || '';
+    inert.body.appendChild(inert.importNode(node, true));
     var gone = inert.body.querySelectorAll(DROP);
     for (var i = gone.length - 1; i >= 0; i--) gone[i].remove();
     var all = inert.body.querySelectorAll('*');
@@ -49,13 +50,11 @@ function siphonKeep(want) {
       }
       if (e.tagName === 'A' && e.getAttribute('href')) e.setAttribute('href', absolute(e.getAttribute('href')) || '#');
     }
-    return inert.body.innerHTML;
+    return inert.body;
   }
 
   // Each block on a line of its own, as a person would copy it.
-  function textOf(html) {
-    var inert = doc.implementation.createHTMLDocument('');
-    inert.body.innerHTML = html;
+  function textOf(body) {
     var out = [];
     (function walk(n) {
       if (n.nodeType === 3) { out.push(n.nodeValue.replace(/\s+/g, ' ')); return; }
@@ -66,18 +65,22 @@ function siphonKeep(want) {
       if (n.tagName === 'PRE') { out.push(n.textContent); } else for (var c = n.firstChild; c; c = c.nextSibling) walk(c);
       if (n.tagName === 'TD' || n.tagName === 'TH') out.push('\t');
       if (block) out.push('\n\n');
-    })(inert.body);
+    })(body);
     return out.join('').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
 
   var art = null;
-  try { art = new Readability(doc.cloneNode(true), { charThreshold: 200 }).parse(); } catch (e) { art = null; }
-  var html = art && art.content ? clean(art.content) : '';
+  // The article comes back as its element, not as markup to be read in again.
+  var copy = doc.cloneNode(true);
+  // Writing a person can open on the page (folded sections, details) is part of what is kept.
+  copy.querySelectorAll('[hidden="until-found"]').forEach(function (e) { e.removeAttribute('hidden'); });
+  copy.querySelectorAll('details').forEach(function (e) { e.setAttribute('open', ''); });
+  try { art = new Readability(copy, { charThreshold: 200, serializer: function (el) { return el; } }).parse(); } catch (e) { art = null; }
+  var body = art && art.content ? clean(art.content) : null;
+  var html = body ? body.innerHTML : '';
   var heading = '';
-  if (html) {
-    var inert = doc.implementation.createHTMLDocument('');
-    inert.body.innerHTML = html;
-    var h = inert.body.querySelector('h1,h2,h3');
+  if (body) {
+    var h = body.querySelector('h1,h2,h3');
     heading = h ? words(h.textContent) : '';
   }
   if (!heading) { var top = doc.querySelector('main h1, article h1, h1'); heading = top ? words(top.textContent) : ''; }
@@ -94,16 +97,16 @@ function siphonKeep(want) {
     lang: (doc.documentElement.getAttribute('lang') || '').trim(),
     dir: (art && art.dir) || doc.documentElement.getAttribute('dir') || '',
     html: html,
-    text: html ? textOf(html) : '',
+    text: body ? textOf(body) : '',
     // What stands on the page as a person sees it, for when no article is found in it.
     visible: doc.body ? (doc.body.innerText || '').slice(0, 400000) : '',
     markdown: '',
   };
-  if (want && want.markdown && html && typeof TurndownService === 'function') {
+  if (want && want.markdown && body && typeof TurndownService === 'function') {
     try {
       var td = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-', emDelimiter: '*' });
       if (typeof turndownPluginGfm === 'object') td.use(turndownPluginGfm.gfm);
-      said.markdown = td.turndown(html);
+      said.markdown = td.turndown(body.cloneNode(true));
     } catch (e) { said.markdown = ''; }
   }
   return JSON.stringify(said);

@@ -179,8 +179,11 @@ object Tiles {
     /** The page's height in the view's own pixels. */
     const val HEIGHT = "(()=>{const e=document.scrollingElement||document.documentElement;return String(Math.ceil(e.scrollHeight*devicePixelRatio))})()"
 
-    /** Bars that stay on screen would be drawn on every screen: they go back to where they stand in the page. */
-    private const val STILL = "(()=>{for(const e of document.querySelectorAll('body *')){const p=getComputedStyle(e).position;if(p==='fixed'||p==='sticky')e.style.setProperty('position',p==='fixed'?'absolute':'static','important')}document.documentElement.style.scrollBehavior='auto';return''})()"
+    /**
+     * Bars that stay on screen would be drawn on every screen: they go back to where they stand in the page. Folded
+     * sections open, and writing that scrolls inside a box of the screen's size, or hides behind "read more", is let out.
+     */
+    private const val STILL = "(()=>{document.querySelectorAll('[hidden=\"until-found\"]').forEach(e=>e.removeAttribute('hidden'));document.querySelectorAll('details').forEach(e=>e.open=true);for(const e of [document.documentElement,document.body,...document.querySelectorAll('body *')]){const c=getComputedStyle(e),p=c.position;if(p==='fixed'||p==='sticky')e.style.setProperty('position',p==='fixed'?'absolute':'static','important');if(/auto|scroll|hidden/.test(c.overflowY)&&e.scrollHeight>e.clientHeight+200&&(e.clientHeight>=innerHeight*.5||e.scrollHeight>e.clientHeight*4&&e.innerText.length>1500)){for(const[k,v]of[['overflow','visible'],['height','auto'],['max-height','none']])e.style.setProperty(k,v,'important')}}document.documentElement.style.scrollBehavior='auto';return''})()"
 
     /** Draws [sheet] into files that [part] names (0, 1, ...). Empty when nothing could be drawn. Not for the main thread. */
     fun draw(sheet: Sheet, part: (Int) -> File, isCancelled: () -> Boolean = { false }): List<File> {
