@@ -170,6 +170,9 @@ adb shell dumpsys activity exit-info $app > "$out/exits.txt" 2>&1
 grep -E "reason=|description=" "$out/exits.txt" | head -20
 # 4: crash, 5: crash in native code, 6: didn't answer. An engine that can't start on an emulator isn't the app closing.
 if grep -qE "Process: $app,|>>> $app <<<" "$out/crash.txt"; then echo "--- what it said"; grep -A60 -E "Process: $app,|>>> $app <<<" "$out/crash.txt" | head -80; fell=1; fi
-if grep -A1 "process=$app reason" "$out/exits.txt" | grep -E "reason=(2|3|4|5|6|9|13) "; then fell=1; fi
-[ -e "$out/hangs" ] && fell=1
+# Only Siphon's own faults count: a crash (4), a native crash (5), not answering (6), failing to start (7) or using too
+# much (9). Android tidying up (signalled when idle, low memory, a trimmed recent task) is not one.
+if grep "process=$app reason" "$out/exits.txt" | grep -E "reason=(4|5|6|7|9) "; then echo "ANDROID SAYS SIPHON ITSELF ENDED BADLY (above)"; fell=1; fi
+[ -e "$out/hangs" ] && { echo "IT STOPPED ANSWERING: see hangs"; fell=1; }
+[ $fell = 0 ] || echo "the walk failed: the lines in capitals above say where"
 exit $fell
