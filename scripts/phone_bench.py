@@ -155,8 +155,11 @@ def phone_here(wait: int = 120) -> bool:
     return answers()
 
 
-def run(links: list[dict], apk: Path | None) -> str:
-    """Runs the list on the phone, starting the app again when it went down, and gives back what it wrote."""
+def run(links: list[dict], apk: Path | None, within: int | None = None) -> str:
+    """
+    Runs the list on the phone, starting the app again when it went down, and gives back what it wrote. With [within]
+    seconds, it stops there and gives back what came so far, rather than run past a test machine's own limit.
+    """
     adb("wait-for-device")
     if apk:
         print("putting the test app on the phone…", file=sys.stderr)
@@ -180,6 +183,9 @@ def run(links: list[dict], apk: Path | None) -> str:
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP", ok=False)
     adb("shell", "am", "start", "-W", "-n", PAGE, "--es", "run", "fresh")
     end, said, falls = time.monotonic() + sum(x.get("limit", 240) + 130 for x in links), 0, 0
+    if within:
+        end = min(end, time.monotonic() + within)
+    print(f"0 of {len(links)}", file=sys.stderr)
     while time.monotonic() < end:
         time.sleep(5)
         if not phone_here():
@@ -197,6 +203,8 @@ def run(links: list[dict], apk: Path | None) -> str:
                 break
             print("the app closed; starting it again", file=sys.stderr)
             adb("shell", "am", "start", "-W", "-n", PAGE, "--es", "run", "on")
+    else:
+        print(f"OUT OF TIME after {said} of {len(links)}: what came is kept, the rest wasn't tried", file=sys.stderr)
     return adb("shell", "cat", f"{THERE}/phone.json", ok=False) + "\n" + adb("shell", "cat", f"{THERE}/results.jsonl", ok=False)
 
 
@@ -207,6 +215,7 @@ def main() -> int:
     p.add_argument("--against", type=Path, nargs=2, metavar=("OLD", "NEW"), help="compare two runs")
     p.add_argument("--apk", type=Path, default=APK, help="the test app")
     p.add_argument("--no-install", action="store_true", help="the test app is on the phone already")
+    p.add_argument("--within", type=int, help="stop after this many seconds and show what came")
     p.add_argument("--out", type=Path, default=Path.home() / ".cache/siphon-bench", help="folder for the results (not in the repo)")
     a = p.parse_args()
     if a.against:
@@ -216,7 +225,7 @@ def main() -> int:
         print(table(*results(a.read.read_text())))
         return 0
     links = [x for f in (a.corpus or [ROOT / "eval/public-corpus.toml", ROOT / "eval/public-phone.toml"]) for x in load(f)]
-    text = run(links, None if a.no_install else a.apk)
+    text = run(links, None if a.no_install else a.apk, a.within)
     a.out.mkdir(parents=True, exist_ok=True)
     kept = a.out / f"{time.strftime('%Y-%m-%d-%H%M')}.jsonl"
     kept.write_text(text)
