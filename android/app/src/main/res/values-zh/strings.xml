@@ -962,4 +962,6 @@
     <string name="ago_3">三个月前</string>
     <string name="ago_1">一个月前</string>
     <string name="ago_line">在这几天保存的</string>
+    <string name="save_frame">保存画面</string>
+    <string name="frame_saved">画面已保存到你的媒体库</string>
 </resources>

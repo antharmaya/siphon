@@ -962,4 +962,6 @@
     <string name="ago_3">สามเดือนก่อน</string>
     <string name="ago_1">หนึ่งเดือนก่อน</string>
     <string name="ago_line">เก็บไว้ราวๆ วันนี้</string>
+    <string name="save_frame">บันทึกเฟรม</string>
+    <string name="frame_saved">บันทึกเฟรมไว้ในคลังแล้ว</string>
 </resources>

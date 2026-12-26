@@ -994,4 +994,6 @@
     <string name="ago_3">Hace tres meses</string>
     <string name="ago_1">Hace un mes</string>
     <string name="ago_line">Guardado por estas fechas</string>
+    <string name="save_frame">Guardar fotograma</string>
+    <string name="frame_saved">Fotograma guardado en tu biblioteca</string>
 </resources>

@@ -1010,4 +1010,6 @@
     <string name="ago_3">Три месяца назад</string>
     <string name="ago_1">Месяц назад</string>
     <string name="ago_line">Сохранено примерно в этот день</string>
+    <string name="save_frame">Сохранить кадр</string>
+    <string name="frame_saved">Кадр сохранён в библиотеке</string>
 </resources>

@@ -258,6 +258,8 @@ class ScreenshotTest {
     private fun belowItems() = (pics + pics + pics).mapIndexed { n, i -> i.copy(uri = "file:///below/p$n", folder = listOf("Trips", null, "Family")[n % 3]) }
     @Test fun belowTop() = shoot("below-top", photos = true) { com.antharmaya.siphon.ui.app.BelowScreen(belowItems(), emptyList(), 3, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}) }
     @Test fun belowScrolled() = shoot("below-scrolled", photos = true) { com.antharmaya.siphon.ui.app.BelowScreen(belowItems(), emptyList(), 3, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}, scrolledAtFirst = 3) }
+    // A film standing still: "Save frame" joins the row; a playing one has no such button.
+    @Test fun viewerFrame() = shoot("viewer-frame", photos = true) { ViewerScreen(items, 0, {}, {}, {}, {}, onFrame = { _, _ -> }) }
     @Test fun stillOnline() = shoot("still-online") {
         val i = items[0].copy(url = "https://a.example/v/1", way = "ytdlp")
         val g = com.antharmaya.siphon.ui.app.GoneNow()

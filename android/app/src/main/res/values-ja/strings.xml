@@ -962,4 +962,6 @@
     <string name="ago_3">3か月前</string>
     <string name="ago_1">1か月前</string>
     <string name="ago_line">この日のころに保存</string>
+    <string name="save_frame">このコマを保存</string>
+    <string name="frame_saved">コマをライブラリに保存しました</string>
 </resources>

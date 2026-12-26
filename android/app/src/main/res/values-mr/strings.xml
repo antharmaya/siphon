@@ -978,4 +978,6 @@
     <string name="ago_3">तीन महिन्यांपूर्वी</string>
     <string name="ago_1">एक महिन्यापूर्वी</string>
     <string name="ago_line">याच दिवसाच्या आसपास ठेवलेले</string>
+    <string name="save_frame">फ्रेम सेव्ह करा</string>
+    <string name="frame_saved">फ्रेम लायब्ररीत सेव्ह झाली</string>
 </resources>

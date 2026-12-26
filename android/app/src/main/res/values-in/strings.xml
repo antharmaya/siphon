@@ -962,4 +962,6 @@
     <string name="ago_3">Tiga bulan lalu</string>
     <string name="ago_1">Sebulan lalu</string>
     <string name="ago_line">Disimpan sekitar hari ini</string>
+    <string name="save_frame">Simpan bingkai</string>
+    <string name="frame_saved">Bingkai disimpan di pustaka</string>
 </resources>

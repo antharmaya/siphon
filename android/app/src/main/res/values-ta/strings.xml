@@ -978,4 +978,6 @@
     <string name="ago_3">மூன்று மாதம் முன்பு</string>
     <string name="ago_1">ஒரு மாதம் முன்பு</string>
     <string name="ago_line">இதே நாளையொட்டி வைத்தவை</string>
+    <string name="save_frame">ஃப்ரேமைச் சேமி</string>
+    <string name="frame_saved">ஃப்ரேம் லைப்ரரியில் சேமிக்கப்பட்டது</string>
 </resources>

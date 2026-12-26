@@ -331,6 +331,26 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
     /** The words inside what was kept, for searching the Library; see [TextIndex]. */
     val words: TextIndex by lazy { TextIndex(context) }
 
+    /**
+     * The picture a film shows at [atMs], kept as a photo beside it: "Night walk 1m23s.jpg". The film is not touched.
+     * Null when the phone can't take a picture of that moment.
+     */
+    suspend fun keepFrame(film: LibraryItem, atMs: Long): com.antharmaya.siphon.model.SavedFileRef? = withContext(Dispatchers.IO) {
+        runCatching {
+            val still = android.media.MediaMetadataRetriever().run {
+                try { setDataSource(context, android.net.Uri.parse(film.uri)); getFrameAtTime(atMs * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST) } finally { release() }
+            } ?: return@runCatching null
+            val draft = java.io.File(context.cacheDir, "frame-${System.nanoTime()}.jpg")
+            try {
+                draft.outputStream().use { still.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it) }
+                still.recycle()
+                val s = atMs / 1000
+                val at = if (s >= 3600) "%dh%02dm%02ds".format(s / 3600, s / 60 % 60, s % 60) else if (s >= 60) "%dm%02ds".format(s / 60, s % 60) else "${s}s"
+                com.antharmaya.siphon.engine.MediaStoreSaver.saveFileToDownloads(context, draft, "${film.title.take(80)} $at.jpg", "image/jpeg")
+            } finally { draft.delete() }
+        }.getOrNull().also { if (it != null) shelves.changed() }
+    }
+
     /** Everything kept, one copy for every screen: see [Shelves]. */
     val shelves by lazy { Shelves(context, scope, ::library) }
 

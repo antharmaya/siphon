@@ -994,4 +994,6 @@
     <string name="ago_3">Há três meses</string>
     <string name="ago_1">Há um mês</string>
     <string name="ago_line">Guardado por volta deste dia</string>
+    <string name="save_frame">Salvar quadro</string>
+    <string name="frame_saved">Quadro salvo na sua biblioteca</string>
 </resources>

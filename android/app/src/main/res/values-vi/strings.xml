@@ -962,4 +962,6 @@
     <string name="ago_3">Ba tháng trước</string>
     <string name="ago_1">Một tháng trước</string>
     <string name="ago_line">Lưu vào khoảng ngày này</string>
+    <string name="save_frame">Lưu khung hình</string>
+    <string name="frame_saved">Đã lưu khung hình vào thư viện</string>
 </resources>

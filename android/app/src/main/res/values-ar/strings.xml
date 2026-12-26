@@ -1042,4 +1042,6 @@
     <string name="ago_3">قبل ثلاثة أشهر</string>
     <string name="ago_1">قبل شهر</string>
     <string name="ago_line">حُفظ في مثل هذا اليوم تقريبًا</string>
+    <string name="save_frame">حفظ اللقطة</string>
+    <string name="frame_saved">حُفظت اللقطة في مكتبتك</string>
 </resources>

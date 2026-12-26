@@ -980,4 +980,6 @@
     <string name="ago_3">Three months ago</string>
     <string name="ago_1">A month ago</string>
     <string name="ago_line">Kept around this day</string>
+    <string name="save_frame">Save frame</string>
+    <string name="frame_saved">Frame saved in your library</string>
 </resources>

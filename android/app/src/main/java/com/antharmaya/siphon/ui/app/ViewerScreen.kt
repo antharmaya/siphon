@@ -128,7 +128,7 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onShare: ((LibraryItem) -> Unit)?, onOpenWith: ((LibraryItem) -> Unit)?, onDelete: ((LibraryItem) -> Unit)?, onPace: (Pace) -> Unit = {}, /** The subtitle files that belong to a video. */ words: (LibraryItem) -> List<LibraryItem> = { emptyList() }, /** The folder below: nothing of it outside this screen (no lock-screen card, no small window, no sound once Siphon is left). */ alone: Boolean = false, /** For pictures of the screen: its details already open. */ detailsAtFirst: Boolean = false, onFit: ((LibraryItem) -> Unit)? = null) {
+fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onShare: ((LibraryItem) -> Unit)?, onOpenWith: ((LibraryItem) -> Unit)?, onDelete: ((LibraryItem) -> Unit)?, onPace: (Pace) -> Unit = {}, /** The subtitle files that belong to a video. */ words: (LibraryItem) -> List<LibraryItem> = { emptyList() }, /** The folder below: nothing of it outside this screen (no lock-screen card, no small window, no sound once Siphon is left). */ alone: Boolean = false, /** For pictures of the screen: its details already open. */ detailsAtFirst: Boolean = false, /** A paused film's picture kept as a photo; null where nothing may be kept outside. */ onFrame: ((LibraryItem, Long) -> Unit)? = null, onFit: ((LibraryItem) -> Unit)? = null) {
     if (items.isEmpty()) { LaunchedEffect(Unit) { onBack() }; return }
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -425,6 +425,8 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                 else if (onOpenWith != null && (broken != null || item.kind.plain)) MainButton(say(R.string.open_other), { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
                 if (!full) Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
                     if (onShare != null) Act(R.drawable.ph_share_fat, say(R.string.share), Modifier.weight(1f)) { onShare(item) }
+                    // Only while a film stands still: the picture it shows, kept as a photo beside it.
+                    if (onFrame != null && item.kind == LibraryItem.Kind.VIDEO && !playing && broken == null) Act(R.drawable.ph_camera, say(R.string.save_frame), Modifier.weight(1f)) { onFrame(item, player.currentPosition) }
                     Act(R.drawable.ph_info, say(R.string.details), Modifier.weight(1f), if (details) LocalLook.current.accent.color else Night.Ink) { details = !details }
                     // Android asks by itself before another app's file goes to the bin.
                     if (onDelete != null) Act(R.drawable.ph_trash, if (sure) say(R.string.really) else say(R.string.delete), Modifier.weight(1f), if (sure) Night.Bad else Night.Ink) { if (sure || (item.folder != null && android.os.Build.VERSION.SDK_INT >= 30)) onDelete(item) else sure = true }

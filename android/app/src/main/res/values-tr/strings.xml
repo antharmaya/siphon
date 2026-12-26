@@ -978,4 +978,6 @@
     <string name="ago_3">Üç ay önce</string>
     <string name="ago_1">Bir ay önce</string>
     <string name="ago_line">Bu günlerde kaydedilenler</string>
+    <string name="save_frame">Kareyi kaydet</string>
+    <string name="frame_saved">Kare kitaplığına kaydedildi</string>
 </resources>

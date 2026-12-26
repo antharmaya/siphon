@@ -978,4 +978,6 @@
     <string name="ago_3">Miezi mitatu iliyopita</string>
     <string name="ago_1">Mwezi mmoja uliopita</string>
     <string name="ago_line">Vilivyohifadhiwa karibu na siku hii</string>
+    <string name="save_frame">Hifadhi picha hii</string>
+    <string name="frame_saved">Picha imehifadhiwa kwenye maktaba yako</string>
 </resources>

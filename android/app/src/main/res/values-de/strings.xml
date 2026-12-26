@@ -978,4 +978,6 @@
     <string name="ago_3">Vor drei Monaten</string>
     <string name="ago_1">Vor einem Monat</string>
     <string name="ago_line">Um diesen Tag herum gespeichert</string>
+    <string name="save_frame">Bild sichern</string>
+    <string name="frame_saved">Bild in deiner Bibliothek gesichert</string>
 </resources>
