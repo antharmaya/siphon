@@ -33,7 +33,10 @@ tap() {
 }
 # The same process as before, or it closed in between.
 alive() {
-  local now; now=$(adb shell pidof $app | tr -d '\r')
+  local now
+  # An emulator that died is not the app closing: said as what it is, and the walk stops there.
+  if ! timeout 30 adb shell true 2>/dev/null; then echo "THE PHONE WENT AWAY during: $1; this says nothing about the app"; exit 3; fi
+  now=$(adb shell pidof $app | tr -d '\r')
   if [ -z "$now" ] || { [ -n "$last" ] && [ "$now" != "$last" ]; }; then echo "CLOSED BY ITSELF during: $1 (was ${last:-?}, is ${now:-nothing})"; fell=1; shot "closed-$1"; else echo "fine: $1 ($now)"; fi
   last=$now
 }
@@ -123,7 +126,11 @@ alive powers
 
 echo "songs: the phone's own card, and its next button"
 adb shell am start -W -a android.intent.action.VIEW -d http://localhost:8099/songs --ez siphon.page true -n $app/com.antharmaya.siphon.MainActivity > /dev/null; for i in 1 2 3 4 5 6; do sleep 4; look | grep -q 'Bring Evening' && break; done
-low=$(look | tr '>' '\n' | grep 'Bring Evening' | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+' | grep -oE '[0-9]+$'); high=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f2)
+where() { look | tr '>' '\n' | grep 'Bring Evening' | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+' | grep -oE '[0-9]+$'; }
+low=$(where)
+# Android 12 at times says nothing of a page that has just opened: opened again, it does. Only a button it places too high is a strip.
+if [ -z "$low" ]; then adb shell am start -W -a android.intent.action.VIEW -d http://localhost:8099/songs --ez siphon.page true -n $app/com.antharmaya.siphon.MainActivity > /dev/null; for i in 1 2 3 4 5 6; do sleep 4; low=$(where); [ -n "$low" ] && break; done; fi
+high=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f2)
 if [ "${low:-0}" -gt $((high * 45 / 100)) ]; then echo "  a page as tall as the screen is"; else echo "THE PAGE IS A STRIP: its button is at ${low:-nowhere} of $high"; fell=1; fi; shot tall-page
 tap 'Bring Evening' again; sleep 8; tap 'Bring Morning' again; sleep 8; kill $site 2>/dev/null
 tap 'Close the browser' again; open; tap Library again; look | grep -q 'This phone' && tap 'Siphon"'; sleep 2; shot songs; tap '[^"]*[Mm]orning' again; sleep 5; shot song; says 'Asha Rao'; says 'content-desc="Next"'
