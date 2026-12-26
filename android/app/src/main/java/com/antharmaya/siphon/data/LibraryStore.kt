@@ -171,6 +171,21 @@ object LibraryStore {
 
     private fun exists(uri: String) = Uri.parse(uri).let { it.scheme != "file" || File(it.path.orEmpty()).exists() }
 
+    /**
+     * Whether a saved file is surely gone: asked of Android itself, one by one. Anything it can't answer, a file still
+     * being written, or an address it doesn't know how to look up, counts as still there.
+     */
+    fun surelyGone(context: Context, uri: String): Boolean = runCatching {
+        val u = Uri.parse(uri)
+        when (u.scheme) {
+            "file" -> !File(u.path.orEmpty()).exists() && File(u.path.orEmpty()).parentFile?.exists() == true
+            // A file in a folder the person chose is a document; one in Downloads is in Android's media index.
+            "content" -> if (android.provider.DocumentsContract.isDocumentUri(context, u)) context.contentResolver.query(u, arrayOf(android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { it.count == 0 } ?: false
+                else u.authority == android.provider.MediaStore.AUTHORITY && context.contentResolver.query(u, arrayOf(android.provider.BaseColumns._ID), null, null, null)?.use { it.count == 0 } ?: false
+            else -> false
+        }
+    }.getOrDefault(false)
+
     private fun millis(iso: String?): Long = runCatching {
         LocalDateTime.parse(iso).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }.getOrDefault(0L)

@@ -304,11 +304,35 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         val from by lazy { prefs.savedFrom() + boxNames() }
         items.filter { it.kept == null && it.kind != LibraryItem.Kind.PHOTO }.forEach { i -> (i.url ?: from[i.name])?.let { faces.keep(listOf(i.uri), it, null, null) } }
         readWords(items)
+        letGoOfGone(items)
         items
+    }
+
+    /**
+     * A download whose file was deleted elsewhere (in another app, by a cleaner) goes from Home too, so Home, the
+     * library and the viewer never disagree. Only files missing from the library just read, and confirmed gone by
+     * Android one by one ([LibraryStore.surelyGone]); a library that couldn't be read lets go of nothing.
+     */
+    private fun letGoOfGone(items: List<LibraryItem>) {
+        if (items.isEmpty()) return
+        val here = items.mapTo(HashSet()) { it.uri }
+        val missing = synchronized(localJobsLock) { localJobs.filter { it.status == "done" }.flatMap { j -> j.savedFiles.map { it.uri } }.filter { it.isNotBlank() && it !in here } }
+        val gone = missing.filter { LibraryStore.surelyGone(context, it) }.toSet()
+        if (gone.isEmpty()) return
+        synchronized(localJobsLock) {
+            for (i in localJobs.indices) { val j = localJobs[i]; if (j.savedFiles.any { it.uri in gone }) localJobs[i] = j.copy(savedFiles = j.savedFiles.filterNot { it.uri in gone }) }
+            localJobs.removeAll { it.status == "done" && it.savedFiles.isEmpty() }
+            prefs.saveLocalJobs(localJobs)
+        }
+        gone.forEach { faces.forget(it); runCatching { words.remove(it) } }
+        publishJobs()
     }
 
     /** The words inside what was kept, for searching the Library; see [TextIndex]. */
     val words: TextIndex by lazy { TextIndex(context) }
+
+    /** Everything kept, one copy for every screen: see [Shelves]. */
+    val shelves by lazy { Shelves(context, scope, ::library) }
 
     private val _excerpts = MutableStateFlow<Map<String, String>>(emptyMap())
 
@@ -399,6 +423,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
                 prefs.saveLocalJobs(localJobs)
             }
             publishJobs()
+            shelves.changed()
         }
         ok
     }
@@ -605,6 +630,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         }
         uris.forEach(faces::forget)
         publishJobs()
+        shelves.changed()
     }
 
     /** A download that went below leaves no trace in the list once it is there. */

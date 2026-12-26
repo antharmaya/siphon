@@ -254,6 +254,10 @@ class ScreenshotTest {
     private fun agoItems() = webItems.mapIndexed { i, x -> if (i < 3) x.copy(savedAt = java.time.LocalDate.now().minusYears(1).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()) else x }
     @Test fun libraryAgo() = shoot("library-ago", photos = true) { LibraryScreen(agoItems(), prefs, rememberLazyGridState(), {}, {}) { _, _ -> } }
     @Test fun libraryAgoGone() = shoot("library-ago-gone", photos = true) { val l = agoItems(); androidx.compose.runtime.CompositionLocalProvider(com.antharmaya.siphon.ui.app.LocalGone provides goneOf(l, 4, 5)) { LibraryScreen(l, prefs, rememberLazyGridState(), {}, {}) { _, _ -> } } }
+    // The folder below: its header over the wall at the top, gone once the pictures are being looked through.
+    private fun belowItems() = (pics + pics + pics).mapIndexed { n, i -> i.copy(uri = "file:///below/p$n", folder = listOf("Trips", null, "Family")[n % 3]) }
+    @Test fun belowTop() = shoot("below-top", photos = true) { com.antharmaya.siphon.ui.app.BelowScreen(belowItems(), emptyList(), 3, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}) }
+    @Test fun belowScrolled() = shoot("below-scrolled", photos = true) { com.antharmaya.siphon.ui.app.BelowScreen(belowItems(), emptyList(), 3, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}, scrolledAtFirst = 3) }
     @Test fun stillOnline() = shoot("still-online") {
         val i = items[0].copy(url = "https://a.example/v/1", way = "ytdlp")
         val g = com.antharmaya.siphon.ui.app.GoneNow()

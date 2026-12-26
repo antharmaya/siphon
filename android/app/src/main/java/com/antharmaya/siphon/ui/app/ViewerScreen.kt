@@ -269,7 +269,8 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
         if (full || !shown) { window?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; window?.hide(WindowInsetsCompat.Type.systemBars()) }
         onDispose { window?.show(WindowInsetsCompat.Type.systemBars()) }
     }
-    BackHandler(filled || pacing || zooms[item.uri]?.zoomed == true) { if (pacing) pacing = false else if (zooms[item.uri]?.zoomed == true) zoom(item).go(scope, 1f, null, still) else filled = false }
+    // Back undoes what is open, the last first: pacing, zoom, filling the screen, the details; then the screen before.
+    BackHandler(filled || pacing || zooms[item.uri]?.zoomed == true || details) { if (pacing) pacing = false else if (zooms[item.uri]?.zoomed == true) zoom(item).go(scope, 1f, null, still) else if (filled) filled = false else details = false }
 
     val pull = remember { Animatable(0f) }
     fun away() = (abs(pull.value) / 900f).coerceIn(0f, 1f)

@@ -139,6 +139,7 @@ private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: Laz
     var cols by rememberSaveable { mutableIntStateOf(prefs.libraryColumns) }
     var query by rememberSaveable { mutableStateOf("") }
     var find by rememberSaveable { mutableStateOf(false) }
+    BackHandler(find && !picking) { find = false; query = "" } // the search closes before the screen does
     // What is written inside things is looked up beside the screen, once the typing pauses.
     var inside by remember { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(query) { inside = if (query.isBlank()) emptySet() else { kotlinx.coroutines.delay(150); findWords(query.trim()) } }
@@ -274,7 +275,7 @@ private fun WordsLabel(text: String, tint: Color) = androidx.compose.foundation.
 }
 
 @Composable
-internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, cols: Int, set: (Int) -> Unit, grid: LazyGridState, looking: Set<String>, travels: Boolean, picked: Set<String>, onPick: (Set<String>) -> Unit, lockKey: String? = null, makes: Boolean = false, onCarry: (LibraryItem?, Offset?) -> Unit = { _, _ -> }, onKey: (Offset) -> Unit = {}, excerpts: Map<String, String> = emptyMap(), /** False: one run in the order given (largest first), without days. */ byDay: Boolean = true, onOpen: (LibraryItem) -> Unit) {
+internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, cols: Int, set: (Int) -> Unit, grid: LazyGridState, looking: Set<String>, travels: Boolean, picked: Set<String>, onPick: (Set<String>) -> Unit, lockKey: String? = null, makes: Boolean = false, onCarry: (LibraryItem?, Offset?) -> Unit = { _, _ -> }, onKey: (Offset) -> Unit = {}, excerpts: Map<String, String> = emptyMap(), /** False: one run in the order given (largest first), without days. */ byDay: Boolean = true, /** Room left at the top for a header floating over the wall. */ top: androidx.compose.ui.unit.Dp = 0.dp, onOpen: (LibraryItem) -> Unit) {
     var origin by remember { mutableStateOf(Offset.Zero) }
     val picking = picked.isNotEmpty()
     val now by rememberUpdatedState(picked)
@@ -374,7 +375,7 @@ internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Un
                 if (carrying) onKey(origin + Offset(0f, lastY))
             }
         },
-        grid, PaddingValues(20.dp, 0.dp, 20.dp, if (picking) 130.dp else 40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+        grid, PaddingValues(20.dp, top, 20.dp, if (picking) 130.dp else 40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (coming.isNotEmpty()) {
             item("coming", { GridItemSpan(maxLineSpan) }) { Section(say(R.string.on_the_way), slides().padding(top = 2.dp, bottom = 4.dp)) }
