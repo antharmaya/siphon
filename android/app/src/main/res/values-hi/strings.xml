@@ -980,4 +980,17 @@
     <string name="ago_line">इसी दिन के आसपास रखा था</string>
     <string name="save_frame">फ़्रेम सेव करें</string>
     <string name="frame_saved">फ़्रेम लाइब्रेरी में सेव हो गया</string>
+    <string name="trim">ट्रिम</string>
+    <string name="crop">क्रॉप</string>
+    <string name="keep_part">यह हिस्सा रखें</string>
+    <string name="keeping_part">रखा जा रहा है, %1$s%%</string>
+    <string name="stretch_span">%1$s से %2$s</string>
+    <string name="part_long">%1$s रखा</string>
+    <string name="start_here">यहाँ से शुरू</string>
+    <string name="end_here">यहाँ तक</string>
+    <string name="crop_free">खुला</string>
+    <string name="crop_bars">फ़ोन की पट्टियों के बिना</string>
+    <string name="crop_square">चौकोर</string>
+    <string name="part_saved">हिस्सा लाइब्रेरी में सेव हो गया</string>
+    <string name="part_note">असली वैसा ही रहता है; हिस्सा उसके साथ अलग रखा जाता है।</string>
 </resources>

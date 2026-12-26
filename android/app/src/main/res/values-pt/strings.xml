@@ -996,4 +996,17 @@
     <string name="ago_line">Guardado por volta deste dia</string>
     <string name="save_frame">Salvar quadro</string>
     <string name="frame_saved">Quadro salvo na sua biblioteca</string>
+    <string name="trim">Cortar</string>
+    <string name="crop">Recortar</string>
+    <string name="keep_part">Guardar esta parte</string>
+    <string name="keeping_part">Guardando, %1$s%%</string>
+    <string name="stretch_span">De %1$s a %2$s</string>
+    <string name="part_long">%1$s guardado</string>
+    <string name="start_here">Começa aqui</string>
+    <string name="end_here">Termina aqui</string>
+    <string name="crop_free">Livre</string>
+    <string name="crop_bars">Sem as barras do celular</string>
+    <string name="crop_square">Quadrado</string>
+    <string name="part_saved">Parte salva na sua biblioteca</string>
+    <string name="part_note">O original fica como está; a parte é guardada ao lado.</string>
 </resources>

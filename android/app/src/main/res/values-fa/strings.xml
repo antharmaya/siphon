@@ -980,4 +980,17 @@
     <string name="ago_line">حدود همین روز نگه داشتید</string>
     <string name="save_frame">ذخیرهٔ فریم</string>
     <string name="frame_saved">فریم در کتابخانه ذخیره شد</string>
+    <string name="trim">برش ویدیو</string>
+    <string name="crop">برش تصویر</string>
+    <string name="keep_part">این بخش را نگه دار</string>
+    <string name="keeping_part">در حال نگه‌داشتن، %1$s%%</string>
+    <string name="stretch_span">%1$s تا %2$s</string>
+    <string name="part_long">%1$s نگه داشته می‌شود</string>
+    <string name="start_here">از اینجا</string>
+    <string name="end_here">تا اینجا</string>
+    <string name="crop_free">آزاد</string>
+    <string name="crop_bars">بدون نوارهای گوشی</string>
+    <string name="crop_square">مربع</string>
+    <string name="part_saved">بخش در کتابخانه ذخیره شد</string>
+    <string name="part_note">اصل همان‌طور می‌ماند؛ بخش کنارش جدا نگه داشته می‌شود.</string>
 </resources>

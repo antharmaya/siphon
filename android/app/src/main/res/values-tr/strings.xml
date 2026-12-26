@@ -980,4 +980,17 @@
     <string name="ago_line">Bu günlerde kaydedilenler</string>
     <string name="save_frame">Kareyi kaydet</string>
     <string name="frame_saved">Kare kitaplığına kaydedildi</string>
+    <string name="trim">Kırp</string>
+    <string name="crop">Kırp</string>
+    <string name="keep_part">Bu kısmı sakla</string>
+    <string name="keeping_part">Saklanıyor, %%%1$s</string>
+    <string name="stretch_span">%1$s – %2$s</string>
+    <string name="part_long">%1$s saklanacak</string>
+    <string name="start_here">Burada başlasın</string>
+    <string name="end_here">Burada bitsin</string>
+    <string name="crop_free">Serbest</string>
+    <string name="crop_bars">Telefonun çubukları olmadan</string>
+    <string name="crop_square">Kare</string>
+    <string name="part_saved">Kısım kitaplığına kaydedildi</string>
+    <string name="part_note">Asıl olduğu gibi kalır; kısım yanına ayrıca kaydedilir.</string>
 </resources>

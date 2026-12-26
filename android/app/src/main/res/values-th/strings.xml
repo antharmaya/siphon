@@ -964,4 +964,17 @@
     <string name="ago_line">เก็บไว้ราวๆ วันนี้</string>
     <string name="save_frame">บันทึกเฟรม</string>
     <string name="frame_saved">บันทึกเฟรมไว้ในคลังแล้ว</string>
+    <string name="trim">ตัดคลิป</string>
+    <string name="crop">ครอบตัด</string>
+    <string name="keep_part">เก็บส่วนนี้</string>
+    <string name="keeping_part">กำลังเก็บ %1$s%%</string>
+    <string name="stretch_span">%1$s ถึง %2$s</string>
+    <string name="part_long">เก็บ %1$s</string>
+    <string name="start_here">เริ่มตรงนี้</string>
+    <string name="end_here">จบตรงนี้</string>
+    <string name="crop_free">อิสระ</string>
+    <string name="crop_bars">ไม่เอาแถบของโทรศัพท์</string>
+    <string name="crop_square">สี่เหลี่ยมจัตุรัส</string>
+    <string name="part_saved">บันทึกส่วนนี้ไว้ในคลังแล้ว</string>
+    <string name="part_note">ต้นฉบับยังอยู่เหมือนเดิม ส่วนที่ตัดจะเก็บแยกไว้ข้างกัน</string>
 </resources>

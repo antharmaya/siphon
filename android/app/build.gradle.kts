@@ -166,6 +166,8 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-video:3.7.0")
     implementation("androidx.media3:media3-exoplayer:1.11.2")
     implementation("androidx.media3:media3-session:1.11.2")
+    // Keeping a part of a film: cut where the film allows it without encoding again (Apache-2.0, as the player).
+    implementation("androidx.media3:media3-transformer:1.11.2")
 
     // The browser: scripts from a page's first moment, and requests its workers make (Apache-2.0).
     implementation("androidx.webkit:webkit:1.18.0")

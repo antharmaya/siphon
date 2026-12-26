@@ -982,4 +982,17 @@
     <string name="ago_line">Kept around this day</string>
     <string name="save_frame">Save frame</string>
     <string name="frame_saved">Frame saved in your library</string>
+    <string name="trim">Trim</string>
+    <string name="crop">Crop</string>
+    <string name="keep_part">Keep this part</string>
+    <string name="keeping_part">Keeping, %1$s%%</string>
+    <string name="stretch_span">%1$s to %2$s</string>
+    <string name="part_long">%1$s kept</string>
+    <string name="start_here">Start here</string>
+    <string name="end_here">End here</string>
+    <string name="crop_free">Free</string>
+    <string name="crop_bars">No phone bars</string>
+    <string name="crop_square">Square</string>
+    <string name="part_saved">Part saved in your library</string>
+    <string name="part_note">The original stays as it is; the part is kept beside it.</string>
 </resources>

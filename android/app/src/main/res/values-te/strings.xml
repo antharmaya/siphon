@@ -980,4 +980,17 @@
     <string name="ago_line">ఈ రోజు చుట్టుపక్కల ఉంచినవి</string>
     <string name="save_frame">ఫ్రేమ్ సేవ్ చేయి</string>
     <string name="frame_saved">ఫ్రేమ్ లైబ్రరీలో సేవ్ అయింది</string>
+    <string name="trim">ట్రిమ్</string>
+    <string name="crop">క్రాప్</string>
+    <string name="keep_part">ఈ భాగం ఉంచు</string>
+    <string name="keeping_part">ఉంచుతున్నాం, %1$s%%</string>
+    <string name="stretch_span">%1$s నుంచి %2$s</string>
+    <string name="part_long">%1$s ఉంచాం</string>
+    <string name="start_here">ఇక్కడ మొదలు</string>
+    <string name="end_here">ఇక్కడ ముగింపు</string>
+    <string name="crop_free">ఫ్రీ</string>
+    <string name="crop_bars">ఫోన్ పట్టీలు లేకుండా</string>
+    <string name="crop_square">చతురస్రం</string>
+    <string name="part_saved">భాగం లైబ్రరీలో సేవ్ అయింది</string>
+    <string name="part_note">అసలుది అలాగే ఉంటుంది; భాగం దాని పక్కనే వేరుగా ఉంటుంది.</string>
 </resources>

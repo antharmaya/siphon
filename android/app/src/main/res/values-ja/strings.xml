@@ -964,4 +964,17 @@
     <string name="ago_line">この日のころに保存</string>
     <string name="save_frame">このコマを保存</string>
     <string name="frame_saved">コマをライブラリに保存しました</string>
+    <string name="trim">トリミング</string>
+    <string name="crop">切り抜き</string>
+    <string name="keep_part">この部分を残す</string>
+    <string name="keeping_part">保存中 %1$s%%</string>
+    <string name="stretch_span">%1$s〜%2$s</string>
+    <string name="part_long">%1$s 残します</string>
+    <string name="start_here">ここから</string>
+    <string name="end_here">ここまで</string>
+    <string name="crop_free">自由</string>
+    <string name="crop_bars">スマホのバーなし</string>
+    <string name="crop_square">正方形</string>
+    <string name="part_saved">この部分をライブラリに保存しました</string>
+    <string name="part_note">元のものはそのまま。切り出した部分は横に別で保存します。</string>
 </resources>

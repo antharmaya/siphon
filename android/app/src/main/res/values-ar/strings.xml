@@ -1044,4 +1044,17 @@
     <string name="ago_line">حُفظ في مثل هذا اليوم تقريبًا</string>
     <string name="save_frame">حفظ اللقطة</string>
     <string name="frame_saved">حُفظت اللقطة في مكتبتك</string>
+    <string name="trim">قصّ المقطع</string>
+    <string name="crop">قصّ الصورة</string>
+    <string name="keep_part">احتفظ بهذا الجزء</string>
+    <string name="keeping_part">جارٍ الحفظ، %1$s%%</string>
+    <string name="stretch_span">من %1$s إلى %2$s</string>
+    <string name="part_long">سيُحفظ %1$s</string>
+    <string name="start_here">ابدأ هنا</string>
+    <string name="end_here">انتهِ هنا</string>
+    <string name="crop_free">حر</string>
+    <string name="crop_bars">بلا أشرطة الهاتف</string>
+    <string name="crop_square">مربع</string>
+    <string name="part_saved">حُفظ الجزء في مكتبتك</string>
+    <string name="part_note">يبقى الأصل كما هو، ويُحفظ الجزء بجانبه.</string>
 </resources>

@@ -344,11 +344,44 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
             try {
                 draft.outputStream().use { still.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it) }
                 still.recycle()
-                val s = atMs / 1000
-                val at = if (s >= 3600) "%dh%02dm%02ds".format(s / 3600, s / 60 % 60, s % 60) else if (s >= 60) "%dm%02ds".format(s / 60, s % 60) else "${s}s"
-                com.antharmaya.siphon.engine.MediaStoreSaver.saveFileToDownloads(context, draft, "${film.title.take(80)} $at.jpg", "image/jpeg")
+                com.antharmaya.siphon.engine.MediaStoreSaver.saveFileToDownloads(context, draft, "${film.title.take(80)} ${Cut.stamp(atMs)}.jpg", "image/jpeg")
             } finally { draft.delete() }
         }.getOrNull().also { if (it != null) shelves.changed() }
+    }
+
+    /** How far a stretch of film being kept has come, 0..1; null when none is. */
+    val cutting = kotlinx.coroutines.flow.MutableStateFlow<Float?>(null)
+
+    /**
+     * Keeps the stretch [from]..[to] of a film as a film of its own beside it. It goes on if its screen is left, and
+     * says when it is done. One at a time.
+     */
+    fun keepStretch(film: LibraryItem, from: Long, to: Long, done: String, failed: String) {
+        if (cutting.value != null) return
+        cutting.value = 0f
+        scope.launch {
+            val draft = java.io.File(context.cacheDir, "stretch-${System.nanoTime()}.mp4")
+            val kept = try {
+                if (Cut.stretch(context, android.net.Uri.parse(film.uri), from, to, draft) { cutting.value = it } && draft.length() > 0)
+                    runCatching { com.antharmaya.siphon.engine.MediaStoreSaver.saveFileToDownloads(context, draft, Cut.partName(film.title, from, to), "video/mp4") }.getOrNull()
+                else null
+            } finally { draft.delete(); cutting.value = null }
+            if (kept != null) shelves.changed()
+            showBanner(if (kept != null) done else failed)
+        }
+    }
+
+    /** Keeps a piece of a picture as a picture of its own beside it. */
+    suspend fun keepPiece(photo: LibraryItem, part: Cut.Part): com.antharmaya.siphon.model.SavedFileRef? = withContext(Dispatchers.IO) {
+        val png = photo.mimeType.equals("image/png", true)
+        val draft = java.io.File(context.cacheDir, "piece-${System.nanoTime()}")
+        val kept = try {
+            if (Cut.piece(context, android.net.Uri.parse(photo.uri), part, png, draft))
+                runCatching { com.antharmaya.siphon.engine.MediaStoreSaver.saveFileToDownloads(context, draft, Cut.pieceName(photo.title, png), if (png) "image/png" else "image/jpeg") }.getOrNull()
+            else null
+        } finally { draft.delete() }
+        if (kept != null) shelves.changed()
+        kept
     }
 
     /** Everything kept, one copy for every screen: see [Shelves]. */

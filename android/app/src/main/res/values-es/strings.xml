@@ -996,4 +996,17 @@
     <string name="ago_line">Guardado por estas fechas</string>
     <string name="save_frame">Guardar fotograma</string>
     <string name="frame_saved">Fotograma guardado en tu biblioteca</string>
+    <string name="trim">Recortar</string>
+    <string name="crop">Recortar</string>
+    <string name="keep_part">Guardar esta parte</string>
+    <string name="keeping_part">Guardando, %1$s%%</string>
+    <string name="stretch_span">De %1$s a %2$s</string>
+    <string name="part_long">Se guardan %1$s</string>
+    <string name="start_here">Empieza aquí</string>
+    <string name="end_here">Termina aquí</string>
+    <string name="crop_free">Libre</string>
+    <string name="crop_bars">Sin las barras del teléfono</string>
+    <string name="crop_square">Cuadrado</string>
+    <string name="part_saved">Parte guardada en tu biblioteca</string>
+    <string name="part_note">El original queda igual; la parte se guarda al lado.</string>
 </resources>

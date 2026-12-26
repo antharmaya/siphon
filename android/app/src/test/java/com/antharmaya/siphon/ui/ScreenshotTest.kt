@@ -53,6 +53,7 @@ import com.antharmaya.siphon.ui.theme.Motion
 import com.antharmaya.siphon.ui.theme.Night
 import com.antharmaya.siphon.ui.theme.SiphonTheme
 import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.ui.graphics.asImageBitmap
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -263,6 +264,25 @@ class ScreenshotTest {
     @Test fun belowScrolled() = shoot("below-scrolled", photos = true) { com.antharmaya.siphon.ui.app.BelowScreen(belowItems(), emptyList(), 3, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}, scrolledAtFirst = 3) }
     // A film standing still: "Save frame" joins the row; a playing one has no such button.
     @Test fun viewerFrame() = shoot("viewer-frame", photos = true) { ViewerScreen(items, 0, {}, {}, {}, {}, onFrame = { _, _ -> }) }
+    // Keeping just the part: a stretch of a film, a piece of a picture; and the viewer's row on a picture.
+    @Test fun trim() = shoot("trim", photos = true) {
+        val frames = (0 until 8).map { android.graphics.BitmapFactory.decodeFile(java.io.File(java.net.URI(photo(it))).path).asImageBitmap() }
+        com.antharmaya.siphon.ui.app.TrimScreen(items[0], 72_000, null, {}, { _, _ -> }, lengthAtFirst = 240_000, picturesAtFirst = frames)
+    }
+    @Test fun trimKeeping() = shoot("trim-keeping", photos = true) {
+        val frames = (0 until 8).map { android.graphics.BitmapFactory.decodeFile(java.io.File(java.net.URI(photo(it))).path).asImageBitmap() }
+        com.antharmaya.siphon.ui.app.TrimScreen(items[0], 72_000, .34f, {}, { _, _ -> }, lengthAtFirst = 240_000, picturesAtFirst = frames)
+    }
+    @Test fun crop() = shoot("crop", photos = true) {
+        val shot = android.graphics.Bitmap.createBitmap(1080, 2400, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+            val c = android.graphics.Canvas(b); val p = android.graphics.Paint(1); c.drawColor(0xFFF7F4EE.toInt())
+            p.color = 0xFF1F1F1F.toInt(); c.drawRect(0f, 0f, 1080f, 96f, p); c.drawRect(0f, 2352f, 1080f, 2400f, p)
+            p.color = 0xFFFFFFFF.toInt(); c.drawRoundRect(48f, 700f, 1032f, 1500f, 40f, 40f, p)
+            p.color = 0xFF2A2621.toInt(); p.textSize = 60f; (0 until 7).forEach { c.drawText("Line ${it + 1} of the recipe", 110f, 820f + it * 95, p) }
+        }
+        com.antharmaya.siphon.ui.app.CropScreen(items[3], {}, {}, pictureAtFirst = shot, barsAtFirst = com.antharmaya.siphon.data.Cut.Part(0f, .04f, 1f, .98f))
+    }
+    @Test fun viewerCrop() = shoot("viewer-crop", photos = true) { ViewerScreen(pics.drop(3).take(1).map { it.copy(mimeType = "image/png") }, 0, {}, {}, {}, {}, onCrop = {}) }
     @Test fun stillOnline() = shoot("still-online") {
         val i = items[0].copy(url = "https://a.example/v/1", way = "ytdlp")
         val g = com.antharmaya.siphon.ui.app.GoneNow()

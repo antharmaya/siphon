@@ -964,4 +964,17 @@
     <string name="ago_line">在这几天保存的</string>
     <string name="save_frame">保存画面</string>
     <string name="frame_saved">画面已保存到你的媒体库</string>
+    <string name="trim">剪辑</string>
+    <string name="crop">裁剪</string>
+    <string name="keep_part">保留这一段</string>
+    <string name="keeping_part">正在保存，%1$s%%</string>
+    <string name="stretch_span">%1$s 到 %2$s</string>
+    <string name="part_long">保留 %1$s</string>
+    <string name="start_here">从这里开始</string>
+    <string name="end_here">到这里结束</string>
+    <string name="crop_free">自由</string>
+    <string name="crop_bars">去掉手机状态栏</string>
+    <string name="crop_square">正方形</string>
+    <string name="part_saved">这部分已保存到你的媒体库</string>
+    <string name="part_note">原文件保持不变；截取的部分另存一份在旁边。</string>
 </resources>

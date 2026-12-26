@@ -1012,4 +1012,17 @@
     <string name="ago_line">Сохранено примерно в этот день</string>
     <string name="save_frame">Сохранить кадр</string>
     <string name="frame_saved">Кадр сохранён в библиотеке</string>
+    <string name="trim">Обрезать</string>
+    <string name="crop">Кадрировать</string>
+    <string name="keep_part">Оставить эту часть</string>
+    <string name="keeping_part">Сохраняем, %1$s%%</string>
+    <string name="stretch_span">С %1$s до %2$s</string>
+    <string name="part_long">Останется %1$s</string>
+    <string name="start_here">Начать здесь</string>
+    <string name="end_here">Закончить здесь</string>
+    <string name="crop_free">Свободно</string>
+    <string name="crop_bars">Без полос телефона</string>
+    <string name="crop_square">Квадрат</string>
+    <string name="part_saved">Часть сохранена в библиотеке</string>
+    <string name="part_note">Оригинал остаётся как есть; часть сохраняется рядом.</string>
 </resources>

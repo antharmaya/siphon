@@ -980,4 +980,17 @@
     <string name="ago_line">Um diesen Tag herum gespeichert</string>
     <string name="save_frame">Bild sichern</string>
     <string name="frame_saved">Bild in deiner Bibliothek gesichert</string>
+    <string name="trim">Kürzen</string>
+    <string name="crop">Zuschneiden</string>
+    <string name="keep_part">Diesen Teil behalten</string>
+    <string name="keeping_part">Wird behalten, %1$s%%</string>
+    <string name="stretch_span">%1$s bis %2$s</string>
+    <string name="part_long">%1$s behalten</string>
+    <string name="start_here">Hier anfangen</string>
+    <string name="end_here">Hier enden</string>
+    <string name="crop_free">Frei</string>
+    <string name="crop_bars">Ohne die Leisten des Handys</string>
+    <string name="crop_square">Quadrat</string>
+    <string name="part_saved">Teil in deiner Bibliothek gesichert</string>
+    <string name="part_note">Das Original bleibt, wie es ist; der Teil kommt daneben.</string>
 </resources>

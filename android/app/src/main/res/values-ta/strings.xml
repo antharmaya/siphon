@@ -980,4 +980,17 @@
     <string name="ago_line">இதே நாளையொட்டி வைத்தவை</string>
     <string name="save_frame">ஃப்ரேமைச் சேமி</string>
     <string name="frame_saved">ஃப்ரேம் லைப்ரரியில் சேமிக்கப்பட்டது</string>
+    <string name="trim">டிரிம்</string>
+    <string name="crop">க்ராப்</string>
+    <string name="keep_part">இந்தப் பகுதியை வை</string>
+    <string name="keeping_part">வைக்கிறோம், %1$s%%</string>
+    <string name="stretch_span">%1$s முதல் %2$s</string>
+    <string name="part_long">%1$s வைக்கப்படும்</string>
+    <string name="start_here">இங்கே தொடங்கு</string>
+    <string name="end_here">இங்கே முடி</string>
+    <string name="crop_free">சுதந்திரம்</string>
+    <string name="crop_bars">போன் பட்டைகள் இல்லாமல்</string>
+    <string name="crop_square">சதுரம்</string>
+    <string name="part_saved">பகுதி லைப்ரரியில் சேமிக்கப்பட்டது</string>
+    <string name="part_note">அசல் அப்படியே இருக்கும்; பகுதி அதன் அருகில் தனியாக வைக்கப்படும்.</string>
 </resources>

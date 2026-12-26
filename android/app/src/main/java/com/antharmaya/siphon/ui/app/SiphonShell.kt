@@ -92,6 +92,9 @@ sealed class Screen(val key: String) {
     data object Library : Screen("library")
     /** Making room on a nearly full phone. */
     data object Room : Screen("room")
+    /** Keeping a stretch of a film, or a piece of a picture: on the thing itself, from the viewer. */
+    data class Trim(val item: LibraryItem, val at: Long) : Screen("trim:${item.uri}")
+    data class Crop(val item: LibraryItem) : Screen("crop:${item.uri}")
     /** Something to read, in Siphon's own reader (see [Reader.opens]). */
     data class Reader(val item: LibraryItem) : Screen("reader:${item.uri}")
     /** The folder below, what is in it large, and the Library while things are brought there or the key is chosen. */
@@ -128,6 +131,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         val clip = LocalClipboardManager.current
         // One copy of everything kept, for every screen: a change anywhere reads it all again (see Shelves).
         val library by repo.shelves.library.collectAsState()
+        val cutting by repo.cutting.collectAsState()
         val excerpts by repo.excerpts.collectAsState()
         val goneMarks by repo.gone.marks.collectAsState()
         val goneLooking by repo.gone.looking.collectAsState()
@@ -477,7 +481,8 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                 is Screen.Arriving -> ViewerScreen(listOf(s.item), 0, ::back, null, null, null, onPace = { look = look.copy(pace = it); look.save(repo.prefs) })
                                 is Screen.Viewer -> {
                                     val items = remember(library, phone, s) { (library.orEmpty() + phone.orEmpty()).associateBy { it.uri }.let { all -> s.uris.mapNotNull(all::get) } }
-                                    ViewerScreen(items, items.indexOfFirst { it.uri == s.start }.coerceAtLeast(0), ::back, words = { f -> beside(f, library.orEmpty()) }, onFrame = { f, at -> scope.launch { repo.showBanner(if (repo.keepFrame(f, at) != null) say(R.string.frame_saved) else say(R.string.couldnt_save)) } }, onPace = { look = look.copy(pace = it); look.save(repo.prefs) }, onShare = { repo.shareSavedFile(it.uri, it.mimeType) }, onOpenWith = { repo.openSavedFile(it.uri, it.mimeType) }, onDelete = { i ->
+                                    ViewerScreen(items, items.indexOfFirst { it.uri == s.start }.coerceAtLeast(0), ::back, words = { f -> beside(f, library.orEmpty()) }, onFrame = { f, at -> scope.launch { repo.showBanner(if (repo.keepFrame(f, at) != null) say(R.string.frame_saved) else say(R.string.couldnt_save)) } },
+                                        onTrim = { f, at -> go(Screen.Trim(f, at)) }, onCrop = { go(Screen.Crop(it)) }, onPace = { look = look.copy(pace = it); look.save(repo.prefs) }, onShare = { repo.shareSavedFile(it.uri, it.mimeType) }, onOpenWith = { repo.openSavedFile(it.uri, it.mimeType) }, onDelete = { i ->
                                         if (i.folder != null) deleteOnPhone(listOf(i)) else scope.launch {
                                             if (repo.deleteSaved(i)) { repo.shelves.changed(); repo.showBanner(say(R.string.deleted_x, i.title)) } else repo.showBanner(say(R.string.delete_refused))
                                         }
@@ -486,6 +491,8 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     }
                                 }
                                 Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = ::doWith, phone = PhoneSide(onPhone, { onPhone = it }) { q, cols -> PhoneFolders(phone, may, q, cols, askPhone) { go(Screen.Folder(it.id)) } }.takeIf { wanted }, onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) }, offer = if (roomAsk) ({ RoomOffer(space.first, space.second, com.antharmaya.siphon.data.Room.bytes(com.antharmaya.siphon.data.Room.extras(twice)), { answerRoom(); go(Screen.Room) }, ::answerRoom, Modifier.padding(horizontal = 20.dp)) }) else if (offered) ({ GalleryOffer(turnOn, { repo.prefs.galleryDeclined = true; answered++ }, Modifier.padding(horizontal = 20.dp)) }) else null, belowKey = repo.prefs.belowKey, onBelow = { openBelow() }, makes = makes, onMade = { openBelow(it) }, excerpts = excerpts, findWords = repo::findWords, kindAtFirst = shelf, onShelf = { shelf = it }) { list, i -> if (i.kind == LibraryItem.Kind.READ) { if (Reader.opens(i)) go(Screen.Reader(i)) else repo.openToRead(i) } else go(Screen.Viewer(list.map { it.uri }, i.uri)) }
+                                is Screen.Trim -> TrimScreen(s.item, s.at, cutting, ::back, onKeep = { from, to -> repo.keepStretch(s.item, from, to, say(R.string.part_saved), say(R.string.couldnt_save)) })
+                                is Screen.Crop -> CropScreen(s.item, ::back, onKeep = { part -> scope.launch { repo.showBanner(if (repo.keepPiece(s.item, part) != null) say(R.string.part_saved) else say(R.string.couldnt_save)); if (stack.lastOrNull() == s) back() } })
                                 Screen.Room -> LibraryScreen(roomItems, repo.prefs, roomGrid, ::back, {}, onDo = ::doWith, pickedAtFirst = roomPick, mode = LibraryMode.ROOM) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
                                 is Screen.Reader -> if (com.antharmaya.siphon.data.Below.owns(s.item.uri)) ReaderScreen(s.item, ::back, { belowShare(listOf(s.item)) }, null)
                                     else ReaderScreen(s.item, ::back, { repo.shareSavedFile(s.item.uri, s.item.mimeType) }) { copy, what -> repo.showBanner(say(R.string.keeping_it)); repo.keepAgain(copy, what) }
