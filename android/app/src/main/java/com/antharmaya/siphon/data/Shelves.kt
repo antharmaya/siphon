@@ -61,13 +61,25 @@ class Shelves(
     private suspend fun readAll() = one.withLock {
         withContext(Dispatchers.IO) {
             _library.value = readLibrary()
-            if (phoneWanted) _phone.value = readGallery()
+            if (phoneWanted) gallery()
             if (belowOpen) readBelow().let { (b, bin) -> if (belowOpen) { _below.value = b; _binned.value = bin } }
         }
     }
 
     /** The gallery from now on, read at once. */
-    suspend fun readPhone() { phoneWanted = true; one.withLock { withContext(Dispatchers.IO) { _phone.value = readGallery() } } }
+    suspend fun readPhone() { phoneWanted = true; one.withLock { withContext(Dispatchers.IO) { gallery() } } }
+
+    private var missed = 0
+
+    /**
+     * The gallery read again. A read that failed keeps what was shown and is tried again shortly, a few times, rather
+     * than saying the phone has nothing on it.
+     */
+    private suspend fun gallery() {
+        val read = readGallery()
+        if (read != null) { missed = 0; _phone.value = read }
+        else if (++missed <= 3) scope.launch { delay(1_500L * missed); changed() }
+    }
 
     /** The gallery turned off: nothing of it is kept. */
     fun dropPhone() { phoneWanted = false; _phone.value = null }

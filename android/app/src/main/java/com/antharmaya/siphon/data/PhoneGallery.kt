@@ -51,16 +51,23 @@ object PhoneGallery {
         return if (asks.filter { it != "android.permission.READ_MEDIA_VISUAL_USER_SELECTED" }.all(given::contains)) May.ALL else if (given.isEmpty()) May.NONE else May.SOME
     }
 
-    suspend fun load(c: Context): List<LibraryItem> = withContext(Dispatchers.IO) {
-        if (may(c) == May.NONE) emptyList() else (read(c, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true) + read(c, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false)).sortedByDescending { it.savedAt }
+    /**
+     * Every video and photo on the phone, newest first; empty only when Android says there are none. Null when it
+     * could not be read just now, so nobody is told the phone has nothing on it when it was only not read.
+     */
+    suspend fun load(c: Context): List<LibraryItem>? = withContext(Dispatchers.IO) {
+        if (may(c) == May.NONE) return@withContext emptyList()
+        val films = read(c, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true) ?: return@withContext null
+        val photos = read(c, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false) ?: return@withContext null
+        (films + photos).sortedByDescending { it.savedAt }
     }
 
     // These columns are the same words in both tables, on every Android.
-    private fun read(c: Context, table: Uri, film: Boolean): List<LibraryItem> = runCatching {
+    private fun read(c: Context, table: Uri, film: Boolean): List<LibraryItem>? = runCatching {
         val cols = listOfNotNull("_id", "_display_name", "mime_type", "_size", "datetaken", "date_modified", "bucket_id", "bucket_display_name", "width", "height", if (!film || Build.VERSION.SDK_INT >= 29) "orientation" else null, if (film) "duration" else null).toTypedArray()
         val turn = cols.indexOf("orientation"); val long = cols.indexOf("duration")
         c.contentResolver.query(table, cols, null, null, null)?.use { r ->
-            buildList(r.count) {
+            buildList<LibraryItem>(r.count) {
                 while (r.moveToNext()) {
                     val name = r.getString(1) ?: continue
                     add(
@@ -72,8 +79,8 @@ object PhoneGallery {
                     )
                 }
             }
-        }
-    }.getOrNull().orEmpty()
+        } ?: error("Android gave no answer")
+    }.onFailure { android.util.Log.w("Siphon", "the phone's gallery could not be read: $it") }.getOrNull()
 
     /** All videos and all photos first, then every folder, the one used last in front. [items] are newest first. */
     fun albums(items: List<LibraryItem>): List<Album> {

@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -43,6 +44,24 @@ class ShelvesTest {
         s.closeBelow(); s.changed(); delay(400)
         assertEquals(emptyList<LibraryItem>(), s.below.value) // closed, it stays forgotten
         s.dropPhone(); assertNull(s.phone.value)
+        scope.cancel()
+    }
+
+    @Test fun aGalleryThatCouldNotBeReadIsNotCalledEmpty() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        var answers = true
+        val reads = AtomicInteger()
+        val s = Shelves(ApplicationProvider.getApplicationContext(), scope, { listOf(item(1)) }, { reads.incrementAndGet(); if (answers) listOf(item(9)) else null }, { emptyList<LibraryItem>() to emptyList() }, settle = 20)
+        s.readPhone(); assertEquals(listOf(item(9)), s.phone.value)
+        // Android does not answer: what was shown stays, never an empty gallery.
+        answers = false
+        s.changed(); delay(200)
+        assertEquals(listOf(item(9)), s.phone.value)
+        // It is tried again by itself, and once Android answers, the gallery follows.
+        answers = true
+        delay(2_500)
+        assertEquals(listOf(item(9)), s.phone.value)
+        assertTrue("tried again after the miss: ${reads.get()}", reads.get() >= 3)
         scope.cancel()
     }
 }
