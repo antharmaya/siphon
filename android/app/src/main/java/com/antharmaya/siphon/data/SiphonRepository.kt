@@ -325,6 +325,11 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
                     val known = words.known()
                     // Read once: a file with no words in it is noted as empty, not read again every time.
                     items.filter { it.uri !in known && TextIndex.readable(it) }.forEach { i -> words.put(i.uri, i.title, TextIndex.textOf(context, i).orEmpty()) }
+                    // A film is found by what is said in it: its subtitle files' lines go in under the film.
+                    items.filter { it.kind == LibraryItem.Kind.VIDEO && it.uri !in known }.forEach { v ->
+                        val subs = com.antharmaya.siphon.ui.app.beside(v, items)
+                        if (subs.isNotEmpty()) words.put(v.uri, v.title, subs.mapNotNull { s -> runCatching { context.contentResolver.openInputStream(android.net.Uri.parse(s.uri))?.use { String(it.readBytes().let { b -> if (b.size > TextIndex.MOST * 3) b.copyOf(TextIndex.MOST * 3) else b }, Charsets.UTF_8) }?.let { TextIndex.wordsOfSubtitles(it, s.name.substringAfterLast('.', "")) } }.getOrNull() }.joinToString("\n\n"))
+                    }
                     // A Library that couldn't be read says nothing about what was deleted.
                     if (items.isNotEmpty()) words.keepOnly(items.mapTo(HashSet()) { it.uri })
                     _excerpts.value = words.excerpts(items.filter { it.kind == LibraryItem.Kind.READ }.map { it.uri })
