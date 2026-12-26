@@ -955,4 +955,15 @@
     <string name="below_copy_cant">దీన్ని తాళం వేసిన కాపీగా Siphon తెరవలేకపోతోంది</string>
     <string name="below_key_missing">తాళంచెవి ఫోటో ఈ ఫోన్‌లో లేదు</string>
     <string name="below_edited_stay">ఎడిట్ చేసిన కాపీలు, క్లౌడ్ బ్యాకప్‌లు ఉన్నచోటే ఉంటాయి</string>
+    <string name="gone_tag">పోయింది</string>
+    <string name="gone_title">వెబ్ నుంచి పోయింది</string>
+    <string name="gone_noticed">%1$s న తెలిసింది. మీ దగ్గర ఇంకా ఉంది.</string>
+    <string name="gone_shelf_line">మీ దగ్గర ఇంకా ఉన్నాయి.</string>
+    <string name="gone_ask">ఇంకా ఆన్‌లైన్‌లో ఉందా?</string>
+    <string name="gone_looking">చూస్తోంది</string>
+    <string name="gone_there">ఇంకా ఆన్‌లైన్‌లో ఉంది</string>
+    <string name="gone_unsure">ఇప్పుడు తెలియలేదు</string>
+    <string name="gone_round">మళ్లీ చూస్తోంది, %2$d లో %1$d</string>
+    <string name="gone_pull">వదిలేయండి, మళ్లీ చూస్తుంది</string>
+    <string name="gone_round_none">ఇప్పుడే అన్నీ చూశాం</string>
 </resources>

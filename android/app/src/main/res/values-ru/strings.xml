@@ -987,4 +987,15 @@
     <string name="below_copy_cant">Siphon не может открыть это как запертую копию</string>
     <string name="below_key_missing">Картинки-ключа нет на этом телефоне</string>
     <string name="below_edited_stay">Отредактированные копии и резервные копии в облаке остаются на месте</string>
+    <string name="gone_tag">Удалено</string>
+    <string name="gone_title">Пропало из сети</string>
+    <string name="gone_noticed">Замечено %1$s. У вас оно осталось.</string>
+    <string name="gone_shelf_line">У вас они остались.</string>
+    <string name="gone_ask">Ещё в сети?</string>
+    <string name="gone_looking">Смотрим</string>
+    <string name="gone_there">Ещё в сети</string>
+    <string name="gone_unsure">Сейчас не понять</string>
+    <string name="gone_round">Смотрим снова, %1$d из %2$d</string>
+    <string name="gone_pull">Отпустите, чтобы проверить</string>
+    <string name="gone_round_none">Всё только что проверили</string>
 </resources>

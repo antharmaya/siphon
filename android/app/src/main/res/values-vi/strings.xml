@@ -939,4 +939,15 @@
     <string name="below_copy_cant">Siphon không mở được tệp này như bản sao có khóa</string>
     <string name="below_key_missing">Ảnh chìa khóa không có trên điện thoại này</string>
     <string name="below_edited_stay">Bản đã chỉnh sửa và bản sao lưu trên đám mây vẫn ở chỗ cũ</string>
+    <string name="gone_tag">Đã mất</string>
+    <string name="gone_title">Đã mất khỏi web</string>
+    <string name="gone_noticed">Phát hiện ngày %1$s. Bạn vẫn còn bản này.</string>
+    <string name="gone_shelf_line">Bạn vẫn còn chúng.</string>
+    <string name="gone_ask">Còn trên mạng không?</string>
+    <string name="gone_looking">Đang xem</string>
+    <string name="gone_there">Vẫn còn trên mạng</string>
+    <string name="gone_unsure">Chưa biết được lúc này</string>
+    <string name="gone_round">Đang xem lại, %1$d/%2$d</string>
+    <string name="gone_pull">Thả ra để xem lại</string>
+    <string name="gone_round_none">Vừa xem hết xong</string>
 </resources>

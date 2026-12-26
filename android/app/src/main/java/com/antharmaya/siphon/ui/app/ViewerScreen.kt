@@ -128,7 +128,7 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onShare: ((LibraryItem) -> Unit)?, onOpenWith: ((LibraryItem) -> Unit)?, onDelete: ((LibraryItem) -> Unit)?, onPace: (Pace) -> Unit = {}, /** The subtitle files that belong to a video. */ words: (LibraryItem) -> List<LibraryItem> = { emptyList() }, /** The folder below: nothing of it outside this screen (no lock-screen card, no small window, no sound once Siphon is left). */ alone: Boolean = false, onFit: ((LibraryItem) -> Unit)? = null) {
+fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onShare: ((LibraryItem) -> Unit)?, onOpenWith: ((LibraryItem) -> Unit)?, onDelete: ((LibraryItem) -> Unit)?, onPace: (Pace) -> Unit = {}, /** The subtitle files that belong to a video. */ words: (LibraryItem) -> List<LibraryItem> = { emptyList() }, /** The folder below: nothing of it outside this screen (no lock-screen card, no small window, no sound once Siphon is left). */ alone: Boolean = false, /** For pictures of the screen: its details already open. */ detailsAtFirst: Boolean = false, onFit: ((LibraryItem) -> Unit)? = null) {
     if (items.isEmpty()) { LaunchedEffect(Unit) { onBack() }; return }
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -172,7 +172,8 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     val full = filled || (side && item.kind == LibraryItem.Kind.VIDEO)
     val beside = side && !looks
     var bars by remember { mutableStateOf(true) }
-    var details by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf(detailsAtFirst) }
+    val putFirst = remember { booleanArrayOf(true) } // the first thing put on keeps details as they were asked for
     var sure by remember(item.uri) { mutableStateOf(false) }
     var jumped by remember { mutableStateOf<Pair<Int, Int>?>(null) } // which way, and how often in a row
     var spot by remember { mutableStateOf<android.graphics.Rect?>(null) } // where the video is, for the small window it may turn into
@@ -182,13 +183,20 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
     val small = floating(act as? androidx.activity.ComponentActivity, !alone && item.kind == LibraryItem.Kind.VIDEO && playing && broken == null, aspect, spot)
     val shown = (bars || !looks || spoken) && !small
     var covered by remember { mutableStateOf(0.dp) } // how far up the controls reach, for the subtitles
+    // Details open under the picture, as a page below it: the picture moves up and makes room, nothing lies over it.
+    val opens = details && !full && !beside
+    val open by animateFloatAsState(if (opens) 1f else 0f, tween(LocalLook.current.ms(280)), label = "details")
+    var below by remember { mutableFloatStateOf(0f) } // the height of what is under the picture, in pixels
+    var tall by remember { mutableFloatStateOf(1f) }
+    var wide by remember { mutableFloatStateOf(1f) }
+    val detailsNow by rememberUpdatedState(opens)
     val density = LocalDensity.current
     // What a person asked for: it plays, or will by itself once the part it waits for is here.
     val wanted = playing || (waits && asked)
 
     /** Puts one on: what was playing is left where it was. */
     fun put(i: LibraryItem) {
-        ready = false; broken = null; at.longValue = 0; length.longValue = i.durationMs ?: 0; details = false; pacing = false; aspect = 16f / 9
+        ready = false; broken = null; at.longValue = 0; length.longValue = i.durationMs ?: 0; if (!putFirst[0]) details = false; putFirst[0] = false; pacing = false; aspect = 16f / 9
         zooms.keys.filter { it != i.uri }.forEach(zooms::remove)
         loaded?.let { watching.leave(it, player.currentPosition, player.duration) }
         // From song to song nothing stops in between, or the phone would take the song off its lock screen for a moment.
@@ -288,23 +296,41 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
         jumped = way to (jumped?.takeIf { it.first == way }?.second ?: 0) + 1
     }
 
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = 1 - away() * .9f)) }) {
+    Box(Modifier.fillMaxSize().onSizeChanged { tall = it.height.toFloat().coerceAtLeast(1f); wide = it.width.toFloat().coerceAtLeast(1f) }.drawBehind { drawRect(Color.Black.copy(alpha = 1 - away() * .9f)) }) {
         HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !full, key = { items[it].key }, beyondViewportPageCount = 1) { p ->
             val i = items[p]
             val here = p == pager.currentPage
             val drags by rememberUpdatedState(!full)
             Box(
                 Modifier.fillMaxSize().pointerInput(i.uri) {
+                    var moved = 0f
                     detectVerticalDragGestures(
-                        onDragEnd = { if (pull.value > 130.dp.toPx()) onBack() else scope.launch { pull.animateTo(0f, spring(.75f, 420f)) } },
+                        onDragStart = { moved = 0f },
+                        onDragEnd = {
+                            when {
+                                detailsNow -> if (moved > 60.dp.toPx()) details = false
+                                moved < -60.dp.toPx() && pull.value == 0f -> details = true
+                                pull.value > 130.dp.toPx() -> onBack()
+                                else -> scope.launch { pull.animateTo(0f, spring(.75f, 420f)) }
+                            }
+                        },
                         onDragCancel = { scope.launch { pull.animateTo(0f) } },
-                    ) { change, dy -> if (drags) { change.consume(); scope.launch { pull.snapTo((pull.value + dy).coerceAtLeast(0f)) } } }
+                    ) { change, dy -> if (drags) { change.consume(); moved += dy; if (!detailsNow && moved > 0f) scope.launch { pull.snapTo((pull.value + dy).coerceAtLeast(0f)) } } }
                 },
                 if (beside) Alignment.CenterStart else Alignment.Center,
             ) {
                 // A picture or video has one place: controls come and go over it, and it never moves for them.
                 val size = if (beside) Modifier.sides().fillMaxWidth(.44f) else if (i.kind == LibraryItem.Kind.PHOTO || i.kind == LibraryItem.Kind.VIDEO) Modifier.fillMaxSize() else Modifier.fillMaxWidth().padding(bottom = 250.dp)
-                Box(size.graphicsLayer { if (here) { translationY = pull.value; scaleX = 1 - away() * .34f; scaleY = scaleX } }, Alignment.Center) {
+                Box(size.graphicsLayer {
+                    if (here) {
+                        // It moves into the room above the details, and shrinks only as much as it must to fit there.
+                        val top = 76.dp.toPx()
+                        val drawn = if (i.kind == LibraryItem.Kind.PHOTO || i.kind == LibraryItem.Kind.VIDEO) minOf(tall, wide / (if (i.kind == LibraryItem.Kind.VIDEO) aspect else i.shape ?: 1f)) else tall * .5f
+                        val fit = ((tall - below - top) / drawn).coerceIn(.3f, 1f)
+                        translationY = pull.value + open * (top - below) / 2
+                        scaleX = (1 - away() * .34f) * (1 - open * (1 - fit)); scaleY = scaleX
+                    }
+                }, Alignment.Center) {
                     when (i.kind) {
                         LibraryItem.Kind.PHOTO, LibraryItem.Kind.VIDEO -> {
                             val film = i.kind == LibraryItem.Kind.VIDEO
@@ -372,17 +398,19 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                 if (zooms[item.uri]?.zoomed == true) RoundButton(R.drawable.ph_corners_in, say(R.string.fit_screen), { zoom(item).go(scope, 1f, null, still) }, bg = Color.Black.copy(alpha = .72f))
                 else if (item.kind == LibraryItem.Kind.VIDEO && (filled || !side)) RoundButton(if (full) R.drawable.ph_corners_in else R.drawable.ph_corners_out, if (full) say(R.string.leave_full) else say(R.string.fill_screen), { filled = !filled; bars = true }, bg = Color.Black.copy(alpha = .72f))
             }
-            Column((if (beside) Modifier.align(Alignment.BottomEnd).fillMaxWidth(.54f) else Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .8f))))).onSizeChanged { covered = with(density) { it.height.toDp() } }.navigationBarsPadding().padding(20.dp, 24.dp, 20.dp, 16.dp), Arrangement.spacedBy(12.dp)) {
+            Column((if (beside) Modifier.align(Alignment.BottomEnd).fillMaxWidth(.54f) else Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(if (opens) Brush.verticalGradient(0f to Color.Transparent, .06f to Night.Bg, 1f to Night.Bg) else Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .8f))))).onSizeChanged { covered = with(density) { it.height.toDp() }; below = if (opens) it.height.toFloat() else below }.navigationBarsPadding().padding(20.dp, 24.dp, 20.dp, 16.dp), Arrangement.spacedBy(12.dp)) {
                 // The wheel takes the place of what the thumb was at, and gives it back.
                 if (pacing && plays) {
                     if (LocalLook.current.pace == Pace.WHEEL) SpeedWheel(speed, { speed = it }, Modifier.align(Alignment.CenterHorizontally)) { onPace(Pace.FILM) }
                     else SpeedFilm(speed, rememberFrames(item, length.longValue), item.name, item.kind == LibraryItem.Kind.SOUND, { speed = it }, Modifier.align(Alignment.CenterHorizontally)) { onPace(Pace.WHEEL) }
                     return@Column
                 }
-                if (!full && item.kind != LibraryItem.Kind.PHOTO) Column { val song = item.kind == LibraryItem.Kind.SOUND; Big(if (song) item.called else item.title, 24.sp, maxLines = 2); Gap(4.dp); if (song) item.by?.let { Say(it, Night.Ink, 18.sp, maxLines = 1); Gap(2.dp) }; Say(broken ?: if (waits) say(R.string.waiting_part) else whence(item), if (broken != null) Night.Warn else if (waits) Night.Live else Night.Muted) }
-                if (details) Column(Modifier.fillMaxWidth().clip(rounded(24.dp)).background(Night.Panel).padding(16.dp), Arrangement.spacedBy(4.dp)) {
-                    Say(item.name, Night.Ink, 15.sp); (if (item.folder == null) say(R.string.in_downloads) else item.folder.ifEmpty { null }?.let { say(R.string.in_place, it) })?.let { Say(it, size = 15.sp) }
-                    if (length.longValue > 0) Say(say(R.string.x_long, LinkLooks.formatDuration(length.longValue / 1000.0)), size = 15.sp)
+                if (!full && item.kind != LibraryItem.Kind.PHOTO) Column { val song = item.kind == LibraryItem.Kind.SOUND; Big(if (song) item.called else item.title, 24.sp, maxLines = 2); Gap(4.dp); if (song) item.by?.let { Say(it, Night.Ink, 18.sp, maxLines = 1); Gap(2.dp) }; Say(broken ?: if (waits) say(R.string.waiting_part) else whence(item), if (broken != null) Night.Warn else if (waits) Night.Live else Night.Muted); if (broken == null) LocalGone.current.gone(item)?.let { Gap(12.dp); GoneNote(it) } }
+                if (details) Column(Modifier.fillMaxWidth().padding(top = 2.dp), Arrangement.spacedBy(14.dp)) {
+                    if (item.kind == LibraryItem.Kind.PHOTO) LocalGone.current.gone(item)?.let { GoneNote(it) }
+                    item.source?.let { Fact(R.drawable.ph_globe_simple, say(R.string.from_x, it), kept(item)) { StillOnline(item) } }
+                    Fact(R.drawable.ph_file, item.name, listOfNotNull(SiphonFormatters.formatBytes(item.size).takeIf { it.isNotEmpty() }, if (length.longValue > 0) say(R.string.x_long, LinkLooks.formatDuration(length.longValue / 1000.0)) else null).row().ifEmpty { null })
+                    (if (item.folder == null) say(R.string.in_downloads) else item.folder.ifEmpty { null }?.let { say(R.string.in_place, it) })?.let { Fact(R.drawable.ph_folder_simple, it, null) }
                 }
                 if (broken == null && (item.kind == LibraryItem.Kind.VIDEO || item.kind == LibraryItem.Kind.SOUND)) {
                     if (resumed) SmallButton(say(R.string.from_start), { player.seekTo(0); at.longValue = 0; resumed = false }, ink = Night.Ink)
@@ -394,9 +422,9 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                 if (fit != null) MainButton(say(R.string.get_fits), { fit(item) }, icon = R.drawable.ph_download_simple)
                 if (fit != null && onOpenWith != null) QuietButton(say(R.string.open_other), { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
                 else if (onOpenWith != null && (broken != null || item.kind.plain)) MainButton(say(R.string.open_other), { onOpenWith(item) }, icon = R.drawable.ph_arrow_square_out)
-                if (!full) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!full) Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
                     if (onShare != null) Act(R.drawable.ph_share_fat, say(R.string.share), Modifier.weight(1f)) { onShare(item) }
-                    Act(R.drawable.ph_info, say(R.string.details), Modifier.weight(1f)) { details = !details }
+                    Act(R.drawable.ph_info, say(R.string.details), Modifier.weight(1f), if (details) LocalLook.current.accent.color else Night.Ink) { details = !details }
                     // Android asks by itself before another app's file goes to the bin.
                     if (onDelete != null) Act(R.drawable.ph_trash, if (sure) say(R.string.really) else say(R.string.delete), Modifier.weight(1f), if (sure) Night.Bad else Night.Ink) { if (sure || (item.folder != null && android.os.Build.VERSION.SDK_INT >= 30)) onDelete(item) else sure = true }
                 }
@@ -501,10 +529,22 @@ private fun whence(i: LibraryItem) = listOfNotNull(i.source?.let { say(R.string.
 
 @Composable
 private fun Act(icon: Int, label: String, modifier: Modifier, tint: Color = Night.Ink, onClick: () -> Unit) = Tap(onClick, modifier) {
-    Column(Modifier.fillMaxWidth().clip(rounded(26.dp)).background(Night.Panel).padding(vertical = 13.dp), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
-        Ic(icon, null, 25.dp, tint); Text(label, color = tint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    // Light: the picture is what is looked at, so the buttons are an icon and a word, with no slab behind them.
+    Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+        Ic(icon, null, 24.dp, tint); Text(label, color = tint, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
+
+/** One line of a thing's details: what it is, a quieter line under it, and what can be done there. */
+@Composable
+private fun Fact(icon: Int, text: String, under: String?, end: (@Composable () -> Unit)? = null) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Ic(icon, null, 22.dp, Night.Muted)
+    Column(Modifier.weight(1f)) { Say(text, Night.Ink, 15.sp, maxLines = 2); under?.let { Say(it, size = 14.sp, maxLines = 1) } }
+    end?.invoke()
+}
+
+/** When it was kept, in the phone's own words for a day. */
+private fun kept(i: LibraryItem) = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(com.antharmaya.siphon.model.Words.locale).format(i.day)
 
 @Composable
 private fun Controls(playing: Boolean, at: LongState, length: LongState, onToggle: () -> Unit, onSeek: (Long) -> Unit, onJump: (Int) -> Unit, onDrag: (Long?) -> Unit, before: (() -> Unit)? = null, after: (() -> Unit)? = null) = LeftToRight { Column {

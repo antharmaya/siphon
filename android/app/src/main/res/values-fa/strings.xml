@@ -955,4 +955,15 @@
     <string name="below_copy_cant">Siphon نمی‌تواند این را به‌عنوان نسخهٔ قفل‌دار باز کند</string>
     <string name="below_key_missing">تصویر کلید روی این گوشی نیست</string>
     <string name="below_edited_stay">نسخه‌های ویرایش‌شده و پشتیبان‌های ابری همان‌جا که بودند می‌مانند</string>
+    <string name="gone_tag">رفته</string>
+    <string name="gone_title">از وب رفته</string>
+    <string name="gone_noticed">%1$s متوجه شدیم. هنوز پیش شماست.</string>
+    <string name="gone_shelf_line">هنوز پیش شما هستند.</string>
+    <string name="gone_ask">هنوز آنلاین است؟</string>
+    <string name="gone_looking">دارد می‌بیند</string>
+    <string name="gone_there">هنوز آنلاین است</string>
+    <string name="gone_unsure">الان معلوم نشد</string>
+    <string name="gone_round">دوباره دارد می‌بیند، %1$d از %2$d</string>
+    <string name="gone_pull">رها کنید تا دوباره ببیند</string>
+    <string name="gone_round_none">همین الان همه دیده شد</string>
 </resources>

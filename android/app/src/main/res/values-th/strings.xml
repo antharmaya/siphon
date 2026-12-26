@@ -939,4 +939,15 @@
     <string name="below_copy_cant">Siphon เปิดไฟล์นี้เป็นสำเนาที่ล็อกไว้ไม่ได้</string>
     <string name="below_key_missing">ไม่มีรูปกุญแจอยู่ในโทรศัพท์เครื่องนี้</string>
     <string name="below_edited_stay">สำเนาที่แก้ไขแล้วและข้อมูลสำรองบนคลาวด์ยังอยู่ที่เดิม</string>
+    <string name="gone_tag">หายไป</string>
+    <string name="gone_title">หายไปจากเว็บแล้ว</string>
+    <string name="gone_noticed">รู้เมื่อ %1$s คุณยังมีอยู่</string>
+    <string name="gone_shelf_line">คุณยังมีอยู่</string>
+    <string name="gone_ask">ยังออนไลน์อยู่ไหม</string>
+    <string name="gone_looking">กำลังดู</string>
+    <string name="gone_there">ยังออนไลน์อยู่</string>
+    <string name="gone_unsure">ตอนนี้ยังบอกไม่ได้</string>
+    <string name="gone_round">กำลังดูอีกครั้ง %1$d จาก %2$d</string>
+    <string name="gone_pull">ปล่อยเพื่อดูอีกครั้ง</string>
+    <string name="gone_round_none">เพิ่งดูครบทั้งหมด</string>
 </resources>

@@ -956,4 +956,16 @@
     <string name="below_copy_cant">Siphon can\'t open this as a locked copy</string>
     <string name="below_key_missing">The key picture isn\'t on this phone</string>
     <string name="below_edited_stay">Edited copies and cloud backups stay where they were</string>
+    <!-- Whether something kept is still on the web: asked only when the person asks. -->
+    <string name="gone_tag">Gone</string>
+    <string name="gone_title">Gone from the web</string>
+    <string name="gone_noticed">Noticed %1$s. You still have it.</string>
+    <string name="gone_shelf_line">You still have them.</string>
+    <string name="gone_ask">Still online?</string>
+    <string name="gone_looking">Looking</string>
+    <string name="gone_there">Still online</string>
+    <string name="gone_unsure">Couldn\'t tell just now</string>
+    <string name="gone_round">Looking again, %1$d of %2$d</string>
+    <string name="gone_pull">Let go to look again</string>
+    <string name="gone_round_none">Everything was looked at just now</string>
 </resources>

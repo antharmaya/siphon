@@ -955,4 +955,15 @@
     <string name="below_copy_cant">Siphon bunu kilitli kopya olarak açamıyor</string>
     <string name="below_key_missing">Anahtar resim bu telefonda yok</string>
     <string name="below_edited_stay">Düzenlenmiş kopyalar ve buluttaki yedekler yerinde kalır</string>
+    <string name="gone_tag">Kalktı</string>
+    <string name="gone_title">Webden kalkmış</string>
+    <string name="gone_noticed">%1$s tarihinde fark edildi. Sende hâlâ var.</string>
+    <string name="gone_shelf_line">Sende hâlâ varlar.</string>
+    <string name="gone_ask">Hâlâ çevrimiçi mi?</string>
+    <string name="gone_looking">İnceleniyor</string>
+    <string name="gone_there">Hâlâ çevrimiçi</string>
+    <string name="gone_unsure">Şu an anlaşılamadı</string>
+    <string name="gone_round">Yeniden bakılıyor, %2$d içinden %1$d</string>
+    <string name="gone_pull">Yeniden bakmak için bırak</string>
+    <string name="gone_round_none">Hepsine az önce bakıldı</string>
 </resources>

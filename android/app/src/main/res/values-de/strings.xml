@@ -955,4 +955,15 @@
     <string name="below_copy_cant">Siphon kann das nicht als verschlossene Kopie öffnen</string>
     <string name="below_key_missing">Das Schlüsselbild ist nicht auf diesem Handy</string>
     <string name="below_edited_stay">Bearbeitete Kopien und Cloud-Backups bleiben, wo sie waren</string>
+    <string name="gone_tag">Weg</string>
+    <string name="gone_title">Nicht mehr im Netz</string>
+    <string name="gone_noticed">Bemerkt am %1$s. Du hast es noch.</string>
+    <string name="gone_shelf_line">Du hast sie noch.</string>
+    <string name="gone_ask">Noch online?</string>
+    <string name="gone_looking">Schaut nach</string>
+    <string name="gone_there">Noch online</string>
+    <string name="gone_unsure">Gerade nicht feststellbar</string>
+    <string name="gone_round">Schaut nochmal nach, %1$d von %2$d</string>
+    <string name="gone_pull">Loslassen zum Nachschauen</string>
+    <string name="gone_round_none">Gerade erst alles angeschaut</string>
 </resources>

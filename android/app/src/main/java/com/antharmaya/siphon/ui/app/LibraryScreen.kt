@@ -180,9 +180,12 @@ private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: Laz
                 Modifier.padding(horizontal = 20.dp), at = { pager.currentPage + pager.currentPageOffsetFraction }, flowing = true,
             )
         }
+        val g = LocalGone.current
+        val goneHere = remember(items, g.marks) { items.orEmpty().filter { g.gone(it) != null }.distinctBy { it.key } }
+        AnimatedVisibility(all && !picking && !find && shelves.getOrNull(pager.currentPage) == null && goneHere.isNotEmpty()) { GoneShelf(goneHere, onOpen, Modifier.padding(horizontal = 20.dp)) }
         // A film's subtitle files are part of the film; by themselves they are found under Files.
         val quiet = remember(items) { items.orEmpty().let { all -> all.filter { it.kind == LibraryItem.Kind.VIDEO }.takeIf { all.any(::isWords) }.orEmpty().flatMap { v -> beside(v, all) }.mapTo(HashSet()) { it.uri } } }
-        Box(Modifier.weight(1f)) { HorizontalPager(pager, Modifier.fillMaxSize(), key = { shelvesNow.getOrNull(it)?.name ?: "all" }) { p ->
+        Box(Modifier.weight(1f)) { LookAgain(all && !picking, { g.lookAll(items.orEmpty()) }) { HorizontalPager(pager, Modifier.fillMaxSize(), key = { shelvesNow.getOrNull(it)?.name ?: "all" }) { p ->
             val kind = shelvesNow.getOrNull(p)
             val shown = remember(items, query, inside) { items.orEmpty().distinctBy { it.key }.filter { (kind != null || query.isNotBlank() || it.uri !in quiet) && (kind == null || it.kind == kind) && it.found() } }
             val coming = remember(arriving, query) { arriving.filter { (kind == null || it.kind() == kind) && (query.isBlank() || it.displayTitle.contains(query.trim(), true) || it.url.contains(query.trim(), true)) } }
@@ -190,7 +193,7 @@ private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: Laz
                 StreamMark(MarkState.REST, 120.dp)
                 Say(if (items.isEmpty()) say(R.string.library_empty) else say(R.string.library_none), size = 17.sp)
             } else Wall(shown, coming, onJob, onHoldJob, cols, ::set, if (p == 0) grid else rememberLazyGridState(), looking, travels = p == pager.currentPage, picked = picked, onPick = ::pick, lockKey = belowKey.takeIf { all }, makes = makes && all, onCarry = onCarry, onKey = onKey, excerpts = excerpts) { when (mode) { LibraryMode.ALL -> onOpen(shown, it); LibraryMode.KEY -> onChosen(it); LibraryMode.BRING -> pick(if (it.uri in picked) picked - it.uri else picked + it.uri) } }
-        }
+        } }
             val now = com.antharmaya.siphon.Playback.now
             if (now != null && !picking && all) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg.copy(alpha = .94f), Night.Bg))).navigationBarsPadding().padding(20.dp, 36.dp, 20.dp, 16.dp), Alignment.Center) { NowBar(now, { onNow(now) }, Modifier.widthIn(max = 520.dp)) }
             androidx.compose.animation.AnimatedVisibility(picking, Modifier.align(Alignment.BottomCenter), slideInVertically { it } + fadeIn(), slideOutVertically { it } + fadeOut()) {
@@ -427,7 +430,7 @@ private fun ReadLine(i: LibraryItem, excerpt: String?, on: Boolean, picking: Boo
             Box(Modifier.size(56.dp).clip(rounded(16.dp))) { Picture(i.pictures, i.name, Modifier.fillMaxSize(), i.kind, label = extension(i.name), loading = i.url != null && i.url in looking) }
             Column(Modifier.weight(1f).padding(top = 1.dp), Arrangement.spacedBy(2.dp)) {
                 Text(i.shelfTitle(), color = Night.Ink, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Say(i.shelfLine(), size = 14.sp, maxLines = 1)
+                Say(listOfNotNull(say(R.string.gone_title).takeIf { LocalGone.current.gone(i) != null }, i.shelfLine()).row(), size = 14.sp, maxLines = 1)
                 if (!excerpt.isNullOrBlank()) Say(excerpt, Night.Ink.copy(alpha = .72f), 14.sp, modifier = Modifier.padding(top = 2.dp), maxLines = 2)
             }
             if (picking) Box(Modifier.align(Alignment.CenterVertically).size(26.dp).clip(CircleShape).background(if (on) accent else Color.Black.copy(alpha = .5f)).then(if (on) Modifier else Modifier.border(2.dp, Night.Ink.copy(alpha = .8f), CircleShape)), Alignment.Center) { if (on) Ic(R.drawable.ph_check_bold, null, 15.dp, Color.Black) }
@@ -452,6 +455,7 @@ private fun Kept(i: LibraryItem, on: Boolean, picking: Boolean, small: androidx.
                 if (small >= 60.dp) Text(i.title, Modifier.align(Alignment.BottomStart).padding(9.dp, 9.dp, 9.dp, if (note.isEmpty()) 9.dp else room), Night.Ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = if (small < 130.dp && LocalDensity.current.fontScale > 1.25f) 1 else 2, overflow = TextOverflow.Ellipsis)
             }
             if (note.isNotEmpty() && small >= 60.dp) Text(note, Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(rounded(10.dp)).background(Color.Black.copy(alpha = .74f)).padding(horizontal = 8.dp, vertical = 2.dp), Night.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            if (small >= 60.dp && LocalGone.current.gone(i) != null) GoneTag(Modifier.align(Alignment.TopStart).padding(7.dp))
             if (picking) Box(Modifier.align(Alignment.TopEnd).padding(if (tight) 6.dp else 10.dp).size(if (tight) 20.dp else 26.dp).clip(CircleShape).background(if (on) accent else Color.Black.copy(alpha = .5f)).then(if (on) Modifier else Modifier.border(2.dp, Night.Ink.copy(alpha = .8f), CircleShape)), Alignment.Center) { if (on) Ic(R.drawable.ph_check_bold, null, if (tight) 12.dp else 15.dp, Color.Black) }
         }
     }

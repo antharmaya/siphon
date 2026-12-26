@@ -971,4 +971,15 @@
     <string name="below_copy_cant">Siphon no puede abrir esto como copia con llave</string>
     <string name="below_key_missing">La imagen llave no está en este teléfono</string>
     <string name="below_edited_stay">Las copias editadas y las copias de seguridad en la nube se quedan donde estaban</string>
+    <string name="gone_tag">Ya no está</string>
+    <string name="gone_title">Ya no está en la web</string>
+    <string name="gone_noticed">Visto el %1$s. Todavía lo tienes.</string>
+    <string name="gone_shelf_line">Todavía los tienes.</string>
+    <string name="gone_ask">¿Sigue en línea?</string>
+    <string name="gone_looking">Mirando</string>
+    <string name="gone_there">Sigue en línea</string>
+    <string name="gone_unsure">No se pudo saber ahora</string>
+    <string name="gone_round">Mirando de nuevo, %1$d de %2$d</string>
+    <string name="gone_pull">Suelta para volver a mirar</string>
+    <string name="gone_round_none">Se revisó todo hace un momento</string>
 </resources>

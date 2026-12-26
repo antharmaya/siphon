@@ -239,6 +239,24 @@ class ScreenshotTest {
     private val pics get() = items.mapIndexed { i, x -> x.copy(uri = photo(i) + "?$i", mimeType = "image/png", name = "p$i.png") }
     @Test fun viewerPhoto() = shoot("viewer-photo", photos = true) { ViewerScreen(items.map { if (it.kind == LibraryItem.Kind.PHOTO) it.copy(uri = photo(1)) else it }, 3, {}, {}, {}, {}) }
     @Test fun viewerVideo() = shoot("viewer-video", photos = true) { ViewerScreen(items, 0, {}, {}, {}, {}) }
+
+    // Gone from the web: the tag on the picture, the shelf on All, and the note under a title.
+    private val webItems get() = pics.mapIndexed { i, x -> x.copy(url = "https://a.example/v/$i", way = if (i % 2 == 0) "ytdlp" else "keep") }
+    private fun goneOf(l: List<LibraryItem>, vararg n: Int) = com.antharmaya.siphon.ui.app.GoneNow(n.associate { l[it].url!! to com.antharmaya.siphon.engine.Gone.Mark(true, 1_764_720_000_000L, 1_764_720_000_000L) })
+    @Test fun libraryGone() = shoot("library-gone", photos = true) { val l = webItems; androidx.compose.runtime.CompositionLocalProvider(com.antharmaya.siphon.ui.app.LocalGone provides goneOf(l, 0, 3)) { LibraryScreen(l, prefs, rememberLazyGridState(), {}, {}) { _, _ -> } } }
+    @Test fun viewerGone() = shoot("viewer-gone", photos = true) { val l = items.map { it.copy(url = "https://a.example/v/1", way = "ytdlp") }; androidx.compose.runtime.CompositionLocalProvider(com.antharmaya.siphon.ui.app.LocalGone provides goneOf(l, 0)) { ViewerScreen(l, 0, {}, {}, {}, {}) } }
+    @Test fun viewerDetails() = shoot("viewer-details", photos = true) { val l = items.map { if (it.kind == LibraryItem.Kind.PHOTO) it.copy(uri = photo(1), url = "https://a.example/p/1", way = "keep") else it }; ViewerScreen(l, 3, {}, {}, {}, {}, detailsAtFirst = true) }
+    @Test fun viewerVideoDetails() = shoot("viewer-video-details", photos = true) { val l = items.map { it.copy(url = "https://a.example/v/1", way = "ytdlp") }; androidx.compose.runtime.CompositionLocalProvider(com.antharmaya.siphon.ui.app.LocalGone provides goneOf(l, 0)) { ViewerScreen(l, 0, {}, {}, {}, {}, detailsAtFirst = true) } }
+    @Test fun stillOnline() = shoot("still-online") {
+        val i = items[0].copy(url = "https://a.example/v/1", way = "ytdlp")
+        val g = com.antharmaya.siphon.ui.app.GoneNow()
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(Night.Bg).padding(20.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
+            listOf(g, com.antharmaya.siphon.ui.app.GoneNow(looking = setOf(i.url!!)), com.antharmaya.siphon.ui.app.GoneNow(said = mapOf(i.url!! to com.antharmaya.siphon.engine.Gone.Answer.THERE)), com.antharmaya.siphon.ui.app.GoneNow(said = mapOf(i.url!! to com.antharmaya.siphon.engine.Gone.Answer.UNSURE))).forEach {
+                androidx.compose.runtime.CompositionLocalProvider(com.antharmaya.siphon.ui.app.LocalGone provides it) { com.antharmaya.siphon.ui.app.StillOnline(i) }
+            }
+            com.antharmaya.siphon.ui.app.GoneNote(com.antharmaya.siphon.engine.Gone.Mark(true, 1_764_720_000_000L, 0))
+        }
+    }
     @Test fun subtitles() {
         fun cue(s: String) = androidx.media3.common.text.Cue.Builder().setText(s).build()
         listOf("subtitles" to "And that is how the light finds its way through the water", "subtitles-te" to "ఆ వెలుగు నీళ్లలోంచి ఇలా దారి వెతుక్కుంటుంది").forEach { (n, s) ->

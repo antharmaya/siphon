@@ -955,4 +955,15 @@
     <string name="below_copy_cant">இதைப் பூட்டிய நகலாக Siphon-ஆல் திறக்க முடியவில்லை</string>
     <string name="below_key_missing">சாவிப் படம் இந்த ஃபோனில் இல்லை</string>
     <string name="below_edited_stay">திருத்திய நகல்களும் கிளவுட் பேக்கப்களும் இருந்த இடத்திலேயே இருக்கும்</string>
+    <string name="gone_tag">இல்லை</string>
+    <string name="gone_title">இணையத்திலிருந்து போய்விட்டது</string>
+    <string name="gone_noticed">%1$s அன்று தெரிந்தது. உங்களிடம் இன்னும் இருக்கிறது.</string>
+    <string name="gone_shelf_line">உங்களிடம் இன்னும் இருக்கின்றன.</string>
+    <string name="gone_ask">இன்னும் ஆன்லைனில் இருக்கிறதா?</string>
+    <string name="gone_looking">பார்க்கிறது</string>
+    <string name="gone_there">இன்னும் ஆன்லைனில் இருக்கிறது</string>
+    <string name="gone_unsure">இப்போது சொல்ல முடியவில்லை</string>
+    <string name="gone_round">மீண்டும் பார்க்கிறது, %2$d இல் %1$d</string>
+    <string name="gone_pull">விடுங்கள், மீண்டும் பார்க்கும்</string>
+    <string name="gone_round_none">இப்போதுதான் எல்லாம் பார்த்தோம்</string>
 </resources>

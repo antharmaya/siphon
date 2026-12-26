@@ -955,4 +955,15 @@
     <string name="below_copy_cant">Siphon এটাকে তালা দেওয়া কপি হিসেবে খুলতে পারছে না</string>
     <string name="below_key_missing">চাবির ছবিটা এই ফোনে নেই</string>
     <string name="below_edited_stay">এডিট করা কপি আর ক্লাউড ব্যাকআপ যেখানে ছিল সেখানেই থাকে</string>
+    <string name="gone_tag">নেই</string>
+    <string name="gone_title">ওয়েব থেকে সরে গেছে</string>
+    <string name="gone_noticed">%1$s তারিখে জানা গেছে। আপনার কাছে এখনও আছে।</string>
+    <string name="gone_shelf_line">আপনার কাছে এখনও আছে।</string>
+    <string name="gone_ask">এখনও অনলাইনে আছে?</string>
+    <string name="gone_looking">দেখা হচ্ছে</string>
+    <string name="gone_there">এখনও অনলাইনে আছে</string>
+    <string name="gone_unsure">এখন বোঝা গেল না</string>
+    <string name="gone_round">আবার দেখা হচ্ছে, %2$d-এর মধ্যে %1$d</string>
+    <string name="gone_pull">ছেড়ে দিন, আবার দেখা হবে</string>
+    <string name="gone_round_none">এইমাত্র সব দেখা হয়েছে</string>
 </resources>

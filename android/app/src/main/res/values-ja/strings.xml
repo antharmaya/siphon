@@ -939,4 +939,15 @@
     <string name="below_copy_cant">鍵付きコピーとして開けませんでした</string>
     <string name="below_key_missing">鍵の写真がこのスマホにありません</string>
     <string name="below_edited_stay">編集したコピーやクラウドのバックアップは元の場所に残ります</string>
+    <string name="gone_tag">削除済み</string>
+    <string name="gone_title">ネットから消えました</string>
+    <string name="gone_noticed">%1$sに気づきました。手元には残っています。</string>
+    <string name="gone_shelf_line">手元には残っています。</string>
+    <string name="gone_ask">まだオンライン？</string>
+    <string name="gone_looking">確認中</string>
+    <string name="gone_there">まだオンラインです</string>
+    <string name="gone_unsure">今はわかりませんでした</string>
+    <string name="gone_round">もう一度確認中 %1$d/%2$d</string>
+    <string name="gone_pull">離すともう一度確認します</string>
+    <string name="gone_round_none">さっき全部確認しました</string>
 </resources>

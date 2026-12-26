@@ -126,6 +126,11 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         val clip = LocalClipboardManager.current
         var library by remember { mutableStateOf<List<LibraryItem>?>(null) }
         val excerpts by repo.excerpts.collectAsState()
+        val goneMarks by repo.gone.marks.collectAsState()
+        val goneLooking by repo.gone.looking.collectAsState()
+        val goneSaid by repo.gone.said.collectAsState()
+        val goneRound by repo.gone.round.collectAsState()
+        val goneNow = remember(goneMarks, goneLooking, goneSaid, goneRound) { GoneNow(goneMarks, goneLooking, goneSaid, goneRound, repo.gone::look, repo.gone::lookAll) }
         var review by remember { mutableStateOf<String?>(null) }
         var start by remember { mutableStateOf(if (opening) 0f else null) }
         var mark by remember { mutableStateOf<Pair<Offset, Float>?>(null) }
@@ -383,7 +388,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         // In a new language everything is drawn anew, on the screen where it was picked.
         androidx.compose.runtime.key(tongue) { Box(Modifier.fillMaxSize().background(Night.Bg)) {
             SharedTransitionLayout {
-                CompositionLocalProvider(LocalShared provides this) {
+                CompositionLocalProvider(LocalShared provides this, LocalGone provides goneNow) {
                     val ms = LocalLook.current.ms(260)
                     AnimatedContent(
                         stack.last(), Modifier.fillMaxSize(), contentKey = { it.key }, label = "screen",

@@ -107,6 +107,9 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         get() = _state.value.boxStatus?.features?.contains("vault") == true
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + whyClosed.catcher)
+
+    /** Whether what was kept is still on the web: asked only when the person asks. */
+    val gone by lazy { com.antharmaya.siphon.engine.GoneWatch(context, scope, localDownloader::stillThere) }
     private val localJobsLock = Any()
     private val localJobs = mutableListOf<LocalJobRecord>()
     private val boxJobsMap = LinkedHashMap<String, BoxJob>()

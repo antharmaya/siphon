@@ -79,6 +79,40 @@ class ScreenTour {
         }
     }
 
+    /**
+     * Gone from the web, on a real phone: asks the kept things the way the app does and logs each answer, asks the extra
+     * addresses given ("address|ytdlp,address|keep"), then shows one thing marked, its note, and a Details that asks.
+     */
+    @Test fun gone() {
+        val extra = InstrumentationRegistry.getArguments().getString("gone") ?: return
+        val repo = (app.applicationContext as SiphonApp).repository
+        val items = kotlinx.coroutines.runBlocking { repo.library() }.filter { com.antharmaya.siphon.engine.Gone.way(it) != null }
+        Log.i(TAG, "gone: ${items.size} kept things can be asked")
+        fun ask(url: String, way: com.antharmaya.siphon.engine.Gone.Way, what: String) {
+            val t = System.currentTimeMillis()
+            val a = runCatching { repo.localDownloader.stillThere(url, way) }.getOrElse { Log.i(TAG, "gone: threw $it"); null }
+            Log.i(TAG, "gone: $a in ${System.currentTimeMillis() - t} ms, $way, $what")
+        }
+        items.take(10).forEach { ask(it.url!!, com.antharmaya.siphon.engine.Gone.way(it)!!, "${it.way} ${it.title.take(40)}") }
+        extra.split(',').filter { '|' in it }.forEach { e -> val (u, w) = e.split('|', limit = 2); ask(u, if (w == "ytdlp") com.antharmaya.siphon.engine.Gone.Way.VIDEO else com.antharmaya.siphon.engine.Gone.Way.PLAIN, "extra $u") }
+        val marked = items.firstOrNull { it.kind == com.antharmaya.siphon.data.LibraryItem.Kind.VIDEO } ?: items.firstOrNull() ?: return
+        repo.gone.note(marked.url!!, com.antharmaya.siphon.engine.Gone.Answer.GONE)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            Thread.sleep(4000)
+            tap(hasText(app.getString(R.string.library)), "library")
+            Thread.sleep(2500)
+            shot("30-library-gone")
+            if (tap(hasText(app.getString(R.string.gone_title)), "shelf")) { Thread.sleep(3500); shot("31-viewer-gone"); tap(hasContentDescription(app.getString(R.string.back)), "back"); Thread.sleep(1500) }
+            val other = items.firstOrNull { it.url != marked.url && it.kind != com.antharmaya.siphon.data.LibraryItem.Kind.READ }
+            if (other != null && tap(hasContentDescription(other.title, substring = true), "other")) {
+                Thread.sleep(3500)
+                if (tap(hasText(app.getString(R.string.details)), "details")) { Thread.sleep(1000); shot("32-details") }
+                if (tap(hasText(app.getString(R.string.gone_ask)), "ask")) { Thread.sleep(800); shot("33-asking"); Thread.sleep(25_000); shot("34-asked") }
+            }
+        }
+        repo.gone.note(marked.url!!, com.antharmaya.siphon.engine.Gone.Answer.THERE) // the test phone's library as it was
+    }
+
     @Test fun sheet() {
         val link = InstrumentationRegistry.getArguments().getString("link") ?: return
         // The sheet, not the setting that skips it.

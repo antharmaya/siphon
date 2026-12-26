@@ -971,4 +971,15 @@
     <string name="below_copy_cant">O Siphon não consegue abrir isso como cópia trancada</string>
     <string name="below_key_missing">A imagem-chave não está neste celular</string>
     <string name="below_edited_stay">Cópias editadas e backups na nuvem ficam onde estavam</string>
+    <string name="gone_tag">Sumiu</string>
+    <string name="gone_title">Sumiu da web</string>
+    <string name="gone_noticed">Percebido em %1$s. Você ainda tem.</string>
+    <string name="gone_shelf_line">Você ainda tem.</string>
+    <string name="gone_ask">Ainda está online?</string>
+    <string name="gone_looking">Olhando</string>
+    <string name="gone_there">Ainda está online</string>
+    <string name="gone_unsure">Não deu para saber agora</string>
+    <string name="gone_round">Olhando de novo, %1$d de %2$d</string>
+    <string name="gone_pull">Solte para olhar de novo</string>
+    <string name="gone_round_none">Tudo foi visto agora há pouco</string>
 </resources>

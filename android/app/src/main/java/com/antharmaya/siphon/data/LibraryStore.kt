@@ -33,6 +33,8 @@ data class LibraryItem(
     val shape: Float? = null,
     /** Who made it, when its download or the file itself says. */
     val by: String? = null,
+    /** The way its download took ("ytdlp", "keep", "torrent"…), so it can be asked again the same way. */
+    val way: String? = null,
 ) {
     /** [READ]: something to read (a kept page, a note, a PDF, a book, a document). [FILE]: anything else. */
     enum class Kind {
@@ -121,7 +123,7 @@ object LibraryStore {
         val have = found.mapTo(HashSet()) { it.uri }
         val rest = jobs.flatMap { j ->
             j.savedFiles.filter { it.uri.isNotBlank() && it.uri !in have && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && exists(it.uri) }
-                .map { f -> LibraryItem(f.uri, f.name, f.mimeType, f.sizeBytes, millis(j.finished), title(f.name, j, kept[f.uri]), SiphonFormatters.host(j.url), j.thumb, url = j.url, kept = kept[f.uri], by = LibraryItem.maker(j.author)) }
+                .map { f -> LibraryItem(f.uri, f.name, f.mimeType, f.sizeBytes, millis(j.finished), title(f.name, j, kept[f.uri]), SiphonFormatters.host(j.url), j.thumb, url = j.url, kept = kept[f.uri], by = LibraryItem.maker(j.author), way = j.chosen?.source) }
         }
         val seen = (found + rest).mapTo(HashSet()) { it.uri }
         return (found + rest + notesOnDisk().filter { it.uri !in seen }).sortedByDescending { it.savedAt }

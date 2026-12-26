@@ -955,4 +955,15 @@
     <string name="below_copy_cant">Siphon इसे लॉक वाली कॉपी की तरह नहीं खोल पा रहा</string>
     <string name="below_key_missing">चाबी वाली तस्वीर इस फ़ोन पर नहीं है</string>
     <string name="below_edited_stay">एडिट की हुई कॉपियां और क्लाउड बैकअप जहां थे वहीं रहते हैं</string>
+    <string name="gone_tag">हटा</string>
+    <string name="gone_title">वेब से हट गया</string>
+    <string name="gone_noticed">%1$s को पता चला। आपके पास अब भी है।</string>
+    <string name="gone_shelf_line">आपके पास अब भी हैं।</string>
+    <string name="gone_ask">अब भी ऑनलाइन है?</string>
+    <string name="gone_looking">देखा जा रहा है</string>
+    <string name="gone_there">अब भी ऑनलाइन है</string>
+    <string name="gone_unsure">अभी पता नहीं चल सका</string>
+    <string name="gone_round">फिर से देखा जा रहा है, %2$d में से %1$d</string>
+    <string name="gone_pull">छोड़ें, फिर से देखेंगे</string>
+    <string name="gone_round_none">अभी-अभी सब देखा गया</string>
 </resources>

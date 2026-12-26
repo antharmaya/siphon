@@ -955,4 +955,15 @@
     <string name="below_copy_cant">Siphon हे कुलूप लावलेली कॉपी म्हणून उघडू शकत नाही</string>
     <string name="below_key_missing">किल्लीचा फोटो या फोनवर नाही</string>
     <string name="below_edited_stay">एडिट केलेल्या कॉपी आणि क्लाउड बॅकअप आहेत तिथेच राहतात</string>
+    <string name="gone_tag">गेले</string>
+    <string name="gone_title">वेबवरून गेले</string>
+    <string name="gone_noticed">%1$s ला कळले. तुमच्याकडे अजून आहे.</string>
+    <string name="gone_shelf_line">तुमच्याकडे अजून आहेत.</string>
+    <string name="gone_ask">अजून ऑनलाइन आहे?</string>
+    <string name="gone_looking">बघत आहे</string>
+    <string name="gone_there">अजून ऑनलाइन आहे</string>
+    <string name="gone_unsure">आत्ता कळले नाही</string>
+    <string name="gone_round">पुन्हा बघत आहे, %2$d पैकी %1$d</string>
+    <string name="gone_pull">सोडा, पुन्हा बघेल</string>
+    <string name="gone_round_none">आत्ताच सगळे बघितले</string>
 </resources>

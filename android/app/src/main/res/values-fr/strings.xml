@@ -971,4 +971,15 @@
     <string name="below_copy_cant">Siphon ne peut pas ouvrir ceci comme copie verrouillée</string>
     <string name="below_key_missing">L\'image-clé n\'est pas sur ce téléphone</string>
     <string name="below_edited_stay">Les copies modifiées et les sauvegardes dans le cloud restent où elles étaient</string>
+    <string name="gone_tag">Disparu</string>
+    <string name="gone_title">Disparu du web</string>
+    <string name="gone_noticed">Remarqué le %1$s. Vous l\'avez toujours.</string>
+    <string name="gone_shelf_line">Vous les avez toujours.</string>
+    <string name="gone_ask">Toujours en ligne ?</string>
+    <string name="gone_looking">On regarde</string>
+    <string name="gone_there">Toujours en ligne</string>
+    <string name="gone_unsure">Impossible de savoir pour l\'instant</string>
+    <string name="gone_round">On regarde à nouveau, %1$d sur %2$d</string>
+    <string name="gone_pull">Relâchez pour regarder à nouveau</string>
+    <string name="gone_round_none">Tout a été vérifié à l\'instant</string>
 </resources>
