@@ -186,6 +186,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         val roomAsk = remember(space, roomSaid) { com.antharmaya.siphon.data.Room.nearlyFull(space.first, space.second) && com.antharmaya.siphon.data.Room.askAgain(System.currentTimeMillis(), space.first, repo.prefs.roomSaidAt, repo.prefs.roomFreeThen) }
         var twice by remember { mutableStateOf<List<List<LibraryItem>>>(emptyList()) }
         var roomPick by remember { mutableStateOf(emptySet<String>()) }
+        val roomGrid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
         fun answerRoom() { repo.prefs.roomSaidAt = System.currentTimeMillis(); repo.prefs.roomFreeThen = space.first; roomSaid++ }
         val turnOn = rememberGalleryAsk { if (it != PhoneGallery.May.NONE) { repo.prefs.phoneGallery = true; onPhone = true; answered++ } }
         val may = remember(stack.last(), here, wanted) { if (wanted) PhoneGallery.may(app) else PhoneGallery.May.NONE }
@@ -228,9 +229,12 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         var binned by remember { mutableStateOf<List<LibraryItem>>(emptyList()) }
         val app0 = androidx.compose.ui.platform.LocalContext.current
         // Copies are looked for only on a nearly full phone, by size first, then by their first and last bytes.
-        LaunchedEffect(roomAsk || stack.last() == Screen.Room, library) { if ((roomAsk || stack.last() == Screen.Room) && library != null) twice = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Room.twins(library.orEmpty()) { com.antharmaya.siphon.data.Room.print(app0, it) } } }
-        // Only what is the first again, byte for byte, is picked for the person.
-        LaunchedEffect(stack.last() == Screen.Room, twice) { roomPick = if (stack.last() != Screen.Room) emptySet() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Room.trulyExtra(app0, twice) }.mapTo(HashSet()) { it.uri } }
+        LaunchedEffect(roomAsk || Screen.Room in stack, library) { if ((roomAsk || Screen.Room in stack) && library != null) twice = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Room.twins(library.orEmpty()) { com.antharmaya.siphon.data.Room.print(app0, it) } } }
+        // Only what is the first again, byte for byte, is picked for the person: compared once while Make room is open,
+        // not again after looking at one of them.
+        val inRoom = stack.any { it == Screen.Room }
+        LaunchedEffect(inRoom, twice) { roomPick = if (!inRoom) emptySet() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Room.trulyExtra(app0, twice) }.mapTo(HashSet()) { it.uri } }
+        val roomItems = remember(library) { library?.filter { it.folder == null } }
         suspend fun readBelow() { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Below.load(app0) to com.antharmaya.siphon.data.Below.binned(app0) }.let { (a, b) -> below = a; binned = b } }
         // A picture being made the key waits here until the phone's own lock has said yes.
         var making by remember { mutableStateOf<String?>(null) }
@@ -471,7 +475,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     }
                                 }
                                 Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = ::doWith, phone = PhoneSide(onPhone, { onPhone = it }) { q, cols -> PhoneFolders(phone, may, q, cols, askPhone) { go(Screen.Folder(it.id)) } }.takeIf { wanted }, onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) }, offer = if (roomAsk) ({ RoomOffer(space.first, space.second, com.antharmaya.siphon.data.Room.bytes(com.antharmaya.siphon.data.Room.extras(twice)), { answerRoom(); go(Screen.Room) }, ::answerRoom, Modifier.padding(horizontal = 20.dp)) }) else if (offered) ({ GalleryOffer(turnOn, { repo.prefs.galleryDeclined = true; answered++ }, Modifier.padding(horizontal = 20.dp)) }) else null, belowKey = repo.prefs.belowKey, onBelow = { openBelow() }, makes = makes, onMade = { openBelow(it) }, excerpts = excerpts, findWords = repo::findWords, kindAtFirst = shelf, onShelf = { shelf = it }) { list, i -> if (i.kind == LibraryItem.Kind.READ) { if (Reader.opens(i)) go(Screen.Reader(i)) else repo.openToRead(i) } else go(Screen.Viewer(list.map { it.uri }, i.uri)) }
-                                Screen.Room -> LibraryScreen(library?.filter { it.folder == null }, repo.prefs, rememberLazyGridState(), ::back, {}, onDo = ::doWith, pickedAtFirst = roomPick, mode = LibraryMode.ROOM) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
+                                Screen.Room -> LibraryScreen(roomItems, repo.prefs, roomGrid, ::back, {}, onDo = ::doWith, pickedAtFirst = roomPick, mode = LibraryMode.ROOM) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
                                 is Screen.Reader -> if (com.antharmaya.siphon.data.Below.owns(s.item.uri)) ReaderScreen(s.item, ::back, { belowShare(listOf(s.item)) }, null)
                                     else ReaderScreen(s.item, ::back, { repo.shareSavedFile(s.item.uri, s.item.mimeType) }) { copy, what -> repo.showBanner(say(R.string.keeping_it)); repo.keepAgain(copy, what) }
                                 Screen.Bring -> {
