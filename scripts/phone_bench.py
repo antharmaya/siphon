@@ -120,8 +120,14 @@ def against(old: list[dict], new: list[dict]) -> str:
     return "\n".join(out)
 
 
-def adb(*args: str, ok: bool = True) -> str:
-    r = subprocess.run(["adb", *args], capture_output=True, text=True)
+def adb(*args: str, ok: bool = True, wait: int = 120) -> str:
+    """One adb command. An emulator can stop answering in the middle of one; then it is the phone, not the app."""
+    try:
+        r = subprocess.run(["adb", *args], capture_output=True, text=True, timeout=wait)
+    except subprocess.TimeoutExpired:
+        if ok:
+            sys.exit(f"adb {args[0]}: no answer in {wait} s. THE PHONE WENT AWAY; this says nothing about the app")
+        return ""
     if ok and r.returncode:
         sys.exit(f"adb {args[0]}: {(r.stderr or r.stdout).strip()}")
     return r.stdout
@@ -145,7 +151,15 @@ def run(links: list[dict], apk: Path | None) -> str:
     adb("wait-for-device")
     if apk:
         print("putting the test app on the phone…", file=sys.stderr)
-        adb("install", "-r", "-g", str(apk))
+        # The walk before may have put this very app on already; an install that never returns is the emulator's.
+        try:
+            r = subprocess.run(["adb", "install", "-r", "-g", str(apk)], capture_output=True, text=True, timeout=300)
+            if r.returncode:
+                sys.exit(f"adb install: {(r.stderr or r.stdout).strip()}")
+        except subprocess.TimeoutExpired:
+            if not phone_here() or f"package:{APP}" not in adb("shell", "pm", "list", "packages", APP, ok=False):
+                sys.exit("adb install: no answer in 300 s, and the app is not on the phone. THE PHONE WENT AWAY")
+            print("the install did not answer; the app already on the phone is used", file=sys.stderr)
     adb("shell", "am", "force-stop", APP)
     adb("shell", "mkdir", "-p", THERE)
     tmp = Path.home() / ".cache/siphon-phone-links.txt"
