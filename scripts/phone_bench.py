@@ -15,6 +15,7 @@ had, pick = 1 for one file of a torrent, and limit = 300 for more seconds. Priva
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import statistics
 import subprocess
@@ -173,15 +174,11 @@ def run(links: list[dict], apk: Path | None, within: int | None = None) -> str:
                 sys.exit("adb install: no answer in 300 s, and the app is not on the phone. THE PHONE WENT AWAY")
             print("the install did not answer; the app already on the phone is used", file=sys.stderr)
     adb("shell", "am", "force-stop", APP)
-    adb("shell", "mkdir", "-p", THERE)
-    tmp = Path.home() / ".cache/siphon-phone-links.txt"
-    tmp.parent.mkdir(parents=True, exist_ok=True)
-    tmp.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in links))
-    adb("push", str(tmp), f"{THERE}/links.txt")
-    adb("shell", "rm", "-f", f"{THERE}/done", f"{THERE}/results.jsonl")
-    adb("shell", "chmod", "-R", "777", THERE, ok=False)  # made from here, it belongs to adb, and a freshly put app may not look in
+    # The links go in the start command and the app writes its own folder: on Android 11 and 12 a file or folder adb
+    # makes there is adb's, and the app can neither read it nor write in it. A fresh run clears what came before.
+    given = base64.b64encode("\n".join(json.dumps(x, ensure_ascii=False) for x in links).encode()).decode()
     adb("shell", "input", "keyevent", "KEYCODE_WAKEUP", ok=False)
-    adb("shell", "am", "start", "-W", "-n", PAGE, "--es", "run", "fresh")
+    adb("shell", "am", "start", "-W", "-n", PAGE, "--es", "links64", given, "--es", "run", "fresh")
     end, said, falls = time.monotonic() + sum(x.get("limit", 240) + 130 for x in links), 0, 0
     if within:
         end = min(end, time.monotonic() + within)

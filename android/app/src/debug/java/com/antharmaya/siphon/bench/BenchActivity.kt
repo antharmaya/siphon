@@ -80,6 +80,9 @@ class BenchActivity : ComponentActivity() {
     /** run=fresh starts the list put there by the computer; run=on goes on after the app went down. */
     private fun command(i: Intent?) {
         val app = application as SiphonApp
+        // The links come in the command itself and the app writes them: on Android 11 and 12 a file adb puts in the
+        // app's folder is adb's, and the app cannot read it.
+        i?.getStringExtra("links64")?.let { runCatching { BenchRun.links(app).writeText(String(android.util.Base64.decode(it, android.util.Base64.DEFAULT))) } }
         when (i?.getStringExtra("run")) { "fresh" -> BenchRun.start(app, true); "on" -> BenchRun.start(app, false) }
     }
 
