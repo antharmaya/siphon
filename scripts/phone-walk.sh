@@ -143,7 +143,10 @@ adb shell am send-trim-memory $app RUNNING_CRITICAL; sleep 2; alive short-of-mem
 adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 4; shot turned; adb shell settings put system user_rotation 0; sleep 3; alive turned
 
 echo "taps at random"
-adb shell monkey -p $app -s 7 --throttle 120 --pct-syskeys 0 --pct-appswitch 0 --ignore-timeouts --ignore-crashes 2500 > "$out/monkey.txt" 2>&1 # other apps may fall over; only this one counts
+# Other apps may fall over; only this one counts. 2500 taps take five minutes; on Android 11 and 12 emulators the
+# tapper itself has stalled for an hour, so it gets fifteen, and is stopped on the phone too when it runs over.
+timeout 900 adb shell monkey -p $app -s 7 --throttle 120 --pct-syskeys 0 --pct-appswitch 0 --ignore-timeouts --ignore-crashes 2500 > "$out/monkey.txt" 2>&1 \
+  || { [ $? = 124 ] && { echo "  the tapper stalled; stopped after fifteen minutes"; timeout 30 adb shell pkill -f com.android.commands.monkey; }; }
 shot random
 
 adb logcat -d -b crash > "$out/crash.txt"; adb logcat -d | grep -iE "siphon|AndroidRuntime|libc  |DEBUG " | tail -3000 > "$out/log.txt"
