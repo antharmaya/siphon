@@ -135,15 +135,24 @@ def adb(*args: str, ok: bool = True, wait: int = 120) -> str:
 
 def phone_here(wait: int = 120) -> bool:
     """Whether the phone still answers. An emulator that drops off is brought back once; a gone phone is not the app closing."""
-    if subprocess.run(["adb", "shell", "true"], capture_output=True).returncode == 0:
+    def answers() -> bool:
+        try:
+            return subprocess.run(["adb", "shell", "true"], capture_output=True, timeout=30).returncode == 0
+        except subprocess.TimeoutExpired:
+            return False
+
+    if answers():
         return True
     print("the phone stopped answering; reaching it again", file=sys.stderr)
-    subprocess.run(["adb", "reconnect", "offline"], capture_output=True)
+    try:
+        subprocess.run(["adb", "reconnect", "offline"], capture_output=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        pass
     try:
         subprocess.run(["adb", "wait-for-device"], capture_output=True, timeout=wait)
     except subprocess.TimeoutExpired:
         return False
-    return subprocess.run(["adb", "shell", "true"], capture_output=True).returncode == 0
+    return answers()
 
 
 def run(links: list[dict], apk: Path | None) -> str:

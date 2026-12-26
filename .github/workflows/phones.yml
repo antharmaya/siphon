@@ -78,7 +78,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           # Walked first; then measured with the public lists. The numbers of an emulator in a data centre aren't those of a
           # phone, but what can't be had there at all, or closes the app, shows.
-          script: bash scripts/phone-walk.sh apk seen && python3 scripts/phone_bench.py --apk apk/app-arm64-v8a-debug.apk --out seen > seen/numbers.txt; cat seen/numbers.txt; test -s seen/numbers.txt
+          script: bash scripts/phone-walk.sh apk seen && python3 scripts/phone_bench.py --no-install --apk apk/app-arm64-v8a-debug.apk --out seen > seen/numbers.txt; cat seen/numbers.txt; test -s seen/numbers.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'seen-${{ matrix.api }}', path: seen, retention-days: 7 }

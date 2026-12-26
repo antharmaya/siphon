@@ -33,7 +33,10 @@ tap() {
 }
 # The same process as before, or it closed in between.
 alive() {
-  local now; now=$(adb shell pidof $app | tr -d '\r')
+  local now
+  # An emulator that died is not the app closing: said as what it is, and the walk stops there.
+  if ! timeout 30 adb shell true 2>/dev/null; then echo "THE PHONE WENT AWAY during: $1; this says nothing about the app"; exit 3; fi
+  now=$(adb shell pidof $app | tr -d '\r')
   if [ -z "$now" ] || { [ -n "$last" ] && [ "$now" != "$last" ]; }; then echo "CLOSED BY ITSELF during: $1 (was ${last:-?}, is ${now:-nothing})"; fell=1; shot "closed-$1"; else echo "fine: $1 ($now)"; fi
   last=$now
 }
