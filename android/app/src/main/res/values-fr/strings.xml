@@ -937,7 +937,7 @@
     <string name="waiting_part">Téléchargement de ce passage</string>
     <string name="below">En dessous</string>
     <string name="below_bring">Mettre en dessous</string>
-    <string name="below_empty">Rien pour l\'instant. Touche + pour y mettre des choses de ta bibliothèque.</string>
+    <string name="below_empty">Rien ici pour l\'instant. Touche + pour ajouter depuis ta bibliothèque ou ce téléphone. Tu partages depuis une autre appli ? Maintiens l\'image et tire-la vers le bas.</string>
     <string name="below_brought">Mis en dessous : %1$d</string>
     <string name="below_not_moved">%1$d n\'ont pas pu être déplacés et restent dans ta bibliothèque</string>
     <string name="below_out">Remettre dans la bibliothèque</string>

@@ -905,7 +905,7 @@
     <string name="waiting_part">Đang tải phần này</string>
     <string name="below">Bên dưới</string>
     <string name="below_bring">Đưa xuống dưới</string>
-    <string name="below_empty">Chưa có gì. Chạm + để đưa thứ từ thư viện vào.</string>
+    <string name="below_empty">Chưa có gì ở đây. Nhấn + để đưa vào từ thư viện hoặc điện thoại. Chia sẻ từ ứng dụng khác? Giữ hình rồi kéo xuống.</string>
     <string name="below_brought">Đã đưa xuống: %1$d</string>
     <string name="below_not_moved">%1$d mục không chuyển được, vẫn ở trong thư viện</string>
     <string name="below_out">Trả về thư viện</string>

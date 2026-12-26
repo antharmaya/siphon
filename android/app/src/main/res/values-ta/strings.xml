@@ -921,7 +921,7 @@
     <string name="waiting_part">இந்த பகுதி டவுன்லோடு ஆகிறது</string>
     <string name="below">கீழே</string>
     <string name="below_bring">கீழே அனுப்பு</string>
-    <string name="below_empty">இங்கே இன்னும் எதுவும் இல்லை. உங்கள் லைப்ரரியிலிருந்து கொண்டுவர + ஐத் தட்டுங்கள்.</string>
+    <string name="below_empty">இங்கே இன்னும் எதுவும் இல்லை. லைப்ரரி அல்லது போனிலிருந்து கொண்டுவர + தட்டுங்கள். வேறு ஆப்பிலிருந்து பகிர்கிறீர்களா? அதன் படத்தைப் பிடித்துக் கீழே இழுங்கள்.</string>
     <string name="below_brought">கீழே அனுப்பியவை: %1$d</string>
     <string name="below_not_moved">%1$d நகர்த்த முடியவில்லை, அவை உங்கள் லைப்ரரியிலேயே உள்ளன</string>
     <string name="below_out">லைப்ரரிக்குத் திருப்பு</string>

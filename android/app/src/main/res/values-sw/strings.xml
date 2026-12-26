@@ -921,7 +921,7 @@
     <string name="waiting_part">Sehemu hii inapakuliwa</string>
     <string name="below">Chini</string>
     <string name="below_bring">Peleka chini</string>
-    <string name="below_empty">Bado hakuna kitu. Gusa + kuleta vitu kutoka maktaba yako.</string>
+    <string name="below_empty">Bado hakuna kitu hapa. Gusa + kuleta vitu kutoka maktaba yako au simu hii. Unashiriki kutoka programu nyingine? Shikilia picha yake na uivute chini.</string>
     <string name="below_brought">Vimepelekwa chini: %1$d</string>
     <string name="below_not_moved">%1$d havikuweza kuhamishwa, vimebaki kwenye maktaba yako</string>
     <string name="below_out">Rudisha kwenye maktaba</string>

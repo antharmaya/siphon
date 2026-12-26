@@ -905,7 +905,7 @@
     <string name="waiting_part">กำลังดาวน์โหลดส่วนนี้</string>
     <string name="below">ข้างล่าง</string>
     <string name="below_bring">ย้ายไปข้างล่าง</string>
-    <string name="below_empty">ยังไม่มีอะไร แตะ + เพื่อนำของจากคลังมาไว้</string>
+    <string name="below_empty">ยังไม่มีอะไรที่นี่ แตะ + เพื่อนำมาจากคลังหรือจากโทรศัพท์ แชร์จากแอปอื่นอยู่ใช่ไหม กดรูปค้างไว้แล้วลากลง</string>
     <string name="below_brought">ย้ายไปข้างล่างแล้ว: %1$d</string>
     <string name="below_not_moved">ย้าย %1$d รายการไม่ได้ ยังอยู่ในคลังของคุณ</string>
     <string name="below_out">ย้ายกลับไปที่คลัง</string>

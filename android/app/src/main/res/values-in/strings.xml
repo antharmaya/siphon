@@ -905,7 +905,7 @@
     <string name="waiting_part">Bagian ini sedang diunduh</string>
     <string name="below">Di bawah</string>
     <string name="below_bring">Bawa ke bawah</string>
-    <string name="below_empty">Belum ada apa-apa. Ketuk + untuk membawa sesuatu dari pustakamu.</string>
+    <string name="below_empty">Belum ada apa-apa. Ketuk + untuk membawa dari pustaka atau ponsel. Berbagi dari aplikasi lain? Tahan gambarnya lalu tarik ke bawah.</string>
     <string name="below_brought">Dibawa ke bawah: %1$d</string>
     <string name="below_not_moved">%1$d tidak bisa dipindah dan tetap di pustakamu</string>
     <string name="below_out">Kembalikan ke pustaka</string>

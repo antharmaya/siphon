@@ -257,6 +257,9 @@ class ScreenshotTest {
     // The folder below: its header over the wall at the top, gone once the pictures are being looked through.
     private fun belowItems() = (pics + pics + pics).mapIndexed { n, i -> i.copy(uri = "file:///below/p$n", folder = listOf("Trips", null, "Family")[n % 3]) }
     @Test fun belowTop() = shoot("below-top", photos = true) { com.antharmaya.siphon.ui.app.BelowScreen(belowItems(), emptyList(), 3, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}) }
+    @Test fun belowPick() = shoot("below-pick", photos = true) { val l = belowItems(); com.antharmaya.siphon.ui.app.BelowScreen(l, emptyList(), 3, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}, pickedAtFirst = l.take(2).map { it.uri }.toSet()) }
+    @Test fun belowBin() = shoot("below-bin", photos = true) { val l = belowItems(); com.antharmaya.siphon.ui.app.BelowScreen(l.drop(3), l.take(3), 3, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}, binAtFirst = true) }
+    @Test fun belowEmpty() = shoot("below-empty") { com.antharmaya.siphon.ui.app.BelowScreen(emptyList(), emptyList(), 3, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}) }
     @Test fun belowScrolled() = shoot("below-scrolled", photos = true) { com.antharmaya.siphon.ui.app.BelowScreen(belowItems(), emptyList(), 3, {}, {}, {}, { _, _ -> }, { _, _, _ -> }, {}, {}, {}, scrolledAtFirst = 3) }
     // A film standing still: "Save frame" joins the row; a playing one has no such button.
     @Test fun viewerFrame() = shoot("viewer-frame", photos = true) { ViewerScreen(items, 0, {}, {}, {}, {}, onFrame = { _, _ -> }) }

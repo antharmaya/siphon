@@ -921,7 +921,7 @@
     <string name="waiting_part">این بخش در حال دانلود است</string>
     <string name="below">پایین</string>
     <string name="below_bring">به پایین ببر</string>
-    <string name="below_empty">هنوز چیزی اینجا نیست. برای آوردن چیزها از کتابخانه، + را بزنید.</string>
+    <string name="below_empty">هنوز چیزی اینجا نیست. برای آوردن از کتابخانه یا گوشی + را بزن. از برنامهٔ دیگری هم‌رسانی می‌کنی؟ تصویرش را نگه دار و پایین بکش.</string>
     <string name="below_brought">به پایین رفت: %1$d</string>
     <string name="below_not_moved">%1$d مورد جابه‌جا نشد و در کتابخانه ماند</string>
     <string name="below_out">برگرداندن به کتابخانه</string>

@@ -985,7 +985,7 @@
     <string name="waiting_part">جارٍ تنزيل هذا الجزء</string>
     <string name="below">في الأسفل</string>
     <string name="below_bring">انقل إلى الأسفل</string>
-    <string name="below_empty">لا شيء هنا بعد. اضغط + لتنقل أشياء من مكتبتك.</string>
+    <string name="below_empty">لا شيء هنا بعد. اضغط + لتجلب أشياء من مكتبتك أو من الهاتف. تشارك من تطبيق آخر؟ اضغط على صورته مطولًا واسحبها للأسفل.</string>
     <string name="below_brought">نُقل إلى الأسفل: %1$d</string>
     <string name="below_not_moved">تعذّر نقل %1$d، فبقيت في مكتبتك</string>
     <string name="below_out">أعِده إلى المكتبة</string>

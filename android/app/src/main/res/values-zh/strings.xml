@@ -905,7 +905,7 @@
     <string name="waiting_part">正在下载这一段</string>
     <string name="below">下面</string>
     <string name="below_bring">放到下面</string>
-    <string name="below_empty">这里还没有东西。点 + 从你的媒体库放进来。</string>
+    <string name="below_empty">这里还没有东西。点 + 从媒体库或手机里添加。从别的应用分享？按住它的图片往下拉。</string>
     <string name="below_brought">已放到下面：%1$d 个</string>
     <string name="below_not_moved">%1$d 个没能移动，还留在媒体库里</string>
     <string name="below_out">放回媒体库</string>

@@ -921,7 +921,7 @@
     <string name="waiting_part">یہ حصہ ڈاؤن لوڈ ہو رہا ہے</string>
     <string name="below">نیچے</string>
     <string name="below_bring">نیچے لے جائیں</string>
-    <string name="below_empty">ابھی یہاں کچھ نہیں۔ لائبریری سے چیزیں لانے کے لیے + دبائیں۔</string>
+    <string name="below_empty">یہاں ابھی کچھ نہیں۔ لائبریری یا فون سے لانے کے لیے + دبائیں۔ کسی اور ایپ سے شیئر کر رہے ہیں؟ اس کی تصویر دبا کر نیچے کھینچیں۔</string>
     <string name="below_brought">نیچے لے جائی گئیں: %1$d</string>
     <string name="below_not_moved">%1$d منتقل نہیں ہو سکیں، وہ لائبریری میں ہی ہیں</string>
     <string name="below_out">لائبریری میں واپس بھیجیں</string>

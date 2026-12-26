@@ -921,7 +921,7 @@
     <string name="waiting_part">এই অংশটা ডাউনলোড হচ্ছে</string>
     <string name="below">নিচে</string>
     <string name="below_bring">নিচে নিয়ে যান</string>
-    <string name="below_empty">এখানে এখনো কিছু নেই। লাইব্রেরি থেকে আনতে + চাপুন।</string>
+    <string name="below_empty">এখানে এখনও কিছু নেই। লাইব্রেরি বা ফোন থেকে আনতে + চাপুন। অন্য অ্যাপ থেকে শেয়ার করছেন? ছবিটা ধরে নিচে টানুন।</string>
     <string name="below_brought">নিচে নেওয়া হয়েছে: %1$d</string>
     <string name="below_not_moved">%1$dটি সরানো গেল না, সেগুলো লাইব্রেরিতেই আছে</string>
     <string name="below_out">লাইব্রেরিতে ফেরত দিন</string>

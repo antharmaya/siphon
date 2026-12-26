@@ -937,7 +937,7 @@
     <string name="waiting_part">Baixando esta parte</string>
     <string name="below">Embaixo</string>
     <string name="below_bring">Levar para baixo</string>
-    <string name="below_empty">Ainda não tem nada. Toque em + para trazer coisas da sua biblioteca.</string>
+    <string name="below_empty">Nada aqui ainda. Toque em + para trazer coisas da sua biblioteca ou do celular. Compartilhando de outro app? Segure a imagem e puxe para baixo.</string>
     <string name="below_brought">Levados para baixo: %1$d</string>
     <string name="below_not_moved">%1$d não puderam ser movidos e continuam na sua biblioteca</string>
     <string name="below_out">Voltar para a biblioteca</string>

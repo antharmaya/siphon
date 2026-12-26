@@ -921,7 +921,7 @@
     <string name="waiting_part">ఈ భాగం డౌన్‌లోడ్ అవుతోంది</string>
     <string name="below">కింద</string>
     <string name="below_bring">కిందకు పంపండి</string>
-    <string name="below_empty">ఇక్కడ ఇంకా ఏమీ లేదు. మీ లైబ్రరీ నుంచి తేవడానికి + నొక్కండి.</string>
+    <string name="below_empty">ఇక్కడ ఇంకా ఏమీ లేదు. లైబ్రరీ లేదా ఫోన్ నుంచి తేవడానికి + నొక్కండి. వేరే యాప్ నుంచి షేర్ చేస్తున్నారా? దాని బొమ్మను పట్టుకుని కిందకు లాగండి.</string>
     <string name="below_brought">కిందకు పంపినవి: %1$d</string>
     <string name="below_not_moved">%1$d తరలించలేకపోయాం, అవి మీ లైబ్రరీలోనే ఉన్నాయి</string>
     <string name="below_out">లైబ్రరీకి తిరిగి పంపండి</string>

@@ -953,7 +953,7 @@
     <string name="waiting_part">Загружается эта часть</string>
     <string name="below">Внизу</string>
     <string name="below_bring">Убрать вниз</string>
-    <string name="below_empty">Пока пусто. Нажмите +, чтобы перенести сюда что-нибудь из библиотеки.</string>
+    <string name="below_empty">Здесь пока пусто. Нажми +, чтобы добавить из библиотеки или с телефона. Делишься из другого приложения? Зажми картинку и потяни вниз.</string>
     <string name="below_brought">Убрано вниз: %1$d</string>
     <string name="below_not_moved">%1$d не удалось перенести, они остались в библиотеке</string>
     <string name="below_out">Вернуть в библиотеку</string>

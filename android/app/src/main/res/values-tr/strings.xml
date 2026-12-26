@@ -921,7 +921,7 @@
     <string name="waiting_part">Bu bölüm indiriliyor</string>
     <string name="below">Aşağıda</string>
     <string name="below_bring">Aşağı taşı</string>
-    <string name="below_empty">Henüz bir şey yok. Kitaplığından bir şeyler getirmek için +\'ya dokun.</string>
+    <string name="below_empty">Burada henüz bir şey yok. Kitaplığından ya da telefondan getirmek için +\'ya dokun. Başka bir uygulamadan mı paylaşıyorsun? Resmini basılı tut ve aşağı çek.</string>
     <string name="below_brought">Aşağı taşınan: %1$d</string>
     <string name="below_not_moved">%1$d tanesi taşınamadı, kitaplığında duruyor</string>
     <string name="below_out">Kitaplığa geri taşı</string>

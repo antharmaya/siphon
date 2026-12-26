@@ -922,7 +922,7 @@
     <string name="waiting_part">Downloading this part</string>
     <string name="below">Below</string>
     <string name="below_bring">Bring below</string>
-    <string name="below_empty">Nothing here yet. Tap + to bring things from your Library.</string>
+    <string name="below_empty">Nothing here yet. Tap + to bring things from your Library or this phone. Sharing from another app? Hold its picture and pull it down.</string>
     <string name="below_brought">Brought below: %1$d</string>
     <string name="below_not_moved">%1$d couldn\'t be moved, so they stay in your Library</string>
     <string name="below_out">Move back to the Library</string>

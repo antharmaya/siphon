@@ -921,7 +921,7 @@
     <string name="waiting_part">हा भाग डाउनलोड होत आहे</string>
     <string name="below">खाली</string>
     <string name="below_bring">खाली न्या</string>
-    <string name="below_empty">इथे अजून काही नाही. लायब्ररीतून आणण्यासाठी + दाबा.</string>
+    <string name="below_empty">इथे अजून काही नाही. लायब्ररी किंवा फोनमधून आणण्यासाठी + दाबा. दुसऱ्या ॲपमधून शेअर करताय? त्याचे चित्र धरून खाली ओढा.</string>
     <string name="below_brought">खाली नेले: %1$d</string>
     <string name="below_not_moved">%1$d हलवता आले नाहीत, ते लायब्ररीतच आहेत</string>
     <string name="below_out">लायब्ररीत परत पाठवा</string>

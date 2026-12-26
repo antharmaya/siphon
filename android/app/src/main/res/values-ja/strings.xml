@@ -905,7 +905,7 @@
     <string name="waiting_part">この部分をダウンロード中</string>
     <string name="below">下</string>
     <string name="below_bring">下へ入れる</string>
-    <string name="below_empty">まだ何もありません。＋をタップしてライブラリから入れましょう。</string>
+    <string name="below_empty">まだ何もありません。+ をタップしてライブラリやこのスマホから追加できます。ほかのアプリから共有するときは、画像を長押しして下へ引いてください。</string>
     <string name="below_brought">下へ入れました：%1$d件</string>
     <string name="below_not_moved">%1$d件は移せなかったので、ライブラリに残っています</string>
     <string name="below_out">ライブラリに戻す</string>
