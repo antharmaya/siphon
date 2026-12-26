@@ -21,10 +21,11 @@ class SiphonApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         com.antharmaya.siphon.model.Words.use(this)
-        // The test app's pages can be looked into from the computer (chrome://inspect); never the app people get.
-        if (BuildConfig.DEBUG) android.webkit.WebView.setWebContentsDebuggingEnabled(true)
         val why = WhyClosed(this)
         if (!isTheApp()) return why.listen(aside = true) // the torrent process: none of the app is needed there
+        // The test app's pages can be looked into from the computer (chrome://inspect); never the app people get.
+        // Only here: a browser started in the torrent process as well would make it fall over at once.
+        if (BuildConfig.DEBUG) android.webkit.WebView.setWebContentsDebuggingEnabled(true)
         why.listen()
         createChannels()
         repository = SiphonRepository(this, why)
