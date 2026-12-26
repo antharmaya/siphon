@@ -975,4 +975,9 @@
     <string name="room_heading">Make room</string>
     <string name="room_under">Largest first. Pick what you no longer need.</string>
     <string name="room_under_twice">Largest first. Copies kept twice are picked; the first of each stays.</string>
+    <string name="ago_12">A year ago</string>
+    <string name="ago_6">Six months ago</string>
+    <string name="ago_3">Three months ago</string>
+    <string name="ago_1">A month ago</string>
+    <string name="ago_line">Kept around this day</string>
 </resources>

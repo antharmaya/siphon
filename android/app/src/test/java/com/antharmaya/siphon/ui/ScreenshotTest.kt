@@ -250,6 +250,10 @@ class ScreenshotTest {
     // Make room: the card on a nearly full phone, then largest first with the copies kept twice picked.
     @Test fun roomOffer() = shoot("room-offer", photos = true) { LibraryScreen(webItems, prefs, rememberLazyGridState(), {}, {}, offer = { com.antharmaya.siphon.ui.app.RoomOffer(1_100_000_000L, 128_000_000_000L, 412_000_000L, {}, {}, androidx.compose.ui.Modifier.padding(horizontal = 20.dp)) }) { _, _ -> } }
     @Test fun room() = shoot("room", photos = true) { val l = webItems.mapIndexed { i, x -> x.copy(size = listOf(9, 120, 48, 1400, 300, 75, 640, 22)[i % 8] * 1_000_000L) }; LibraryScreen(l, prefs, rememberLazyGridState(), {}, {}, pickedAtFirst = setOf(l[1].uri), mode = com.antharmaya.siphon.ui.app.LibraryMode.ROOM) { _, _ -> } }
+    // A while ago: alone, and beside the gone shelf.
+    private fun agoItems() = webItems.mapIndexed { i, x -> if (i < 3) x.copy(savedAt = java.time.LocalDate.now().minusYears(1).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()) else x }
+    @Test fun libraryAgo() = shoot("library-ago", photos = true) { LibraryScreen(agoItems(), prefs, rememberLazyGridState(), {}, {}) { _, _ -> } }
+    @Test fun libraryAgoGone() = shoot("library-ago-gone", photos = true) { val l = agoItems(); androidx.compose.runtime.CompositionLocalProvider(com.antharmaya.siphon.ui.app.LocalGone provides goneOf(l, 4, 5)) { LibraryScreen(l, prefs, rememberLazyGridState(), {}, {}) { _, _ -> } } }
     @Test fun stillOnline() = shoot("still-online") {
         val i = items[0].copy(url = "https://a.example/v/1", way = "ytdlp")
         val g = com.antharmaya.siphon.ui.app.GoneNow()

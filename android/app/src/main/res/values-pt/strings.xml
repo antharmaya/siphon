@@ -989,4 +989,9 @@
     <string name="room_heading">Liberar espaço</string>
     <string name="room_under">Os maiores primeiro. Escolha o que você não precisa mais.</string>
     <string name="room_under_twice">Os maiores primeiro. As cópias repetidas já estão escolhidas; a primeira de cada uma fica.</string>
+    <string name="ago_12">Há um ano</string>
+    <string name="ago_6">Há seis meses</string>
+    <string name="ago_3">Há três meses</string>
+    <string name="ago_1">Há um mês</string>
+    <string name="ago_line">Guardado por volta deste dia</string>
 </resources>

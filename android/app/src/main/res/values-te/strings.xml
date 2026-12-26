@@ -973,4 +973,9 @@
     <string name="room_heading">చోటు చేయండి</string>
     <string name="room_under">పెద్దవి ముందు. ఇక అవసరం లేనివి ఎంచుకోండి.</string>
     <string name="room_under_twice">పెద్దవి ముందు. రెండుసార్లు ఉంచిన కాపీలు ఎంచుకున్నాం; ప్రతి దానిలో మొదటిది అలాగే ఉంటుంది.</string>
+    <string name="ago_12">ఏడాది క్రితం</string>
+    <string name="ago_6">ఆరు నెలల క్రితం</string>
+    <string name="ago_3">మూడు నెలల క్రితం</string>
+    <string name="ago_1">నెల క్రితం</string>
+    <string name="ago_line">ఈ రోజు చుట్టుపక్కల ఉంచినవి</string>
 </resources>

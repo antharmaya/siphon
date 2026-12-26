@@ -973,4 +973,9 @@
     <string name="room_heading">জায়গা খালি করুন</string>
     <string name="room_under">বড়গুলো আগে। যা আর লাগবে না, বেছে নিন।</string>
     <string name="room_under_twice">বড়গুলো আগে। দুবার রাখা কপিগুলো বাছা হয়েছে; প্রতিটির প্রথমটি থেকে যাবে।</string>
+    <string name="ago_12">এক বছর আগে</string>
+    <string name="ago_6">ছয় মাস আগে</string>
+    <string name="ago_3">তিন মাস আগে</string>
+    <string name="ago_1">এক মাস আগে</string>
+    <string name="ago_line">এই দিনের আশেপাশে রাখা</string>
 </resources>

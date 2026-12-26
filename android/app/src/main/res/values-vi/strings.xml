@@ -957,4 +957,9 @@
     <string name="room_heading">Dọn chỗ</string>
     <string name="room_under">Lớn nhất trước. Chọn những gì bạn không cần nữa.</string>
     <string name="room_under_twice">Lớn nhất trước. Các bản trùng đã được chọn; bản đầu của mỗi thứ được giữ lại.</string>
+    <string name="ago_12">Một năm trước</string>
+    <string name="ago_6">Sáu tháng trước</string>
+    <string name="ago_3">Ba tháng trước</string>
+    <string name="ago_1">Một tháng trước</string>
+    <string name="ago_line">Lưu vào khoảng ngày này</string>
 </resources>

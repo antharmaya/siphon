@@ -973,4 +973,9 @@
     <string name="room_heading">இடம் காலி செய்யுங்கள்</string>
     <string name="room_under">பெரியவை முதலில். இனி தேவையில்லாதவற்றைத் தேர்ந்தெடுங்கள்.</string>
     <string name="room_under_twice">பெரியவை முதலில். இரண்டு முறை வைத்த நகல்கள் தேர்ந்தெடுக்கப்பட்டுள்ளன; ஒவ்வொன்றின் முதல் பிரதி அப்படியே இருக்கும்.</string>
+    <string name="ago_12">ஒரு வருடம் முன்பு</string>
+    <string name="ago_6">ஆறு மாதம் முன்பு</string>
+    <string name="ago_3">மூன்று மாதம் முன்பு</string>
+    <string name="ago_1">ஒரு மாதம் முன்பு</string>
+    <string name="ago_line">இதே நாளையொட்டி வைத்தவை</string>
 </resources>

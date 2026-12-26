@@ -1037,4 +1037,9 @@
     <string name="room_heading">إفراغ مساحة</string>
     <string name="room_under">الأكبر أولًا. اختر ما لم تعد تحتاجه.</string>
     <string name="room_under_twice">الأكبر أولًا. النسخ المحفوظة مرتين محددة؛ تبقى الأولى من كل واحدة.</string>
+    <string name="ago_12">قبل سنة</string>
+    <string name="ago_6">قبل ستة أشهر</string>
+    <string name="ago_3">قبل ثلاثة أشهر</string>
+    <string name="ago_1">قبل شهر</string>
+    <string name="ago_line">حُفظ في مثل هذا اليوم تقريبًا</string>
 </resources>

@@ -973,4 +973,9 @@
     <string name="room_heading">Tengeneza nafasi</string>
     <string name="room_under">Vikubwa kwanza. Chagua usivyovihitaji tena.</string>
     <string name="room_under_twice">Vikubwa kwanza. Nakala zilizorudiwa zimechaguliwa; ya kwanza ya kila moja inabaki.</string>
+    <string name="ago_12">Mwaka mmoja uliopita</string>
+    <string name="ago_6">Miezi sita iliyopita</string>
+    <string name="ago_3">Miezi mitatu iliyopita</string>
+    <string name="ago_1">Mwezi mmoja uliopita</string>
+    <string name="ago_line">Vilivyohifadhiwa karibu na siku hii</string>
 </resources>

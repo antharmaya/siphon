@@ -989,4 +989,9 @@
     <string name="room_heading">Libérer de la place</string>
     <string name="room_under">Les plus gros d\'abord. Choisis ce dont tu n\'as plus besoin.</string>
     <string name="room_under_twice">Les plus gros d\'abord. Les doublons sont déjà choisis ; le premier de chacun reste.</string>
+    <string name="ago_12">Il y a un an</string>
+    <string name="ago_6">Il y a six mois</string>
+    <string name="ago_3">Il y a trois mois</string>
+    <string name="ago_1">Il y a un mois</string>
+    <string name="ago_line">Gardé vers ce jour-là</string>
 </resources>

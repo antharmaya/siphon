@@ -973,4 +973,9 @@
     <string name="room_heading">Platz schaffen</string>
     <string name="room_under">Das Größte zuerst. Wähl aus, was du nicht mehr brauchst.</string>
     <string name="room_under_twice">Das Größte zuerst. Doppelte sind schon ausgewählt, das erste von jedem bleibt.</string>
+    <string name="ago_12">Vor einem Jahr</string>
+    <string name="ago_6">Vor sechs Monaten</string>
+    <string name="ago_3">Vor drei Monaten</string>
+    <string name="ago_1">Vor einem Monat</string>
+    <string name="ago_line">Um diesen Tag herum gespeichert</string>
 </resources>

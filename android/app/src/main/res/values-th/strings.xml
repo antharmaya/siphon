@@ -957,4 +957,9 @@
     <string name="room_heading">เคลียร์พื้นที่</string>
     <string name="room_under">ใหญ่สุดก่อน เลือกสิ่งที่ไม่ต้องใช้แล้ว</string>
     <string name="room_under_twice">ใหญ่สุดก่อน เลือกไฟล์ที่ซ้ำไว้ให้แล้ว อันแรกของแต่ละไฟล์ยังอยู่</string>
+    <string name="ago_12">หนึ่งปีก่อน</string>
+    <string name="ago_6">หกเดือนก่อน</string>
+    <string name="ago_3">สามเดือนก่อน</string>
+    <string name="ago_1">หนึ่งเดือนก่อน</string>
+    <string name="ago_line">เก็บไว้ราวๆ วันนี้</string>
 </resources>

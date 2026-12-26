@@ -957,4 +957,9 @@
     <string name="room_heading">腾出空间</string>
     <string name="room_under">从大到小。选出不再需要的。</string>
     <string name="room_under_twice">从大到小。重复的副本已选好，每个最早的一份会保留。</string>
+    <string name="ago_12">一年前</string>
+    <string name="ago_6">六个月前</string>
+    <string name="ago_3">三个月前</string>
+    <string name="ago_1">一个月前</string>
+    <string name="ago_line">在这几天保存的</string>
 </resources>

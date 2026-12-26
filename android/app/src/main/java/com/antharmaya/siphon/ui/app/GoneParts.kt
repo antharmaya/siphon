@@ -84,20 +84,31 @@ fun StillOnline(i: LibraryItem) {
 
 /** At the top of the library, only while something is on it: what is here and nowhere else now. */
 @Composable
-fun GoneShelf(gone: List<LibraryItem>, onOpen: (List<LibraryItem>, LibraryItem) -> Unit, modifier: Modifier = Modifier) {
-    if (gone.isEmpty()) return
-    Tap({ onOpen(gone, gone.first()) }, modifier.fillMaxWidth(), say(R.string.gone_title)) {
+fun GoneShelf(gone: List<LibraryItem>, onOpen: (List<LibraryItem>, LibraryItem) -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) =
+    Shelf(say(if (compact) R.string.gone_tag else R.string.gone_title), say(R.string.gone_shelf_line), gone.size, gone, onOpen, modifier, compact)
+
+/** What was kept around this day a while ago: no count, the pictures say it. */
+@Composable
+fun AgoShelf(ago: com.antharmaya.siphon.data.Ago.Found, onOpen: (List<LibraryItem>, LibraryItem) -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) =
+    Shelf(say(when (ago.months) { 12 -> R.string.ago_12; 6 -> R.string.ago_6; 3 -> R.string.ago_3; else -> R.string.ago_1 }), say(R.string.ago_line), null, ago.items, onOpen, modifier, compact)
+
+/** A few things together on a quiet panel; a tap opens them. Compact, beside another: the title and two pictures. */
+@Composable
+private fun Shelf(title: String, line: String, count: Int?, items: List<LibraryItem>, onOpen: (List<LibraryItem>, LibraryItem) -> Unit, modifier: Modifier, compact: Boolean) {
+    if (items.isEmpty()) return
+    val shown = if (compact) 2 else 4
+    Tap({ onOpen(items, items.first()) }, modifier.fillMaxWidth(), title) {
         Column(Modifier.fillMaxWidth().clip(rounded(22.dp)).background(Night.Panel).padding(14.dp), Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Say(say(R.string.gone_title), Night.Ink, 16.sp, FontWeight.SemiBold)
-                    Say(say(R.string.gone_shelf_line), size = 14.sp)
+                    Say(title, Night.Ink, 16.sp, FontWeight.SemiBold, maxLines = if (compact) 2 else 1)
+                    if (!compact) Say(line, size = 14.sp)
                 }
-                Say(String.format(Words.locale, "%d", gone.size), size = 15.sp)
+                if (count != null) Say(String.format(Words.locale, "%d", count), size = 15.sp)
             }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                gone.take(4).forEach { i -> Box(Modifier.weight(1f).aspectRatio(1f).clip(rounded(14.dp))) { Picture(i.pictures, i.name, Modifier.fillMaxWidth().aspectRatio(1f), i.kind, label = extension(i.name).takeIf { i.kind.plain }) } }
-                repeat(4 - gone.take(4).size) { Box(Modifier.weight(1f)) }
+                items.take(shown).forEach { i -> Box(Modifier.weight(1f).aspectRatio(1f).clip(rounded(14.dp))) { Picture(i.pictures, i.name, Modifier.fillMaxWidth().aspectRatio(1f), i.kind, label = extension(i.name).takeIf { i.kind.plain }) } }
+                repeat(shown - items.take(shown).size) { Box(Modifier.weight(1f)) }
             }
         }
     }

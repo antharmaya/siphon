@@ -1005,4 +1005,9 @@
     <string name="room_heading">Освободить место</string>
     <string name="room_under">Сначала самое большое. Выберите то, что больше не нужно.</string>
     <string name="room_under_twice">Сначала самое большое. Повторные копии уже выбраны; первая из каждой останется.</string>
+    <string name="ago_12">Год назад</string>
+    <string name="ago_6">Полгода назад</string>
+    <string name="ago_3">Три месяца назад</string>
+    <string name="ago_1">Месяц назад</string>
+    <string name="ago_line">Сохранено примерно в этот день</string>
 </resources>

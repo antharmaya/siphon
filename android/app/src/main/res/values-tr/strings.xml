@@ -973,4 +973,9 @@
     <string name="room_heading">Yer aç</string>
     <string name="room_under">En büyükler önce. Artık gerekmeyenleri seç.</string>
     <string name="room_under_twice">En büyükler önce. Tekrar kaydedilen kopyalar seçildi; her birinin ilki kalır.</string>
+    <string name="ago_12">Bir yıl önce</string>
+    <string name="ago_6">Altı ay önce</string>
+    <string name="ago_3">Üç ay önce</string>
+    <string name="ago_1">Bir ay önce</string>
+    <string name="ago_line">Bu günlerde kaydedilenler</string>
 </resources>

@@ -973,4 +973,9 @@
     <string name="room_heading">جگہ خالی کریں</string>
     <string name="room_under">سب سے بڑی پہلے۔ جو اب نہیں چاہیے، چن لیں۔</string>
     <string name="room_under_twice">سب سے بڑی پہلے۔ دو بار رکھی کاپیاں چن لی گئی ہیں؛ ہر ایک کی پہلی رہے گی۔</string>
+    <string name="ago_12">ایک سال پہلے</string>
+    <string name="ago_6">چھ مہینے پہلے</string>
+    <string name="ago_3">تین مہینے پہلے</string>
+    <string name="ago_1">ایک مہینہ پہلے</string>
+    <string name="ago_line">اسی دن کے آس پاس رکھا تھا</string>
 </resources>

@@ -973,4 +973,9 @@
     <string name="room_heading">जागा मोकळी करा</string>
     <string name="room_under">सगळ्यात मोठे आधी. जे आता नको ते निवडा.</string>
     <string name="room_under_twice">सगळ्यात मोठे आधी. दोनदा ठेवलेल्या प्रती निवडल्या आहेत; प्रत्येकाची पहिली प्रत राहील.</string>
+    <string name="ago_12">एक वर्षापूर्वी</string>
+    <string name="ago_6">सहा महिन्यांपूर्वी</string>
+    <string name="ago_3">तीन महिन्यांपूर्वी</string>
+    <string name="ago_1">एक महिन्यापूर्वी</string>
+    <string name="ago_line">याच दिवसाच्या आसपास ठेवलेले</string>
 </resources>

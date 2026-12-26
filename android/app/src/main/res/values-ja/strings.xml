@@ -957,4 +957,9 @@
     <string name="room_heading">空きを作る</string>
     <string name="room_under">大きい順。もう要らないものを選んでください。</string>
     <string name="room_under_twice">大きい順。重複したコピーは選択済みです。それぞれ最初の1つは残ります。</string>
+    <string name="ago_12">1年前</string>
+    <string name="ago_6">6か月前</string>
+    <string name="ago_3">3か月前</string>
+    <string name="ago_1">1か月前</string>
+    <string name="ago_line">この日のころに保存</string>
 </resources>

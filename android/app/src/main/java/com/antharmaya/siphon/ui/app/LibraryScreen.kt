@@ -187,7 +187,16 @@ private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: Laz
         }
         val g = LocalGone.current
         val goneHere = remember(items, g.marks) { items.orEmpty().filter { g.gone(it) != null }.distinctBy { it.key } }
-        AnimatedVisibility(all && !picking && !find && shelves.getOrNull(pager.currentPage) == null && goneHere.isNotEmpty()) { GoneShelf(goneHere, onOpen, Modifier.padding(horizontal = 20.dp)) }
+        // Around this day a while ago: worked out once a day, so it stays the same until tomorrow.
+        val today = remember { java.time.LocalDate.now() }
+        val ago = remember(items, today) { items?.let { com.antharmaya.siphon.data.Ago.find(it, today) } }
+        AnimatedVisibility(all && !picking && !find && shelves.getOrNull(pager.currentPage) == null && (goneHere.isNotEmpty() || ago != null)) {
+            Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(10.dp)) {
+                val both = goneHere.isNotEmpty() && ago != null
+                if (goneHere.isNotEmpty()) GoneShelf(goneHere, onOpen, Modifier.weight(1f), compact = both)
+                if (ago != null) AgoShelf(ago, onOpen, Modifier.weight(1f), compact = both)
+            }
+        }
         // A film's subtitle files are part of the film; by themselves they are found under Files.
         val quiet = remember(items) { items.orEmpty().let { all -> all.filter { it.kind == LibraryItem.Kind.VIDEO }.takeIf { all.any(::isWords) }.orEmpty().flatMap { v -> beside(v, all) }.mapTo(HashSet()) { it.uri } } }
         Box(Modifier.weight(1f)) { LookAgain(all && !picking, { g.lookAll(items.orEmpty()) }) { HorizontalPager(pager, Modifier.fillMaxSize(), key = { shelvesNow.getOrNull(it)?.name ?: "all" }) { p ->

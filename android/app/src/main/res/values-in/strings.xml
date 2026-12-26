@@ -957,4 +957,9 @@
     <string name="room_heading">Kosongkan ruang</string>
     <string name="room_under">Yang terbesar dulu. Pilih yang sudah tidak kamu perlukan.</string>
     <string name="room_under_twice">Yang terbesar dulu. Salinan ganda sudah dipilih; yang pertama dari masing-masing tetap ada.</string>
+    <string name="ago_12">Setahun lalu</string>
+    <string name="ago_6">Enam bulan lalu</string>
+    <string name="ago_3">Tiga bulan lalu</string>
+    <string name="ago_1">Sebulan lalu</string>
+    <string name="ago_line">Disimpan sekitar hari ini</string>
 </resources>

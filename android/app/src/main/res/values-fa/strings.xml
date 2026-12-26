@@ -973,4 +973,9 @@
     <string name="room_heading">خالی کردن جا</string>
     <string name="room_under">بزرگ‌ترها اول. چیزهایی را که دیگر لازم ندارید انتخاب کنید.</string>
     <string name="room_under_twice">بزرگ‌ترها اول. نسخه‌های دوباره انتخاب شده‌اند؛ اولیِ هر کدام می‌ماند.</string>
+    <string name="ago_12">یک سال پیش</string>
+    <string name="ago_6">شش ماه پیش</string>
+    <string name="ago_3">سه ماه پیش</string>
+    <string name="ago_1">یک ماه پیش</string>
+    <string name="ago_line">حدود همین روز نگه داشتید</string>
 </resources>
