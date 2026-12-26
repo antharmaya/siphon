@@ -56,9 +56,10 @@ object PhoneGallery {
      * could not be read just now, so nobody is told the phone has nothing on it when it was only not read.
      */
     suspend fun load(c: Context): List<LibraryItem>? = withContext(Dispatchers.IO) {
-        if (may(c) == May.NONE) return@withContext emptyList()
+        if (may(c) == May.NONE) return@withContext emptyList<LibraryItem>().also { android.util.Log.i("Siphon", "the phone's gallery: not allowed") }
         val films = read(c, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true) ?: return@withContext null
         val photos = read(c, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false) ?: return@withContext null
+        android.util.Log.i("Siphon", "the phone's gallery: ${films.size} videos, ${photos.size} photos")
         (films + photos).sortedByDescending { it.savedAt }
     }
 
