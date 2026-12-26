@@ -27,6 +27,7 @@ class SiphonApp : Application(), SingletonImageLoader.Factory {
         // Only here: a browser started in the torrent process as well would make it fall over at once.
         if (BuildConfig.DEBUG) android.webkit.WebView.setWebContentsDebuggingEnabled(true)
         why.listen()
+        com.antharmaya.siphon.engine.NoSenderKey.guard()
         createChannels()
         repository = SiphonRepository(this, why)
     }
