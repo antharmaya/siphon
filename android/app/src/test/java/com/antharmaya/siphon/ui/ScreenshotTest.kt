@@ -247,6 +247,9 @@ class ScreenshotTest {
     @Test fun viewerGone() = shoot("viewer-gone", photos = true) { val l = items.map { it.copy(url = "https://a.example/v/1", way = "ytdlp") }; androidx.compose.runtime.CompositionLocalProvider(com.antharmaya.siphon.ui.app.LocalGone provides goneOf(l, 0)) { ViewerScreen(l, 0, {}, {}, {}, {}) } }
     @Test fun viewerDetails() = shoot("viewer-details", photos = true) { val l = items.map { if (it.kind == LibraryItem.Kind.PHOTO) it.copy(uri = photo(1), url = "https://a.example/p/1", way = "keep") else it }; ViewerScreen(l, 3, {}, {}, {}, {}, detailsAtFirst = true) }
     @Test fun viewerVideoDetails() = shoot("viewer-video-details", photos = true) { val l = items.map { it.copy(url = "https://a.example/v/1", way = "ytdlp") }; androidx.compose.runtime.CompositionLocalProvider(com.antharmaya.siphon.ui.app.LocalGone provides goneOf(l, 0)) { ViewerScreen(l, 0, {}, {}, {}, {}, detailsAtFirst = true) } }
+    // Make room: the card on a nearly full phone, then largest first with the copies kept twice picked.
+    @Test fun roomOffer() = shoot("room-offer", photos = true) { LibraryScreen(webItems, prefs, rememberLazyGridState(), {}, {}, offer = { com.antharmaya.siphon.ui.app.RoomOffer(1_100_000_000L, 128_000_000_000L, 412_000_000L, {}, {}, androidx.compose.ui.Modifier.padding(horizontal = 20.dp)) }) { _, _ -> } }
+    @Test fun room() = shoot("room", photos = true) { val l = webItems.mapIndexed { i, x -> x.copy(size = listOf(9, 120, 48, 1400, 300, 75, 640, 22)[i % 8] * 1_000_000L) }; LibraryScreen(l, prefs, rememberLazyGridState(), {}, {}, pickedAtFirst = setOf(l[1].uri), mode = com.antharmaya.siphon.ui.app.LibraryMode.ROOM) { _, _ -> } }
     @Test fun stillOnline() = shoot("still-online") {
         val i = items[0].copy(url = "https://a.example/v/1", way = "ytdlp")
         val g = com.antharmaya.siphon.ui.app.GoneNow()

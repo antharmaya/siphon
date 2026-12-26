@@ -966,4 +966,11 @@
     <string name="gone_round">Inaangalia tena, %1$d kati ya %2$d</string>
     <string name="gone_pull">Achia ili iangalie tena</string>
     <string name="gone_round_none">Zote zimeangaliwa sasa hivi</string>
+    <string name="room_title">Simu yako imekaribia kujaa</string>
+    <string name="room_line">Zimebaki %1$s. Angalia kinachochukua nafasi kubwa zaidi hapa.</string>
+    <string name="room_twice">Nakala zilizohifadhiwa mara mbili: %1$s</string>
+    <string name="room_go">Tengeneza nafasi</string>
+    <string name="room_heading">Tengeneza nafasi</string>
+    <string name="room_under">Vikubwa kwanza. Chagua usivyovihitaji tena.</string>
+    <string name="room_under_twice">Vikubwa kwanza. Nakala zilizorudiwa zimechaguliwa; ya kwanza ya kila moja inabaki.</string>
 </resources>

@@ -950,4 +950,11 @@
     <string name="gone_round">กำลังดูอีกครั้ง %1$d จาก %2$d</string>
     <string name="gone_pull">ปล่อยเพื่อดูอีกครั้ง</string>
     <string name="gone_round_none">เพิ่งดูครบทั้งหมด</string>
+    <string name="room_title">โทรศัพท์ใกล้เต็มแล้ว</string>
+    <string name="room_line">เหลือ %1$s ดูว่าอะไรกินพื้นที่มากที่สุดตรงนี้</string>
+    <string name="room_twice">ไฟล์ที่เก็บซ้ำ: %1$s</string>
+    <string name="room_go">เคลียร์พื้นที่</string>
+    <string name="room_heading">เคลียร์พื้นที่</string>
+    <string name="room_under">ใหญ่สุดก่อน เลือกสิ่งที่ไม่ต้องใช้แล้ว</string>
+    <string name="room_under_twice">ใหญ่สุดก่อน เลือกไฟล์ที่ซ้ำไว้ให้แล้ว อันแรกของแต่ละไฟล์ยังอยู่</string>
 </resources>

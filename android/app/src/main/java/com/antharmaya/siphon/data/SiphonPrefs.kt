@@ -170,6 +170,14 @@ class SiphonPrefs(private val context: Context) {
         get() = prefs.getString("below_key", null)
         set(value) = prefs.edit { if (value == null) remove("below_key") else putString("below_key", value) }
 
+    /** When "Make room" was last answered, and how much room was left then: it comes back after three days, or once that halves. */
+    var roomSaidAt: Long
+        get() = prefs.getLong("room_said_at", 0)
+        set(value) = prefs.edit { putLong("room_said_at", value) }
+    var roomFreeThen: Long
+        get() = prefs.getLong("room_free_then", 0)
+        set(value) = prefs.edit { putLong("room_free_then", value) }
+
     var galleryDeclined: Boolean
         get() = prefs.getBoolean("gallery_declined", false)
         set(value) = prefs.edit { putBoolean("gallery_declined", value) }

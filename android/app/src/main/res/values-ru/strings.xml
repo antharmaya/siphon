@@ -998,4 +998,11 @@
     <string name="gone_round">Смотрим снова, %1$d из %2$d</string>
     <string name="gone_pull">Отпустите, чтобы проверить</string>
     <string name="gone_round_none">Всё только что проверили</string>
+    <string name="room_title">Телефон почти заполнен</string>
+    <string name="room_line">Осталось %1$s. Посмотрите, что здесь занимает больше всего места.</string>
+    <string name="room_twice">Сохранено дважды: %1$s</string>
+    <string name="room_go">Освободить место</string>
+    <string name="room_heading">Освободить место</string>
+    <string name="room_under">Сначала самое большое. Выберите то, что больше не нужно.</string>
+    <string name="room_under_twice">Сначала самое большое. Повторные копии уже выбраны; первая из каждой останется.</string>
 </resources>

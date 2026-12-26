@@ -950,4 +950,11 @@
     <string name="gone_round">重新查看中，第 %1$d 个，共 %2$d 个</string>
     <string name="gone_pull">松开重新查看</string>
     <string name="gone_round_none">刚刚全部查看过</string>
+    <string name="room_title">手机快满了</string>
+    <string name="room_line">还剩 %1$s。看看这里什么最占空间。</string>
+    <string name="room_twice">重复保存的副本：%1$s</string>
+    <string name="room_go">腾出空间</string>
+    <string name="room_heading">腾出空间</string>
+    <string name="room_under">从大到小。选出不再需要的。</string>
+    <string name="room_under_twice">从大到小。重复的副本已选好，每个最早的一份会保留。</string>
 </resources>

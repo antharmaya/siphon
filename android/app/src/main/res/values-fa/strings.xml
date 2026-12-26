@@ -966,4 +966,11 @@
     <string name="gone_round">دوباره دارد می‌بیند، %1$d از %2$d</string>
     <string name="gone_pull">رها کنید تا دوباره ببیند</string>
     <string name="gone_round_none">همین الان همه دیده شد</string>
+    <string name="room_title">گوشی تقریباً پر شده</string>
+    <string name="room_line">%1$s جا مانده. ببینید اینجا چه چیزهایی بیشترین جا را گرفته‌اند.</string>
+    <string name="room_twice">نسخه‌های دوباره: %1$s</string>
+    <string name="room_go">خالی کردن جا</string>
+    <string name="room_heading">خالی کردن جا</string>
+    <string name="room_under">بزرگ‌ترها اول. چیزهایی را که دیگر لازم ندارید انتخاب کنید.</string>
+    <string name="room_under_twice">بزرگ‌ترها اول. نسخه‌های دوباره انتخاب شده‌اند؛ اولیِ هر کدام می‌ماند.</string>
 </resources>

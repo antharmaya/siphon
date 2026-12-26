@@ -973,8 +973,8 @@
     <string name="below_edited_stay">Les copies modifiées et les sauvegardes dans le cloud restent où elles étaient</string>
     <string name="gone_tag">Disparu</string>
     <string name="gone_title">Disparu du web</string>
-    <string name="gone_noticed">Remarqué le %1$s. Vous l\'avez toujours.</string>
-    <string name="gone_shelf_line">Vous les avez toujours.</string>
+    <string name="gone_noticed">Remarqué le %1$s. Tu l\'as toujours.</string>
+    <string name="gone_shelf_line">Tu les as toujours.</string>
     <string name="gone_ask">Toujours en ligne ?</string>
     <string name="gone_looking">On regarde</string>
     <string name="gone_there">Toujours en ligne</string>
@@ -982,4 +982,11 @@
     <string name="gone_round">On regarde à nouveau, %1$d sur %2$d</string>
     <string name="gone_pull">Relâchez pour regarder à nouveau</string>
     <string name="gone_round_none">Tout a été vérifié à l\'instant</string>
+    <string name="room_title">Ton téléphone est presque plein</string>
+    <string name="room_line">Il reste %1$s. Regarde ce qui prend le plus de place ici.</string>
+    <string name="room_twice">Gardé en double : %1$s</string>
+    <string name="room_go">Libérer de la place</string>
+    <string name="room_heading">Libérer de la place</string>
+    <string name="room_under">Les plus gros d\'abord. Choisis ce dont tu n\'as plus besoin.</string>
+    <string name="room_under_twice">Les plus gros d\'abord. Les doublons sont déjà choisis ; le premier de chacun reste.</string>
 </resources>

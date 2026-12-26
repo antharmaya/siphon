@@ -950,4 +950,11 @@
     <string name="gone_round">Mengecek lagi, %1$d dari %2$d</string>
     <string name="gone_pull">Lepas untuk cek lagi</string>
     <string name="gone_round_none">Semua baru saja dicek</string>
+    <string name="room_title">HP kamu hampir penuh</string>
+    <string name="room_line">Tersisa %1$s. Lihat apa yang paling banyak makan tempat di sini.</string>
+    <string name="room_twice">Salinan yang disimpan dua kali: %1$s</string>
+    <string name="room_go">Kosongkan ruang</string>
+    <string name="room_heading">Kosongkan ruang</string>
+    <string name="room_under">Yang terbesar dulu. Pilih yang sudah tidak kamu perlukan.</string>
+    <string name="room_under_twice">Yang terbesar dulu. Salinan ganda sudah dipilih; yang pertama dari masing-masing tetap ada.</string>
 </resources>

@@ -966,4 +966,11 @@
     <string name="gone_round">دوبارہ دیکھا جا رہا ہے، %2$d میں سے %1$d</string>
     <string name="gone_pull">چھوڑیں، دوبارہ دیکھیں گے</string>
     <string name="gone_round_none">ابھی ابھی سب دیکھا گیا</string>
+    <string name="room_title">فون تقریباً بھر گیا ہے</string>
+    <string name="room_line">%1$s باقی ہے۔ دیکھیں یہاں سب سے زیادہ جگہ کس نے لی ہے۔</string>
+    <string name="room_twice">دو بار رکھی گئی کاپیاں: %1$s</string>
+    <string name="room_go">جگہ خالی کریں</string>
+    <string name="room_heading">جگہ خالی کریں</string>
+    <string name="room_under">سب سے بڑی پہلے۔ جو اب نہیں چاہیے، چن لیں۔</string>
+    <string name="room_under_twice">سب سے بڑی پہلے۔ دو بار رکھی کاپیاں چن لی گئی ہیں؛ ہر ایک کی پہلی رہے گی۔</string>
 </resources>

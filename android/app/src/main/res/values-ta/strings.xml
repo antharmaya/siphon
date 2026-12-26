@@ -966,4 +966,11 @@
     <string name="gone_round">மீண்டும் பார்க்கிறது, %2$d இல் %1$d</string>
     <string name="gone_pull">விடுங்கள், மீண்டும் பார்க்கும்</string>
     <string name="gone_round_none">இப்போதுதான் எல்லாம் பார்த்தோம்</string>
+    <string name="room_title">போன் கிட்டத்தட்ட நிரம்பிவிட்டது</string>
+    <string name="room_line">%1$s மீதம் உள்ளது. இங்கே அதிக இடம் எடுப்பவற்றைப் பாருங்கள்.</string>
+    <string name="room_twice">இரண்டு முறை வைத்த நகல்கள்: %1$s</string>
+    <string name="room_go">இடம் காலி செய்யுங்கள்</string>
+    <string name="room_heading">இடம் காலி செய்யுங்கள்</string>
+    <string name="room_under">பெரியவை முதலில். இனி தேவையில்லாதவற்றைத் தேர்ந்தெடுங்கள்.</string>
+    <string name="room_under_twice">பெரியவை முதலில். இரண்டு முறை வைத்த நகல்கள் தேர்ந்தெடுக்கப்பட்டுள்ளன; ஒவ்வொன்றின் முதல் பிரதி அப்படியே இருக்கும்.</string>
 </resources>

@@ -966,4 +966,11 @@
     <string name="gone_round">మళ్లీ చూస్తోంది, %2$d లో %1$d</string>
     <string name="gone_pull">వదిలేయండి, మళ్లీ చూస్తుంది</string>
     <string name="gone_round_none">ఇప్పుడే అన్నీ చూశాం</string>
+    <string name="room_title">ఫోన్ దాదాపు నిండిపోయింది</string>
+    <string name="room_line">%1$s మిగిలి ఉంది. ఇక్కడ ఎక్కువ చోటు దేనికి పోయిందో చూడండి.</string>
+    <string name="room_twice">రెండుసార్లు ఉంచిన కాపీలు: %1$s</string>
+    <string name="room_go">చోటు చేయండి</string>
+    <string name="room_heading">చోటు చేయండి</string>
+    <string name="room_under">పెద్దవి ముందు. ఇక అవసరం లేనివి ఎంచుకోండి.</string>
+    <string name="room_under_twice">పెద్దవి ముందు. రెండుసార్లు ఉంచిన కాపీలు ఎంచుకున్నాం; ప్రతి దానిలో మొదటిది అలాగే ఉంటుంది.</string>
 </resources>

@@ -116,7 +116,8 @@ fun LibraryScreen(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridS
 }
 
 /** What the Library is for at the moment: everything, things to bring below, or the one picture that will be the key. */
-enum class LibraryMode { ALL, BRING, KEY }
+/** ROOM: making room on a nearly full phone, largest first, with the copies kept twice already picked. */
+enum class LibraryMode { ALL, BRING, KEY, ROOM }
 
 @Composable
 private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: LazyGridState, onBack: () -> Unit, onYours: () -> Unit, looking: Set<String>, arriving: List<UnifiedJob>, onJob: (UnifiedJob) -> Unit, onHoldJob: (UnifiedJob) -> Unit, onDo: (LibraryDeed, List<LibraryItem>) -> Unit, pickedAtFirst: Set<String>, phone: PhoneSide?, offer: (@Composable () -> Unit)?, onNow: (com.antharmaya.siphon.Playback.Now) -> Unit, mode: LibraryMode, belowKey: String?, onCarry: (LibraryItem?, Offset?) -> Unit, onKey: (Offset) -> Unit, onChosen: (LibraryItem) -> Unit, makes: Boolean, heading: String?, excerpts: Map<String, String>, findWords: suspend (String) -> Set<String>, kindAtFirst: LibraryItem.Kind?, onShelf: (LibraryItem.Kind?) -> Unit, onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
@@ -128,6 +129,9 @@ private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: Laz
     // Holding one starts picking; then each tap adds or takes away, and dragging picks a whole run.
     var picked by remember { mutableStateOf(pickedAtFirst) }
     var sure by remember { mutableStateOf(false) }
+    // Copies are found after the screen opens: they join whatever is picked by then.
+    LaunchedEffect(pickedAtFirst) { if (!pickedAtFirst.all { it in picked }) { picked = picked + pickedAtFirst; sure = false } }
+    val room = mode == LibraryMode.ROOM
     val chosen = remember(items, picked) { items.orEmpty().filter { it.uri in picked } }
     val picking = chosen.isNotEmpty()
     fun pick(p: Set<String>) { picked = p; sure = false }
@@ -173,6 +177,7 @@ private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: Laz
         AnimatedVisibility(find) { Field(query, { query = it }, say(R.string.find_hint), Modifier.padding(horizontal = 20.dp), focus = true) }
         if (phone?.shown == true) { Box(Modifier.weight(1f)) { phone.folders(query, cols) }; return@Column }
         if (offer != null && !picking && !find) offer()
+        if (room && !find) Say(say(if (pickedAtFirst.isEmpty()) R.string.room_under else R.string.room_under_twice), size = 14.5.sp, modifier = Modifier.padding(horizontal = 20.dp))
         AnimatedVisibility(shelves.size > 1) {
             SegBar(
                 shelves.map { it to (it?.let(::shelfName) ?: say(R.string.all)) }, shelves.getOrNull(pager.targetPage),
@@ -187,12 +192,12 @@ private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: Laz
         val quiet = remember(items) { items.orEmpty().let { all -> all.filter { it.kind == LibraryItem.Kind.VIDEO }.takeIf { all.any(::isWords) }.orEmpty().flatMap { v -> beside(v, all) }.mapTo(HashSet()) { it.uri } } }
         Box(Modifier.weight(1f)) { LookAgain(all && !picking, { g.lookAll(items.orEmpty()) }) { HorizontalPager(pager, Modifier.fillMaxSize(), key = { shelvesNow.getOrNull(it)?.name ?: "all" }) { p ->
             val kind = shelvesNow.getOrNull(p)
-            val shown = remember(items, query, inside) { items.orEmpty().distinctBy { it.key }.filter { (kind != null || query.isNotBlank() || it.uri !in quiet) && (kind == null || it.kind == kind) && it.found() } }
+            val shown = remember(items, query, inside) { items.orEmpty().distinctBy { it.key }.filter { (kind != null || query.isNotBlank() || it.uri !in quiet) && (kind == null || it.kind == kind) && it.found() }.let { l -> if (room) l.sortedByDescending { it.size ?: 0L } else l } }
             val coming = remember(arriving, query) { arriving.filter { (kind == null || it.kind() == kind) && (query.isBlank() || it.displayTitle.contains(query.trim(), true) || it.url.contains(query.trim(), true)) } }
             if (items != null && shown.isEmpty() && coming.isEmpty()) Column(Modifier.fillMaxSize().padding(20.dp, 50.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
                 StreamMark(MarkState.REST, 120.dp)
                 Say(if (items.isEmpty()) say(R.string.library_empty) else say(R.string.library_none), size = 17.sp)
-            } else Wall(shown, coming, onJob, onHoldJob, cols, ::set, if (p == 0) grid else rememberLazyGridState(), looking, travels = p == pager.currentPage, picked = picked, onPick = ::pick, lockKey = belowKey.takeIf { all }, makes = makes && all, onCarry = onCarry, onKey = onKey, excerpts = excerpts) { when (mode) { LibraryMode.ALL -> onOpen(shown, it); LibraryMode.KEY -> onChosen(it); LibraryMode.BRING -> pick(if (it.uri in picked) picked - it.uri else picked + it.uri) } }
+            } else Wall(shown, coming, onJob, onHoldJob, cols, ::set, if (p == 0) grid else rememberLazyGridState(), looking, travels = p == pager.currentPage, picked = picked, onPick = ::pick, lockKey = belowKey.takeIf { all }, makes = makes && all, onCarry = onCarry, onKey = onKey, excerpts = excerpts, byDay = !room) { when (mode) { LibraryMode.ALL, LibraryMode.ROOM -> onOpen(shown, it); LibraryMode.KEY -> onChosen(it); LibraryMode.BRING -> pick(if (it.uri in picked) picked - it.uri else picked + it.uri) } }
         } }
             val now = com.antharmaya.siphon.Playback.now
             if (now != null && !picking && all) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Night.Bg.copy(alpha = .94f), Night.Bg))).navigationBarsPadding().padding(20.dp, 36.dp, 20.dp, 16.dp), Alignment.Center) { NowBar(now, { onNow(now) }, Modifier.widthIn(max = 520.dp)) }
@@ -206,7 +211,7 @@ private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: Laz
 /** What can be done with what's picked. */
 enum class LibraryDeed { SHARE, SEND, COPY_LINK, DELETE, BELOW }
 
-private fun title(mode: LibraryMode) = when (mode) { LibraryMode.ALL -> say(R.string.everything_kept); LibraryMode.BRING -> say(R.string.below_bring); LibraryMode.KEY -> say(R.string.below_choose_line) }
+private fun title(mode: LibraryMode) = when (mode) { LibraryMode.ALL -> say(R.string.everything_kept); LibraryMode.BRING -> say(R.string.below_bring); LibraryMode.KEY -> say(R.string.below_choose_line); LibraryMode.ROOM -> say(R.string.room_heading) }
 
 internal fun pickedLine(chosen: List<LibraryItem>) = say(R.string.n_picked, chosen.size) + (chosen.sumOf { it.size ?: 0L }.takeIf { it > 0 }?.let { ", ${SiphonFormatters.formatBytes(it)}" } ?: "")
 
@@ -386,7 +391,7 @@ internal fun Wall(shown: List<LibraryItem>, coming: List<UnifiedJob>, onJob: (Un
                 androidx.compose.ui.layout.Layout({
                     band.tiles.forEach { t ->
                         val i = day.items[t.index]
-                        androidx.compose.runtime.key(i.key) { Kept(i, i.uri in picked, picking, with(density) { minOf(t.w, t.h).toDp() }, looking, travels, { onPick(picked + i.uri) }) { if (picking) onPick(if (i.uri in picked) picked - i.uri else picked + i.uri) else onOpen(i) } }
+                        androidx.compose.runtime.key(i.key) { Kept(i, i.uri in picked, picking, with(density) { minOf(t.w, t.h).toDp() }, looking, travels, !byDay, { onPick(picked + i.uri) }) { if (picking) onPick(if (i.uri in picked) picked - i.uri else picked + i.uri) else onOpen(i) } }
                     }
                 }, Modifier.fillMaxWidth()) { tiles, room ->
                     val placed = tiles.mapIndexed { k, m -> band.tiles[k].let { m.measure(androidx.compose.ui.unit.Constraints.fixed(it.w.roundToInt().coerceAtLeast(1), it.h.roundToInt().coerceAtLeast(1))) } }
@@ -440,7 +445,7 @@ private fun ReadLine(i: LibraryItem, excerpt: String?, on: Boolean, picking: Boo
 
 /** One kept thing on the wall, in its own shape. [small]: its shorter side, which says how much fits on it. */
 @Composable
-private fun Kept(i: LibraryItem, on: Boolean, picking: Boolean, small: androidx.compose.ui.unit.Dp, looking: Set<String>, travels: Boolean, onHold: () -> Unit, onTap: () -> Unit) {
+private fun Kept(i: LibraryItem, on: Boolean, picking: Boolean, small: androidx.compose.ui.unit.Dp, looking: Set<String>, travels: Boolean, sized: Boolean, onHold: () -> Unit, onTap: () -> Unit) {
     val shrink by animateFloatAsState(if (on) .9f else 1f, label = "picked")
     val accent = LocalLook.current.accent.color
     val tight = small < 84.dp
@@ -449,7 +454,8 @@ private fun Kept(i: LibraryItem, on: Boolean, picking: Boolean, small: androidx.
     Tap(onTap, Modifier.fillMaxSize().semantics { contentDescription = i.title + ", " + say(when (i.kind) { LibraryItem.Kind.VIDEO -> R.string.video; LibraryItem.Kind.SOUND -> R.string.sound; LibraryItem.Kind.PHOTO -> R.string.picture; else -> R.string.file }); if (picking) selected = on; onLongClick(say(R.string.pick_several)) { onHold(); true } }, i.title) {
         Box(Modifier.fillMaxSize().graphicsLayer { scaleX = shrink; scaleY = shrink }.travels("pic:${i.uri}".takeIf { travels && !picking }).clip(shape).then(if (on) Modifier.border(3.dp, accent, shape) else Modifier)) {
             Picture(i.pictures, i.name, Modifier.fillMaxSize(), i.kind, label = extension(i.name).takeIf { i.kind == LibraryItem.Kind.FILE }, loading = i.url != null && i.url in looking)
-            val note = i.durationMs?.let { LinkLooks.formatDuration(it / 1000.0) } ?: ""
+            // Largest first, each says how much it takes; otherwise how long it plays.
+            val note = if (sized) i.size?.takeIf { it > 0 }?.let(SiphonFormatters::formatBytes).orEmpty() else i.durationMs?.let { LinkLooks.formatDuration(it / 1000.0) } ?: ""
             if (i.kind == LibraryItem.Kind.FILE || i.kind == LibraryItem.Kind.SOUND) {
                 Shade(.9f)
                 if (small >= 60.dp) Text(i.title, Modifier.align(Alignment.BottomStart).padding(9.dp, 9.dp, 9.dp, if (note.isEmpty()) 9.dp else room), Night.Ink, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = if (small < 130.dp && LocalDensity.current.fontScale > 1.25f) 1 else 2, overflow = TextOverflow.Ellipsis)

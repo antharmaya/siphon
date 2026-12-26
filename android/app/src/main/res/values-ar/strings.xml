@@ -1030,4 +1030,11 @@
     <string name="gone_round">نعيد الفحص، %1$d من %2$d</string>
     <string name="gone_pull">اترك لنعيد الفحص</string>
     <string name="gone_round_none">فحصنا كل شيء للتو</string>
+    <string name="room_title">الهاتف ممتلئ تقريبًا</string>
+    <string name="room_line">بقي %1$s. شاهد ما يأخذ أكبر مساحة هنا.</string>
+    <string name="room_twice">نسخ محفوظة مرتين: %1$s</string>
+    <string name="room_go">إفراغ مساحة</string>
+    <string name="room_heading">إفراغ مساحة</string>
+    <string name="room_under">الأكبر أولًا. اختر ما لم تعد تحتاجه.</string>
+    <string name="room_under_twice">الأكبر أولًا. النسخ المحفوظة مرتين محددة؛ تبقى الأولى من كل واحدة.</string>
 </resources>

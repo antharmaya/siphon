@@ -950,4 +950,11 @@
     <string name="gone_round">もう一度確認中 %1$d/%2$d</string>
     <string name="gone_pull">離すともう一度確認します</string>
     <string name="gone_round_none">さっき全部確認しました</string>
+    <string name="room_title">スマホの空きがほとんどありません</string>
+    <string name="room_line">残り%1$s。ここで容量を一番使っているものを見てみましょう。</string>
+    <string name="room_twice">重複して保存したもの: %1$s</string>
+    <string name="room_go">空きを作る</string>
+    <string name="room_heading">空きを作る</string>
+    <string name="room_under">大きい順。もう要らないものを選んでください。</string>
+    <string name="room_under_twice">大きい順。重複したコピーは選択済みです。それぞれ最初の1つは残ります。</string>
 </resources>

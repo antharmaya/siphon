@@ -950,4 +950,11 @@
     <string name="gone_round">Đang xem lại, %1$d/%2$d</string>
     <string name="gone_pull">Thả ra để xem lại</string>
     <string name="gone_round_none">Vừa xem hết xong</string>
+    <string name="room_title">Điện thoại gần đầy</string>
+    <string name="room_line">Còn %1$s. Xem thứ gì chiếm nhiều chỗ nhất ở đây.</string>
+    <string name="room_twice">Bản lưu hai lần: %1$s</string>
+    <string name="room_go">Dọn chỗ</string>
+    <string name="room_heading">Dọn chỗ</string>
+    <string name="room_under">Lớn nhất trước. Chọn những gì bạn không cần nữa.</string>
+    <string name="room_under_twice">Lớn nhất trước. Các bản trùng đã được chọn; bản đầu của mỗi thứ được giữ lại.</string>
 </resources>

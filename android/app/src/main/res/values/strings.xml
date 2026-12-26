@@ -968,4 +968,11 @@
     <string name="gone_round">Looking again, %1$d of %2$d</string>
     <string name="gone_pull">Let go to look again</string>
     <string name="gone_round_none">Everything was looked at just now</string>
+    <string name="room_title">Your phone is nearly full</string>
+    <string name="room_line">%1$s left. See what takes the most room here.</string>
+    <string name="room_twice">Copies kept twice: %1$s</string>
+    <string name="room_go">Make room</string>
+    <string name="room_heading">Make room</string>
+    <string name="room_under">Largest first. Pick what you no longer need.</string>
+    <string name="room_under_twice">Largest first. Copies kept twice are picked; the first of each stays.</string>
 </resources>

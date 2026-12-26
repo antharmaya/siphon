@@ -966,4 +966,11 @@
     <string name="gone_round">Yeniden bakılıyor, %2$d içinden %1$d</string>
     <string name="gone_pull">Yeniden bakmak için bırak</string>
     <string name="gone_round_none">Hepsine az önce bakıldı</string>
+    <string name="room_title">Telefonun neredeyse dolu</string>
+    <string name="room_line">%1$s boş yer kaldı. Burada en çok yer kaplayanlara bak.</string>
+    <string name="room_twice">İki kez kaydedilen kopyalar: %1$s</string>
+    <string name="room_go">Yer aç</string>
+    <string name="room_heading">Yer aç</string>
+    <string name="room_under">En büyükler önce. Artık gerekmeyenleri seç.</string>
+    <string name="room_under_twice">En büyükler önce. Tekrar kaydedilen kopyalar seçildi; her birinin ilki kalır.</string>
 </resources>

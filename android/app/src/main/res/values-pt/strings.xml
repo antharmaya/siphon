@@ -982,4 +982,11 @@
     <string name="gone_round">Olhando de novo, %1$d de %2$d</string>
     <string name="gone_pull">Solte para olhar de novo</string>
     <string name="gone_round_none">Tudo foi visto agora há pouco</string>
+    <string name="room_title">Seu celular está quase cheio</string>
+    <string name="room_line">Restam %1$s. Veja o que ocupa mais espaço aqui.</string>
+    <string name="room_twice">Cópias guardadas duas vezes: %1$s</string>
+    <string name="room_go">Liberar espaço</string>
+    <string name="room_heading">Liberar espaço</string>
+    <string name="room_under">Os maiores primeiro. Escolha o que você não precisa mais.</string>
+    <string name="room_under_twice">Os maiores primeiro. As cópias repetidas já estão escolhidas; a primeira de cada uma fica.</string>
 </resources>

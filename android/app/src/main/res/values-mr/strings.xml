@@ -966,4 +966,11 @@
     <string name="gone_round">पुन्हा बघत आहे, %2$d पैकी %1$d</string>
     <string name="gone_pull">सोडा, पुन्हा बघेल</string>
     <string name="gone_round_none">आत्ताच सगळे बघितले</string>
+    <string name="room_title">फोन जवळजवळ भरला आहे</string>
+    <string name="room_line">%1$s शिल्लक आहे. इथे सगळ्यात जास्त जागा कशाने घेतली ते पाहा.</string>
+    <string name="room_twice">दोनदा ठेवलेल्या प्रती: %1$s</string>
+    <string name="room_go">जागा मोकळी करा</string>
+    <string name="room_heading">जागा मोकळी करा</string>
+    <string name="room_under">सगळ्यात मोठे आधी. जे आता नको ते निवडा.</string>
+    <string name="room_under_twice">सगळ्यात मोठे आधी. दोनदा ठेवलेल्या प्रती निवडल्या आहेत; प्रत्येकाची पहिली प्रत राहील.</string>
 </resources>

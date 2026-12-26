@@ -99,6 +99,25 @@ internal fun GalleryOffer(onYes: () -> Unit, onNo: () -> Unit, modifier: Modifie
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { SmallButton(say(R.string.turn_on), onYes, bg = Night.PanelHigh); SmallButton(say(R.string.not_now), onNo, ink = Night.Ink, bg = Night.PanelHigh) }
 }
 
+/**
+ * Said only when the phone is nearly full. The bar is the phone itself: how much is used, in the colour of a warning.
+ * [twice] is what the copies kept twice would give back, once known.
+ */
+@Composable
+internal fun RoomOffer(free: Long, total: Long, twice: Long, onYes: () -> Unit, onNo: () -> Unit, modifier: Modifier = Modifier) = Column(modifier.fillMaxWidth().clip(rounded(28.dp)).background(Night.Panel).padding(18.dp), Arrangement.spacedBy(14.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Ic(R.drawable.ph_hard_drives, null, 26.dp, tint = Night.Warn)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+            Say(say(R.string.room_title), Night.Ink, 17.sp, FontWeight.SemiBold)
+            Say(say(R.string.room_line, com.antharmaya.siphon.model.SiphonFormatters.formatBytes(free)), size = 14.5.sp)
+            if (twice > 0) Say(say(R.string.room_twice, com.antharmaya.siphon.model.SiphonFormatters.formatBytes(twice)), size = 14.5.sp)
+        }
+    }
+    val used = if (total > 0) (1f - free.toFloat() / total).coerceIn(0f, 1f) else 0f
+    Box(Modifier.fillMaxWidth().height(4.dp).clip(rounded(2.dp)).background(Night.PanelHigh)) { Box(Modifier.fillMaxWidth(used).height(4.dp).background(Night.Warn)) }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { SmallButton(say(R.string.room_go), onYes, bg = Night.PanelHigh); SmallButton(say(R.string.not_now), onNo, ink = Night.Ink, bg = Night.PanelHigh) }
+}
+
 /** "Siphon   This phone": the headline is the switch between the two. */
 @Composable
 internal fun Halves(phone: PhoneSide, most: TextUnit, modifier: Modifier = Modifier) = BoxWithConstraints(modifier) { Row(Modifier, Arrangement.spacedBy(22.dp), Alignment.CenterVertically) {

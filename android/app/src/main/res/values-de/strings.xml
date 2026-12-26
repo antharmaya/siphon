@@ -966,4 +966,11 @@
     <string name="gone_round">Schaut nochmal nach, %1$d von %2$d</string>
     <string name="gone_pull">Loslassen zum Nachschauen</string>
     <string name="gone_round_none">Gerade erst alles angeschaut</string>
+    <string name="room_title">Dein Handy ist fast voll</string>
+    <string name="room_line">Noch %1$s frei. Sieh dir an, was hier am meisten Platz braucht.</string>
+    <string name="room_twice">Doppelt gespeichert: %1$s</string>
+    <string name="room_go">Platz schaffen</string>
+    <string name="room_heading">Platz schaffen</string>
+    <string name="room_under">Das Größte zuerst. Wähl aus, was du nicht mehr brauchst.</string>
+    <string name="room_under_twice">Das Größte zuerst. Doppelte sind schon ausgewählt, das erste von jedem bleibt.</string>
 </resources>
