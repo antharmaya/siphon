@@ -72,8 +72,11 @@ size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); adb shell input 
 adb shell input keyevent BACK; sleep 2; film; sleep 2; says 'From the start'; shot film-goes-on; adb shell input keyevent BACK; sleep 1; alive film
 
 echo "leaving while it plays: the small window, and back"
-film; sleep 3; adb shell input keyevent HOME; sleep 3
-if adb shell dumpsys activity activities | grep "$app" | grep -q 'mode=pinned'; then echo "  goes on in the small window"; else echo "NO SMALL WINDOW"; fell=1; fi
+pinned() { adb shell dumpsys activity activities | grep "$app" | grep -q 'mode=pinned'; }
+# A slow Android 12 emulator has let a Home press go by with the film still in front; a second press changes
+# nothing for a film that did leave without its small window, so that still fails.
+film; sleep 3; adb shell input keyevent HOME; sleep 3; pinned || { adb shell input keyevent HOME; sleep 4; }
+if pinned; then echo "  goes on in the small window"; else echo "NO SMALL WINDOW"; fell=1; fi
 shot small-window; film; sleep 2; adb shell input keyevent BACK; sleep 1; alive small-window
 
 echo "the phone's own folders, turned on where the library offers them"
