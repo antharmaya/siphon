@@ -127,6 +127,19 @@ def adb(*args: str, ok: bool = True) -> str:
     return r.stdout
 
 
+def phone_here(wait: int = 120) -> bool:
+    """Whether the phone still answers. An emulator that drops off is brought back once; a gone phone is not the app closing."""
+    if subprocess.run(["adb", "shell", "true"], capture_output=True).returncode == 0:
+        return True
+    print("the phone stopped answering; reaching it again", file=sys.stderr)
+    subprocess.run(["adb", "reconnect", "offline"], capture_output=True)
+    try:
+        subprocess.run(["adb", "wait-for-device"], capture_output=True, timeout=wait)
+    except subprocess.TimeoutExpired:
+        return False
+    return subprocess.run(["adb", "shell", "true"], capture_output=True).returncode == 0
+
+
 def run(links: list[dict], apk: Path | None) -> str:
     """Runs the list on the phone, starting the app again when it went down, and gives back what it wrote."""
     adb("wait-for-device")
@@ -146,6 +159,9 @@ def run(links: list[dict], apk: Path | None) -> str:
     end, said, falls = time.monotonic() + sum(x.get("limit", 240) + 130 for x in links), 0, 0
     while time.monotonic() < end:
         time.sleep(5)
+        if not phone_here():
+            print("THE PHONE WENT AWAY: what came before is kept, the rest wasn't tried", file=sys.stderr)
+            break
         if "done" in adb("shell", "ls", THERE, ok=False).split():
             break
         n = len(results(adb("shell", "cat", f"{THERE}/results.jsonl", ok=False))[1])

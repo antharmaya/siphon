@@ -42,6 +42,8 @@ open() { adb shell am start -W -n $app/com.antharmaya.siphon.MainActivity "$@" >
 adb wait-for-device; adb logcat -c; adb logcat -b crash -c
 adb shell settings put secure immersive_mode_confirmations confirmed # Android explains full screen once, right over the film
 adb shell settings put global hide_error_dialogs 1 # another app falling over must not cover this one
+# Android 12's web view keeps what a page says to itself unless asked; test phones read this file, real phones ignore it.
+adb shell "echo '_ --force-renderer-accessibility' > /data/local/tmp/webview-command-line"
 adb install -r -g "$apk" || exit 1
 echo "Android $(adb shell getprop ro.build.version.release), page size $(adb shell getconf PAGE_SIZE)"
 
