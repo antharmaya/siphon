@@ -33,7 +33,8 @@ object Gone {
         val url = item.url?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return null
         if (url.isBlank()) return null
         return when (item.way) {
-            null -> null
+            // Its download was cleared from the history: a plain request can still tell a page that's gone.
+            null -> Way.PLAIN
             "torrent", "songs" -> null // a search or a swarm, not one place that can lose it
             "ytdlp", "x" -> Way.VIDEO
             else -> Way.PLAIN

@@ -86,8 +86,11 @@ class ScreenTour {
     @Test fun gone() {
         val extra = InstrumentationRegistry.getArguments().getString("gone") ?: return
         val repo = (app.applicationContext as SiphonApp).repository
-        val items = kotlinx.coroutines.runBlocking { repo.library() }.filter { com.antharmaya.siphon.engine.Gone.way(it) != null }
+        // A freshly started app reads its downloads from the phone first: the library fills a moment later.
+        var items = emptyList<com.antharmaya.siphon.data.LibraryItem>()
+        repeat(15) { if (items.isEmpty()) { items = kotlinx.coroutines.runBlocking { repo.library() }.filter { com.antharmaya.siphon.engine.Gone.way(it) != null }; if (items.isEmpty()) Thread.sleep(1000) } }
         Log.i(TAG, "gone: ${items.size} kept things can be asked")
+        if (items.isEmpty()) kotlinx.coroutines.runBlocking { repo.library() }.take(8).forEach { Log.i(TAG, "gone: in the library: ${it.kind} way=${it.way} url=${it.url?.take(50)} ${it.name.take(40)}") }
         fun ask(url: String, way: com.antharmaya.siphon.engine.Gone.Way, what: String) {
             val t = System.currentTimeMillis()
             val a = runCatching { repo.localDownloader.stillThere(url, way) }.getOrElse { Log.i(TAG, "gone: threw $it"); null }

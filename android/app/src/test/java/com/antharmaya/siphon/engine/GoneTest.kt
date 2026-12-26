@@ -25,7 +25,8 @@ class GoneTest {
         assertNull(Gone.way(item("magnet:?xt=urn:btih:abc", "torrent")))
         assertNull(Gone.way(item("https://a.example/s", "songs")))
         assertNull(Gone.way(item(null, "ytdlp")))
-        assertNull(Gone.way(item("https://a.example/x", null))) // the phone's own gallery: never downloaded
+        assertEquals(Gone.Way.PLAIN, Gone.way(item("https://a.example/x", null))) // kept, its download cleared from the history
+        assertNull(Gone.way(item(null, null))) // the phone's own gallery: never downloaded, no address
     }
 
     @Test fun theVideoEnginesPlainWordsAreGoneTheRestIsNotSure() {

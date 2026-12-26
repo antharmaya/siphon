@@ -154,7 +154,7 @@ object LibraryStore {
                         val name = c.getString(1) ?: continue
                         add(LibraryItem(uri, name, c.getString(2).orEmpty(), c.getLong(3), c.getLong(4) * 1000, title(name, job, kept[uri]),
                             (job?.takeFrom?.takeIf { it.startsWith("http") } ?: job?.url ?: kept[uri]?.url)?.let(SiphonFormatters::host), job?.thumb, c.getLong(5).takeIf { it > 0 }, job?.url ?: kept[uri]?.url, kept[uri], shape = shape(c.getInt(6), c.getInt(7), c.getInt(8)),
-                            by = (if (c.columnCount > 9) LibraryItem.maker(c.getString(9)) else null) ?: LibraryItem.maker(job?.author)))
+                            by = (if (c.columnCount > 9) LibraryItem.maker(c.getString(9)) else null) ?: LibraryItem.maker(job?.author), way = job?.chosen?.source))
                     }
                 }
             }

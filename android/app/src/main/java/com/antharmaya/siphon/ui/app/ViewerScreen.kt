@@ -405,9 +405,9 @@ fun ViewerScreen(items: List<LibraryItem>, start: Int, onBack: () -> Unit, onSha
                     else SpeedFilm(speed, rememberFrames(item, length.longValue), item.name, item.kind == LibraryItem.Kind.SOUND, { speed = it }, Modifier.align(Alignment.CenterHorizontally)) { onPace(Pace.WHEEL) }
                     return@Column
                 }
-                if (!full && item.kind != LibraryItem.Kind.PHOTO) Column { val song = item.kind == LibraryItem.Kind.SOUND; Big(if (song) item.called else item.title, 24.sp, maxLines = 2); Gap(4.dp); if (song) item.by?.let { Say(it, Night.Ink, 18.sp, maxLines = 1); Gap(2.dp) }; Say(broken ?: if (waits) say(R.string.waiting_part) else whence(item), if (broken != null) Night.Warn else if (waits) Night.Live else Night.Muted); if (broken == null) LocalGone.current.gone(item)?.let { Gap(12.dp); GoneNote(it) } }
+                if (!full && item.kind != LibraryItem.Kind.PHOTO) Column { val song = item.kind == LibraryItem.Kind.SOUND; Big(if (song) item.called else item.title, 24.sp, maxLines = 2); Gap(4.dp); if (song) item.by?.let { Say(it, Night.Ink, 18.sp, maxLines = 1); Gap(2.dp) }; Say(broken ?: if (waits) say(R.string.waiting_part) else whence(item), if (broken != null) Night.Warn else if (waits) Night.Live else Night.Muted) }
                 if (details) Column(Modifier.fillMaxWidth().padding(top = 2.dp), Arrangement.spacedBy(14.dp)) {
-                    if (item.kind == LibraryItem.Kind.PHOTO) LocalGone.current.gone(item)?.let { GoneNote(it) }
+                    if (broken == null) LocalGone.current.gone(item)?.let { GoneNote(it) }
                     item.source?.let { Fact(R.drawable.ph_globe_simple, say(R.string.from_x, it), kept(item)) { StillOnline(item) } }
                     Fact(R.drawable.ph_file, item.name, listOfNotNull(SiphonFormatters.formatBytes(item.size).takeIf { it.isNotEmpty() }, if (length.longValue > 0) say(R.string.x_long, LinkLooks.formatDuration(length.longValue / 1000.0)) else null).row().ifEmpty { null })
                     (if (item.folder == null) say(R.string.in_downloads) else item.folder.ifEmpty { null }?.let { say(R.string.in_place, it) })?.let { Fact(R.drawable.ph_folder_simple, it, null) }
@@ -525,7 +525,9 @@ private fun rememberFrames(i: LibraryItem, length: Long): List<String> {
     return frames
 }
 
+@Composable
 private fun whence(i: LibraryItem) = listOfNotNull(i.source?.let { say(R.string.from_x, it) }, SiphonFormatters.formatBytes(i.size).takeIf { it.isNotEmpty() }).row()
+    .let { line -> if (LocalGone.current.gone(i) == null) line else listOf(line, say(R.string.gone_title)).filter { it.isNotEmpty() }.joinToString(" · ") }
 
 @Composable
 private fun Act(icon: Int, label: String, modifier: Modifier, tint: Color = Night.Ink, onClick: () -> Unit) = Tap(onClick, modifier) {
