@@ -55,7 +55,8 @@ tap 'By kind'; tap 'Keep it'; shot home; alive home
 for s in Connections Library Settings; do tap "$s"; shot "$s"; adb shell input keyevent BACK; sleep 1; done; alive places
 
 echo "in other languages, picked in Siphon's own settings"
-says() { if look | grep -q "$1"; then echo "  says: $1"; else echo "DOES NOT SAY: $1"; fell=1; fi; }
+# Android 12 can leave part of a drawn page out of what it describes for a moment: looked at three times before failing.
+says() { local i; for i in 1 2 3; do look | grep -q "$1" && { echo "  says: $1"; return 0; }; sleep 2; done; echo "DOES NOT SAY: $1"; fell=1; }
 tap Settings; tap Language; shot languages; tap 'తెలుగు'; sleep 3; says 'సెట్టింగ్స్'; shot telugu-settings; adb shell input keyevent BACK; sleep 2; says 'లింక్ పేస్ట్'; shot telugu; alive telugu
 tap 'సెట్టింగ్స్'; tap 'భాష'; tap 'العربية'; sleep 3; says 'الإعدادات'; shot arabic-settings; adb shell input keyevent BACK; sleep 2; says 'رابط'; shot arabic; alive arabic
 open; says 'رابط'; shot arabic-opened-again
