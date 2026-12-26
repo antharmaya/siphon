@@ -80,7 +80,7 @@ class LanguagesTest {
         "library" -> com.antharmaya.siphon.ui.app.LibraryScreen(made.items, made.prefs, androidx.compose.foundation.lazy.grid.rememberLazyGridState(), {}, {}) { _, _ -> }
         "folders" -> com.antharmaya.siphon.ui.app.LibraryScreen(made.items, made.prefs, androidx.compose.foundation.lazy.grid.rememberLazyGridState(), {}, {}, phone = com.antharmaya.siphon.ui.app.PhoneSide(true, {}) { q, cols -> com.antharmaya.siphon.ui.app.PhoneFolders(onPhone, com.antharmaya.siphon.data.PhoneGallery.May.SOME, q, cols, {}) {} }) { _, _ -> }
         "no-folders" -> com.antharmaya.siphon.ui.app.LibraryScreen(made.items, made.prefs, androidx.compose.foundation.lazy.grid.rememberLazyGridState(), {}, {}, phone = com.antharmaya.siphon.ui.app.PhoneSide(true, {}) { q, cols -> com.antharmaya.siphon.ui.app.PhoneFolders(emptyList(), com.antharmaya.siphon.data.PhoneGallery.May.NONE, q, cols, {}) {} }) { _, _ -> }
-        "folder" -> com.antharmaya.siphon.ui.app.AlbumScreen(com.antharmaya.siphon.data.PhoneGallery.albums(onPhone)[2], made.prefs, {}, { _, _ -> }) {}
+        "folder" -> com.antharmaya.siphon.ui.app.AlbumScreen(com.antharmaya.siphon.data.PhoneGallery.albums(onPhone)[2], made.prefs, {}, { _, _ -> }) { _, _ -> }
         "below", "below-pick", "below-bin" -> {
             val inside = onPhone.take(9).mapIndexed { n, i -> i.copy(uri = "file:///below/p$n", folder = listOf("Trips", null, "Family", null)[n % 4]) }
             val bin = onPhone.drop(9).take(3).mapIndexed { n, i -> i.copy(uri = "file:///below-bin/p$n", folder = null) }

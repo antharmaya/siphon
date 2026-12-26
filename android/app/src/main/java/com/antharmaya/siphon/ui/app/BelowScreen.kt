@@ -52,17 +52,6 @@ enum class BelowDeed { OUT, SHARE, MOVE, BIN, PUT_BACK, FORGET }
 
 private val DEEP = Color(0xFF050D1C)
 
-/** The kinds, in the Library's order, as the folder names them. */
-private val KIND_ORDER = listOf(LibraryItem.Kind.VIDEO, LibraryItem.Kind.SOUND, LibraryItem.Kind.PHOTO, LibraryItem.Kind.READ, LibraryItem.Kind.FILE)
-
-private fun kindName(k: LibraryItem.Kind) = say(when (k) {
-    LibraryItem.Kind.VIDEO -> R.string.video
-    LibraryItem.Kind.SOUND -> R.string.sound
-    LibraryItem.Kind.PHOTO -> R.string.photos
-    LibraryItem.Kind.READ -> R.string.reading
-    LibraryItem.Kind.FILE -> R.string.files
-})
-
 /**
  * The folder below. Deep water above the app's black; what is in it is the Library's own wall, and nothing of it is
  * anywhere else. Albums of the person's own, kinds, newest or largest first; several picked at once to take out,
@@ -107,7 +96,7 @@ fun BelowScreen(
     LaunchedEffect(binned.isEmpty()) { if (binned.isEmpty()) inBin = false }
     LaunchedEffect(albums) { if (album != null && album !in albums) album = null }
     val pool = remember(items, binned, inBin, album) { if (inBin) binned else items.filter { album == null || it.folder == album } }
-    val kinds = remember(pool) { KIND_ORDER.filter { k -> pool.any { it.kind == k } } }
+    val kinds = remember(pool) { kindsIn(pool) }
     LaunchedEffect(kinds) { if (kind != null && kind !in kinds) kind = null }
     val shown = remember(pool, kind, largest) { pool.filter { kind == null || it.kind == kind }.let { l -> if (largest) l.sortedByDescending { it.size ?: 0L } else l } }
     val chosen = remember(shown, picked) { shown.filter { it.uri in picked } }
@@ -149,7 +138,7 @@ fun BelowScreen(
                 if (binned.isNotEmpty()) Chip("${say(R.string.below_bin)} ${binned.size}", false) { inBin = true }
             }
             if (!inBin && !picking && items.size <= 1 && binned.isNotEmpty()) Row(Modifier.padding(horizontal = 20.dp)) { Chip("${say(R.string.below_bin)} ${binned.size}", false) { inBin = true } }
-            if (kinds.size > 1) SegBar(listOf<Pair<LibraryItem.Kind?, String>>(null to say(R.string.all)) + kinds.map { it to kindName(it) }, kind, { kind = it }, Modifier.padding(horizontal = 20.dp), flowing = true)
+            if (kinds.size > 1) SegBar(listOf<Pair<LibraryItem.Kind?, String>>(null to say(R.string.all)) + kinds.map { it to shelfName(it) }, kind, { kind = it }, Modifier.padding(horizontal = 20.dp), flowing = true)
             Box(Modifier.weight(1f)) {
                 if (shown.isEmpty()) Say(say(R.string.below_empty), Night.Ink.copy(alpha = .8f), 17.sp, modifier = Modifier.padding(24.dp))
                 else Wall(shown, emptyList(), {}, {}, cols, ::set, rememberLazyGridState(), emptySet(), travels = true, picked = picked, onPick = ::pick, byDay = !largest) { onOpen(shown, it) }

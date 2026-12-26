@@ -150,12 +150,17 @@ fun PhoneFolders(items: List<LibraryItem>?, may: PhoneGallery.May, query: String
 
 /** One folder, as the same wall the library is: by day, pinched larger or smaller, several picked at once. */
 @Composable
-fun AlbumScreen(album: Album, prefs: SiphonPrefs, onBack: () -> Unit, onDo: (LibraryDeed, List<LibraryItem>) -> Unit, /** The folder below's key works here as on any wall. */ belowKey: String? = null, makes: Boolean = false, onBelow: () -> Unit = {}, onMade: (String) -> Unit = {}, onOpen: (LibraryItem) -> Unit) {
+fun AlbumScreen(album: Album, prefs: SiphonPrefs, onBack: () -> Unit, onDo: (LibraryDeed, List<LibraryItem>) -> Unit, /** The folder below's key works here as on any wall. */ belowKey: String? = null, makes: Boolean = false, onBelow: () -> Unit = {}, onMade: (String) -> Unit = {}, /** What is shown, and the one opened: the viewer goes through only those. */ onOpen: (List<LibraryItem>, LibraryItem) -> Unit) {
     val k = rememberKeyCarry()
     Box(Modifier.fillMaxSize()) {
         var picked by remember { mutableStateOf(emptySet<String>()) }
         var sure by remember { mutableStateOf(false) }
         var cols by remember { mutableIntStateOf(prefs.libraryColumns) }
+        // Photos and Video only when the folder holds both: a screenshots folder with a few screen recordings offers them.
+        val kinds = remember(album) { kindsIn(album.items) }
+        var kind by remember { mutableStateOf<LibraryItem.Kind?>(null) }
+        androidx.compose.runtime.LaunchedEffect(kinds) { if (kind != null && kind !in kinds) kind = null }
+        val shown = remember(album, kind) { if (kind == null) album.items else album.items.filter { it.kind == kind } }
         val chosen = remember(album, picked) { album.items.filter { it.uri in picked } }
         val picking = chosen.isNotEmpty()
         fun set(n: Int) { cols = n.coerceIn(COLUMNS); prefs.libraryColumns = cols }
@@ -165,14 +170,15 @@ fun AlbumScreen(album: Album, prefs: SiphonPrefs, onBack: () -> Unit, onDo: (Lib
             Row(Modifier.padding(20.dp, 12.dp, 20.dp, 0.dp).fillMaxWidth().height(52.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 RoundButton(if (picking) R.drawable.ph_x else R.drawable.ph_arrow_left, say(if (picking) R.string.stop_picking else R.string.back), { if (picking) pick(emptySet()) else onBack() })
                 Box(Modifier.weight(1f))
-                if (picking) SmallButton(say(R.string.all), { pick(album.items.map { it.uri }.toSet()) }, ink = Night.Ink)
+                if (picking) SmallButton(say(R.string.all), { pick(picked + shown.map { it.uri }) }, ink = Night.Ink)
                 RoundButton(R.drawable.ph_minus, say(R.string.smaller_pictures), { set(cols + 1) }, tint = if (cols < COLUMNS.last) Night.Ink else Night.Muted)
                 RoundButton(R.drawable.ph_plus, say(R.string.bigger_pictures), { set(cols - 1) }, tint = if (cols > COLUMNS.first) Night.Ink else Night.Muted)
             }
             Column(Modifier.padding(horizontal = 20.dp)) { Big(if (picking) pickedLine(chosen) else album.name, 28.sp, maxLines = 1); if (!picking) Say(holds(album.items), size = 15.sp) }
+            if (kinds.size > 1) SegBar(shelvesFor(kinds).map { it to (it?.let(::shelfName) ?: say(R.string.all)) }, kind, { kind = it }, Modifier.padding(horizontal = 20.dp), flowing = true)
             Box(Modifier.weight(1f)) {
-                Wall(album.items, emptyList(), {}, {}, cols, ::set, rememberLazyGridState(), emptySet(), travels = true, picked = picked, onPick = ::pick, lockKey = belowKey, makes = makes,
-                    onCarry = { i, o -> k.move(i?.let { Carried(it.pictures, it.name, it.kind, com.antharmaya.siphon.data.Below.keyOf(it), com.antharmaya.siphon.data.Below.keyOf(it) == belowKey) }, o) }, onKey = { at -> k.release(at) }, onOpen = onOpen)
+                Wall(shown, emptyList(), {}, {}, cols, ::set, rememberLazyGridState(), emptySet(), travels = true, picked = picked, onPick = ::pick, lockKey = belowKey, makes = makes,
+                    onCarry = { i, o -> k.move(i?.let { Carried(it.pictures, it.name, it.kind, com.antharmaya.siphon.data.Below.keyOf(it), com.antharmaya.siphon.data.Below.keyOf(it) == belowKey) }, o) }, onKey = { at -> k.release(at) }, onOpen = { onOpen(shown, it) })
                 androidx.compose.animation.AnimatedVisibility(picking, Modifier.align(Alignment.BottomCenter), slideInVertically { it } + fadeIn(), slideOutVertically { it } + fadeOut()) {
                     // From Android 11 Android itself asks before anything goes to the bin; asking twice says nothing new.
                     PickBar(chosen, sure) { d -> if (d == LibraryDeed.DELETE && !sure && android.os.Build.VERSION.SDK_INT < 30) sure = true else { onDo(d, chosen); pick(emptySet()) } }

@@ -88,11 +88,9 @@ class WalkTest {
         button("Back").tap()
         text("Library").tap()
         text("Everything you kept").assertIsDisplayed()
-        text("Sound").tap()
-        text("Everything you kept").assertIsDisplayed()
-        ui.onNode(androidx.compose.ui.test.hasScrollToIndexAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("What you download shows up here, with its picture.")), useUnmergedTree = true).performTouchInput { swipeLeft() }
-        pass()
-        ui.onNode(androidx.compose.ui.test.hasText("Photos") and androidx.compose.ui.test.isSelected()).assertExists("a swipe moves to the next kind")
+        // Nothing kept yet: no kinds to choose between, so no bar of them.
+        text("Sound").assertDoesNotExist()
+        text("What you download shows up here, with its picture.").assertIsDisplayed()
         button("Smaller pictures").tap()
         button("Back").tap()
         button("Settings").tap()

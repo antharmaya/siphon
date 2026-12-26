@@ -99,7 +99,6 @@ import kotlinx.coroutines.launch
 /** From one picture across to five. */
 internal val COLUMNS = 1..5
 
-private val KINDS get() = listOf(null to say(R.string.all), LibraryItem.Kind.VIDEO to say(R.string.video), LibraryItem.Kind.SOUND to say(R.string.sound), LibraryItem.Kind.PHOTO to say(R.string.photos), LibraryItem.Kind.READ to say(R.string.reading), LibraryItem.Kind.FILE to say(R.string.files))
 
 /**
  * Everything you kept, as pictures. Swipe sideways, or slide the bar, to go between kinds; pinch, or
@@ -140,8 +139,21 @@ private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: Laz
     var inside by remember { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(query) { inside = if (query.isBlank()) emptySet() else { kotlinx.coroutines.delay(150); findWords(query.trim()) } }
     fun LibraryItem.found() = query.isBlank() || title.contains(query.trim(), true) || source.orEmpty().contains(query.trim(), true) || uri in inside
-    val pager = rememberPagerState(KINDS.indexOfFirst { it.first == kindAtFirst }.coerceAtLeast(0)) { KINDS.size }
-    LaunchedEffect(pager.settledPage) { onShelf(KINDS[pager.settledPage].first) }
+    // Only the kinds that are here, things still on their way included, so a song being fetched brings Sound with it.
+    val shelves = remember(items, arriving) { shelvesFor(kindsIn(items.orEmpty(), arriving.map { it.kind() })) }
+    val shelvesNow by rememberUpdatedState(shelves)
+    var on by remember { mutableStateOf(kindAtFirst) }
+    val pager = rememberPagerState(shelves.indexOf(kindAtFirst).coerceAtLeast(0)) { shelvesNow.size }
+    // The shelf being looked at stays put when another kind comes or goes; if its own kind is gone, All.
+    LaunchedEffect(shelves) {
+        val at = shelves.indexOf(on)
+        if (at < 0 && items != null) on = null
+        val to = at.coerceAtLeast(0)
+        if (pager.currentPage != to) pager.scrollToPage(to)
+    }
+    // Before the library has loaded there is only All, and the shelf it was left on mustn't be forgotten for it.
+    val loaded by rememberUpdatedState(items != null)
+    LaunchedEffect(pager) { androidx.compose.runtime.snapshotFlow { pager.settledPage }.collect { p -> if (loaded) shelvesNow.getOrNull(p).let { k -> on = k; onShelf(k) } } }
     val scope = rememberCoroutineScope()
     val still = LocalLook.current.motion == Motion.STILL
     fun set(n: Int) { val v = n.coerceIn(COLUMNS); if (v != cols) { cols = v; prefs.libraryColumns = v } }
@@ -151,7 +163,7 @@ private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: Laz
             RoundButton(if (picking) R.drawable.ph_x else R.drawable.ph_arrow_left, if (picking) say(R.string.stop_picking) else say(R.string.back), { if (picking) pick(emptySet()) else onBack() })
             Box(Modifier.weight(1f).padding(start = 6.dp)) { if (side && phone != null && !picking) Halves(phone, 22.sp) else if (side) Big(if (picking) pickedLine(chosen) else heading ?: title(mode), 22.sp, maxLines = 1) }
             if (picking) {
-                val kind = KINDS[pager.currentPage].first
+                val kind = shelves.getOrNull(pager.currentPage)
                 SmallButton(say(R.string.all), { pick(picked + items.orEmpty().filter { (kind == null || it.kind == kind) && it.found() }.map { it.uri }) }, ink = Night.Ink)
             } else RoundButton(R.drawable.ph_magnifying_glass, say(R.string.search_library), { find = !find; query = "" })
             RoundButton(R.drawable.ph_minus, say(R.string.smaller_pictures), { set(cols + 1) }, tint = if (cols < COLUMNS.last) Night.Ink else Night.Muted)
@@ -161,15 +173,17 @@ private fun LibraryBody(items: List<LibraryItem>?, prefs: SiphonPrefs, grid: Laz
         AnimatedVisibility(find) { Field(query, { query = it }, say(R.string.find_hint), Modifier.padding(horizontal = 20.dp), focus = true) }
         if (phone?.shown == true) { Box(Modifier.weight(1f)) { phone.folders(query, cols) }; return@Column }
         if (offer != null && !picking && !find) offer()
-        SegBar(
-            KINDS, KINDS[pager.targetPage].first,
-            { k -> scope.launch { KINDS.indexOfFirst { it.first == k }.let { if (still) pager.scrollToPage(it) else pager.animateScrollToPage(it) } } },
-            Modifier.padding(horizontal = 20.dp), at = { pager.currentPage + pager.currentPageOffsetFraction }, flowing = true,
-        )
+        AnimatedVisibility(shelves.size > 1) {
+            SegBar(
+                shelves.map { it to (it?.let(::shelfName) ?: say(R.string.all)) }, shelves.getOrNull(pager.targetPage),
+                { k -> scope.launch { shelves.indexOf(k).coerceAtLeast(0).let { if (still) pager.scrollToPage(it) else pager.animateScrollToPage(it) } } },
+                Modifier.padding(horizontal = 20.dp), at = { pager.currentPage + pager.currentPageOffsetFraction }, flowing = true,
+            )
+        }
         // A film's subtitle files are part of the film; by themselves they are found under Files.
         val quiet = remember(items) { items.orEmpty().let { all -> all.filter { it.kind == LibraryItem.Kind.VIDEO }.takeIf { all.any(::isWords) }.orEmpty().flatMap { v -> beside(v, all) }.mapTo(HashSet()) { it.uri } } }
-        Box(Modifier.weight(1f)) { HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { p ->
-            val kind = KINDS[p].first
+        Box(Modifier.weight(1f)) { HorizontalPager(pager, Modifier.fillMaxSize(), key = { shelvesNow.getOrNull(it)?.name ?: "all" }) { p ->
+            val kind = shelvesNow.getOrNull(p)
             val shown = remember(items, query, inside) { items.orEmpty().distinctBy { it.key }.filter { (kind != null || query.isNotBlank() || it.uri !in quiet) && (kind == null || it.kind == kind) && it.found() } }
             val coming = remember(arriving, query) { arriving.filter { (kind == null || it.kind() == kind) && (query.isBlank() || it.displayTitle.contains(query.trim(), true) || it.url.contains(query.trim(), true)) } }
             if (items != null && shown.isEmpty() && coming.isEmpty()) Column(Modifier.fillMaxSize().padding(20.dp, 50.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {

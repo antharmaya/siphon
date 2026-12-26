@@ -228,7 +228,7 @@ class ScreenshotTest {
             val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { android.graphics.BitmapFactory.decodeFile(f.path, it) }
             LibraryItem("file://${f.path}", f.name, if (n % 4 == 1) "video/mp4" else "image/jpeg", 1_000_000, now - n * 4_000_000L, f.nameWithoutExtension, durationMs = if (n % 4 == 1) 41_000L * (n + 1) else null, kept = Kept("https://vimeo.com/1", null, "file://${f.path}"), folder = "Camera", folderId = "1", shape = o.outWidth.toFloat() / o.outHeight)
         }
-        listOf(2, 3, 4, 5).forEach { c -> prefs.libraryColumns = c; shoot("mosaic-$c", photos = true) { com.antharmaya.siphon.ui.app.AlbumScreen(com.antharmaya.siphon.data.Album("folder:1", "Camera", wall), prefs, {}, { _, _ -> }) {} } }
+        listOf(2, 3, 4, 5).forEach { c -> prefs.libraryColumns = c; shoot("mosaic-$c", photos = true) { com.antharmaya.siphon.ui.app.AlbumScreen(com.antharmaya.siphon.data.Album("folder:1", "Camera", wall), prefs, {}, { _, _ -> }) { _, _ -> } } }
         prefs.libraryColumns = 3
         shoot("mosaic-folders", photos = true) { LibraryScreen(items, prefs, rememberLazyGridState(), {}, {}, phone = com.antharmaya.siphon.ui.app.PhoneSide(true, {}) { q, k -> com.antharmaya.siphon.ui.app.PhoneFolders(wall.mapIndexed { n, i -> listOf("Camera", "WhatsApp Video", "Screenshots", "Trip to the hills")[n % 4].let { i.copy(folder = it, folderId = it) } }, com.antharmaya.siphon.data.PhoneGallery.May.ALL, q, k, {}) {} }) { _, _ -> } }
     }
