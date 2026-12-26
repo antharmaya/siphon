@@ -33,6 +33,8 @@ data class LibraryItem(
     val shape: Float? = null,
     /** Who made it, when its download or the file itself says. */
     val by: String? = null,
+    /** The way its download took ("ytdlp", "keep", "torrent"…), so it can be asked again the same way. */
+    val way: String? = null,
 ) {
     /** [READ]: something to read (a kept page, a note, a PDF, a book, a document). [FILE]: anything else. */
     enum class Kind {
@@ -121,7 +123,7 @@ object LibraryStore {
         val have = found.mapTo(HashSet()) { it.uri }
         val rest = jobs.flatMap { j ->
             j.savedFiles.filter { it.uri.isNotBlank() && it.uri !in have && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && exists(it.uri) }
-                .map { f -> LibraryItem(f.uri, f.name, f.mimeType, f.sizeBytes, millis(j.finished), title(f.name, j, kept[f.uri]), SiphonFormatters.host(j.url), j.thumb, url = j.url, kept = kept[f.uri], by = LibraryItem.maker(j.author)) }
+                .map { f -> LibraryItem(f.uri, f.name, f.mimeType, f.sizeBytes, millis(j.finished), title(f.name, j, kept[f.uri]), SiphonFormatters.host(j.url), j.thumb, url = j.url, kept = kept[f.uri], by = LibraryItem.maker(j.author), way = j.chosen?.source) }
         }
         val seen = (found + rest).mapTo(HashSet()) { it.uri }
         return (found + rest + notesOnDisk().filter { it.uri !in seen }).sortedByDescending { it.savedAt }
@@ -152,7 +154,7 @@ object LibraryStore {
                         val name = c.getString(1) ?: continue
                         add(LibraryItem(uri, name, c.getString(2).orEmpty(), c.getLong(3), c.getLong(4) * 1000, title(name, job, kept[uri]),
                             (job?.takeFrom?.takeIf { it.startsWith("http") } ?: job?.url ?: kept[uri]?.url)?.let(SiphonFormatters::host), job?.thumb, c.getLong(5).takeIf { it > 0 }, job?.url ?: kept[uri]?.url, kept[uri], shape = shape(c.getInt(6), c.getInt(7), c.getInt(8)),
-                            by = (if (c.columnCount > 9) LibraryItem.maker(c.getString(9)) else null) ?: LibraryItem.maker(job?.author)))
+                            by = (if (c.columnCount > 9) LibraryItem.maker(c.getString(9)) else null) ?: LibraryItem.maker(job?.author), way = job?.chosen?.source))
                     }
                 }
             }
@@ -168,6 +170,21 @@ object LibraryStore {
         SiphonFormatters.shownTitle(job?.title?.takeIf { it.isNotBlank() && job.savedFiles.size == 1 } ?: kept?.title?.takeIf { it.isNotBlank() } ?: name)
 
     private fun exists(uri: String) = Uri.parse(uri).let { it.scheme != "file" || File(it.path.orEmpty()).exists() }
+
+    /**
+     * Whether a saved file is surely gone: asked of Android itself, one by one. Anything it can't answer, a file still
+     * being written, or an address it doesn't know how to look up, counts as still there.
+     */
+    fun surelyGone(context: Context, uri: String): Boolean = runCatching {
+        val u = Uri.parse(uri)
+        when (u.scheme) {
+            "file" -> !File(u.path.orEmpty()).exists() && File(u.path.orEmpty()).parentFile?.exists() == true
+            // A file in a folder the person chose is a document; one in Downloads is in Android's media index.
+            "content" -> if (android.provider.DocumentsContract.isDocumentUri(context, u)) context.contentResolver.query(u, arrayOf(android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { it.count == 0 } ?: false
+                else u.authority == android.provider.MediaStore.AUTHORITY && context.contentResolver.query(u, arrayOf(android.provider.BaseColumns._ID), null, null, null)?.use { it.count == 0 } ?: false
+            else -> false
+        }
+    }.getOrDefault(false)
 
     private fun millis(iso: String?): Long = runCatching {
         LocalDateTime.parse(iso).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()

@@ -90,6 +90,8 @@ sealed class Screen(val key: String) {
         private companion object { var visits = 0 }
     }
     data object Library : Screen("library")
+    /** Making room on a nearly full phone. */
+    data object Room : Screen("room")
     /** Something to read, in Siphon's own reader (see [Reader.opens]). */
     data class Reader(val item: LibraryItem) : Screen("reader:${item.uri}")
     /** The folder below, what is in it large, and the Library while things are brought there or the key is chosen. */
@@ -124,8 +126,14 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         var shelf by rememberSaveable { mutableStateOf<LibraryItem.Kind?>(null) }
         val scope = rememberCoroutineScope()
         val clip = LocalClipboardManager.current
-        var library by remember { mutableStateOf<List<LibraryItem>?>(null) }
+        // One copy of everything kept, for every screen: a change anywhere reads it all again (see Shelves).
+        val library by repo.shelves.library.collectAsState()
         val excerpts by repo.excerpts.collectAsState()
+        val goneMarks by repo.gone.marks.collectAsState()
+        val goneLooking by repo.gone.looking.collectAsState()
+        val goneSaid by repo.gone.said.collectAsState()
+        val goneRound by repo.gone.round.collectAsState()
+        val goneNow = remember(goneMarks, goneLooking, goneSaid, goneRound) { GoneNow(goneMarks, goneLooking, goneSaid, goneRound, repo.gone::look, repo.gone::lookAll) }
         var review by remember { mutableStateOf<String?>(null) }
         var start by remember { mutableStateOf(if (opening) 0f else null) }
         var mark by remember { mutableStateOf<Pair<Offset, Float>?>(null) }
@@ -152,6 +160,11 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         }
 
         fun go(s: Screen) { if (stack.last().key != s.key) stack.add(s) }
+        // What each open screen was showing; a screen closed with Back forgets it.
+        val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+        val openKeys = stack.mapTo(HashSet()) { it.key }
+        var hadKeys by remember { mutableStateOf(emptySet<String>()) }
+        LaunchedEffect(openKeys) { (hadKeys - openKeys).forEach(holder::removeState); hadKeys = openKeys }
         fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
         fun homeNow() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
         fun open(url: String, headers: Map<String, String> = emptyMap()) = go(Screen.Link(url, headers, repo.newJobId()))
@@ -165,34 +178,45 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         }
         // The library follows the disk: read it again when a job's files change or a screen needs it.
         val saved = remember(state.jobs) { state.jobs.sumOf { it.savedFiles.size } }
-        LaunchedEffect(saved, state.broughtHere, faces.kept, stack.last() is Screen.Library) { library = repo.library() }
+        LaunchedEffect(saved, state.broughtHere, faces.kept, stack.last() is Screen.Library) { repo.shelves.changed() }
+        DisposableEffect(Unit) { repo.shelves.watch(); onDispose { repo.shelves.stopWatching() } }
+        // Back from another app, where something may have been deleted or taken.
+        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) { repo.shelves.changed() }
         // The phone's own videos and photos, for someone who turned that on. Read again whenever one comes back to them.
         var onPhone by rememberSaveable { mutableStateOf(false) }
-        var phone by remember { mutableStateOf<List<LibraryItem>?>(null) }
+        val phone by repo.shelves.phone.collectAsState()
         val app = androidx.compose.ui.platform.LocalContext.current
         var answered by remember { mutableIntStateOf(0) } // the offer in the library
         val wanted = remember(stack.last(), answered) { repo.prefs.phoneGallery }
         val offered = remember(stack.last(), answered) { !repo.prefs.phoneGallery && !repo.prefs.galleryDeclined }
+        // A nearly full phone is told once, in the library; "Not now" holds for three days, or until the room left halves.
+        var roomSaid by remember { mutableIntStateOf(0) }
+        val space = remember(stack.last(), roomSaid) { com.antharmaya.siphon.data.Room.space() }
+        val roomAsk = remember(space, roomSaid) { com.antharmaya.siphon.data.Room.nearlyFull(space.first, space.second) && com.antharmaya.siphon.data.Room.askAgain(System.currentTimeMillis(), space.first, repo.prefs.roomSaidAt, repo.prefs.roomFreeThen) }
+        var twice by remember { mutableStateOf<List<List<LibraryItem>>>(emptyList()) }
+        var roomPick by remember { mutableStateOf(emptySet<String>()) }
+        val roomGrid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+        fun answerRoom() { repo.prefs.roomSaidAt = System.currentTimeMillis(); repo.prefs.roomFreeThen = space.first; roomSaid++ }
         val turnOn = rememberGalleryAsk { if (it != PhoneGallery.May.NONE) { repo.prefs.phoneGallery = true; onPhone = true; answered++ } }
         val may = remember(stack.last(), here, wanted) { if (wanted) PhoneGallery.may(app) else PhoneGallery.May.NONE }
-        suspend fun readPhone() { phone = PhoneGallery.load(app) }
-        LaunchedEffect(wanted, onPhone, here, may, stack.last() is Screen.Library) { if (!wanted) { onPhone = false; phone = null } else if (onPhone && here && may != PhoneGallery.May.NONE && (stack.last() is Screen.Library || stack.last() is Screen.Folder)) readPhone() }
+        suspend fun readPhone() = repo.shelves.readPhone()
+        LaunchedEffect(wanted, onPhone, here, may, stack.last() is Screen.Library) { if (!wanted) { onPhone = false; repo.shelves.dropPhone() } else if (onPhone && here && may != PhoneGallery.May.NONE && (stack.last() is Screen.Library || stack.last() is Screen.Folder)) readPhone() }
         // Bringing things below: which half is shown, and which of the phone's folders is open.
         var bringPhone by remember { mutableStateOf(false) }
         var bringAlbum by remember { mutableStateOf<com.antharmaya.siphon.data.Album?>(null) }
         val askPhone = rememberGalleryAsk { if (it != PhoneGallery.May.NONE) scope.launch { readPhone() } }
         val bin = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) { r ->
-            if (r.resultCode == android.app.Activity.RESULT_OK) scope.launch { readPhone(); repo.showBanner(say(R.string.moved_bin)) }
+            if (r.resultCode == android.app.Activity.RESULT_OK) { repo.shelves.changed(); repo.showBanner(say(R.string.moved_bin)) }
         }
         fun deleteOnPhone(list: List<LibraryItem>) {
             PhoneGallery.toBin(app, list)?.let { bin.launch(androidx.activity.result.IntentSenderRequest.Builder(it.intentSender).build()); return }
-            scope.launch { val gone = list.count { repo.deleteSaved(it) }; readPhone(); repo.showBanner(if (gone == list.size) say(R.string.deleted_n, gone) else say(R.string.delete_refused)) }
+            scope.launch { val gone = list.count { repo.deleteSaved(it) }; repo.shelves.changed(); repo.showBanner(if (gone == list.size) say(R.string.deleted_n, gone) else say(R.string.delete_refused)) }
         }
         val moment = rememberMoment(state.jobs, feed, repo)
 
         fun openFiles(j: UnifiedJob, at: String? = null) {
             scope.launch {
-                val all = repo.library().also { library = it }
+                val all = repo.shelves.now()
                 val mine = all.filter { i -> j.savedFiles.any { it.uri == i.uri } }
                 if (mine.isEmpty()) repo.showBanner(say(R.string.file_gone)) else go(Screen.Viewer(mine.map { it.uri }, (mine.firstOrNull { it.uri == (at ?: j.lead()?.uri) } ?: mine[0]).uri))
             }
@@ -210,10 +234,17 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         }
         /** What was picked on a wall, and what to do with it. The phone's own files are deleted Android's way. */
         // The folder below: opened by its key alone, gone again the moment Siphon is left, never in a screenshot.
-        var below by remember { mutableStateOf<List<LibraryItem>>(emptyList()) }
-        var binned by remember { mutableStateOf<List<LibraryItem>>(emptyList()) }
+        val below by repo.shelves.below.collectAsState()
+        val binned by repo.shelves.binned.collectAsState()
         val app0 = androidx.compose.ui.platform.LocalContext.current
-        suspend fun readBelow() { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Below.load(app0) to com.antharmaya.siphon.data.Below.binned(app0) }.let { (a, b) -> below = a; binned = b } }
+        // Copies are looked for only on a nearly full phone, by size first, then by their first and last bytes.
+        LaunchedEffect(roomAsk || Screen.Room in stack, library) { if ((roomAsk || Screen.Room in stack) && library != null) twice = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Room.twins(library.orEmpty()) { com.antharmaya.siphon.data.Room.print(app0, it) } } }
+        // Only what is the first again, byte for byte, is picked for the person: compared once while Make room is open,
+        // not again after looking at one of them.
+        val inRoom = stack.any { it == Screen.Room }
+        LaunchedEffect(inRoom, twice) { roomPick = if (!inRoom) emptySet() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Room.trulyExtra(app0, twice) }.mapTo(HashSet()) { it.uri } }
+        val roomItems = remember(library) { library?.filter { it.folder == null } }
+        suspend fun readBelow() = repo.shelves.openBelow()
         // A picture being made the key waits here until the phone's own lock has said yes.
         var making by remember { mutableStateOf<String?>(null) }
         fun opened() { making?.let { repo.prefs.belowKey = it; repo.showBanner(say(R.string.below_key_set)) }; making = null; go(Screen.Below) }
@@ -254,7 +285,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         }
         val openCopy = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u ->
             away = false
-            if (u != null) scope.launch { copied(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Below.openCopy(app0, repo.prefs.belowKey, u) }, false); readBelow() }
+            if (u != null) scope.launch { copied(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.antharmaya.siphon.data.Below.openCopy(app0, repo.prefs.belowKey, u) }, false); repo.shelves.now() }
         }
         fun belowDo(d: BelowDeed, list: List<LibraryItem>, album: String?) = scope.launch {
             val io = kotlinx.coroutines.Dispatchers.IO
@@ -263,7 +294,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                 BelowDeed.SHARE -> belowShare(list)
                 BelowDeed.OUT -> {
                     val n = kotlinx.coroutines.withContext(io) { list.count { B.takeOut(app0, it) } }
-                    library = repo.library()
+                    repo.shelves.changed()
                     repo.showBanner(if (n < list.size) say(R.string.couldnt_save) else if (n == 1) say(R.string.below_moved_out, list[0].title) else say(R.string.below_moved_out_n, n))
                 }
                 BelowDeed.MOVE -> { kotlinx.coroutines.withContext(io) { B.setAlbum(app0, list, album) }; album?.let { repo.showBanner(say(R.string.below_moved_to, it)) } }
@@ -271,14 +302,16 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                 BelowDeed.PUT_BACK -> kotlinx.coroutines.withContext(io) { B.putBack(app0, list) }
                 BelowDeed.FORGET -> { val n = kotlinx.coroutines.withContext(io) { B.forget(app0, list) }; repo.showBanner(say(R.string.deleted_n, n)) }
             }
-            readBelow()
+            repo.shelves.now()
         }
         DisposableEffect(secret) {
             val w = (app0 as? android.app.Activity)?.window
             if (secret) w?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) else w?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
             onDispose { }
         }
-        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { if (secret && !away) { stack.removeAll { it == Screen.Below || it is Screen.BelowView || it == Screen.Bring || (it is Screen.Reader && com.antharmaya.siphon.data.Below.owns(it.item.uri)) }; below = emptyList(); binned = emptyList() } }
+        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { if (secret && !away) { stack.removeAll { it == Screen.Below || it is Screen.BelowView || it == Screen.Bring || (it is Screen.Reader && com.antharmaya.siphon.data.Below.owns(it.item.uri)) }; repo.shelves.closeBelow() } }
+        // Leaving the folder forgets what is in it.
+        LaunchedEffect(secret) { if (!secret) repo.shelves.closeBelow() }
         LaunchedEffect(stack.lastOrNull()) { if (stack.lastOrNull() == Screen.Below) readBelow() }
 
         // A move below waiting on Android's question about the phone's own originals.
@@ -287,7 +320,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
             val moved = b.done + if (said) b.waiting.map { it.first } else emptyList()
             if (!said) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { b.waiting.forEach { com.antharmaya.siphon.data.Below.drop(app0, it.second) } }
             repo.forgetSaved(moved.map { it.uri }.toSet())
-            library = repo.library(); if (phone != null) readPhone(); readBelow(); bringAlbum = null
+            repo.shelves.now(); bringAlbum = null
             if (stack.lastOrNull() == Screen.Bring) back()
             // Moving a photo below can't reach its edited versions or a cloud's backup: said once, at the moment it matters.
             val phone = moved.any { it.folder != null }
@@ -348,7 +381,7 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                     }
                     LibraryDeed.DELETE -> scope.launch {
                         val gone = list.count { repo.deleteSaved(it) }
-                        library = repo.library()
+                        repo.shelves.changed()
                         repo.showBanner(if (gone == list.size) say(R.string.deleted_n, gone) else say(R.string.deleted_some, gone, list.size - gone))
                     }
             }
@@ -383,13 +416,13 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
         // In a new language everything is drawn anew, on the screen where it was picked.
         androidx.compose.runtime.key(tongue) { Box(Modifier.fillMaxSize().background(Night.Bg)) {
             SharedTransitionLayout {
-                CompositionLocalProvider(LocalShared provides this) {
+                CompositionLocalProvider(LocalShared provides this, LocalGone provides goneNow) {
                     val ms = LocalLook.current.ms(260)
                     AnimatedContent(
                         stack.last(), Modifier.fillMaxSize(), contentKey = { it.key }, label = "screen",
                         transitionSpec = { (fadeIn(tween(ms, ms / 4)) togetherWith fadeOut(tween(ms * 2 / 3))) },
                     ) { s ->
-                        CompositionLocalProvider(LocalVisibility provides this) {
+                        CompositionLocalProvider(LocalVisibility provides this) { val page: @Composable () -> Unit = {
                             Box(if (s is Screen.Viewer || s is Screen.Arriving) Modifier.fillMaxSize() else Modifier.fillMaxSize().sides()) { when (s) {
                                 Screen.Home -> {
                                     val m = Machine.of(state)
@@ -444,15 +477,16 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                 is Screen.Arriving -> ViewerScreen(listOf(s.item), 0, ::back, null, null, null, onPace = { look = look.copy(pace = it); look.save(repo.prefs) })
                                 is Screen.Viewer -> {
                                     val items = remember(library, phone, s) { (library.orEmpty() + phone.orEmpty()).associateBy { it.uri }.let { all -> s.uris.mapNotNull(all::get) } }
-                                    ViewerScreen(items, items.indexOfFirst { it.uri == s.start }.coerceAtLeast(0), ::back, words = { f -> beside(f, library.orEmpty()) }, onPace = { look = look.copy(pace = it); look.save(repo.prefs) }, onShare = { repo.shareSavedFile(it.uri, it.mimeType) }, onOpenWith = { repo.openSavedFile(it.uri, it.mimeType) }, onDelete = { i ->
+                                    ViewerScreen(items, items.indexOfFirst { it.uri == s.start }.coerceAtLeast(0), ::back, words = { f -> beside(f, library.orEmpty()) }, onFrame = { f, at -> scope.launch { repo.showBanner(if (repo.keepFrame(f, at) != null) say(R.string.frame_saved) else say(R.string.couldnt_save)) } }, onPace = { look = look.copy(pace = it); look.save(repo.prefs) }, onShare = { repo.shareSavedFile(it.uri, it.mimeType) }, onOpenWith = { repo.openSavedFile(it.uri, it.mimeType) }, onDelete = { i ->
                                         if (i.folder != null) deleteOnPhone(listOf(i)) else scope.launch {
-                                            if (repo.deleteSaved(i)) { library = repo.library(); repo.showBanner(say(R.string.deleted_x, i.title)) } else repo.showBanner(say(R.string.delete_refused))
+                                            if (repo.deleteSaved(i)) { repo.shelves.changed(); repo.showBanner(say(R.string.deleted_x, i.title)) } else repo.showBanner(say(R.string.delete_refused))
                                         }
                                     }) { i ->
                                         i.url?.let { u -> repo.submitGrab(GrabOptions(u, preset = com.antharmaya.siphon.model.SiphonPreset.FIT, title = i.title, thumb = i.pictures.firstOrNull()), rememberChoices = false); homeNow(); repo.showBanner(say(R.string.getting_fits)) }
                                     }
                                 }
-                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = ::doWith, phone = PhoneSide(onPhone, { onPhone = it }) { q, cols -> PhoneFolders(phone, may, q, cols, askPhone) { go(Screen.Folder(it.id)) } }.takeIf { wanted }, onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) }, offer = if (offered) ({ GalleryOffer(turnOn, { repo.prefs.galleryDeclined = true; answered++ }, Modifier.padding(horizontal = 20.dp)) }) else null, belowKey = repo.prefs.belowKey, onBelow = { openBelow() }, makes = makes, onMade = { openBelow(it) }, excerpts = excerpts, findWords = repo::findWords, kindAtFirst = shelf, onShelf = { shelf = it }) { list, i -> if (i.kind == LibraryItem.Kind.READ) { if (Reader.opens(i)) go(Screen.Reader(i)) else repo.openToRead(i) } else go(Screen.Viewer(list.map { it.uri }, i.uri)) }
+                                Screen.Library -> LibraryScreen(library, repo.prefs, libraryGrid, ::back, { go(Screen.Yours) }, faces.looking, state.jobs.filter { it.status in HomeItem.OPEN }, { go(Screen.Job(it.key)) }, { held = HomeItem.One(it) }, onDo = ::doWith, phone = PhoneSide(onPhone, { onPhone = it }) { q, cols -> PhoneFolders(phone, may, q, cols, askPhone) { go(Screen.Folder(it.id)) } }.takeIf { wanted }, onNow = { n -> go(Screen.Viewer(n.items.map { it.uri }, n.item.uri)) }, offer = if (roomAsk) ({ RoomOffer(space.first, space.second, com.antharmaya.siphon.data.Room.bytes(com.antharmaya.siphon.data.Room.extras(twice)), { answerRoom(); go(Screen.Room) }, ::answerRoom, Modifier.padding(horizontal = 20.dp)) }) else if (offered) ({ GalleryOffer(turnOn, { repo.prefs.galleryDeclined = true; answered++ }, Modifier.padding(horizontal = 20.dp)) }) else null, belowKey = repo.prefs.belowKey, onBelow = { openBelow() }, makes = makes, onMade = { openBelow(it) }, excerpts = excerpts, findWords = repo::findWords, kindAtFirst = shelf, onShelf = { shelf = it }) { list, i -> if (i.kind == LibraryItem.Kind.READ) { if (Reader.opens(i)) go(Screen.Reader(i)) else repo.openToRead(i) } else go(Screen.Viewer(list.map { it.uri }, i.uri)) }
+                                Screen.Room -> LibraryScreen(roomItems, repo.prefs, roomGrid, ::back, {}, onDo = ::doWith, pickedAtFirst = roomPick, mode = LibraryMode.ROOM) { list, i -> go(Screen.Viewer(list.map { it.uri }, i.uri)) }
                                 is Screen.Reader -> if (com.antharmaya.siphon.data.Below.owns(s.item.uri)) ReaderScreen(s.item, ::back, { belowShare(listOf(s.item)) }, null)
                                     else ReaderScreen(s.item, ::back, { repo.shareSavedFile(s.item.uri, s.item.mimeType) }) { copy, what -> repo.showBanner(say(R.string.keeping_it)); repo.keepAgain(copy, what) }
                                 Screen.Bring -> {
@@ -503,7 +537,10 @@ fun SiphonShell(repo: SiphonRepository, incoming: Incoming?, consume: () -> Unit
                                     signIn = s.signIn,
                                     onKeep = { u, t, what, read -> repo.keepPage(u, t, what, read, signedIn = true); repo.showBanner(say(R.string.keeping_it)) },
                                 )
-                            } }
+                            } } }
+                            // A screen keeps its place (scroll, shelf, choices) while others are opened over it, so Back returns to it as it was.
+                            // The folder below keeps nothing: each visit starts fresh, and nothing of it is saved anywhere.
+                            if (keepsPlace(s)) holder.SaveableStateProvider(s.key, page) else page()
                         }
                     }
                 }
@@ -569,3 +606,6 @@ private fun Said(text: String?, onDone: () -> Unit, modifier: Modifier) {
 
 /** A move below: how many were asked for, those already gone from where they were, and those waiting on Android's yes. */
 private class Bringing(val asked: Int, val done: List<LibraryItem>, val waiting: List<Pair<LibraryItem, java.io.File>>)
+
+/** Screens that keep their place under others; the folder below and what is in it never do. */
+private fun keepsPlace(s: Screen) = !(s == Screen.Below || s is Screen.BelowView || s == Screen.Bring || (s is Screen.Reader && com.antharmaya.siphon.data.Below.owns(s.item.uri)))

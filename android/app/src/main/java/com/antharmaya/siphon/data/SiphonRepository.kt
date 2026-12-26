@@ -107,6 +107,9 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         get() = _state.value.boxStatus?.features?.contains("vault") == true
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + whyClosed.catcher)
+
+    /** Whether what was kept is still on the web: asked only when the person asks. */
+    val gone by lazy { com.antharmaya.siphon.engine.GoneWatch(context, scope, localDownloader::stillThere) }
     private val localJobsLock = Any()
     private val localJobs = mutableListOf<LocalJobRecord>()
     private val boxJobsMap = LinkedHashMap<String, BoxJob>()
@@ -301,11 +304,55 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         val from by lazy { prefs.savedFrom() + boxNames() }
         items.filter { it.kept == null && it.kind != LibraryItem.Kind.PHOTO }.forEach { i -> (i.url ?: from[i.name])?.let { faces.keep(listOf(i.uri), it, null, null) } }
         readWords(items)
+        letGoOfGone(items)
         items
+    }
+
+    /**
+     * A download whose file was deleted elsewhere (in another app, by a cleaner) goes from Home too, so Home, the
+     * library and the viewer never disagree. Only files missing from the library just read, and confirmed gone by
+     * Android one by one ([LibraryStore.surelyGone]); a library that couldn't be read lets go of nothing.
+     */
+    private fun letGoOfGone(items: List<LibraryItem>) {
+        if (items.isEmpty()) return
+        val here = items.mapTo(HashSet()) { it.uri }
+        val missing = synchronized(localJobsLock) { localJobs.filter { it.status == "done" }.flatMap { j -> j.savedFiles.map { it.uri } }.filter { it.isNotBlank() && it !in here } }
+        val gone = missing.filter { LibraryStore.surelyGone(context, it) }.toSet()
+        if (gone.isEmpty()) return
+        synchronized(localJobsLock) {
+            for (i in localJobs.indices) { val j = localJobs[i]; if (j.savedFiles.any { it.uri in gone }) localJobs[i] = j.copy(savedFiles = j.savedFiles.filterNot { it.uri in gone }) }
+            localJobs.removeAll { it.status == "done" && it.savedFiles.isEmpty() }
+            prefs.saveLocalJobs(localJobs)
+        }
+        gone.forEach { faces.forget(it); runCatching { words.remove(it) } }
+        publishJobs()
     }
 
     /** The words inside what was kept, for searching the Library; see [TextIndex]. */
     val words: TextIndex by lazy { TextIndex(context) }
+
+    /**
+     * The picture a film shows at [atMs], kept as a photo beside it: "Night walk 1m23s.jpg". The film is not touched.
+     * Null when the phone can't take a picture of that moment.
+     */
+    suspend fun keepFrame(film: LibraryItem, atMs: Long): com.antharmaya.siphon.model.SavedFileRef? = withContext(Dispatchers.IO) {
+        runCatching {
+            val still = android.media.MediaMetadataRetriever().run {
+                try { setDataSource(context, android.net.Uri.parse(film.uri)); getFrameAtTime(atMs * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST) } finally { release() }
+            } ?: return@runCatching null
+            val draft = java.io.File(context.cacheDir, "frame-${System.nanoTime()}.jpg")
+            try {
+                draft.outputStream().use { still.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it) }
+                still.recycle()
+                val s = atMs / 1000
+                val at = if (s >= 3600) "%dh%02dm%02ds".format(s / 3600, s / 60 % 60, s % 60) else if (s >= 60) "%dm%02ds".format(s / 60, s % 60) else "${s}s"
+                com.antharmaya.siphon.engine.MediaStoreSaver.saveFileToDownloads(context, draft, "${film.title.take(80)} $at.jpg", "image/jpeg")
+            } finally { draft.delete() }
+        }.getOrNull().also { if (it != null) shelves.changed() }
+    }
+
+    /** Everything kept, one copy for every screen: see [Shelves]. */
+    val shelves by lazy { Shelves(context, scope, ::library) }
 
     private val _excerpts = MutableStateFlow<Map<String, String>>(emptyMap())
 
@@ -322,6 +369,11 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
                     val known = words.known()
                     // Read once: a file with no words in it is noted as empty, not read again every time.
                     items.filter { it.uri !in known && TextIndex.readable(it) }.forEach { i -> words.put(i.uri, i.title, TextIndex.textOf(context, i).orEmpty()) }
+                    // A film is found by what is said in it: its subtitle files' lines go in under the film.
+                    items.filter { it.kind == LibraryItem.Kind.VIDEO && it.uri !in known }.forEach { v ->
+                        val subs = com.antharmaya.siphon.ui.app.beside(v, items)
+                        if (subs.isNotEmpty()) words.put(v.uri, v.title, subs.mapNotNull { s -> runCatching { context.contentResolver.openInputStream(android.net.Uri.parse(s.uri))?.use { String(it.readBytes().let { b -> if (b.size > TextIndex.MOST * 3) b.copyOf(TextIndex.MOST * 3) else b }, Charsets.UTF_8) }?.let { TextIndex.wordsOfSubtitles(it, s.name.substringAfterLast('.', "")) } }.getOrNull() }.joinToString("\n\n"))
+                    }
                     // A Library that couldn't be read says nothing about what was deleted.
                     if (items.isNotEmpty()) words.keepOnly(items.mapTo(HashSet()) { it.uri })
                     _excerpts.value = words.excerpts(items.filter { it.kind == LibraryItem.Kind.READ }.map { it.uri })
@@ -391,6 +443,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
                 prefs.saveLocalJobs(localJobs)
             }
             publishJobs()
+            shelves.changed()
         }
         ok
     }
@@ -597,6 +650,7 @@ class SiphonRepository(private val context: Context, val whyClosed: com.antharma
         }
         uris.forEach(faces::forget)
         publishJobs()
+        shelves.changed()
     }
 
     /** A download that went below leaves no trace in the list once it is there. */

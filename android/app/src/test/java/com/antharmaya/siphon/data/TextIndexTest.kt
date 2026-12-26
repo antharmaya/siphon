@@ -66,12 +66,36 @@ class TextIndexTest {
         val words = TextIndex.wordsOfPage("<html><head><title>x</title><style>p{}</style></head><body><script>var a=1</script><h1>Hello</h1><p>Fish &amp; chips</p><!-- not this --></body></html>")
         assertEquals("Hello\nFish & chips", words)
         assertTrue(TextIndex.readable(LibraryItem("content://1", "a.html", "text/html", 1, 0, "a")))
-        assertTrue(!TextIndex.readable(LibraryItem("content://1", "a.pdf", "application/pdf", 1, 0, "a")))
+        assertTrue(TextIndex.readable(LibraryItem("content://1", "a.pdf", "application/pdf", 1, 0, "a"))) // Android 15 reads PDFs itself
+        assertTrue(!TextIndex.readable(LibraryItem("content://1", "a.epub", "application/epub+zip", 1, 0, "a")))
     }
 
     @Test fun aLongTextIsCut() {
         index.put("content://1", "Long", "word ".repeat(100_000) + "last")
         assertEquals(emptySet<String>(), index.search("last"))
         assertEquals(setOf("content://1"), index.search("word"))
+    }
+
+    @Test fun aFilmIsFoundByWhatIsSaidInIt() {
+        val srt = "\uFEFF1\n00:00:01,000 --> 00:00:03,500\n<i>Where does the river go?</i>\n\n2\n00:00:04,000 --> 00:00:06,000\nTo the sea, &amp; back\n\n3\n00:00:06,000 --> 00:00:07,000\nTo the sea, &amp; back\n"
+        assertEquals("Where does the river go?\nTo the sea, & back", TextIndex.wordsOfSubtitles(srt, "srt"))
+        val vtt = "WEBVTT\n\nNOTE made by hand\nnot said\n\nSTYLE\n::cue { color: red }\n\n01:02.500 --> 01:04.000 align:start\n<v Ana>The lamp is lit\n"
+        assertEquals("The lamp is lit", TextIndex.wordsOfSubtitles(vtt, "vtt"))
+        val ass = "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\an8}First, then\\Nsecond\n"
+        assertEquals("First, then second", TextIndex.wordsOfSubtitles(ass, "ass"))
+        val index = TextIndex(ApplicationProvider.getApplicationContext(), null)
+        index.put("content://film/1", "Night walk", TextIndex.wordsOfSubtitles(srt, "srt"))
+        assertEquals(setOf("content://film/1"), index.search("river"))
+        index.close()
+    }
+
+    @Test fun pdfsAreReadOnlyWhereAndroidCan() {
+        val pdf = LibraryItem("content://x/1", "paper.pdf", "application/pdf", 1, 0, "paper")
+        assertEquals(PdfText.can(), TextIndex.readable(pdf))
+    }
+
+    @Config(sdk = [30]) @Test fun anOldPhoneLeavesPdfsToTheirNames() {
+        assertEquals(false, PdfText.can())
+        assertEquals(false, TextIndex.readable(LibraryItem("content://x/1", "paper.pdf", "application/pdf", 1, 0, "paper")))
     }
 }

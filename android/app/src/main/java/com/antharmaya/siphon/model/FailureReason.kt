@@ -50,6 +50,9 @@ object FailureReason {
             R.string.why_runner),
     )
 
+    /** The place says plainly it hasn't got it any more. */
+    fun isGone(error: String?): Boolean = !error.isNullOrBlank() && rule(error) == R.string.why_gone
+
     /** The one failure the person can fix themselves: signing in to the site. */
     fun needsSignIn(error: String?): Boolean = !error.isNullOrBlank() && rule(error) == R.string.why_sign_in
 

@@ -107,14 +107,15 @@ class TextIndex(context: Context, name: String? = FILE) : SQLiteOpenHelper(conte
         fun excerptOf(body: String): String? = body.lineSequence().map { it.replace(MARKS, "").trim() }.filter { it.isNotEmpty() }
             .joinToString(" ").replace(SPACE, " ").trim().take(240).ifEmpty { null }
 
-        /** Files whose words can be read as they are. PDFs and pages kept as PDFs get theirs from whoever makes them. */
-        fun readable(i: LibraryItem): Boolean = i.kind == LibraryItem.Kind.READ && i.name.substringAfterLast('.', "").lowercase().let { it in TEXT || it in PAGES }
+        /** Files whose words can be read here. PDFs where Android can read them ([PdfText]); pages kept as PDFs also get theirs from whoever makes them. */
+        fun readable(i: LibraryItem): Boolean = i.kind == LibraryItem.Kind.READ && i.name.substringAfterLast('.', "").lowercase().let { it in TEXT || it in PAGES || (it == "pdf" && PdfText.can()) }
 
         private val TEXT = setOf("md", "markdown", "txt")
         private val PAGES = setOf("html", "htm")
 
         /** The words of a text or html file, at most [MOST] of them; null when it can't be read. */
         fun textOf(context: Context, i: LibraryItem): String? = runCatching {
+            if (i.name.substringAfterLast('.', "").lowercase() == "pdf") return PdfText.of(context, i.uri, MOST)
             val page = i.name.substringAfterLast('.', "").lowercase() in PAGES
             // A page carries far more markup than words: read more of it, keep only the words.
             val bytes = context.contentResolver.openInputStream(Uri.parse(i.uri))?.use { s -> upTo(s, if (page) MOST * 5 else MOST * 4) } ?: return null
@@ -140,6 +141,29 @@ class TextIndex(context: Context, name: String? = FILE) : SQLiteOpenHelper(conte
         private val TAG = Regex("""<[^<>]*>""")
         private val BLANKS = Regex("""[ \t\u00A0]+""")
         private val LINES = Regex("""\n\s*\n+""")
+
+        private val CUE_TIME = Regex("""^\s*(\d+:)?\d+:\d+[.,]\d+\s*-->""")
+        private val CUE_TAG = Regex("""<[^<>]*>|\{[^{}]*\}""")
+
+        /**
+         * What is said in a film, from its subtitle files: only the lines spoken, without numbers, times, styles and
+         * tags. A line said again straight after (as karaoke-like files do) is kept once.
+         */
+        fun wordsOfSubtitles(raw: String, ending: String): String {
+            val lines = if (ending.lowercase() in setOf("ass", "ssa")) raw.lineSequence().filter { it.startsWith("Dialogue:") }.map { it.split(',', limit = 10).getOrElse(9) { "" }.replace("\\N", " ").replace("\\n", " ") }
+            else {
+                var skip = false
+                raw.replace("\uFEFF", "").lineSequence().filter { l ->
+                    val t = l.trim()
+                    if (t.isEmpty()) { skip = false; return@filter false }
+                    if (t == "WEBVTT" || t.startsWith("WEBVTT ") || t.startsWith("NOTE") || t == "STYLE" || t == "REGION") { skip = true; return@filter false }
+                    !skip && !CUE_TIME.containsMatchIn(t) && t.toIntOrNull() == null
+                }
+            }
+            var last = ""
+            return lines.map { LinkLooks.unescapeHtml(CUE_TAG.replace(it, "")).replace(BLANKS, " ").trim() }.filter { it.isNotEmpty() }
+                .filter { l -> (l != last).also { last = l } }.joinToString("\n").take(MOST)
+        }
 
         /** A page's words as someone reads them: no scripts, styles or tags, one paragraph per line. */
         fun wordsOfPage(html: String): String =

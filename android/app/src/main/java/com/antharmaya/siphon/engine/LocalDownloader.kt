@@ -550,6 +550,29 @@ class LocalDownloader(
      * site shows its door, or nothing else helped, does a sign-in that is there come along.
      * [args] gets what has to be said on the way (headers, address).
      */
+    /** Whether [url] still has what was kept, asked the way it was found. Only ever when the person asks. */
+    fun stillThere(url: String, way: Gone.Way): Gone.Answer = when (way) {
+        Gone.Way.VIDEO -> {
+            ytDlpLock.readLock().lock()
+            try {
+                askVideo(url, withSignIn(url, emptyMap()), "gone-${url.hashCode()}") { it + listOf("--simulate", "--no-warnings", "--no-playlist", "--", url) }
+                Gone.fromVideo(true, null)
+            } catch (e: InterruptedException) {
+                throw e
+            } catch (e: Exception) {
+                Gone.fromVideo(false, ytdlpError(e))
+            } finally { ytDlpLock.readLock().unlock() }
+        }
+        Gone.Way.PLAIN -> {
+            val asked = url.toHttpUrlOrNull()
+            if (asked == null) Gone.Answer.UNSURE
+            else try {
+                val r = Request.Builder().url(asked).header("Range", "bytes=0-0").apply { withSignIn(url, emptyMap())["Cookie"]?.let { header("Cookie", it) } }.build()
+                httpClient.newCall(r).execute().use { Gone.fromPlain(it.code, asked, it.request.url) }
+            } catch (e: java.io.IOException) { Gone.Answer.UNSURE }
+        }
+    }
+
     private fun askVideo(url: String, headers: Map<String, String>, id: String, stop: () -> Boolean = { false }, onLog: (String) -> Unit = {}, onLine: ((String) -> Unit)? = null, patient: Boolean = false, args: (List<String>) -> List<String>): Runner.Ran {
         fun ask(h: Map<String, String>, w: Doors.Way) = runner.ytDlp(args(h.flatMap { (k, v) -> listOf("--add-header", "$k:$v") } + w.args), id, onLine)
         val bare = if (YOUTUBE.containsMatchIn(url)) headers.filterKeys { !it.equals("Cookie", true) } else headers
